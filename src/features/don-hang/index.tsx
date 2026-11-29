@@ -843,6 +843,11 @@ export function orderProductLinesToPayload(
       const selectedProduct = resolveOrderLineProduct(productOptions, line);
       // Tên sản xuất đã gắn tem không còn khớp danh mục. Hệ số kg vẫn lấy độ li chuẩn theo id dòng.
       const weightCatalogProduct = selectedProduct ?? findOrderProductById(productOptions, line.productId);
+      // Đơn sản xuất: tên SX lấy theo đúng sản phẩm gắn với dòng (id), không lấy từ text dòng.
+      // Text dòng có thể còn tên của sản phẩm cùng mã khác độ dài (vd 6m) trong khi id/trọng lượng là 3m.
+      const productionIdName = isProductionOrder
+        ? String(findOrderProductById(productOptions, line.productId)?.productionName || '').trim()
+        : '';
       // Tên sản xuất trên dòng sửa thường không còn khớp danh mục. ĐVT vẫn lấy nhóm theo id/mã
       // để lựa chọn Cuộn không bị ghi lại thành Tấm.
       const unitProduct = selectedProduct ?? (isCutLikeOrder ? orderUnitProductFromCatalog(productOptions, line) : null);
@@ -1123,8 +1128,9 @@ export function orderProductLinesToPayload(
         const storedConversionResults = line.conversionResults
           ?.filter(result => result.unit && Number.isFinite(result.value))
           .map(result => ({ don_vi: result.unit, gia_tri: result.value }));
-        const rawTenSanXuat = line.productionName.trim() || catalogProductionName;
-        const quyCachMDaiStored = Number.isFinite(daiM) && daiM > 0
+        const rawTenSanXuat = productionIdName || line.productionName.trim() || catalogProductionName;
+        // Đơn sản xuất không có ô Dài: không áp mét lẻ từ ô Dài (có thể còn sót từ sản phẩm trước).
+        const quyCachMDaiStored = isProductionOrder ? undefined : Number.isFinite(daiM) && daiM > 0
           ? daiM
           : Number.isFinite(Number(line.quyCachMDai)) && Number(line.quyCachMDai) > 0
             ? Number(line.quyCachMDai)
@@ -1271,7 +1277,8 @@ export function orderProductLinesToPayload(
         }
       }
 
-      const quyCachMDai = Number.isFinite(daiM) && daiM > 0
+      // Đơn sản xuất không có ô Dài: không áp mét lẻ từ ô Dài (có thể còn sót từ sản phẩm trước).
+      const quyCachMDai = isProductionOrder ? undefined : Number.isFinite(daiM) && daiM > 0
         ? Number(daiM)
         : Number.isFinite(Number(line.quyCachMDai)) && Number(line.quyCachMDai) > 0
           ? Number(line.quyCachMDai)
@@ -1294,7 +1301,7 @@ export function orderProductLinesToPayload(
       }
 
       const rawTenSanXuat =
-        line.productionName.trim() || selectedProduct?.productionName || resolved.productionName || '';
+        productionIdName || line.productionName.trim() || selectedProduct?.productionName || resolved.productionName || '';
       const tenSanXuat = resolveProductionName(rawTenSanXuat, quyCachMDai) || rawTenSanXuat;
       const productionDisplayName = withOrderTem(tenSanXuat);
 
