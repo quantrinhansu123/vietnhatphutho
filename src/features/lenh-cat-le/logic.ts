@@ -129,7 +129,6 @@ export interface CatLeResult {
   doLiThua2?: string;
   doDayMThua2?: string;
   doDaiMThua2?: string;
-  diTaiChe: boolean;
   /** True = nguồn thiếu số, kg cắt lấy từ cân tay. */
   tuCanTay: boolean;
   /** True = giữ nguyên quy cách theo đơn (không hạ gì) — không sinh mã mới. */
@@ -183,7 +182,6 @@ export interface CatLeSanPhamLine {
   /** Sản phẩm cắt thừa thứ 2 khi hạ cả 2 chiều (khổ cắt × (dài nguồn − dài cắt)). */
   san_pham_cat_3?: CatLePiece | null;
   kieu_cat: CatLeKieu;
-  di_tai_che: boolean;
   ghi_chu: string;
   so_con_mot_me: number;
   so_luong_cat_1: number;
@@ -359,7 +357,6 @@ export function computeCatLe(
       doLiThua: '',
       doDayMThua: '',
       doDaiMThua: '',
-      diTaiChe: false,
       tuCanTay: false,
       keptIdentical: true
     };
@@ -419,14 +416,16 @@ export function computeCatLe(
   const totalKgThua = coCanTay ? Math.max(0, kg1 - kg2 * pieces) : (kg1 * aThua) / a1;
 
   // Khổ còn lại = khổ nguồn − N*khổ cắt (xẻ khổ) / dài còn lại = dài nguồn − N*dài cắt (cắt tấm).
-  // Cắt dài trước: phần đuôi giữ khổ nguồn; sau đó hạ khổ tấm trung gian.
-  const wThua = kieuCat === 'cat_tam' || isCaHai ? w1 : kieuCat === 'xe_kho' ? Math.max(0, w1 - w2 * pieces) : Math.max(0, w1 - w2);
-  const lThua = kieuCat === 'cat_tam' ? Math.max(0, l1 - l2 * pieces) : isCaHai ? Math.max(0, l1 - l2) : l1;
-  const mDaiThua = round3(lThua);
+  // Hạ cả hai chiều:
+  // - Phần thừa 1 (dải dọc): khổ (w1 - w2) x m dài nguồn l1.
+  // - Phần thừa 2 (phần đuôi dôi ra của dải TP): khổ w2 x (l1 - l2).
+  const wThua = kieuCat === 'cat_tam' ? w1 : kieuCat === 'xe_kho' ? Math.max(0, w1 - w2 * pieces) : Math.max(0, w1 - w2);
+  const lThua = kieuCat === 'cat_tam' ? Math.max(0, l1 - l2 * pieces) : l1;
+  const mDaiThua = isCaHai || kieuCat === 'xe_kho' ? l1 : round3(Math.max(0, l1 - l2 * pieces));
   const aThua1 = isCaHai ? wThua * mDaiThua : aThua;
 
-  const wThua2 = isCaHai ? Math.max(0, w1 - w2) : 0;
-  const mDaiThua2 = isCaHai ? l2 : 0;
+  const wThua2 = isCaHai ? w2 : 0;
+  const mDaiThua2 = isCaHai ? round3(Math.max(0, l1 - l2)) : 0;
   const aThua2 = isCaHai ? wThua2 * mDaiThua2 : 0;
 
   const nhomVthh = String(options.nhomVthh ?? '').trim();
@@ -490,7 +489,6 @@ export function computeCatLe(
   const kgThua2 = conThua2
     ? round3(coCanTay && aThua > EPS ? (totalKgThua * aThua2) / aThua : (kg1 * aThua2) / a1)
     : 0;
-  const diTaiChe = false;
 
   return {
     kieuCat,
@@ -518,7 +516,6 @@ export function computeCatLe(
     doLiThua2: conThua2 ? mother.doLi : undefined,
     doDayMThua2: conThua2 ? doDayMThua2 : undefined,
     doDaiMThua2: conThua2 ? doDaiMThua2 : undefined,
-    diTaiChe,
     tuCanTay: coCanTay
   };
 }
@@ -734,7 +731,6 @@ export function buildCatLeSanPhamLine(args: {
           }
         : null,
     kieu_cat: computed.kieuCat,
-    di_tai_che: computed.diTaiChe,
     ghi_chu: String(args.ghiChu || '').trim(),
     so_con_mot_me: computed.pieces,
     so_luong_cat_1: Math.round(Number(args.qty) * computed.pieces * 1000) / 1000
@@ -900,7 +896,6 @@ export function normalizeCatLeSanPhamLine(raw: unknown): CatLeSanPhamLine | null
       san_pham_cat_2: cat2 && cat2.ten_sp ? cat2 : null,
       san_pham_cat_3: cat3 && cat3.ten_sp ? cat3 : null,
       kieu_cat: (catLeText(row.kieu_cat) || 'cat_tam') as CatLeKieu,
-      di_tai_che: Boolean(row.di_tai_che),
       ghi_chu: catLeText(row.ghi_chu),
       so_con_mot_me: pieces,
       so_luong_cat_1:
@@ -962,7 +957,6 @@ export function normalizeCatLeSanPhamLine(raw: unknown): CatLeSanPhamLine | null
       : null,
     san_pham_cat_3: null,
     kieu_cat: (catLeText(row.kieu_cat) || 'cat_tam') as CatLeKieu,
-    di_tai_che: Boolean(row.di_tai_che),
     ghi_chu: catLeText(row.ghi_chu),
     so_con_mot_me: piecesFlat,
     so_luong_cat_1:
@@ -1038,7 +1032,6 @@ function slipLineFromProduct(
 /** Bộ phiếu in của 1 lệnh.
  * Một phiếu xuất kho nguồn: SL nguồn đem cắt.
  * Nhập lại kho nguồn: SP cắt (SL = nguồn × N) + mọi phần còn lại (SL = SL nguồn).
- * Phiếu Kho tái chế chỉ còn khi lệnh cũ đã ghi `ma_phieu_nhap_tai_che`.
  * `preview`: vẫn dựng phiếu khi chưa có số phiếu (bản xem trước, chưa ghi kho).
  */
 export function buildCatLePrintSlips(lenh: {
@@ -1046,15 +1039,11 @@ export function buildCatLePrintSlips(lenh: {
   ngay_cat?: string | null;
   kho_nguon?: string | null;
   kho_dich?: string | null;
-  kho_tai_che?: string | null;
   nguoi_lap?: string | null;
   san_pham?: CatLeSanPhamLine[] | null;
   ma_phieu_xuat?: string | null;
   ma_phieu_nhap_tp?: string | null;
   ma_phieu_nhap_thua?: string | null;
-  ma_phieu_chuyen_tai_che?: string | null;
-  ma_phieu_xuat_tai_che?: string | null;
-  ma_phieu_nhap_tai_che?: string | null;
 }, options?: { preview?: boolean }): CatLePrintSlip[] {
   const preview = Boolean(options?.preview);
   const slipCode = (real: string | null | undefined): string => {
@@ -1076,7 +1065,6 @@ export function buildCatLePrintSlips(lenh: {
     return khoNguonMacDinh || inferKhoChinhTuNhom(nhom) || KHO_CAT_LE;
   };
   const khoDichCua = (khoNguon: string) => khoDichMacDinh || khoNguon;
-  const khoTaiChe = String(lenh.kho_tai_che || KHO_TAI_CHE);
   const maLenh = String(lenh.ma_lenh || '').trim();
   const slips: CatLePrintSlip[] = [];
   const groupByKho = (pick: (line: CatLeSanPhamLine) => string, source: CatLeSanPhamLine[]) => {
@@ -1090,8 +1078,7 @@ export function buildCatLePrintSlips(lenh: {
     return [...groups];
   };
   const splitCodes = (value: unknown) => String(value ?? '').split(',').map(part => part.trim()).filter(Boolean);
-  const conLai = lines.filter(line => (line.san_pham_cat_2 || line.san_pham_cat_3) && !line.di_tai_che);
-  const taiChe = lines.filter(line => (line.san_pham_cat_2 || line.san_pham_cat_3) && line.di_tai_che);
+  const conLai = lines.filter(line => (line.san_pham_cat_2 || line.san_pham_cat_3) );
   const maXuatCodes = splitCodes(lenh.ma_phieu_xuat);
   groupByKho(line => khoNguonCua(line), lines).forEach(([kho, groupLines], index) => {
     const maXuat = preview ? 'Chưa sinh' : maXuatCodes[index] || maXuatCodes.join(',');
@@ -1178,47 +1165,6 @@ export function buildCatLePrintSlips(lenh: {
       })
     });
   });
-  if (taiChe.length > 0 && (preview || lenh.ma_phieu_nhap_tai_che)) {
-    const ckLines = taiChe.flatMap(line => {
-      const out: CatLePrintLine[] = [];
-      if (line.san_pham_cat_2) {
-        out.push(
-          slipLineFromProduct(
-            line.san_pham_nguon.ma_sp,
-            line.san_pham_cat_2.ten_sp || '',
-            line.san_pham_nguon.don_vi,
-            line.san_pham_nguon.so_luong,
-            line.san_pham_cat_2.kg || 0
-          )
-        );
-      }
-      if (line.san_pham_cat_3) {
-        out.push(
-          slipLineFromProduct(
-            line.san_pham_nguon.ma_sp,
-            line.san_pham_cat_3.ten_sp || '',
-            line.san_pham_nguon.don_vi,
-            line.san_pham_nguon.so_luong,
-            line.san_pham_cat_3.kg || 0
-          )
-        );
-      }
-      return out;
-    });
-    const maNhapCk = slipCode(lenh.ma_phieu_nhap_tai_che);
-    if (maNhapCk) {
-      slips.push({
-        slipCode: maNhapCk,
-        slipType: 'nhap',
-        slipDate: ngay,
-        reason: `Cắt lẻ ${maLenh}`,
-        note: `Nhập ${khoTaiChe} — phần còn lại (phiếu cũ)`,
-        warehouseName: khoTaiChe,
-        createdBy: nguoi,
-        lines: ckLines
-      });
-    }
-  }
   return slips;
 }
 
