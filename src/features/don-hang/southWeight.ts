@@ -67,6 +67,28 @@ export function southScaledTlAndTotal(
   return { tl, total: truncateTo4Decimals(tl * quantity) };
 }
 
+/**
+ * TL/tấm + Tổng KG miền nam. Dài đúng độ dài tấm tiêu chuẩn → TL/tấm = Định mức tiêu chuẩn (kg) × hệ số,
+ * vì kg/1m danh mục đã cắt 4 số lẻ (7.9 / 5.8 → 1.3621; 1.3621 × 5.8 = 7.9001). Dài khác → kg/1m × Dài.
+ */
+export function southOrderTlAndTotal(input: {
+  kgPerMeter: number;
+  daiM: number;
+  quantity: number;
+  scale?: number;
+  standardKg?: unknown;
+  doDaiTamTieuChuan?: unknown;
+}): { tl: number; total: number } {
+  const scale = input.scale ?? 1;
+  const standardKg = parseSouthDinhMucKg(input.standardKg);
+  const standardLength = parsePercentInput(String(input.doDaiTamTieuChuan ?? ''));
+  if (standardKg !== null && standardLength > 0 && Math.abs(input.daiM - standardLength) < 1e-9) {
+    const tl = truncateTo4Decimals(standardKg * scale);
+    return { tl, total: truncateTo4Decimals(tl * input.quantity) };
+  }
+  return southScaledTlAndTotal(input.kgPerMeter, input.daiM, input.quantity, scale);
+}
+
 /** Thiếu độ dài tấm tiêu chuẩn: TL/tấm = Định mức tiêu chuẩn × hệ số (cắt 4 số lẻ); Tổng = TL/tấm × SL (cắt 4 số lẻ). */
 export function southFallbackTlAndTotal(
   dinhMucKg: unknown,

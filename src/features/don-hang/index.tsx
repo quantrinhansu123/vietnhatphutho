@@ -70,7 +70,7 @@ import {
   truncateTotalKg4,
   southDinhMucKgTotal,
   southOrderKgPerMeter,
-  southScaledTlAndTotal,
+  southOrderTlAndTotal,
   southFallbackTlAndTotal,
   southKhoScale,
   inferSpecsFromProductionName,
@@ -1204,16 +1204,26 @@ export function orderProductLinesToPayload(
       const southFallback = isSouthOrder && !southHasLength
         ? southFallbackTlAndTotal(effectiveDinhMucTieuChuanKg, quantity, southSpecScale)
         : null;
+      const southLengthWeight = isSouthOrder && southHasLength
+        ? southOrderTlAndTotal({
+            kgPerMeter: southKgPerMeter as number,
+            daiM,
+            quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : 0,
+            scale: southSpecScale,
+            standardKg: effectiveDinhMucTieuChuanKg,
+            doDaiTamTieuChuan: line.doDaiTamTieuChuan
+          })
+        : null;
       const southUnitTl = isSouthOrder
-        ? (southHasLength
-            ? kg4((southKgPerMeter as number) * daiM * southSpecScale)
+        ? (southLengthWeight
+            ? southLengthWeight.tl
             : (southFallback?.tl ?? (parseSouthDinhMucKg(effectiveDinhMucTieuChuanKg) !== null
                 ? kg4((parseSouthDinhMucKg(effectiveDinhMucTieuChuanKg) as number) * southSpecScale)
                 : null)))
         : null;
       const southScaledTotalKg = isSouthOrder && Number.isFinite(quantity) && quantity > 0
-        ? (southHasLength
-            ? southScaledTlAndTotal(southKgPerMeter as number, daiM, quantity, southSpecScale).total
+        ? (southLengthWeight
+            ? southLengthWeight.total
             : (southFallback?.total ?? null))
         : null;
       const dinhMucTotalKg = southScaledTotalKg ?? (
@@ -1384,7 +1394,13 @@ export function orderToForm(order: OrderRow): OrderFormState {
       const perMeter = southOrderKgPerMeter(line.dinhMucTieuChuanKg, null, null, line.doDaiTamTieuChuan);
       const daiM = parsePercentInput(String(line.daiM || ''));
       const expected = perMeter !== null && daiM > 0
-        ? southScaledTlAndTotal(perMeter, daiM, qty).total
+        ? southOrderTlAndTotal({
+            kgPerMeter: perMeter,
+            daiM,
+            quantity: qty,
+            standardKg: line.dinhMucTieuChuanKg,
+            doDaiTamTieuChuan: line.doDaiTamTieuChuan
+          }).total
         : southDinhMucKgTotal(line.dinhMucTieuChuanKg, qty);
       return expected !== null && !(Math.abs(stored - expected) <= 0.5);
     })(),
@@ -3023,7 +3039,14 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
                         : 1;
                       const southScaledTotal = isFormSouthOrder && southQty > 0
                         ? (kgPerStandardMeter !== null && southLengthM > 0
-                            ? southScaledTlAndTotal(kgPerStandardMeter, southLengthM, southQty, southFormScale).total
+                            ? southOrderTlAndTotal({
+                                kgPerMeter: kgPerStandardMeter,
+                                daiM: southLengthM,
+                                quantity: southQty,
+                                scale: southFormScale,
+                                standardKg: line.dinhMucTieuChuanKg,
+                                doDaiTamTieuChuan: line.doDaiTamTieuChuan
+                              }).total
                             : (southFallbackTlAndTotal(line.dinhMucTieuChuanKg, southQty, southFormScale)?.total ?? null))
                         : null;
                       const southDinhMucTotal = isFormSouthOrder

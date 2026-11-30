@@ -13,7 +13,8 @@ import {
   orderDuplicateDecimalText,
   southKgPerStandardMeter,
   southLengthScaledTotalKg,
-  southOrderKgPerMeter
+  southOrderKgPerMeter,
+  southOrderTlAndTotal
 } from '../../src/features/don-hang/southWeight';
 
 describe('don-hang — phần nghìn phẩy, thập phân chấm', () => {
@@ -46,6 +47,20 @@ describe('don-hang miền nam — kg/1m × dài × SL', () => {
     assert.equal(Math.abs((southOrderKgPerMeter('5.7', 9, 1, '10') ?? 0) - 0.57) < 1e-9, true);
     assert.equal(southOrderKgPerMeter('', 5.7, 1, '10'), 1);
     assert.equal(southOrderKgPerMeter('', '', 0.57, ''), 0.57);
+  });
+
+  it('Dài đúng độ dài tấm tiêu chuẩn thì TL/tấm = định mức kg, không lẻ do kg/1m đã cắt số', () => {
+    assert.deepEqual(
+      southOrderTlAndTotal({ kgPerMeter: 1.3621, daiM: 5.8, quantity: 10, standardKg: '7.9', doDaiTamTieuChuan: '5.8' }),
+      { tl: 7.9, total: 79 }
+    );
+  });
+
+  it('Dài khác độ dài tiêu chuẩn vẫn tính kg/1m × Dài', () => {
+    assert.deepEqual(
+      southOrderTlAndTotal({ kgPerMeter: 1.3621, daiM: 6, quantity: 10, standardKg: '7.9', doDaiTamTieuChuan: '5.8' }),
+      { tl: 8.1726, total: 81.726 }
+    );
   });
 });
 
