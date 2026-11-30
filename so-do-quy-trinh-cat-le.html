@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Minh Họa Chi Tiết Quy Trình Cắt Lẻ — Nhựa Việt Nhật Phú Thọ</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 14.5px;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 24px 16px 80px;
+    }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #0284c7 0%, #075985 100%);
+      color: #fff;
+      padding: 28px 24px;
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+      text-align: center;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.16);
+    }
+    .header h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    .header p {
+      margin: 0;
+      font-size: 14.5px;
+      opacity: 0.95;
+    }
+
+    /* Section Card */
+    .section-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+    .section-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0 0 16px;
+      color: var(--primary-dark);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 2px solid #e0f2fe;
+      padding-bottom: 10px;
+    }
+    .step-badge {
+      background: #0284c7;
+      color: #fff;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    /* Highlight Alerts */
+    .alert {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 14px 0;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .alert.info { background: #e0f2fe; color: #0369a1; border-left: 4px solid #0284c7; }
+    .alert.warn { background: var(--warn-bg); color: var(--warn); border-left: 4px solid #f59e0b; }
+    .alert.success { background: var(--success-bg); color: var(--success); border-left: 4px solid #16a34a; }
+    .alert.danger { background: var(--danger-bg); color: var(--danger); border-left: 4px solid #ef4444; }
+
+    /* SVG Containers */
+    .svg-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 12px;
+      margin: 16px 0;
+      text-align: center;
+      overflow-x: auto;
+    }
+    .svg-box svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    /* Explanation Grid */
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .detail-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .detail-card h4 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .detail-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: #475569;
+    }
+
+    /* Calculator simple */
+    .calc-box {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-radius: 10px;
+      padding: 18px;
+      margin-top: 16px;
+    }
+    .calc-inputs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .calc-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .calc-group label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #166534;
+    }
+    .calc-group input {
+      padding: 7px 10px;
+      border: 1px solid #86efac;
+      border-radius: 6px;
+      background: #fff;
+      font-size: 13.5px;
+    }
+    .calc-btn {
+      background: #16a34a;
+      color: #fff;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .calc-btn:hover { background: #15803d; }
+    .calc-output {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px dashed #86efac;
+    }
+
+    /* Table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      text-align: left;
+    }
+    th {
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 600;
+    }
+    tr:nth-child(even) { background: #fafafa; }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 30px;
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>HÌNH VẼ MINH HỌA QUY TRÌNH CẮT LẺ</h1>
+    <p>Giải thích trực quan từng bước: 4 vai trò, nhánh thiếu hàng, kỹ thuật cắt 2 bước, duyệt ghi kho</p>
+  </div>
+
+  <!-- PHẦN 1: 4 VAI TRÒ VÀ CÁCH PHỐI HỢP -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">1</span>
+      Hình Vẽ Minh Họa: 4 Vai Trò Và Dòng Chảy Công Việc
+    </div>
+    <p>Quy trình vận hành nhịp nhàng giữa 4 bộ phận, mỗi người giữ một trách nhiệm rõ ràng:</p>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 900 240" width="100%" height="240" xmlns="http://www.w3.org/2000/svg">
+        <!-- Background Lane -->
+        <rect x="10" y="10" width="880" height="220" rx="12" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+
+        <!-- 1. Kinh doanh -->
+        <g transform="translate(30, 30)">
+          <rect width="180" height="180" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <circle cx="90" cy="50" r="26" fill="#0284c7"/>
+          <text x="90" y="58" font-size="24" text-anchor="middle" fill="#ffffff">💼</text>
+          <text x="90" y="98" font-size="15" font-weight="bold" text-anchor="middle" fill="#0369a1">KINH DOANH</text>
+          <text x="90" y="122" font-size="12" text-anchor="middle" fill="#334155">• Tiếp nhận đơn lẻ</text>
+          <text x="90" y="142" font-size="12" text-anchor="middle" fill="#334155">• Tạo Đơn cắt lẻ</text>
+          <text x="90" y="162" font-size="12" text-anchor="middle" fill="#334155">• Tạo Lệnh xuất hàng</text>
+        </g>
+
+        <!-- Arrow 1 -> 2 -->
+        <path d="M 220 120 L 255 120" stroke="#0284c7" stroke-width="3" marker-end="url(#arrow)" fill="none"/>
+        <text x="238" y="110" font-size="11" font-weight="bold" text-anchor="middle" fill="#0284c7">Gửi đơn</text>
+
+        <!-- 2. Kho / Tổ cắt -->
+        <g transform="translate(265, 30)">
+          <rect width="180" height="180" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          <circle cx="90" cy="50" r="26" fill="#16a34a"/>
+          <text x="90" y="58" font-size="24" text-anchor="middle" fill="#ffffff">📦</text>
+          <text x="90" y="98" font-size="15" font-weight="bold" text-anchor="middle" fill="#15803d">KHO / TỔ CẮT</text>
+          <text x="90" y="122" font-size="12" text-anchor="middle" fill="#334155">• Kiểm tra tồn tấm</text>
+          <text x="90" y="142" font-size="12" text-anchor="middle" fill="#334155">• Cắt: Dài trước, Rộng sau</text>
+          <text x="90" y="162" font-size="12" text-anchor="middle" fill="#334155">• Cân đo, dán tem mã</text>
+        </g>
+
+        <!-- Arrow 2 -> 3 -->
+        <path d="M 455 120 L 490 120" stroke="#16a34a" stroke-width="3" marker-end="url(#arrow)" fill="none"/>
+        <text x="473" y="110" font-size="11" font-weight="bold" text-anchor="middle" fill="#16a34a">Chờ duyệt</text>
+
+        <!-- 3. Người duyệt -->
+        <g transform="translate(500, 30)">
+          <rect width="180" height="180" rx="10" fill="#f3e8ff" stroke="#9333ea" stroke-width="2"/>
+          <circle cx="90" cy="50" r="26" fill="#9333ea"/>
+          <text x="90" y="58" font-size="24" text-anchor="middle" fill="#ffffff">🛡️</text>
+          <text x="90" y="98" font-size="15" font-weight="bold" text-anchor="middle" fill="#7e22ce">NGƯỜI DUYỆT</text>
+          <text x="90" y="122" font-size="12" text-anchor="middle" fill="#334155">• Soát số đo & cân nặng</text>
+          <text x="90" y="142" font-size="12" text-anchor="middle" fill="#334155">• Bấm nút "DUYỆT"</text>
+          <text x="90" y="162" font-size="12" text-anchor="middle" fill="#334155">• Hệ thống tự động ghi kho</text>
+        </g>
+
+        <!-- Arrow 2 <-> 4 (Xưởng) -->
+        <g transform="translate(735, 30)">
+          <rect width="135" height="180" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+          <circle cx="67" cy="50" r="26" fill="#d97706"/>
+          <text x="67" y="58" font-size="24" text-anchor="middle" fill="#ffffff">⚙️</text>
+          <text x="67" y="98" font-size="14" font-weight="bold" text-anchor="middle" fill="#b45309">XƯỞNG SX</text>
+          <text x="67" y="122" font-size="11" text-anchor="middle" fill="#334155">Khi kho thiếu:</text>
+          <text x="67" y="142" font-size="11" text-anchor="middle" fill="#334155">Xưởng duyệt chạy</text>
+          <text x="67" y="162" font-size="11" text-anchor="middle" fill="#334155">nhập bù tấm nguyên</text>
+        </g>
+
+        <!-- Curved arrows for Xưởng -->
+        <path d="M 120 30 Q 120 15 440 15 Q 780 15 780 30" stroke="#d97706" stroke-width="2" stroke-dasharray="4" fill="none"/>
+        <text x="440" y="12" font-size="10.5" font-weight="bold" fill="#b45309" text-anchor="middle">Thiếu hàng $\to$ Kinh doanh gửi Phiếu đặt SX</text>
+
+        <!-- Marker definition -->
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 8 5 L 0 9 z" fill="#0284c7" />
+          </marker>
+        </defs>
+      </svg>
+    </div>
+  </div>
+
+  <!-- PHẦN 2: HÌNH VẼ NHÁNH THIẾU HÀNG -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">2</span>
+      Hình Vẽ Minh Họa: Xử Lý Nhánh Thiếu Hàng (Phiếu Đặt Sản Xuất)
+    </div>
+    <p>Khi kho kiểm tra thấy không có tấm nguồn hoặc phần thừa phù hợp, quy trình rẽ nhánh như sau:</p>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 960 320" width="100%" style="max-height:340px" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+        <defs>
+          <marker id="th-arrow-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#64748b"/>
+          </marker>
+          <marker id="th-arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#0284c7"/>
+          </marker>
+          <marker id="th-arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#16a34a"/>
+          </marker>
+          <marker id="th-arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#ef4444"/>
+          </marker>
+        </defs>
+
+        <rect width="960" height="320" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+
+        <!-- 1. Kho kiểm tra tồn -->
+        <g transform="translate(24, 118)">
+          <rect width="168" height="78" rx="10" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/>
+          <text x="84" y="32" font-size="13" font-weight="800" fill="#1e293b" text-anchor="middle">Kho kiểm tra tồn</text>
+          <text x="84" y="56" font-size="12" font-weight="700" fill="#dc2626" text-anchor="middle">Hết tấm nguồn!</text>
+        </g>
+
+        <!-- Báo thiếu -->
+        <path d="M 192 157 L 248 157" stroke="#64748b" stroke-width="2.5" fill="none" marker-end="url(#th-arrow-grey)"/>
+        <text x="220" y="148" font-size="11" font-weight="700" fill="#64748b" text-anchor="middle">Báo thiếu</text>
+
+        <!-- 2. Tạo Phiếu Đặt SX (trước khi xưởng xác nhận) -->
+        <g transform="translate(252, 110)">
+          <rect width="188" height="94" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="94" y="30" font-size="13" font-weight="800" fill="#0369a1" text-anchor="middle">Tạo Phiếu Đặt SX</text>
+          <text x="94" y="52" font-size="11.5" fill="#0369a1" text-anchor="middle">Gắn mã đơn cắt lẻ gốc</text>
+          <text x="94" y="74" font-size="11" font-weight="700" fill="#0c4a6e" text-anchor="middle">(Không tạo đơn mới)</text>
+        </g>
+
+        <!-- Tới quyết định xưởng -->
+        <path d="M 440 157 L 486 157" stroke="#0284c7" stroke-width="2.5" fill="none" marker-end="url(#th-arrow-blue)"/>
+        <text x="463" y="146" font-size="11" font-weight="700" fill="#0284c7" text-anchor="middle">Gửi xưởng</text>
+
+        <!-- 3. Diamond: Xưởng xác nhận (rộng hơn để chứa chữ) -->
+        <polygon points="568,82 648,157 568,232 488,157" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+        <text x="568" y="146" font-size="12" font-weight="800" fill="#b45309" text-anchor="middle">Xưởng xác nhận</text>
+        <text x="568" y="166" font-size="12" font-weight="800" fill="#b45309" text-anchor="middle">làm được?</text>
+
+        <!-- NHÁNH KHÔNG (lên trên) -->
+        <path d="M 568 82 L 568 48" stroke="#ef4444" stroke-width="2.2" fill="none" marker-end="url(#th-arrow-red)"/>
+        <text x="582" y="68" font-size="11" font-weight="700" fill="#dc2626">Không</text>
+        <g transform="translate(438, 4)">
+          <rect width="260" height="40" rx="8" fill="#fee2e2" stroke="#ef4444" stroke-width="1.8"/>
+          <text x="130" y="26" font-size="12" font-weight="800" fill="#991b1b" text-anchor="middle">Kinh doanh báo khách hủy / hẹn lại</text>
+        </g>
+
+        <!-- NHÁNH CÓ (sang phải) -->
+        <path d="M 648 157 L 698 157" stroke="#16a34a" stroke-width="2.5" fill="none" marker-end="url(#th-arrow-green)"/>
+        <text x="673" y="146" font-size="11" font-weight="700" fill="#16a34a" text-anchor="middle">Đồng ý</text>
+
+        <!-- 4. Xưởng chạy máy / nhập kho -->
+        <g transform="translate(702, 110)">
+          <rect width="232" height="94" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          <text x="116" y="34" font-size="13" font-weight="800" fill="#15803d" text-anchor="middle">Xưởng chạy máy</text>
+          <text x="116" y="56" font-size="12" fill="#166534" text-anchor="middle">Nhập tấm nguyên về kho</text>
+          <text x="116" y="78" font-size="11" font-weight="700" fill="#14532d" text-anchor="middle">Phiếu đặt SX: hoàn thành</text>
+        </g>
+
+        <!-- Vòng về kho -->
+        <path d="M 818 204 L 818 278 L 108 278 L 108 196" stroke="#16a34a" stroke-width="2.4" stroke-dasharray="6 5" fill="none" marker-end="url(#th-arrow-green)"/>
+        <text x="460" y="268" font-size="12.5" font-weight="800" fill="#15803d" text-anchor="middle">Hàng đã có trong kho → Kho tiến hành rút ra cắt</text>
+      </svg>
+    </div>
+
+    <div class="alert warn">
+      <b>Lưu ý mấu chốt:</b> Phiếu đặt sản xuất bắt buộc phải gắn trực tiếp vào mã Đơn cắt lẻ ban đầu. <b>Không tạo thêm Đơn cắt lẻ mới</b>, nếu không bộ phận kế toán và kinh doanh sẽ bị tính thành 2 đơn đặt hàng khác nhau!
+    </div>
+  </div>
+
+  <!-- PHẦN 3: HÌNH VẼ CƠ HỌC CẮT 2 BƯỚC (QUAN TRỌNG NHẤT) -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">3</span>
+      Hình Vẽ Cơ Học: Tại Sao Bắt Buộc Cắt Dài Trước, Hạ Khổ Sau?
+    </div>
+    <p>Đây là nguyên lý cơ học và kinh tế sống còn của xưởng cắt lẻ nhựa. Hãy xem hình vẽ chi tiết 2 nhát cắt:</p>
+
+    <!-- Hình vẽ tấm nhựa và 2 nhát cắt -->
+    <div class="svg-box">
+      <div style="font-weight: 700; color: #0369a1; margin-bottom: 12px; font-size: 15px;">
+        MINH HỌA VẬT LÝ 2 NHÁT CẮT TRÊN TẤM NHỰA NGUYÊN BẢN (2.1m &times; 6.0m)
+      </div>
+
+      <svg viewBox="0 0 860 460" width="100%" height="460" xmlns="http://www.w3.org/2000/svg">
+        <!-- Background Sheet Frame -->
+        <rect x="50" y="30" width="760" height="340" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="2" stroke-dasharray="3"/>
+
+        <!-- Ruler Top: Chiều dài L = 6m -->
+        <line x1="50" y1="15" x2="810" y2="15" stroke="#0f172a" stroke-width="2"/>
+        <line x1="50" y1="10" x2="50" y2="20" stroke="#0f172a" stroke-width="2"/>
+        <line x1="810" y1="10" x2="810" y2="20" stroke="#0f172a" stroke-width="2"/>
+        <text x="430" y="10" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle">Tổng chiều dài tấm nguồn L = 6.0 mét</text>
+
+        <!-- Ruler Left: Khổ W = 2.1m -->
+        <line x1="30" y1="30" x2="30" y2="370" stroke="#0f172a" stroke-width="2"/>
+        <line x1="25" y1="30" x2="35" y2="30" stroke="#0f172a" stroke-width="2"/>
+        <line x1="25" y1="370" x2="35" y2="370" stroke="#0f172a" stroke-width="2"/>
+        <text x="20" y="205" font-size="13" font-weight="bold" fill="#0f172a" text-anchor="middle" transform="rotate(-90 20 205)">Khổ chuẩn W = 2.1 mét</text>
+
+        <!-- NHÁT CẮT 1: Đường cắt ngang (Cắt dài) -->
+        <!-- Khu vực tấm trung gian bên trái (dài 4m) -->
+        <rect x="50" y="30" width="500" height="340" fill="#bae6fd" opacity="0.4"/>
+        <!-- Khu vực đuôi thừa bên phải (dài 2m) -->
+        <rect x="550" y="30" width="260" height="340" fill="#fef08a" opacity="0.75" stroke="#ca8a04" stroke-width="2"/>
+
+        <!-- Đường dao 1 (Cắt dài ngang) -->
+        <line x1="550" y1="20" x2="550" y2="380" stroke="#dc2626" stroke-width="3.5" stroke-dasharray="6,4"/>
+        <rect x="510" y="180" width="80" height="28" rx="4" fill="#dc2626"/>
+        <text x="550" y="199" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">✂️ DAO 1</text>
+        <text x="550" y="405" font-size="12" font-weight="bold" fill="#dc2626" text-anchor="middle">NHÁT 1: CẮT THEO CHIỀU DÀI</text>
+        <text x="550" y="423" font-size="11" fill="#475569" text-anchor="middle">(Cắt đứt tại vị trí l = 4.0m, giữ nguyên khổ W = 2.1m)</text>
+
+        <!-- Chú thích Phần đuôi thừa -->
+        <text x="680" y="180" font-size="15" font-weight="bold" fill="#854d0e" text-anchor="middle">PHẦN THỪA 1: ĐUÔI DÀI</text>
+        <text x="680" y="205" font-size="13" font-weight="bold" fill="#854d0e" text-anchor="middle">Khổ 2.1m &times; Dài 2.0m</text>
+        <text x="680" y="230" font-size="11.5" fill="#a16207" text-anchor="middle">⭐ Khổ chuẩn nguyên vẹn 2.1m!</text>
+        <text x="680" y="248" font-size="11" fill="#a16207" text-anchor="middle">Cực kỳ dễ bán hoặc cắt đơn sau</text>
+
+        <!-- NHÁT CẮT 2: Đường dao xẻ dọc (Hạ khổ tấm trung gian) -->
+        <!-- Vùng thành phẩm khách cần: Rộng 1.0m (cao 160px), dài 4m (rộng 500px) -->
+        <rect x="50" y="30" width="500" height="160" fill="#bbf7d0" stroke="#16a34a" stroke-width="2.5"/>
+        <text x="300" y="100" font-size="17" font-weight="bold" fill="#15803d" text-anchor="middle">🎯 TẤM THÀNH PHẨM GIAO KHÁCH</text>
+        <text x="300" y="125" font-size="14" font-weight="bold" fill="#15803d" text-anchor="middle">Khổ 1.0 mét &times; Chiều dài 4.0 mét</text>
+        <text x="300" y="145" font-size="12" fill="#166534" text-anchor="middle">Diện tích: 4.0 m² | Cân nặng: 8.0 kg (Đúng y đơn khách!)</text>
+
+        <!-- Đường dao 2 (Xẻ dọc hạ khổ) -->
+        <line x1="40" y1="190" x2="560" y2="190" stroke="#f97316" stroke-width="3.5" stroke-dasharray="6,4"/>
+        <rect x="260" y="176" width="80" height="28" rx="4" fill="#f97316"/>
+        <text x="300" y="195" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">✂️ DAO 2</text>
+        <text x="300" y="445" font-size="12" font-weight="bold" fill="#ea580c" text-anchor="middle">NHÁT 2: XẺ DỌC HẠ KHỔ TẤM TRUNG GIAN (từ 2.1m xuống 1.0m)</text>
+
+        <!-- Vùng Phần thừa 2: Biên rộng -->
+        <rect x="50" y="190" width="500" height="180" fill="#fed7aa" opacity="0.8" stroke="#f97316" stroke-width="2"/>
+        <text x="300" y="270" font-size="14" font-weight="bold" fill="#9a3412" text-anchor="middle">PHẦN THỪA 2: BIÊN RỘNG (1.1m &times; 4.0m)</text>
+        <text x="300" y="292" font-size="11.5" fill="#7c2d12" text-anchor="middle">Diện tích: 4.4 m² | Cân nặng: 8.8 kg</text>
+        <text x="300" y="310" font-size="11" fill="#7c2d12" text-anchor="middle">Cất kho cắt lẻ để tận dụng cho đơn nhỏ</text>
+      </svg>
+    </div>
+
+    <!-- Bảng so sánh 2 cách cắt -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px;">
+      <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px; padding: 14px;">
+        <h4 style="margin: 0 0 6px; color: #166534; font-size: 15px;">✅ CẮT DÀI TRƯỚC (CHUẨN KỸ THUẬT)</h4>
+        <ul style="margin: 0; padding-left: 18px; font-size: 13.5px; color: #1e293b;">
+          <li><b>Dễ thao tác:</b> Dao cắt ngang tấm phẳng rất nhanh, vết cắt vuông vắn không bị méo.</li>
+          <li><b>Phần đuôi thừa giữ nguyên khổ chuẩn 2.1m:</b> Dễ lưu kho, bất kỳ khách nào cần tấm ngắn nguyên khổ đều bán được ngay, hoặc làm phôi chuẩn cho đơn sau.</li>
+          <li><b>Bảo toàn 100% giá trị vật tư</b>, không làm mất phế liệu.</li>
+        </ul>
+      </div>
+
+      <div style="background: #fef2f2; border: 1.5px solid #fca5a5; border-radius: 8px; padding: 14px;">
+        <h4 style="margin: 0 0 6px; color: #991b1b; font-size: 15px;">❌ XẺ DỌC (HẠ KHỔ) TRƯỚC (SAI LẦM)</h4>
+        <ul style="margin: 0; padding-left: 18px; font-size: 13.5px; color: #1e293b;">
+          <li><b>Rất khó làm:</b> Xẻ dọc một cuộn dài cả 6m đến 30m cực kỳ khó giữ thẳng, dễ trượt dao làm méo tấm.</li>
+          <li><b>Thất thoát nặng nề:</b> Sinh ra một dải phoi thừa hẹp chạy dài suốt 6 mét (1.1m &times; 6m). Dải này rất vướng víu, không ai mua tấm dài mà hẹp, cuối cùng phải đem bán phế liệu giá rẻ!</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Minh họa phần thừa < 2m và màu trà -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px;">
+      <div class="alert info" style="margin: 0;">
+        <b>📏 Quy tắc phần thừa dưới 2 mét (Cập nhật 30/11/2026):</b><br>
+        Nếu phần thừa cắt ra có chiều dài dưới 2m, vẫn <b>GIỮ LẠI TẠI KHO CẮT LẺ</b>, dán tem mã mới để sau này cắt đơn mẫu hoặc đơn nhỏ cho khách. <b>Không vứt đi, không chuyển kho tái chế</b>.
+      </div>
+      <div class="alert warn" style="margin: 0;">
+        <b>🍵 Quy tắc kiểm tra Màu Trà:</b><br>
+        Màu trà có độ trong đặc thù. Trước khi đặt dao cắt, thợ cắt bắt buộc phải lấy <b>mẫu chuẩn của khách</b> so trực tiếp bằng mắt với tấm nhựa. Nếu trùng màu mới được phép cắt.
+      </div>
+    </div>
+
+    <!-- Bảng tính tự động minh họa -->
+    <div class="calc-box">
+      <div style="font-weight: bold; color: #166534; margin-bottom: 8px;">
+        🧮 Thử Nhập Kích Thước Để Xem Kết Quả Phân Tách 2 Nhát Cắt:
+      </div>
+      <div class="calc-inputs">
+        <div class="calc-group">
+          <label>Khổ gốc W (m)</label>
+          <input type="number" id="v_W" value="2.1" step="0.1">
+        </div>
+        <div class="calc-group">
+          <label>Dài gốc L (m)</label>
+          <input type="number" id="v_L" value="6.0" step="0.1">
+        </div>
+        <div class="calc-group">
+          <label>Tổng cân K (kg)</label>
+          <input type="number" id="v_K" value="25.2" step="0.1">
+        </div>
+        <div class="calc-group">
+          <label>Khổ cắt w (m)</label>
+          <input type="number" id="v_w" value="1.0" step="0.1">
+        </div>
+        <div class="calc-group">
+          <label>Dài cắt l (m)</label>
+          <input type="number" id="v_l" value="4.0" step="0.1">
+        </div>
+      </div>
+      <button class="calc-btn" onclick="tinhPhanTach()">Xem Chi Tiết Từng Miếng Sau Cắt</button>
+      <div id="out_tinh" class="calc-output"></div>
+    </div>
+  </div>
+
+  <!-- PHẦN 4: HÌNH VẼ DUYỆT LỆNH VÀ GHI SỔ KHO -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">4</span>
+      Hình Vẽ Minh Họa: Khi Bấm "DUYỆT" — Hệ Thống Tự Động Làm Gì?
+    </div>
+    <p>Sau khi thợ cắt xong và cân đo đối chiếu chuẩn xác, Người duyệt bấm nút <b>DUYỆT LỆNH</b>. Hệ thống tự động làm toàn bộ việc trừ/cộng kho:</p>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 920 300" width="100%" style="max-height:320px" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+        <defs>
+          <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#ef4444"/>
+          </marker>
+          <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#16a34a"/>
+          </marker>
+          <marker id="arrow-yellow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#ca8a04"/>
+          </marker>
+          <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#64748b"/>
+          </marker>
+        </defs>
+
+        <rect width="920" height="300" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+
+        <!-- Nút bấm Duyệt (trái) -->
+        <g transform="translate(28, 100)">
+          <rect width="168" height="100" rx="12" fill="#9333ea" stroke="#7e22ce" stroke-width="2"/>
+          <text x="84" y="38" font-size="13" font-weight="700" fill="#f3e8ff" text-anchor="middle">NGƯỜI DUYỆT</text>
+          <text x="84" y="62" font-size="15" font-weight="800" fill="#ffffff" text-anchor="middle">Bấm</text>
+          <text x="84" y="84" font-size="15" font-weight="800" fill="#ffffff" text-anchor="middle">"DUYỆT LỆNH"</text>
+        </g>
+
+        <!-- 3 mũi tên phân nhánh -->
+        <path d="M 196 125 L 280 62 L 348 62" stroke="#ef4444" stroke-width="2.5" fill="none" marker-end="url(#arrow-red)"/>
+        <path d="M 196 150 L 348 150" stroke="#16a34a" stroke-width="2.5" fill="none" marker-end="url(#arrow-green)"/>
+        <path d="M 196 175 L 280 238 L 348 238" stroke="#ca8a04" stroke-width="2.5" fill="none" marker-end="url(#arrow-yellow)"/>
+
+        <!-- 1. Xuất kho -->
+        <g transform="translate(352, 28)">
+          <rect width="300" height="68" rx="10" fill="#fee2e2" stroke="#ef4444" stroke-width="1.8"/>
+          <text x="150" y="28" font-size="14" font-weight="800" fill="#991b1b" text-anchor="middle">1. TỰ ĐỘNG XUẤT KHO</text>
+          <text x="150" y="50" font-size="12" fill="#7f1d1d" text-anchor="middle">Trừ 1 tấm nguồn nguyên bản khỏi kho</text>
+        </g>
+
+        <!-- 2. Nhập thành phẩm -->
+        <g transform="translate(352, 116)">
+          <rect width="300" height="68" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
+          <text x="150" y="28" font-size="14" font-weight="800" fill="#15803d" text-anchor="middle">2. TỰ ĐỘNG NHẬP THÀNH PHẨM</text>
+          <text x="150" y="50" font-size="12" fill="#14532d" text-anchor="middle">Cộng tấm giao khách vào kho để xuất bán</text>
+        </g>
+
+        <!-- 3. Nhập phần thừa -->
+        <g transform="translate(352, 204)">
+          <rect width="300" height="68" rx="10" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.8"/>
+          <text x="150" y="28" font-size="14" font-weight="800" fill="#854d0e" text-anchor="middle">3. TỰ ĐỘNG NHẬP PHẦN THỪA</text>
+          <text x="150" y="50" font-size="12" fill="#713f12" text-anchor="middle">Cộng đuôi thừa &amp; biên thừa vào Kho cắt lẻ</text>
+        </g>
+
+        <!-- Mũi tên sang khóa (từ hộp giữa) -->
+        <path d="M 652 150 L 698 150" stroke="#64748b" stroke-width="2.2" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow-gray)"/>
+
+        <!-- Khóa lệnh cứng (phải) -->
+        <g transform="translate(708, 90)">
+          <rect width="186" height="120" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+          <circle cx="93" cy="36" r="16" fill="#e2e8f0" stroke="#64748b" stroke-width="1.5"/>
+          <path d="M 93 24 v 10" stroke="#475569" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <rect x="82" y="32" width="22" height="16" rx="3" fill="#475569"/>
+          <text x="93" y="72" font-size="14" font-weight="800" fill="#0f172a" text-anchor="middle">KHÓA LỆNH CỨNG</text>
+          <text x="93" y="94" font-size="12" fill="#475569" text-anchor="middle">Không cho sửa / xóa</text>
+          <text x="93" y="112" font-size="11" fill="#64748b" text-anchor="middle">Trạng thái: ĐÃ DUYỆT</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="alert success">
+      🔒 <b>Bảo mật số liệu kho:</b> Khi đã Duyệt, toàn bộ số liệu được chốt sổ. Bất kỳ ai (kể cả người lập) cũng không được tự ý sửa hay xóa số cân, số mét trên phần mềm.
+    </div>
+  </div>
+
+  <!-- PHẦN 5: BẢNG CÂU HỎI MỞ CẦN THỐNG NHẤT -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">5</span>
+      Tóm Tắt 5 Điểm Chưa Chốt Cần Thống Nhất Nội Bộ
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 45px;">STT</th>
+          <th style="width: 220px;">Vấn đề</th>
+          <th>Thực trạng & Hướng đề xuất giải quyết</th>
+          <th style="width: 160px;">Ai cần duyệt?</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td><b>Phiếu đặt sản xuất</b></td>
+          <td>Hiện tại viết tay ngoài xưởng. Đề xuất: Làm nút gửi phiếu trực tiếp từ màn hình đơn cắt lẻ sang máy anh Văn.</td>
+          <td>Phòng Kỹ thuật & anh Văn</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td><b>Ưu tiên chọn tấm nào cắt?</b></td>
+          <td>Đề xuất: Ưu tiên nhặt phần thừa vừa đủ kích thước trước; nếu không có mới lấy tấm nguyên mới nhập.</td>
+          <td>Thủ kho & Kế toán trưởng</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td><b>Phần thừa cất vào kho nào?</b></td>
+          <td>Đề xuất: Tấm giao khách cất theo kho sản phẩm để xuất bán; Toàn bộ phần thừa gom chung về <b>Kho cắt lẻ</b> để quản lý phôi.</td>
+          <td>Kế toán kho & Quản đốc xưởng</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td><b>Nếu cắt sai sau khi đã duyệt?</b></td>
+          <td>Lệnh đã duyệt bị khóa cứng. Đề xuất: Phải có Phiếu điều chỉnh kho có chữ ký Kế toán trưởng mới được chỉnh.</td>
+          <td>Kế toán trưởng & Ban Giám đốc</td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td><b>Ai được quyền bấm Duyệt?</b></td>
+          <td>Đề xuất: Chỉ Quản lý kho hoặc Kế toán mới được phân quyền bấm Duyệt; thợ cắt và kinh doanh chỉ lập lệnh nháp.</td>
+          <td>HCNS & Ban Giám đốc</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    Nhà máy Nhựa Việt Nhật Phú Thọ &bull; Tài liệu minh họa quy trình cắt lẻ chi tiết trực quan &bull; 30/11/2026
+  </div>
+
+</div>
+
+<script>
+  function tinhPhanTach() {
+    const W = parseFloat(document.getElementById('v_W').value) || 0;
+    const L = parseFloat(document.getElementById('v_L').value) || 0;
+    const K = parseFloat(document.getElementById('v_K').value) || 0;
+    const w = parseFloat(document.getElementById('v_w').value) || 0;
+    const l = parseFloat(document.getElementById('v_l').value) || 0;
+
+    if (w > W || l > L) {
+      document.getElementById('out_tinh').innerHTML = `
+        <div style="color: #b91c1c; font-weight: 700;">❌ Lỗi: Kích thước cần cắt (${w}m &times; ${l}m) không được vượt quá kích thước tấm gốc (${W}m &times; ${L}m)!</div>
+      `;
+      return;
+    }
+
+    const S = W * L;
+    const dinh_muc = S > 0 ? (K / S) : 0;
+
+    const S_tp = w * l;
+    const kg_tp = S_tp * dinh_muc;
+
+    const S_duoi = W * (L - l);
+    const kg_duoi = S_duoi * dinh_muc;
+
+    const S_bien = (W - w) * l;
+    const kg_bien = S_bien * dinh_muc;
+
+    const duoi_ngan = (L - l) > 0 && (L - l) < 2.0;
+
+    document.getElementById('out_tinh').innerHTML = `
+      <div style="font-weight: 700; color: #166534; margin-bottom: 8px;">
+        📊 KẾT QUẢ PHÂN TÁCH SAU 2 NHÁT CẮT (Định mức: ${dinh_muc.toFixed(2)} kg/m²):
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Miếng</th>
+            <th>Quy cách kích thước</th>
+            <th>Diện tích</th>
+            <th>Cân nặng</th>
+            <th>Đường dao sinh ra</th>
+            <th>Xử lý thực tế</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style="background: #dcfce7; font-weight: 700;">
+            <td>🟢 1. Tấm giao khách</td>
+            <td>Khổ ${w.toFixed(2)}m &times; Dài ${l.toFixed(2)}m</td>
+            <td>${S_tp.toFixed(2)} m²</td>
+            <td>${kg_tp.toFixed(2)} kg</td>
+            <td>Nhát 1 (Dài) + Nhát 2 (Hạ khổ)</td>
+            <td>Đóng gói giao khách</td>
+          </tr>
+          <tr style="background: #fef08a;">
+            <td>🟡 2. Đuôi thừa (Phần 1)</td>
+            <td>Khổ ${W.toFixed(2)}m &times; Dài ${(L - l).toFixed(2)}m</td>
+            <td>${S_duoi.toFixed(2)} m²</td>
+            <td>${kg_duoi.toFixed(2)} kg</td>
+            <td>Nhát 1 (Cắt ngang chiều dài)</td>
+            <td>${(L - l) === 0 ? 'Không thừa' : `Giữ nguyên khổ chuẩn ${W}m! Cất kho dùng tiếp ${duoi_ngan ? '(Dưới 2m cất Kho cắt lẻ)' : ''}`}</td>
+          </tr>
+          <tr style="background: #fed7aa;">
+            <td>🟠 3. Biên thừa (Phần 2)</td>
+            <td>Khổ ${(W - w).toFixed(2)}m &times; Dài ${l.toFixed(2)}m</td>
+            <td>${S_bien.toFixed(2)} m²</td>
+            <td>${kg_bien.toFixed(2)} kg</td>
+            <td>Nhát 2 (Xẻ dọc hạ khổ)</td>
+            <td>${(W - w) === 0 ? 'Không thừa' : 'Cất kho cắt lẻ để tận dụng'}</td>
+          </tr>
+          <tr style="font-weight: 700; background: #e2e8f0;">
+            <td>TỔNG CỘNG SAU CẮT</td>
+            <td>Bằng tấm ban đầu</td>
+            <td>${(S_tp + S_duoi + S_bien).toFixed(2)} / ${S.toFixed(2)} m²</td>
+            <td>${(kg_tp + kg_duoi + kg_bien).toFixed(2)} / ${K.toFixed(2)} kg</td>
+            <td>—</td>
+            <td>✅ Khớp 100% diện tích và số cân ban đầu!</td>
+          </tr>
+        </tbody>
+      </table>
+    `;
+  }
+
+  window.addEventListener('DOMContentLoaded', tinhPhanTach);
+</script>
+
+</body>
+</html>

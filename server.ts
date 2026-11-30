@@ -19942,7 +19942,7 @@ async function loadKiemKhoLiveTongHopForDot(
       );
       if (bangResult.error) {
         return res.status(500).json({
-          error: `Không thể tải bảng cắt lẻ. ${bangResult.error.message} (chạy supabase-bang-cat-le.sql trên Supabase)`
+          error: `Không thể tải bảng cắt lẻ. ${bangResult.error.message}${isMissingTableError(bangResult.error) ? " Nếu bảng đã tồn tại, chạy NOTIFY pgrst, 'reload schema'; trong SQL Editor. Nếu chưa có bảng, chạy supabase-bang-cat-le.sql." : ''}`
         });
       }
       const slipColumns = 'ma_sp, ten_sp, ma_npl, ten_npl, ten_nvl_sx, don_vi, so_luong, so_m2, trong_luong_kg, thanh_tien, ngay_phieu, treo';
@@ -20103,7 +20103,7 @@ async function loadKiemKhoLiveTongHopForDot(
         const fetched = await fetchTheoDoiCatLeTable(SUPABASE_BANG_CAT_LE_TABLE, bangSelect);
         if (fetched.error) {
           return res.status(500).json({
-            error: `Không thể tải bảng cắt lẻ. ${fetched.error.message} (chạy supabase-bang-cat-le.sql trên Supabase)`
+            error: `Không thể tải bảng cắt lẻ. ${fetched.error.message}${isMissingTableError(fetched.error) ? " Nếu bảng đã tồn tại, chạy NOTIFY pgrst, 'reload schema'; trong SQL Editor. Nếu chưa có bảng, chạy supabase-bang-cat-le.sql." : ''}`
           });
         }
         bangRows = fetched.rows;

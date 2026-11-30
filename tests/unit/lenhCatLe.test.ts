@@ -169,19 +169,19 @@ describe('lenh-cat-le — validate', () => {
     const r = computeCatLe(mother, { w2: 1, l2: 12, qty: 1 });
     assert.equal(r.kieuCat, 'ca_hai');
     assert.equal(r.doDayMCon, '1m');
-    assert.equal(r.doDayMThua, '0.22m');
-    assert.equal(r.mDaiThua, 20);
-    assert.equal(r.m2Thua, 4.4);
-    assert.equal(r.doDayMThua2, '1m');
-    assert.equal(r.mDaiThua2, 8);
-    assert.equal(r.m2Thua2, 8);
+    assert.equal(r.doDayMThua, '1.22m');
+    assert.equal(r.mDaiThua, 8);
+    assert.equal(r.m2Thua, 9.76);
+    assert.equal(r.doDayMThua2, '0.22m');
+    assert.equal(r.mDaiThua2, 12);
+    assert.equal(r.m2Thua2, 2.64);
     assert.match(r.tenSpCon, /Dán Tem 2 Đầu$/);
-    assert.match(r.tenSpThua, /0\.22m/);
+    assert.match(r.tenSpThua, /1\.22m/);
     assert.match(r.tenSpThua, /Dán Tem 2 Đầu$/);
-    assert.match(r.tenSpThua2 || '', /1m/);
-    assert.match(r.tenSpThua2 || '', /8m/);
+    assert.match(r.tenSpThua2 || '', /0\.22m/);
+    assert.match(r.tenSpThua2 || '', /12m/);
   });
-  it('hạ cả 2 chiều: tấm 2.1m x 5.8m cắt 1.1m x 4.8m sinh đủ thừa 1m x 5.8m VÀ 1.1m x 1m', () => {
+  it('hạ cả 2 chiều: cắt dài trước rồi hạ khổ', () => {
     const motherRong: CatLeMother = {
       maSp: 'ECR05-10li-5.8m',
       tenSp: 'Tấm nhựa rỗng Economic màu trà 10li x 2.1m x 5.8m',
@@ -204,15 +204,14 @@ describe('lenh-cat-le — validate', () => {
     assert.equal(r.doDayMCon, '1.1m');
     assert.equal(r.doDaiMCon, '4.8m');
     assert.equal(r.m2Con, 5.28);
-    // Thừa 1: 1m x 5.8m (dải dọc)
-    assert.equal(r.doDayMThua, '1m');
-    assert.equal(r.doDaiMThua, '5.8m');
-    assert.equal(r.m2Thua, 5.8);
-    // Thừa 2: 1.1m x 1m (phần đuôi chiều dài của dải 1.1m)
-    assert.equal(r.doDayMThua2, '1.1m');
-    assert.equal(r.doDaiMThua2, '1m');
-    assert.equal(r.m2Thua2, 1.1);
-    // Bảo toàn diện tích: 5.28 + 5.8 + 1.1 = 12.18
+    // Thừa dài giữ khổ nguồn; thừa khổ giữ chiều dài thành phẩm.
+    assert.equal(r.doDayMThua, '2.1m');
+    assert.equal(r.doDaiMThua, '1m');
+    assert.equal(r.m2Thua, 2.1);
+    assert.equal(r.doDayMThua2, '1m');
+    assert.equal(r.doDaiMThua2, '4.8m');
+    assert.equal(r.m2Thua2, 4.8);
+    // Bảo toàn diện tích: 5.28 + 2.1 + 4.8 = 12.18
     assert.equal(Math.round((r.m2Con + r.m2Thua + (r.m2Thua2 || 0)) * 100) / 100, 12.18);
     // Bảo toàn kg:
     assert.equal(Math.round((r.kgCon + r.kgThua + (r.kgThua2 || 0)) * 100) / 100, 15);
@@ -226,10 +225,10 @@ describe('lenh-cat-le — validate', () => {
     });
     assert.ok(line.san_pham_cat_2, 'Có thừa 1');
     assert.ok(line.san_pham_cat_3, 'Có thừa 2');
-    assert.equal(line.san_pham_cat_2?.do_day_m, '1m');
-    assert.equal(line.san_pham_cat_2?.do_dai_m, '5.8m');
-    assert.equal(line.san_pham_cat_3?.do_day_m, '1.1m');
-    assert.equal(line.san_pham_cat_3?.do_dai_m, '1m');
+    assert.equal(line.san_pham_cat_2?.do_day_m, '2.1m');
+    assert.equal(line.san_pham_cat_2?.do_dai_m, '1m');
+    assert.equal(line.san_pham_cat_3?.do_day_m, '1m');
+    assert.equal(line.san_pham_cat_3?.do_dai_m, '4.8m');
     assert.match(line.san_pham_cat_3?.ma_amis || '', /1m/);
   });
   it('thiếu kg nguồn mà không cân tay thì chặn', () => {

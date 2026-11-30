@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Đặc tả DB Cắt lẻ</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 32px; color: #1f2937; line-height: 1.5; max-width: 1100px; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  h2 { font-size: 17px; margin-top: 32px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+  h3 { font-size: 14px; margin: 0 0 8px; font-family: ui-monospace, Consolas, monospace; color: #0f4c81; }
+  .meta { color: #6b7280; font-size: 13px; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { border: 1px solid #d1d5db; border-radius: 8px; padding: 12px 14px; background: #fff; }
+  .new { background: #ecfdf5; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  th { color: #6b7280; font-weight: 600; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #f3f4f6; padding: 1px 4px; border-radius: 4px; }
+  .flow { background: #f8fafc; border: 1px dashed #94a3b8; border-radius: 8px; padding: 12px 16px; font-size: 13px; }
+  .warn { background: #fff7ed; border-left: 4px solid #f97316; padding: 10px 14px; font-size: 13px; border-radius: 4px; }
+  ul { padding-left: 20px; }
+</style>
+</head>
+<body>
+
+<h1>Đặc tả DB: Cắt lẻ</h1>
+<div class="meta">Phiên bản 2.0 · 2026-11-30 · Dựa trên file SQL hiện có trong dự án. Dòng nền xanh là phần đề xuất mới, chưa có trong DB.</div>
+
+<div class="warn"><b>Đính chính:</b> Bản 1.0 của sơ đồ này ghi sai tên cột và trạng thái so với SQL thật (ví dụ <code>da_duyet</code>, <code>nguoi_cat</code>, <code>kieu_cat</code>). Bản 2.0 này thay thế hoàn toàn bản 1.0 và bám theo SQL hiện có.</div>
+
+<h2>1. Tổng quan</h2>
+<div class="flow">
+  <code>lenh_cat_le</code> (1 lệnh, nhiều SP trong cột <code>san_pham</code> kiểu JSON)<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;├──► <code>bang_cat_le</code> (1 dòng cho mỗi miếng khi Duyệt)<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;├──► <code>nhap_kho</code> (dòng nhập thành phẩm và phần thừa, có 7 cột thông số cắt lẻ)<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;└──► phần dưới 2 m: giữ ở <code>Kho cắt lẻ</code>, không chuyển kho<br>
+  <code>phieu_dat_sx</code> (đề xuất mới) ──► gắn với <code>lenh_cat_le</code> khi thiếu hàng<br>
+  <code>lenh_xuat_hang</code> (đã có) ──► lệnh xuất khi đã đủ hàng
+</div>
+
+<h2>2. Bảng đã có</h2>
+
+<div class="grid">
+<div class="card">
+<h3>lenh_cat_le</h3>
+<table>
+<tr><th>Cột</th><th>Kiểu / ràng buộc</th><th>Ý nghĩa</th></tr>
+<tr><td><code>id</code></td><td>uuid, PK</td><td>Khóa chính</td></tr>
+<tr><td><code>ma_lenh</code></td><td>text, unique, not null</td><td>Mã lệnh cắt</td></tr>
+<tr><td><code>ngay_cat</code></td><td>date, not null</td><td>Ngày cắt</td></tr>
+<tr><td><code>trang_thai</code></td><td>text, mặc định <code>moi</code></td><td><code>moi</code> (chờ duyệt), <code>hoan_thanh</code> (đã duyệt), <code>huy</code></td></tr>
+<tr><td><code>kho_nguon</code></td><td>text, mặc định Kho cắt lẻ</td><td>Kho xuất tấm nguồn</td></tr>
+<tr><td><code>kho_dich</code></td><td>text, mặc định Kho thành phẩm</td><td>Kho nhập thành phẩm</td></tr>
+<tr><td><code>kho_tai_che</code></td><td>text, mặc định Kho tái chế</td><td>Đã quyết định bỏ. Xóa bằng <code>supabase-lenh-cat-le-bo-tai-che.sql</code>.</td></tr>
+<tr><td><code>san_pham</code></td><td>jsonb, mặc định []</td><td>Danh sách SP trong lệnh: <code>san_pham_nguon</code>, <code>san_pham_cat_1</code>, <code>san_pham_cat_2</code></td></tr>
+<tr><td><code>ma_phieu_xuat</code>, <code>ma_phieu_nhap_tp</code>, <code>ma_phieu_nhap_thua</code></td><td>text</td><td>Mã phiếu xuất tấm nguồn, nhập thành phẩm, nhập phần thừa</td></tr>
+<tr><td><code>ma_phieu_chuyen_tai_che</code>, <code>ma_phieu_xuat_tai_che</code>, <code>ma_phieu_nhap_tai_che</code></td><td>text</td><td>Đã quyết định bỏ. Xóa bằng <code>supabase-lenh-cat-le-bo-tai-che.sql</code>.</td></tr>
+<tr><td><code>nguoi_thuc_hien</code>, <code>nguoi_lap</code>, <code>ghi_chu</code></td><td>text</td><td>Người cắt, người lập, ghi chú</td></tr>
+<tr><td><code>created_at</code>, <code>updated_at</code></td><td>timestamptz</td><td>Trigger tự cập nhật <code>updated_at</code></td></tr>
+</table>
+</div>
+
+<div class="card">
+<h3>bang_cat_le</h3>
+<table>
+<tr><th>Cột</th><th>Kiểu / ràng buộc</th><th>Ý nghĩa</th></tr>
+<tr><td><code>id</code></td><td>uuid, PK</td><td>Khóa chính</td></tr>
+<tr><td><code>ma_lenh</code></td><td>text, not null</td><td>Lệnh cắt chứa dòng này</td></tr>
+<tr><td><code>loai</code></td><td>text, mặc định <code>cat_1</code></td><td><code>nguon</code>, <code>cat_1</code>, <code>cat_2</code>, <code>cat_3</code></td></tr>
+<tr><td><code>ma_amis</code></td><td>text, not null</td><td>Mã AMIS mới</td></tr>
+<tr><td><code>ma_amis_cu</code></td><td>text</td><td>Mã AMIS gốc, dùng để tính nhập xuất theo mã cũ</td></tr>
+<tr><td><code>ten_sp</code>, <code>ten_san_xuat</code></td><td>text</td><td>Tên sản phẩm, tên sản xuất</td></tr>
+<tr><td><code>ngay</code></td><td>date, not null</td><td>Ngày ghi nhận</td></tr>
+<tr><td><code>kho</code>, <code>nhom_vthh</code></td><td>text</td><td>Kho và nhóm vật tư</td></tr>
+<tr><td><code>so_luong</code>, <code>don_vi</code></td><td>numeric, text</td><td>Số lượng, đơn vị</td></tr>
+</table>
+<p style="font-size:12px;color:#6b7280">Unique <code>(ma_lenh, loai, ma_amis)</code>. Index trên <code>ma_amis</code>, <code>ma_amis_cu</code>, <code>ngay</code>, <code>ma_lenh</code>.</p>
+</div>
+</div>
+
+<div class="card" style="margin-top:16px">
+<h3>nhap_kho (7 cột thêm cho cắt lẻ)</h3>
+<table>
+<tr><th>Cột</th><th>Ý nghĩa</th></tr>
+<tr><td><code>ten_goc</code></td><td>Tên gốc để ghép lại tên khi đổi khổ</td></tr>
+<tr><td><code>do_li</code>, <code>do_li_dm</code>, <code>mang</code>, <code>hang_phe</code></td><td>Giữ nguyên khi cắt</td></tr>
+<tr><td><code>do_day_m</code></td><td>Khổ rộng, đổi khi xẻ khổ</td></tr>
+<tr><td><code>do_dai_m</code></td><td>Chiều dài, đổi khi cắt ngắn</td></tr>
+<tr><td><code>ma_amis</code>, <code>san_pham_id</code></td><td>Truy về danh mục <code>san_pham</code> gốc</td></tr>
+</table>
+</div>
+
+<div class="card" style="margin-top:16px">
+<h3>quan_ly_kho (kho đã seed)</h3>
+<p style="margin:0">Kho cắt lẻ, Kho tái chế (luồng cắt lẻ), Kho Đặc, Kho Sóng, Kho Rỗng (kho cắt lẻ theo nhóm VTHH).</p>
+</div>
+
+<div class="card" style="margin-top:16px">
+<h3>lenh_xuat_hang (đã có)</h3>
+<p style="margin:0">Lệnh xuất hàng của kinh doanh. Chỉ lập khi đơn đã đủ hàng (theo kho hoặc theo phiếu đặt sản xuất đã hoàn thành).</p>
+</div>
+
+<h2>3. Đề xuất thêm</h2>
+
+<div class="card new">
+<h3>lenh_cat_le (thêm 2 cột)</h3>
+<table>
+<tr><th>Cột</th><th>Kiểu</th><th>Ý nghĩa</th></tr>
+<tr><td><code>mau_tra_da_so</code></td><td>boolean, mặc định false</td><td>Màu trà đã so với mẫu. Phải true trước khi cho cắt. Màu trà là màu bình thường, không có mã riêng.</td></tr>
+<tr><td><code>ma_don_cat_le</code></td><td>text</td><td>Mã đơn cắt lẻ của kinh doanh, để gợi ý điền lệnh tự động</td></tr>
+</table>
+</div>
+
+<div class="card new" style="margin-top:16px">
+<h3>phieu_dat_sx (bảng mới)</h3>
+<table>
+<tr><th>Cột</th><th>Kiểu / ràng buộc</th><th>Ý nghĩa</th></tr>
+<tr><td><code>id</code></td><td>uuid, PK</td><td>Khóa chính</td></tr>
+<tr><td><code>ma_phieu</code></td><td>text, unique</td><td>Mã phiếu đặt sản xuất</td></tr>
+<tr><td><code>ma_lenh_cat_le</code></td><td>text, FK lenh_cat_le.ma_lenh</td><td>Gắn với đơn cắt lẻ gốc, không tạo đơn mới</td></tr>
+<tr><td><code>ma_amis</code></td><td>text, not null</td><td>Sản phẩm cần sản xuất</td></tr>
+<tr><td><code>so_luong</code>, <code>don_vi</code></td><td>numeric, text</td><td>Số lượng cần</td></tr>
+<tr><td><code>trang_thai</code></td><td>text: <code>moi</code>, <code>xac_nhan</code>, <code>tu_choi</code>, <code>hoan_thanh</code></td><td>Trạng thái theo anh Văn xác nhận</td></tr>
+<tr><td><code>nguoi_xac_nhan</code>, <code>ngay_xac_nhan</code></td><td>text, timestamptz</td><td>Người và thời điểm xưởng xác nhận</td></tr>
+<tr><td><code>ghi_chu</code></td><td>text</td><td>Lý do từ chối nếu có</td></tr>
+</table>
+<p style="font-size:12px;color:#6b7280">Nếu xưởng không sản xuất (<code>tu_choi</code>), kinh doanh báo khách không sản xuất.</p>
+</div>
+
+<h2>4. Phần dưới 2 m</h2>
+<div class="card new">
+  <b>Quyết định (2026-11-30):</b> Phần thừa dưới 2 m <b>giữ ở Kho cắt lẻ</b>, không chuyển sang Kho tái chế. Nhập lại như phần thừa thường để đơn sau dùng được.
+  <br><br>
+  <b>Việc còn lại:</b> SQL và code hiện tại đang ghi nhận chuyển sang Kho tái chế (file <code>supabase-lenh-cat-le.sql</code>, chuỗi cột <code>ma_phieu_*_tai_che</code>). Code đã bỏ luồng này. Còn lại chạy migration <code>supabase-lenh-cat-le-bo-tai-che.sql</code> và kiểm tra lại.
+</div>
+
+<h2>5. Ràng buộc</h2>
+<ul>
+  <li><code>ma_amis</code> duy nhất theo <code>(ma_lenh, loai)</code> trong <code>bang_cat_le</code>.</li>
+  <li>Lệnh <code>hoan_thanh</code> không sửa, không xóa.</li>
+  <li><code>trang_thai = hoan_thanh</code> chỉ được đặt khi đã có mã phiếu nhập thành phẩm.</li>
+  <li>Phiếu đặt SX chỉ có một <code>ma_lenh_cat_le</code>, không sinh lệnh cắt mới.</li>
+  <li>Tổng diện tích thành phẩm và phần thừa bằng tấm nguồn (sai số làm tròn).</li>
+</ul>
+
+<h2>6. Luồng dữ liệu khi Duyệt</h2>
+<ul>
+  <li>Xuất tấm nguồn: phiếu xuất (<code>ma_phieu_xuat</code>).</li>
+  <li>Nhập thành phẩm vào <code>nhap_kho</code>, ghi <code>ma_phieu_nhap_tp</code>.</li>
+  <li>Nhập phần thừa đủ dài: <code>ma_phieu_nhap_thua</code>.</li>
+  <li>Phần dưới 2 m: nhập lại Kho cắt lẻ như phần thừa thường, ghi vào <code>ma_phieu_nhap_thua</code>.</li>
+  <li>Ghi các dòng vào <code>bang_cat_le</code> để báo cáo đọc.</li>
+</ul>
+
+</body>
+</html>

@@ -419,16 +419,14 @@ export function computeCatLe(
   const totalKgThua = coCanTay ? Math.max(0, kg1 - kg2 * pieces) : (kg1 * aThua) / a1;
 
   // Khổ còn lại = khổ nguồn − N*khổ cắt (xẻ khổ) / dài còn lại = dài nguồn − N*dài cắt (cắt tấm).
-  // Hạ cả hai chiều:
-  // - Phần thừa 1 (dải dọc): khổ (w1 - w2) x m dài nguồn l1.
-  // - Phần thừa 2 (phần đuôi dôi ra của dải TP): khổ w2 x (l1 - l2).
-  const wThua = kieuCat === 'cat_tam' ? w1 : kieuCat === 'xe_kho' ? Math.max(0, w1 - w2 * pieces) : Math.max(0, w1 - w2);
-  const lThua = kieuCat === 'cat_tam' ? Math.max(0, l1 - l2 * pieces) : l1;
-  const mDaiThua = isCaHai || kieuCat === 'xe_kho' ? l1 : round3(Math.max(0, l1 - l2 * pieces));
+  // Cắt dài trước: phần đuôi giữ khổ nguồn; sau đó hạ khổ tấm trung gian.
+  const wThua = kieuCat === 'cat_tam' || isCaHai ? w1 : kieuCat === 'xe_kho' ? Math.max(0, w1 - w2 * pieces) : Math.max(0, w1 - w2);
+  const lThua = kieuCat === 'cat_tam' ? Math.max(0, l1 - l2 * pieces) : isCaHai ? Math.max(0, l1 - l2) : l1;
+  const mDaiThua = round3(lThua);
   const aThua1 = isCaHai ? wThua * mDaiThua : aThua;
 
-  const wThua2 = isCaHai ? w2 : 0;
-  const mDaiThua2 = isCaHai ? round3(Math.max(0, l1 - l2)) : 0;
+  const wThua2 = isCaHai ? Math.max(0, w1 - w2) : 0;
+  const mDaiThua2 = isCaHai ? l2 : 0;
   const aThua2 = isCaHai ? wThua2 * mDaiThua2 : 0;
 
   const nhomVthh = String(options.nhomVthh ?? '').trim();
