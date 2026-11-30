@@ -1,6 +1,6 @@
 -- Lệnh cắt lẻ: 1 lệnh nhiều SP (JSON san_pham).
 -- Tạo mới: xuất Kho cắt lẻ + nhập Kho thành phẩm + nhập lại phần còn lại vào Kho cắt lẻ.
--- Phần còn lại dưới 2m: thêm phiếu chuyển kho Kho cắt lẻ -> Kho tái chế.
+-- Phần còn lại dưới 2m: giữ ở Kho cắt lẻ (không chuyển Kho tái chế).
 -- Chạy an toàn khi chạy lại. Chạy trên DB chính (he-thong).
 
 create extension if not exists pgcrypto;
@@ -13,15 +13,11 @@ create table if not exists public.lenh_cat_le (
   -- 'moi' | 'hoan_thanh' | 'huy'
   kho_nguon text not null default 'Kho cắt lẻ',
   kho_dich text not null default 'Kho thành phẩm',
-  kho_tai_che text not null default 'Kho tái chế',
   -- Nhiều SP: san_pham_nguon, san_pham_cat_1, san_pham_cat_2
   san_pham jsonb not null default '[]'::jsonb,
   ma_phieu_xuat text,
   ma_phieu_nhap_tp text,
   ma_phieu_nhap_thua text,
-  ma_phieu_chuyen_tai_che text,
-  ma_phieu_xuat_tai_che text,
-  ma_phieu_nhap_tai_che text,
   nguoi_thuc_hien text,
   nguoi_lap text,
   ghi_chu text,

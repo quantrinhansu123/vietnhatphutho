@@ -57,7 +57,7 @@ import {
   stripMixingNormRevisionSuffix
 } from './src/utils/mixingNormAuxiliary';
 import { buildCutAmisCodeFull, doLiDmWeightScale, buildMaAmisMoi, buildOrderProductionName, calculateDoLiDm, classifyProductPxGroup, extractSoSong, extractZemToken, isDiscontinuedWhiteSuProduct, normalizeDinhMucKg, parseProductionNameParts, stripTrailingDuplicateCutAfterTem } from './src/utils/productProductionName';
-import { buildCatLeSanPhamLine, KHO_CAT_LE, KHO_TAI_CHE, KHO_THANH_PHAM, inferKhoChinhTuNhom, normalizeCatLeSanPhamList, resolveCatLeNhomVthh, type CatLeSanPhamLine } from './src/features/lenh-cat-le/logic';
+import { buildCatLeSanPhamLine, KHO_CAT_LE, KHO_THANH_PHAM, inferKhoChinhTuNhom, normalizeCatLeSanPhamList, resolveCatLeNhomVthh, type CatLeSanPhamLine } from './src/features/lenh-cat-le/logic';
 
 dotenv.config();
 
@@ -7714,19 +7714,6 @@ function calculateCutOrderWeightServer(
       ? enteredWidth / catalogWidth
       : 1;
   const liScale = kgPerM2Scale && kgPerM2Scale > 0 ? kgPerM2Scale : 1;
-
-  // Đơn tính theo tấm có sẵn kg/Tấm: lấy luôn, không suy lại từ kg/m dài hay kg/m² (đồng bộ FE).
-  const sheetUnit = unit.trim().toLocaleLowerCase('vi');
-  const sheetKg = conversion.trong_luong_kg_tam;
-  const sheetLength = conversion.kho_tam_dai_m;
-  if (
-    (sheetUnit === 'tấm' || sheetUnit === 'tam')
-    && sheetKg !== null && Number.isFinite(sheetKg) && sheetKg > 0
-    && sheetLength !== null && Number.isFinite(sheetLength) && sheetLength > 0
-  ) {
-    const kg1Sp = round(sheetKg * (length / sheetLength) * widthScale * liScale);
-    return { kg1Sp, tongKg: round(kg1Sp * quantity), source: 'trong_luong_kg_tam' };
-  }
 
   // kg/1 m dài: nhân thêm hệ số khổ + độ li (đồng bộ FE).
   const kgPerMeter = conversion.trong_luong_kg_m_dai;
@@ -18457,7 +18444,7 @@ async function loadKiemKhoLiveTongHopForDot(
    * Phần còn lại nhập lại kho cắt lẻ (không nhập kho tái chế).
    */
   const LENH_CAT_LE_SELECT =
-    'id, ma_lenh, ngay_cat, trang_thai, kho_nguon, kho_dich, kho_tai_che, san_pham, ma_phieu_xuat, ma_phieu_nhap_tp, ma_phieu_nhap_thua, ma_phieu_chuyen_tai_che, ma_phieu_xuat_tai_che, ma_phieu_nhap_tai_che, nguoi_thuc_hien, nguoi_lap, ghi_chu, created_at, updated_at';
+    'id, ma_lenh, ngay_cat, trang_thai, kho_nguon, kho_dich, san_pham, ma_phieu_xuat, ma_phieu_nhap_tp, ma_phieu_nhap_thua, nguoi_thuc_hien, nguoi_lap, ghi_chu, created_at, updated_at';
 
   async function listLenhCatLe(trangThai: string | null): Promise<any> {
     let query = supabase
@@ -18798,7 +18785,6 @@ async function loadKiemKhoLiveTongHopForDot(
       ngay_cat: ngayCat,
       kho_nguon: khoNguon,
       kho_dich: khoDich,
-      kho_tai_che: String(source.khoTaiChe ?? source.kho_tai_che ?? KHO_TAI_CHE).trim() || KHO_TAI_CHE,
       san_pham: lines,
       nguoi_thuc_hien: String(source.nguoiThucHien ?? source.nguoi_thuc_hien ?? '').trim() || null,
       nguoi_lap: String(source.nguoiLap ?? source.nguoi_lap ?? '').trim() || null,
@@ -19206,7 +19192,7 @@ async function loadKiemKhoLiveTongHopForDot(
     };
     const usedCodes = new Set<string>();
     const conLaiOLai = lines.filter(line => line.san_pham_cat_2 || line.san_pham_cat_3);
-    const sanPhamVeKhoCatLe = lines.map(line => ({ ...line, di_tai_che: false }));
+    const sanPhamVeKhoCatLe = lines;
     const written: string[] = [];
     const rollback = async () => {
       for (const code of written) await deleteWarehouseSlipEverywhere(code);
@@ -19359,10 +19345,7 @@ async function loadKiemKhoLiveTongHopForDot(
         san_pham: sanPhamVeKhoCatLe,
         ma_phieu_xuat: maXuatSaved,
         ma_phieu_nhap_tp: maNhapTpSaved,
-        ma_phieu_nhap_thua: maNhapThuaSaved,
-        ma_phieu_chuyen_tai_che: null,
-        ma_phieu_xuat_tai_che: null,
-        ma_phieu_nhap_tai_che: null
+        ma_phieu_nhap_thua: maNhapThuaSaved
       },
       String(lenh.id || '')
     );
@@ -19374,9 +19357,7 @@ async function loadKiemKhoLiveTongHopForDot(
         extra: {
           ma_phieu_xuat: maXuatSaved,
           ma_phieu_nhap_tp: maNhapTpSaved,
-          ma_phieu_nhap_thua: maNhapThuaSaved,
-          ma_phieu_chuyen_tai_che: null,
-          ma_phieu_nhap_tai_che: null
+          ma_phieu_nhap_thua: maNhapThuaSaved
         }
       };
     }
@@ -19388,9 +19369,6 @@ async function loadKiemKhoLiveTongHopForDot(
         ma_phieu_xuat: maXuatSaved,
         ma_phieu_nhap_tp: maNhapTpSaved,
         ma_phieu_nhap_thua: maNhapThuaSaved,
-        ma_phieu_chuyen_tai_che: null,
-        ma_phieu_nhap_tai_che: null,
-        di_tai_che: false,
         ...(catResult.saved && variantWarnings.length === 0
           ? {}
           : {
@@ -19942,7 +19920,7 @@ async function loadKiemKhoLiveTongHopForDot(
       );
       if (bangResult.error) {
         return res.status(500).json({
-          error: `Không thể tải bảng cắt lẻ. ${bangResult.error.message}${isMissingTableError(bangResult.error) ? " Nếu bảng đã tồn tại, chạy NOTIFY pgrst, 'reload schema'; trong SQL Editor. Nếu chưa có bảng, chạy supabase-bang-cat-le.sql." : ''}`
+          error: `Không thể tải bảng cắt lẻ. ${bangResult.error.message} (chạy supabase-bang-cat-le.sql trên Supabase)`
         });
       }
       const slipColumns = 'ma_sp, ten_sp, ma_npl, ten_npl, ten_nvl_sx, don_vi, so_luong, so_m2, trong_luong_kg, thanh_tien, ngay_phieu, treo';
@@ -20103,7 +20081,7 @@ async function loadKiemKhoLiveTongHopForDot(
         const fetched = await fetchTheoDoiCatLeTable(SUPABASE_BANG_CAT_LE_TABLE, bangSelect);
         if (fetched.error) {
           return res.status(500).json({
-            error: `Không thể tải bảng cắt lẻ. ${fetched.error.message}${isMissingTableError(fetched.error) ? " Nếu bảng đã tồn tại, chạy NOTIFY pgrst, 'reload schema'; trong SQL Editor. Nếu chưa có bảng, chạy supabase-bang-cat-le.sql." : ''}`
+            error: `Không thể tải bảng cắt lẻ. ${fetched.error.message} (chạy supabase-bang-cat-le.sql trên Supabase)`
           });
         }
         bangRows = fetched.rows;

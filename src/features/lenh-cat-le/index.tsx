@@ -14,7 +14,6 @@ import { orderDuplicateDecimalText } from '../don-hang/southWeight';
 import { parseLocalizedNumber } from '../../utils';
 import { DEFAULT_RONG_WIDTH_M, buildOrderProductionName, classifyProductPxGroup, extractDoLiDmNumber, normalizeDoLiDm, parseProductionNameParts, parseSongLengthMeters, replaceCutWidthMeters } from '../../utils/productProductionName';
 import {
-  KHO_TAI_CHE,
   buildCatLePrintSlips,
   buildCatLeSanPhamLine,
   catDisplayName,
@@ -37,14 +36,10 @@ export interface CatLeLenh {
   trang_thai: string;
   kho_nguon?: string | null;
   kho_dich?: string | null;
-  kho_tai_che?: string | null;
   san_pham?: CatLeSanPhamLine[] | null;
   ma_phieu_xuat: string | null;
   ma_phieu_nhap_tp: string | null;
   ma_phieu_nhap_thua: string | null;
-  ma_phieu_chuyen_tai_che?: string | null;
-  ma_phieu_xuat_tai_che?: string | null;
-  ma_phieu_nhap_tai_che?: string | null;
   nguoi_thuc_hien: string | null;
   nguoi_lap: string | null;
   ghi_chu: string | null;
@@ -836,7 +831,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
           row.ma_phieu_xuat,
           row.ma_phieu_nhap_tp,
           row.ma_phieu_nhap_thua,
-          row.ma_phieu_chuyen_tai_che,
           ...products.flatMap(item => [
             item.san_pham_nguon?.ma_sp,
             item.san_pham_nguon?.ten_sp,
@@ -1038,9 +1032,7 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
       if (!res.ok) throw new Error(readApiErrorMessage(res, data, 'Không duyệt được lệnh cắt.'));
       const record = (data as { record?: CatLeLenh }).record;
       showAppToast(
-        (data as { di_tai_che?: boolean }).di_tai_che
-          ? 'Đã duyệt — phần còn lại nhập lại Kho cắt lẻ.'
-          : 'Đã duyệt và ghi phiếu xuất / nhập.',
+        'Đã duyệt và ghi phiếu xuất / nhập.',
         'success'
       );
       if (record) openPrint(record);
@@ -1254,16 +1246,13 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                     ) : (
                       '—'
                     )}
-                    {products.some(item => item.di_tai_che) && (
-                      <span className="ml-1 font-black text-red-600">(nhập tái chế)</span>
-                    )}
                   </td>
                   <td className="px-3 py-2 text-right font-bold">{fmtQty(soLuongCon)}</td>
                   <td className="px-3 py-2 font-semibold">{row.nguoi_thuc_hien || '—'}</td>
                   <td className="px-3 py-2 font-semibold">{row.nguoi_lap || '—'}</td>
                   <td className="px-3 py-2 font-bold">{trangThaiLabel(row.trang_thai)}</td>
                   <td className="px-3 py-2 font-mono text-[11px]">
-                    {[row.ma_phieu_xuat, row.ma_phieu_nhap_tp, row.ma_phieu_nhap_thua, row.ma_phieu_chuyen_tai_che]
+                    {[row.ma_phieu_xuat, row.ma_phieu_nhap_tp, row.ma_phieu_nhap_thua]
                       .filter(Boolean)
                       .join(' · ') || '—'}
                   </td>
@@ -1285,7 +1274,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                               ngay_cat: row.ngay_cat,
                               kho_nguon: row.kho_nguon,
                               kho_dich: row.kho_dich,
-                              kho_tai_che: row.kho_tai_che,
                               nguoi_lap: row.nguoi_lap,
                               san_pham: products
                             })
@@ -1412,7 +1400,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                                   ngay_cat: ngayCat,
                                   kho_nguon: '',
                                   kho_dich: '',
-                                  kho_tai_che: KHO_TAI_CHE,
                                   nguoi_lap: nguoiLap.trim(),
                                   san_pham: linesFromForm()
                                 });
@@ -2011,7 +1998,7 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                         />
                         {thua ? (
                           <CutResultRow
-                            label={item.di_tai_che ? 'Thừa (tái chế)' : item.san_pham_cat_3 ? 'Còn lại 1' : 'Còn lại'}
+                            label={item.san_pham_cat_3 ? 'Còn lại 1' : 'Còn lại'}
                             tone="rest"
                             code={String(thua.ma_amis || '') || nguonCode}
                             productName={String(nguon.ten_goc || '')}
@@ -2025,7 +2012,7 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                         ) : null}
                         {item.san_pham_cat_3 ? (
                           <CutResultRow
-                            label={item.di_tai_che ? 'Thừa (tái chế)' : 'Còn lại 2'}
+                            label="Còn lại 2"
                             tone="rest"
                             code={String(item.san_pham_cat_3.ma_amis || '') || nguonCode}
                             productName={String(nguon.ten_goc || '')}
