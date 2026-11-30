@@ -7897,7 +7897,8 @@ function parseOrderProductsInput(
     }
     // Chặn dòng lai mã-vs-tên (vụ DH015: mã 2.1m đi với tên SX sót khổ 1.22m →
     // ten_san_xuat bị ghép sai khổ rồi in lệnh SX sai theo).
-    const widthMismatch = detectOrderLineWidthMismatchServer(ma_sp, ten_san_xuat);
+    // Đơn cắt lẻ được hạ khổ / đổi dài nên tên SX khác khổ mã là hợp lệ → không kiểm tra.
+    const widthMismatch = isCutLikeSpecOrder ? null : detectOrderLineWidthMismatchServer(ma_sp, ten_san_xuat);
     if (widthMismatch) {
       return { error: formatWidthMismatchErrorServer(ma_sp, widthMismatch) };
     }
@@ -8820,7 +8821,10 @@ function parseProductionOrderBody(
       const row = item as Record<string, unknown>;
       const rowMaSp = pickRowField(row, ['ma_sp', 'ma_hang', 'productCode', 'code']);
       const rowTenSx = pickRowField(row, ['ten_san_xuat', 'productionName']);
-      const rowMismatch = detectOrderLineWidthMismatchServer(rowMaSp, rowTenSx);
+      const rowKho = parseOrderQuantity(row.kho);
+      const rowDaiM = parseOrderQuantity(row.dai_m ?? row.daiM);
+      const rowIsCut = (rowKho !== null && rowKho > 0) || (rowDaiM !== null && rowDaiM > 0);
+      const rowMismatch = rowIsCut ? null : detectOrderLineWidthMismatchServer(rowMaSp, rowTenSx);
       if (rowMismatch) {
         return { error: formatWidthMismatchErrorServer(rowMaSp, rowMismatch) };
       }
