@@ -52,7 +52,7 @@ Mỗi lần **sửa** phiếu xuất kho NVL (PUT) lưu 1 row vào `phieu_xuat_n
 | `src/features/_shared/` | Helper dùng chung (storage, hr, recordHelpers) |
 | `src/utils/soTronPrevShiftTon.ts` | Tồn đầu ca = tồn cuối ca trước logic (`bang_ban_giao.ton_cuoi_ca`) |
 
-**UI:** Form feature (Tên kho / treo / lịch sử…) + khi **Xuất kho NVL** dùng luồng main: Ca checkbox multi (cùng `loai_ca`) · PTĐM tick điền NVL · cột Ngày tồn / Ca trước / Tồn đầu ca / SL CT / SL thực · Tên sản xuất NVL read-only theo dòng · giá BQ nhập. Tick PTĐM → `mergeNormMaterialLines`. Tồn đầu ca = tồn cuối sổ trộn theo **Ngày tồn + Ca trước của từng dòng** (mặc định = ca trước logic của ca form) + Máy.
+**UI:** Phiếu nhập NVL/tái chế chỉ hiện **Tên sản xuất** (form, chi tiết, danh sách dòng, bản in). Phiếu xuất vẫn giữ cột tên riêng. Form feature (Tên kho / treo / lịch sử…) + khi **Xuất kho NVL** dùng luồng main: Ca checkbox multi (cùng `loai_ca`) · PTĐM tick điền NVL · cột Ngày tồn / Ca trước / Tồn đầu ca / SL CT / SL thực · Tên sản xuất NVL read-only theo dòng · giá BQ nhập. Tick PTĐM → `mergeNormMaterialLines`. Tồn đầu ca = tồn cuối sổ trộn theo **Ngày tồn + Ca trước của từng dòng** (mặc định = ca trước logic của ca form) + Máy.
 
 ## Logic phiếu NVL (`nvlSlipLogic.ts`)
 

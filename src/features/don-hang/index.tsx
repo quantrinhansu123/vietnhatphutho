@@ -2335,7 +2335,10 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
   };
 
   const handleSaveOrder = async () => {
-    const scopeError = orderScopeValidationError(orderForm.orderType, orderForm.khu_vuc);
+    const scopeError = orderScopeValidationError(
+      orderForm.orderType,
+      resolveOrderRegion(orderForm.orderType, orderForm.khu_vuc)
+    );
     if (scopeError) { setFormError(scopeError); return; }
     if (!orderForm.orderCode.trim()) {
       setFormError('Vui lòng nhập mã đơn hàng.');

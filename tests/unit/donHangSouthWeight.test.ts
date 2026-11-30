@@ -5,8 +5,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  alignSouthStandardKgToStoredDoLi,
   inferSpecsFromProductionName,
+  nextDoLiDmAfterTem,
   orderDoLiDmLiNumber,
+  temLiLockedForGroup,
   orderDuplicateDecimalText,
   southKgPerStandardMeter,
   southLengthScaledTotalKg,
@@ -43,6 +46,66 @@ describe('don-hang miền nam — kg/1m × dài × SL', () => {
     assert.equal(Math.abs((southOrderKgPerMeter('5.7', 9, 1, '10') ?? 0) - 0.57) < 1e-9, true);
     assert.equal(southOrderKgPerMeter('', 5.7, 1, '10'), 1);
     assert.equal(southOrderKgPerMeter('', '', 0.57, ''), 0.57);
+  });
+});
+
+describe('don-hang miền nam — khóa tem độ li theo nhóm', () => {
+  it('Sóng và Rỗng khóa tem độ li, Đặc không khóa', () => {
+    assert.equal(temLiLockedForGroup('TP; PX Sóng'), true);
+    assert.equal(temLiLockedForGroup('TP; PX Rỗng'), true);
+    assert.equal(temLiLockedForGroup('TP; PX Đặc'), false);
+    assert.equal(temLiLockedForGroup(''), false);
+  });
+});
+
+describe('don-hang miền nam — dán tem đổi độ li ĐM', () => {
+  it('tem đổi ô li, ZEM và đm kg giữ nguyên, xóa tem trả về danh mục', () => {
+    assert.equal(nextDoLiDmAfterTem({ tem: '1.5li', currentDoLiDm: '1.1', catalogDoLiDm: '(đm 1.1 li)', allowReplace: true }), '1.5');
+    assert.equal(nextDoLiDmAfterTem({ tem: '1.5li', currentDoLiDm: '1.1', zem: true, allowReplace: true }), '1.1');
+    assert.equal(nextDoLiDmAfterTem({ tem: '2li', currentDoLiDm: '4.8 kg', allowReplace: true }), '4.8 kg');
+    assert.equal(nextDoLiDmAfterTem({ tem: '1.5li', currentDoLiDm: '4', allowReplace: false }), '4');
+    assert.equal(nextDoLiDmAfterTem({
+      tem: '',
+      previousTem: '1.5li',
+      currentDoLiDm: '1.5',
+      catalogDoLiDm: '(đm 1.1 li)',
+      allowReplace: true
+    }), '1.1');
+  });
+
+  it('ĐM tự tính theo độ li cũ được nâng theo tem, số đã sửa tay thì giữ', () => {
+    const scaled = alignSouthStandardKgToStoredDoLi({
+      catalogSheetKg: 36,
+      catalogDoLiDm: '(đm 1.2 li)',
+      fieldDoLiDm: '1.2',
+      storedDoLiDm: '(đm 1.5 li)',
+      enteredStandardKg: 36
+    });
+    assert.equal(scaled, 45);
+    const already = alignSouthStandardKgToStoredDoLi({
+      catalogSheetKg: 36,
+      catalogDoLiDm: '(đm 1.2 li)',
+      fieldDoLiDm: '1.5',
+      storedDoLiDm: '(đm 1.5 li)',
+      enteredStandardKg: 45
+    });
+    assert.equal(already, 45);
+    const manual = alignSouthStandardKgToStoredDoLi({
+      catalogSheetKg: 36,
+      catalogDoLiDm: '(đm 1.2 li)',
+      fieldDoLiDm: '1.2',
+      storedDoLiDm: '(đm 1.5 li)',
+      enteredStandardKg: 40
+    });
+    assert.equal(manual, 40);
+    assert.equal(alignSouthStandardKgToStoredDoLi({
+      catalogSheetKg: 10,
+      catalogDoLiDm: '(đm 1.2 li)',
+      fieldDoLiDm: '1.2',
+      storedDoLiDm: '(đm 1.5 li)',
+      enteredStandardKg: 10,
+      zem: true
+    }), 10);
   });
 });
 

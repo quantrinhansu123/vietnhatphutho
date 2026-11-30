@@ -1431,8 +1431,8 @@ export function TongHopPanel({
 
   async function addPurchaseMaterial() {
     const warehouse = lines.find(line => !line.maHang.trim())?.khoId || nhapKhoDefault || lines[0]?.khoId || '';
-    if (!warehouse || !newMaterial.code.trim() || !newMaterial.name.trim() || !newMaterial.productionName.trim()) {
-      setError('Chọn kho nhập và điền mã, tên NVL, tên sản xuất.');
+    if (!warehouse || !newMaterial.code.trim() || !newMaterial.productionName.trim()) {
+      setError('Chọn kho nhập và điền mã cùng tên sản xuất.');
       return;
     }
     setAddingMaterial(true);
@@ -1627,7 +1627,6 @@ export function TongHopPanel({
           return {
             ...emptyLine(),
             maHang: ma,
-            tenHang: hint.tenGoiY || '',
             khoId: resolveKhoIdByHint(khoHint),
             warehouseClass: 'nvl_chinh' as const
           };
@@ -1643,7 +1642,6 @@ export function TongHopPanel({
           ...emptyLine(),
           ...emptyXuatNvlFields(),
           maHang: hint.ma || '',
-          tenHang: hint.tenGoiY || '',
           srcLoai: 'kho' as const,
           srcId: resolveKhoIdByHint(hint.kho),
           warehouseClass: 'nvl_chinh' as const
@@ -2250,7 +2248,7 @@ export function TongHopPanel({
             <details className="rounded-lg border border-zinc-200 p-2">
               <summary className="cursor-pointer text-sm font-bold">Thêm NVL vào danh mục</summary>
               <div className="mt-2 flex flex-wrap gap-2">
-                {([['code', 'Mã NVL'], ['name', 'Tên NVL'], ['productionName', 'Tên sản xuất'], ['unit', 'Đơn vị']] as const)
+                {([['code', 'Mã NVL'], ['productionName', 'Tên sản xuất'], ['unit', 'Đơn vị']] as const)
                   .map(([key, label]) => <input key={key} aria-label={label} placeholder={label} className={fieldClass}
                     value={newMaterial[key]} onChange={event => setNewMaterial(current => ({ ...current, [key]: event.target.value }))} />)}
                 <select className={fieldClass} aria-label="Tính chất NVL" value={newMaterial.warehouseClass}
@@ -2263,12 +2261,11 @@ export function TongHopPanel({
           )}
           <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-sm">
              <div className="min-w-[72rem]">
-               <div className="grid grid-cols-[2rem_minmax(8rem,1fr)_minmax(6.5rem,0.9fr)_minmax(7rem,1.1fr)_minmax(6.5rem,1fr)_4.5rem_5rem_4rem_4.5rem_4.75rem_4.75rem_4.5rem_3.25rem_1.75rem] items-center gap-1 bg-[#ef1b2d] px-2 py-1.5 text-[9px] font-black uppercase tracking-wide text-white">
+               <div className="grid grid-cols-[2rem_minmax(8rem,1fr)_minmax(6.5rem,0.9fr)_minmax(10rem,1.6fr)_4.5rem_5rem_4rem_4.5rem_4.75rem_4.75rem_4.5rem_3.25rem_1.75rem] items-center gap-1 bg-[#ef1b2d] px-2 py-1.5 text-[9px] font-black uppercase tracking-wide text-white">
                  <span className="text-center">#</span>
                  <span>Kho NVL</span>
                  <span>Mã</span>
-                <span>Tên</span>
-                <span>Tên SX</span>
+                <span>Tên sản xuất</span>
                 <span>SL</span>
                 <span>Giá</span>
                 <span>Kg</span>
@@ -2314,7 +2311,7 @@ export function TongHopPanel({
                 return (
                   <div
                     key={line.key}
-                     className="grid grid-cols-[2rem_minmax(8rem,1fr)_minmax(6.5rem,0.9fr)_minmax(7rem,1.1fr)_minmax(6.5rem,1fr)_4.5rem_5rem_4rem_4.5rem_4.75rem_4.75rem_4.5rem_3.25rem_1.75rem] items-center gap-1 border-b border-zinc-100 px-2 py-1 last:border-b-0"
+                     className="grid grid-cols-[2rem_minmax(8rem,1fr)_minmax(6.5rem,0.9fr)_minmax(10rem,1.6fr)_4.5rem_5rem_4rem_4.5rem_4.75rem_4.75rem_4.5rem_3.25rem_1.75rem] items-center gap-1 border-b border-zinc-100 px-2 py-1 last:border-b-0"
                   >
                     <div className="text-center text-[11px] font-bold text-zinc-500">{index + 1}</div>
                     <SearchableSelect
@@ -2346,7 +2343,7 @@ export function TongHopPanel({
                       }}
                       getSearchText={item => {
                         const row = item as MaterialOption;
-                        return `${row.code} ${row.name} ${row.productionName || ''}`;
+                        return `${row.code} ${row.productionName || ''}`;
                       }}
                       placeholder={khoId ? 'Mã' : nguonLoai === 'kho' ? 'Chọn nguồn' : 'Chọn kho'}
                       disabled={viewOnly || !khoId}
@@ -2355,9 +2352,6 @@ export function TongHopPanel({
                       comboboxSearchable
                       dropdownMaxHeight={360}
                     />
-                    <div className="min-w-0 truncate px-0.5 text-[11px] font-semibold text-zinc-700" title={line.tenHang || ''}>
-                      {line.tenHang || '—'}
-                    </div>
                     {line.maHang.trim() ? (
                       <SearchableSelect
                         value={sxText ? (line.materialId || sxText) : ''}
@@ -2474,7 +2468,7 @@ export function TongHopPanel({
             return (
               <ChiPhiLineModal
                 open={Boolean(active)}
-                title={active ? `${active.maHang || 'Dòng'} · ${active.tenHang || 'Chưa chọn mã'}` : ''}
+                title={active ? `${active.maHang || 'Dòng'} · ${active.tenSanXuat || 'Chưa chọn mã'}` : ''}
                 maHang={active?.maHang || ''}
                 items={active?.chiPhiKemTheo || []}
                 disabled={viewOnly}

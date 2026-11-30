@@ -908,6 +908,19 @@ export function calculateCutOrderWeight(
       : 1;
   const liScale = kgPerM2Scale && kgPerM2Scale > 0 ? kgPerM2Scale : 1;
 
+  // Đơn tính theo tấm có sẵn kg/Tấm: lấy luôn, không suy lại từ kg/m dài hay kg/m² (tránh lệch làm tròn).
+  const sheetKg = conversion.trongLuongKgTam;
+  const sheetLength = conversion.khoTamDaiM;
+  if (
+    resolveConversionUnit(unitText) === 'sheet'
+    && Number.isFinite(sheetKg) && (sheetKg as number) > 0
+    && Number.isFinite(sheetLength) && (sheetLength as number) > 0
+  ) {
+    const lengthScale = length / (sheetLength as number);
+    const kg1Sp = round((sheetKg as number) * lengthScale * widthScale * liScale);
+    return { kg1Sp, tongKg: round(kg1Sp * quantity), source: 'trong_luong_kg_tam' };
+  }
+
   // kg/1 m dài: nhân thêm hệ số khổ + độ li (trước đây early-return bỏ qua hai hệ số này).
   const kgPerMeter = conversion.trongLuongKgMDai;
   if (Number.isFinite(kgPerMeter) && (kgPerMeter as number) > 0) {

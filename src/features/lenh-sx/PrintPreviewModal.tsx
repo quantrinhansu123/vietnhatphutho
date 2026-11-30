@@ -1,5 +1,6 @@
 'use client';
 
+import { formatNumber } from '../../utils';
 import { truncateTo4Decimals } from '../../utils/weightTruncate';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -120,16 +121,14 @@ function blankIfZero(value: string): string {
 }
 
 function formatNum(value: number | null): string {
-  return value !== null && Number.isFinite(value) ? truncateTo4Decimals(value).toFixed(4) : '—';
+  if (value === null || !Number.isFinite(value)) return '—';
+  return formatNumber(truncateTo4Decimals(value), 4);
 }
 
-/** Tổng TL / Tổng trọng lượng: đủ 4 số lẻ, cắt số trước khi hiển thị. */
+/** Tổng TL: cắt 4 số lẻ, bỏ số 0 thừa sau dấu thập phân. */
 function formatTongTl(value: number): string {
-  if (!Number.isFinite(value)) return '0.0000';
-  return new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4
-  }).format(truncateTo4Decimals(value));
+  if (!Number.isFinite(value)) return '0';
+  return formatNumber(truncateTo4Decimals(value), 4);
 }
 
 /** Tổng TL luôn tính từ Tổng SX, không phụ thuộc phân bổ Bắc/Trung/Nam. */
@@ -735,7 +734,7 @@ export function ProductionOrderPrintPreviewModal({
                               </td>
                               <td className={`${bodyCell} bg-zinc-50/60 print:bg-transparent`} />
                               <td className={`${bodyCell} text-right font-bold tabular-nums text-zinc-900`}>
-                                {row.so_luong.toFixed(2)}
+                                {formatNumber(row.so_luong, 4)}
                               </td>
                               <td className={bodyCell}>
                                 <input
