@@ -1,6 +1,6 @@
 # phieu_nhap_xuat_tong_hop
 
-**Tên NVL:** chứng từ chỉ lưu mã + tên sản xuất; JSON giữ `material_id`/`loai_danh_muc`, bỏ `ten_hang` với NVL. Migration/khôi phục: `docs/nvl-document-production-name.md`. Danh mục gốc giữ tên thương mại.
+**Tên NVL:** chứng từ chỉ lưu mã + tên sản xuất; JSON giữ `material_id`/`loai_danh_muc`, bỏ `ten_hang` với NVL. Lưới phiếu nhập chỉ có cột **Tên sản xuất** (không cột Tên). Form «Thêm NVL vào danh mục» chỉ hỏi mã + tên sản xuất. Migration/khôi phục: `docs/nvl-document-production-name.md`.
 
 | | |
 |---|---|

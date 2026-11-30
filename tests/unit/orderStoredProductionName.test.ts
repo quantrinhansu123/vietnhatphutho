@@ -3,25 +3,25 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
-import {buildOrderProductionName,replaceCutLengthMeters} from '../../src/utils/productProductionName';
 
 const server=readFileSync('server.ts','utf8');
 const start=server.indexOf('function resolveStoredOrderProductionName(');
 const end=server.indexOf('const PRODUCTION_ORDER_TYPE_SERVER',start);
-const context=vm.createContext({buildOrderProductionName,replaceCutLengthMeters});
+const context=vm.createContext({});
 vm.runInContext(ts.transpileModule(server.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
 const selected='NHỰA SÓNG TRẮNG- Sóng phẳng - (đm 6.5kg/6m)-20M-NP';
 
-test('API giữ tên sản xuất đã chọn, tên legacy không được ghi đè',()=>{
- assert.equal(context.resolveStoredOrderProductionName(selected,'Tên bán hàng',20),selected);
+test('API giữ nguyên tên sản xuất đã chọn',()=>{
+ assert.equal(context.resolveStoredOrderProductionName(selected),selected);
 });
-test('API không ghép lại tên canonical hoặc đổi định dạng khi lưu nhiều lần',()=>{
- const once=context.resolveStoredOrderProductionName(selected,'Tên bán hàng',20);
+test('API không ghép lại tên canonical khi lưu nhiều lần',()=>{
+ const once=context.resolveStoredOrderProductionName(selected);
  assert.equal(once,selected);
- assert.equal(context.resolveStoredOrderProductionName(once,'Tên bán hàng',20),selected);
+ assert.equal(context.resolveStoredOrderProductionName(once),selected);
 });
-test('thiếu tên sản xuất không đọc tên legacy, chỉ dùng tên bán hàng dự phòng',()=>{
- assert.equal(context.resolveStoredOrderProductionName('','Hàng mẫu',null),'Hàng mẫu');
+test('thiếu tên sản xuất thì trả rỗng, không suy từ tên bán hàng',()=>{
+ assert.equal(context.resolveStoredOrderProductionName(''),'');
+ assert.equal(context.resolveStoredOrderProductionName('  '),'');
 });
 
 const ast=ts.createSourceFile('server.ts',server,ts.ScriptTarget.Latest,true);
@@ -30,12 +30,6 @@ const parser=ast.statements.filter(node=>ts.isFunctionDeclaration(node)&&node.na
 Object.assign(context,{
  isRegionQuantityOrderTypeServer:()=>false,
  isCutLikeOrderTypeServer:(type:string)=>/cắt|miền nam/iu.test(type),
- stripSouthTemSuffixServer:(name:string)=>name,
- collapseDuplicateTrailingCutMetersServer:(name:string)=>name,
- replaceMangInName:()=>{throw Error('Canonical name must not be rewritten for film');},
- replaceDoLiDmInProductionName:()=>{throw Error('Canonical name must not be rewritten for thickness');},
- replaceDoLiTokenInProductionName:()=>{throw Error('Canonical name must not be rewritten for label');},
- appendSouthTemToProductionNameServer:(name:string)=>name,
  buildSouthTemSuffixServer:()=>'',
  detectOrderLineWidthMismatchServer:()=>null
 });
@@ -49,4 +43,9 @@ test('parse lưu đơn thường và cắt lẻ giữ đúng một tên, số l�
   const row=result.products[0];assert.equal(row.ten_san_xuat,selected);assert.equal(row.so_luong,2);assert.equal(row.tong_kg,123.4567);assert.equal(row.nguon_quy_doi,'khach_hang_nhap_kg');assert.equal(Object.hasOwn(row,'ten_ghep'),false);
   const again=context.parseOrderProductsInput({orderType,products:result.products});assert.equal(again.products[0].ten_san_xuat,selected);
  }
+});
+
+test('parse từ chối dòng thiếu tên sản xuất, không tự suy từ ten_sp',()=>{
+ const result=context.parseOrderProductsInput({orderType:'Đơn bán',products:[{ma_sp:'X1',ten_sp:'Tên bán hàng',don_vi:'Cuộn',so_luong:1}]});
+ assert.match(String(result.error),/Thiếu tên sản xuất/);
 });

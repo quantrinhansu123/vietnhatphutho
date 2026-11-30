@@ -66,7 +66,7 @@ const NUM_INPUT_ERROR_CLASS =
   'h-7 w-full rounded-md border border-rose-400 bg-rose-50 px-1.5 text-right text-xs font-bold tabular-nums text-rose-700 outline-none transition focus:border-rose-500 focus:ring-1 focus:ring-rose-200';
 
 function formatNum(value: number | null): string {
-  return value !== null && Number.isFinite(value) ? truncateTo4Decimals(value).toFixed(4) : '—';
+  return value !== null && Number.isFinite(value) ? formatNumber(truncateTo4Decimals(value), 4) : '—';
 }
 
 function formatPlanDate(value: string): string {
@@ -528,7 +528,7 @@ export function ProductionPlanPrintPreviewModal({
                             <td className={`${bodyCell} text-center text-zinc-700`}>{row.don_vi || '—'}</td>
                             <td className={`${bodyCell} bg-zinc-50/60 print:bg-transparent`} />
                             <td className={`${bodyCell} text-right tabular-nums text-zinc-700`}>{isCuonProduct(row.don_vi) ? formatNum(row.kg_cuon) : '—'}</td>
-                            <td className={`${bodyCell} text-right font-bold tabular-nums text-zinc-900`}>{row.tong_sx.toFixed(2)}</td>
+                            <td className={`${bodyCell} text-right font-bold tabular-nums text-zinc-900`}>{formatNumber(row.tong_sx, 4)}</td>
                             <td className={bodyCell}>
                               <input type="number" min="0" step="any" value={edits[editKey]?.bac ?? '0'} onChange={event => updateEdit(editKey, { bac: event.target.value })} className={`${row.overLimit ? NUM_INPUT_ERROR_CLASS : NUM_INPUT_CLASS} print:hidden`} />
                               <span className="hidden print:inline">{formatNumber(row.bac, 2)}</span>
@@ -542,7 +542,7 @@ export function ProductionPlanPrintPreviewModal({
                               <span className="hidden print:inline">{formatNumber(row.nam, 2)}</span>
                             </td>
                             <td className={`${bodyCell} text-right tabular-nums text-zinc-700`}>{isTamProduct(row.don_vi) ? formatNum(row.tl_tam) : '—'}</td>
-                            <td className={`${bodyCell} text-right font-bold tabular-nums text-zinc-900`}>{truncateTo4Decimals(row.tongTl).toFixed(4)}</td>
+                            <td className={`${bodyCell} text-right font-bold tabular-nums text-zinc-900`}>{formatNumber(truncateTo4Decimals(row.tongTl), 4)}</td>
                             <td className={`${bodyCell} bg-zinc-50/60 print:bg-transparent`} />
                           </tr>
                         );

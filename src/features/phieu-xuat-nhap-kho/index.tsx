@@ -552,9 +552,9 @@ const warehouseNhapTpLineGridClass =
 const warehouseXuatTpLineGridClass =
   'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[76rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.2fr)_3.25rem_4.5rem_5rem_4.5rem_4.5rem_4.5rem_4.5rem_5.75rem_2rem]';
 
-/** Nhập NVL: thêm cột Tên sản xuất sau Tên NVL. */
+/** Nhập NVL: Mã + Tên sản xuất, không cột Tên NVL. */
 const warehouseNhapNvlLineGridClass =
-  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[58rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(7rem,1.05fr)_minmax(6.5rem,0.95fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
+  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[58rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.45fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
 
 const warehouseXuatLineGridClass =
   'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[56rem] md:grid-cols-[2.25rem_minmax(7rem,0.95fr)_minmax(7rem,1.15fr)_3.25rem_4.5rem_6.25rem_5.5rem_4.5rem_5.75rem_2rem]';
@@ -576,7 +576,7 @@ const warehouseXuatTpHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[76rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.2fr)_3.25rem_4.5rem_5rem_4.5rem_4.5rem_4.5rem_4.5rem_5.75rem_2rem]';
 
 const warehouseNhapNvlHeaderGridClass =
-  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[58rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(7rem,1.05fr)_minmax(6.5rem,0.95fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
+  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[58rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.45fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
 
 const warehouseXuatHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[56rem] md:grid-cols-[2.25rem_minmax(7rem,0.95fr)_minmax(7rem,1.15fr)_3.25rem_4.5rem_6.25rem_5.5rem_4.5rem_5.75rem_2rem]';
@@ -1070,7 +1070,11 @@ export function buildWarehouseSlipPrintData(
     });
     return {
       code: item.code,
-      name: item.name,
+      name:
+        options.slipType !== 'xuat' &&
+        (options.warehouseKind === 'nvl' || options.warehouseKind === 'tai_che')
+          ? item.productionName || item.name
+          : item.name,
       unit: item.unit,
       quantity: item.quantity,
       documentQuantity: item.documentQuantity ?? null,
@@ -4576,7 +4580,7 @@ export function WarehouseSlipPanel({
                 payload,
                 productCode,
                 productName: String(record.name ?? record.ten_npl ?? record.ten_sp ?? '').trim(),
-                itemLabel: warehouseKind === 'nvl' ? 'Tên NVL' : undefined
+                itemLabel: warehouseKind === 'nvl' ? 'Tên sản xuất' : undefined
               };
             })
             .filter((label: ProductQrPrintLabel) => Boolean(label.payload))
@@ -5588,6 +5592,7 @@ export function WarehouseSlipPanel({
                 <span className="md:hidden">{warehouseKind === 'san_pham' ? 'Mã SP *' : 'Mã NVL *'}</span>
                 <span className="hidden md:inline">{warehouseItemCodeLabel(warehouseKind)} *</span>
               </span>
+              {isNvlInbound ? null : (
               <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
                 {isTpInbound
                   ? 'Tên sản xuất'
@@ -5595,6 +5600,7 @@ export function WarehouseSlipPanel({
                     ? 'Tên sản phẩm'
                     : warehouseItemNameLabel(warehouseKind)}
               </span>
+              )}
               {isMaterialWarehouse ? (
                 <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
                   Tên sản xuất
@@ -5765,6 +5771,7 @@ export function WarehouseSlipPanel({
                         const option = item as MaterialOption;
                         const name = String(option.name || '').trim();
                         const productionName = String(option.productionName || '').trim();
+                        if (isNvlInbound) return [option.code, productionName].filter(Boolean).join(' · ');
                         const sameName =
                           productionName.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi');
                         return productionName && !sameName
@@ -5782,10 +5789,13 @@ export function WarehouseSlipPanel({
                           return `${row.ma_sp} ${row.ten_sp} ${row.don_vi} ${row.nhom_vthh}`;
                         }
                         const option = item as MaterialOption;
-                        return `${option.code} ${option.name} ${option.productionName || ''}`;
+                        return isNvlInbound
+                          ? `${option.code} ${option.productionName || ''}`
+                          : `${option.code} ${option.name} ${option.productionName || ''}`;
                       }}
                     />
                   </div>
+                  {isNvlInbound ? null : (
                   <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                     <input
                       value={line.name}
@@ -5800,6 +5810,7 @@ export function WarehouseSlipPanel({
                       </div>
                     ) : null}
                   </div>
+                  )}
                   {isMaterialWarehouse ? (
                     <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                       <SearchableSelect
@@ -6761,6 +6772,9 @@ export function WarehouseHistoryPanel({
     () => sumWarehouseRollQuantity(viewingRows),
     [viewingRows]
   );
+  const viewingNhapMaterial =
+    viewingRows[0]?.slipType === 'nhap' &&
+    (viewingRows[0]?.warehouseKind === 'nvl' || viewingRows[0]?.warehouseKind === 'tai_che');
 
   const buildHistoryPrintSlip = (slipCode: string): WarehouseSlipPrintData | null => {
     const rows = filteredMovements.filter(row => row.slipCode === slipCode);
@@ -6770,7 +6784,11 @@ export function WarehouseHistoryPanel({
     const totalAmount = rows.reduce((sum, row) => sum + row.lineAmount, 0);
     const rawLines = rows.map(row => ({
       code: row.itemCode,
-      name: row.itemName,
+      name:
+        header.slipType === 'nhap' &&
+        (header.warehouseKind === 'nvl' || header.warehouseKind === 'tai_che')
+          ? row.itemProductionName || row.itemName
+          : row.itemName,
       unit: row.unit,
       quantity: row.quantity,
       documentQuantity: row.documentQuantity ?? null,
@@ -6889,8 +6907,8 @@ export function WarehouseHistoryPanel({
           key: `${viewingSlipCode}-${index}-${payload}`,
           payload,
           productCode,
-          productName: movement?.itemName || String(record.ten_npl ?? record.ten_sp ?? '').trim(),
-          itemLabel: viewingRows[0].warehouseKind === 'nvl' ? 'Tên NVL' : undefined,
+          productName: movement?.itemProductionName || movement?.itemName || String(record.ten_nvl_sx ?? record.ten_npl ?? record.ten_sp ?? '').trim(),
+          itemLabel: viewingRows[0].warehouseKind === 'nvl' ? 'Tên sản xuất' : undefined,
           unit: movement?.unit && movement.unit !== '-' ? movement.unit : undefined
         };
       }).filter(label => Boolean(label.payload));
@@ -7388,7 +7406,11 @@ export function WarehouseHistoryPanel({
             <TableHeadCell>Ca</TableHeadCell>
             <TableHeadCell>Máy</TableHeadCell>
             <TableHeadCell>{warehouseItemCodeLabel(warehouseTab)}</TableHeadCell>
-            <TableHeadCell>{warehouseItemNameLabel(warehouseTab)}</TableHeadCell>
+            <TableHeadCell>
+              {selectedType === 'nhap' && (warehouseTab === 'nvl' || warehouseTab === 'tai_che')
+                ? 'Tên sản xuất'
+                : warehouseItemNameLabel(warehouseTab)}
+            </TableHeadCell>
             <TableHeadCell className="text-right">SL</TableHeadCell>
             <TableHeadCell>ĐVT</TableHeadCell>
             <TableHeadCell className="text-right">Trọng lượng</TableHeadCell>
@@ -7435,8 +7457,8 @@ export function WarehouseHistoryPanel({
                     <td className="px-3 py-2.5 font-semibold text-zinc-600">{row.shift || '—'}</td>
                     <td className="px-3 py-2.5 font-semibold text-zinc-600">{row.machine || '—'}</td>
                     <td className="px-3 py-2.5 font-bold text-zinc-900">{row.itemCode || '—'}</td>
-                    <td className="max-w-[200px] truncate px-3 py-2.5 font-semibold text-zinc-700" title={row.itemName || undefined}>
-                      {row.itemName || '—'}
+                    <td className="max-w-[200px] truncate px-3 py-2.5 font-semibold text-zinc-700" title={(selectedType === 'nhap' && (warehouseTab === 'nvl' || warehouseTab === 'tai_che') ? row.itemProductionName || row.itemName : row.itemName) || undefined}>
+                      {(selectedType === 'nhap' && (warehouseTab === 'nvl' || warehouseTab === 'tai_che') ? row.itemProductionName || row.itemName : row.itemName) || '—'}
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono font-bold text-zinc-800">
 {formatQtyVN(row.quantity)}
@@ -7559,8 +7581,10 @@ export function WarehouseHistoryPanel({
                   <tr>
                     <th className="py-2 pr-3 text-center font-black">STT</th>
                     <th className="py-2 pr-3 font-black">{warehouseItemCodeLabel(viewingRows[0].warehouseKind)}</th>
-                    <th className="py-2 pr-3 font-black">{warehouseItemNameLabel(viewingRows[0].warehouseKind)}</th>
-                    {viewingRows[0].warehouseKind !== 'san_pham' ? (
+                    <th className="py-2 pr-3 font-black">
+                      {viewingNhapMaterial ? 'Tên sản xuất' : warehouseItemNameLabel(viewingRows[0].warehouseKind)}
+                    </th>
+                    {!viewingNhapMaterial && viewingRows[0].warehouseKind !== 'san_pham' ? (
                       <th className="py-2 pr-3 font-black">Tên sản xuất</th>
                     ) : null}
                     <th className="py-2 pr-3 font-black">SL</th>
@@ -7581,8 +7605,10 @@ export function WarehouseHistoryPanel({
                     <tr key={row.id || `${row.itemCode}-${row.quantity}`}>
                       <td className="py-2 pr-3 text-center font-bold text-zinc-500">{index + 1}</td>
                       <td className="py-2 pr-3 font-bold text-zinc-900">{row.itemCode}</td>
-                      <td className="py-2 pr-3 text-zinc-700">{row.itemName || '-'}</td>
-                      {viewingRows[0].warehouseKind !== 'san_pham' ? (
+                      <td className="py-2 pr-3 text-zinc-700">
+                        {(viewingNhapMaterial ? row.itemProductionName || row.itemName : row.itemName) || '-'}
+                      </td>
+                      {!viewingNhapMaterial && viewingRows[0].warehouseKind !== 'san_pham' ? (
                         <td className="py-2 pr-3 text-zinc-700">{row.itemProductionName || '-'}</td>
                       ) : null}
                       <td className="py-2 pr-3 font-mono font-bold text-zinc-800">{formatQtyVN(row.quantity)}</td>

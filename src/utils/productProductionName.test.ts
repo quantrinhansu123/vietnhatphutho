@@ -904,12 +904,12 @@ test('buildSouthOrderProductAmis: miền nam tạo SP — Đặc giữ STD và N
   );
 });
 
-test('buildSouthOrderProductAmis: Rỗng độ li theo tem, mét dài theo ô m dài', () => {
+test('buildSouthOrderProductAmis: Rỗng giữ độ li, đổi khổ và mét dài', () => {
   assert.equal(
     buildSouthOrderProductAmis({
       baseMaAmis: 'ECR06-4.0li-5.8m-NP',
       nhomVthh: 'TP; PX Rỗng',
-      tem: '4.0li',
+      tem: '2.5li',
       cutWidthM: 1.22,
       cutLengthM: '6'
     }),
@@ -917,7 +917,7 @@ test('buildSouthOrderProductAmis: Rỗng độ li theo tem, mét dài theo ô m 
   );
 });
 
-test('buildSouthOrderProductAmis: Sóng chỉ đổi độ li theo tem, số nguyên ghi .0', () => {
+test('buildSouthOrderProductAmis: Sóng không đổi độ li theo tem', () => {
   assert.equal(
     buildSouthOrderProductAmis({
       baseMaAmis: 'STS02-1.2li-NP',
@@ -926,7 +926,7 @@ test('buildSouthOrderProductAmis: Sóng chỉ đổi độ li theo tem, số ngu
       cutWidthM: 1.08,
       cutLengthM: 3
     }),
-    'STS02-1.0li-NP'
+    'STS02-1.2li-NP'
   );
   assert.equal(
     buildSouthOrderProductAmis({
@@ -1140,4 +1140,25 @@ test('màu Trắng và trắng sữa là hai màu khác nhau', () => {
     'TSUA'
   );
   assert.equal(abbreviateProductionNameFacts('NHỰA SÓNG TRẮNG')[0], 'TR');
+});
+
+test('buildOrderProductionName: Sóng Miền Bắc có ZEM + doLiDm ổn định ngay lần đầu (không phụ thuộc số lần lưu)', () => {
+  const opts = { nhomVthh: 'TP; PX Sóng', mien: 'Miền Bắc', doLiDm: '(đm 0.9 li)' };
+  for (const name of ['NHỰA SÓNG TRẮNG - 11 SÓNG 6ZEM - DÀI 3M', 'NHỰA SÓNG TRẮNG - 11 SÓNG - 6ZEM - 3m']) {
+    const once = buildOrderProductionName(name, opts);
+    assert.equal(once, 'NHỰA SÓNG TRẮNG - 11 SÓNG - (đm 0.9 li) - 3m');
+    assert.equal(buildOrderProductionName(once, opts), once);
+  }
+});
+
+test('buildOrderProductionName: Sóng Miền Nam hàng ZEM vẫn không nhận (đm …)', () => {
+  const opts = { nhomVthh: 'TP; PX Sóng', mien: 'Miền Nam', doLiDm: '(đm 0.9 li)' };
+  const name = 'NHỰA SÓNG TRẮNG - 11 SÓNG - 6ZEM - 3m';
+  assert.equal(buildOrderProductionName(name, opts), name);
+});
+
+test('buildOrderProductionName: doLi không hợp lệ (số trần) không xóa độ li hiện có', () => {
+  const name = 'Tấm nhựa đặc màu TRẮNG - 3li - 1.22m - 6m';
+  const out = buildOrderProductionName(name, { nhomVthh: 'TP; PX Đặc', mien: 'Miền Nam', doLi: '2' });
+  assert.ok(/\b3li\b/u.test(out), out);
 });

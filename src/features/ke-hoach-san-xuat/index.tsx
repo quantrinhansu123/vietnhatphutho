@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import QRCode from 'qrcode';
 import { formatNumber, formatMoney, formatPercent, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
+import { truncateTo4Decimals } from '../../utils/weightTruncate';
 import { useTabAccess } from '../../app/useTabAccess';
 import { BackButton } from '../../components/layout/NavButtons';
 import { RowActionsMenu } from '../../components/shared/table';
@@ -2094,25 +2095,25 @@ function ProductionPlanPrintPreviewTableSheet({
               </td>
               <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-12" />
               <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-14">
-                {row.kg_cuon !== null ? row.kg_cuon.toFixed(2) : '—'}
+                {row.kg_cuon !== null ? formatNumber(truncateTo4Decimals(row.kg_cuon), 4) : '—'}
               </td>
               <td className="border border-gray-300 px-1 py-0.5 text-center text-xs font-medium w-14">
-                {row.tong_sx.toFixed(2)}
+                {formatNumber(row.tong_sx, 4)}
               </td>
               <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-14">
-                {row.bac.toFixed(2)}
+                {formatNumber(row.bac, 4)}
               </td>
               <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-14">
-                {row.trung.toFixed(2)}
+                {formatNumber(row.trung, 4)}
               </td>
               <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-14">
-                {row.nam.toFixed(2)}
+                {formatNumber(row.nam, 4)}
               </td>
               <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-12">
-                {row.tl_tam !== null ? row.tl_tam.toFixed(2) : '—'}
+                {row.tl_tam !== null ? formatNumber(truncateTo4Decimals(row.tl_tam), 4) : '—'}
               </td>
               <td className="border border-gray-300 px-1 py-0.5 text-center text-xs font-medium w-14">
-                {row.tongTl.toFixed(2)}
+                {formatNumber(truncateTo4Decimals(row.tongTl), 4)}
               </td>
               <td className="border border-gray-300 px-1 py-0.5 text-center h-7 w-14" />
             </tr>

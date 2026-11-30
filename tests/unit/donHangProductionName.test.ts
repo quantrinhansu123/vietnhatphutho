@@ -6,6 +6,10 @@ import {
   type OrderProductOption
 } from '../../src/features/_shared/orderHelpers';
 import {
+  appendSouthTemToProductionName,
+  buildSouthTemSuffix
+} from '../../src/features/_shared/orderHelpers';
+import {
   buildOrderProductionName,
   replaceDoLiDmInProductionName,
   replaceDoLiTokenInProductionName
@@ -117,7 +121,7 @@ describe('ô Độ li ĐM thay segment (đm n li), giữ độ li chính', () =>
     assert.doesNotMatch(tenGhep, /\(đm 1\.1 li\)/);
   });
 
-  it('Tem 1.5li đổi độ li chính, giữ (đm 1.1 li)', () => {
+  it('Ô Độ li ĐM (Đặc) đổi độ li chính, giữ (đm 1.1 li)', () => {
     assert.equal(
       replaceDoLiTokenInProductionName(
         'Tấm nhựa đặc màu TRẮNG - OFF - STD - 1.2li - (đm 1.1 li) - 1.22m - 30m',
@@ -125,6 +129,66 @@ describe('ô Độ li ĐM thay segment (đm n li), giữ độ li chính', () =>
       ),
       'Tấm nhựa đặc màu TRẮNG - OFF - STD - 1.5li - (đm 1.1 li) - 1.22m - 30m'
     );
+  });
+
+  it('Sóng định mức kg không ghi (Dán Tem) vào tên, chỉ giữ màu và 2 Đầu', () => {
+    assert.equal(
+      appendSouthTemToProductionName(
+        'NHỰA SÓNG TRẮNG - 9 SÓNG - 1.5LI - (đm 12 kg/6m) - 2m - NP (Dán Tem 2li) Màu Hồng MVCC Dán Tem 2 Đầu',
+        '2li',
+        'Hồng',
+        true,
+        { omitTemLabel: true }
+      ),
+      'NHỰA SÓNG TRẮNG - 9 SÓNG - 1.5LI - (đm 12 kg/6m) - 2m - NP Màu Hồng MVCC Dán Tem 2 Đầu'
+    );
+    assert.equal(
+      appendSouthTemToProductionName(
+        'NHỰA SÓNG TRẮNG - 11 SÓNG - 6ZEM - (đm 4.8 kg/6m) - 6m - NP (Dán Tem 1.5li) Màu Trắng MVPY',
+        '1.5li',
+        'Trắng',
+        false,
+        { omitTemLabel: true }
+      ),
+      'NHỰA SÓNG TRẮNG - 11 SÓNG - 6ZEM - (đm 4.8 kg/6m) - 6m - NP Màu Trắng MVPY'
+    );
+  });
+
+  it('Đã đổi (đm n li) theo tem thì tên chỉ giữ màu và 2 Đầu', () => {
+    assert.equal(
+      buildSouthTemSuffix('1.5li', 'Hồng', true, { omitTemLabel: true }),
+      ' Màu Hồng MVCC Dán Tem 2 Đầu'
+    );
+    assert.equal(
+      appendSouthTemToProductionName(
+        'Tấm nhựa đặc màu TRẮNG - 2.2li - (đm 1.5 li) - 1.56m - 30m - ECO - OFF (Dán Tem 1.5li) Màu Hồng MVCC Dán Tem 2 Đầu',
+        '1.5li',
+        'Hồng',
+        true,
+        { omitTemLabel: true }
+      ),
+      'Tấm nhựa đặc màu TRẮNG - 2.2li - (đm 1.5 li) - 1.56m - 30m - ECO - OFF Màu Hồng MVCC Dán Tem 2 Đầu'
+    );
+  });
+
+  it('Dán tem 1.5li đổi (đm …) thành (đm 1.5 li), giữ độ li chính 2.2li', () => {
+    const tenTem = replaceDoLiDmInProductionName(
+      'Tấm nhựa đặc màu TRẮNG - 2.2li - (đm 1.8 li) - 1.56m - 30m - ECO - OFF',
+      '1.5 li'
+    );
+    assert.equal(
+      tenTem,
+      'Tấm nhựa đặc màu TRẮNG - 2.2li - (đm 1.5 li) - 1.56m - 30m - ECO - OFF'
+    );
+  });
+
+  it('Lưu lại tên đã dán tem sai (li chính 1.5li) vẫn khôi phục li chính 2.2li từ cột độ li', () => {
+    const repaired = buildOrderProductionName(
+      'Tấm nhựa đặc màu TRẮNG - 1.5li - (đm 1.8 li) - 1.56m - 30m - ECO - OFF',
+      { nhomVthh: 'TP; PX Đặc', mien: 'Miền Nam', doLi: '2.2li' }
+    );
+    assert.match(repaired, /-\s*2\.2li\s*-/);
+    assert.doesNotMatch(repaired, /-\s*1\.5li\s*-/);
   });
 
   it('replaceDoLiDmInProductionName không đụng token độ li chính', () => {

@@ -15,7 +15,6 @@ export type NvlProcessMode = 'nhap' | 'xuat' | 'chuyen';
 
 export type NvlProcessLineHint = {
   ma?: string;
-  tenGoiY?: string;
   kho?: NvlKhoHint;
   /** Mã đích sau chuyển đổi (nhập TP / đổi mã). */
   maDich?: string;
@@ -101,7 +100,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         mode: 'nhap',
         loaiPhieu: 'Nhập kho từ Nhà cung cấp',
         nguonLoai: 'ncc',
-        lines: [{ ma: 'MN01', kho: 'Kho PC', tenGoiY: 'Phế cái mua ngoài' }]
+        lines: [{ ma: 'MN01', kho: 'Kho PC' }]
       },
       {
         id: 'bam-xuat-phe',
@@ -112,8 +111,8 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         requiresSxMeta: true,
         requiresMay: true,
         lines: [
-          { ma: 'MN01', kho: 'Kho PC', tenGoiY: 'Phế cái mua ngoài' },
-          { ma: 'SX01', kho: 'Kho PC', tenGoiY: 'Phế sản xuất' }
+          { ma: 'MN01', kho: 'Kho PC' },
+          { ma: 'SX01', kho: 'Kho PC' }
         ]
       },
       {
@@ -126,9 +125,9 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         requiresMay: true,
         nguonLoai: 'may',
         lines: [
-          { ma: 'MN05', kho: 'Kho PC', tenGoiY: 'Thành phẩm băm' },
-          { ma: 'SX02', kho: 'Kho PC', tenGoiY: 'TP băm từ SX01' },
-          { ma: 'MN01', kho: 'Kho PC', tenGoiY: 'Dư chưa băm hết' }
+          { ma: 'MN05', kho: 'Kho PC' },
+          { ma: 'SX02', kho: 'Kho PC' },
+          { ma: 'MN01', kho: 'Kho PC' }
         ]
       }
     ]
@@ -201,8 +200,8 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         requiresSxMeta: true,
         requiresMay: true,
         lines: [
-          { kho: 'Kho NVL Chính', tenGoiY: 'Nhựa nguyên sinh / NS' },
-          { kho: 'Kho NVL Phụ', tenGoiY: 'Hạt màu' }
+          { kho: 'Kho NVL Chính' },
+          { kho: 'Kho NVL Phụ' }
         ]
       },
       {
@@ -256,8 +255,8 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         loaiPhieu: 'Nhập kho từ Nhà cung cấp',
         nguonLoai: 'ncc',
         lines: [
-          { ma: 'MN03', kho: 'Kho NVL Chính', tenGoiY: 'Hạt nhựa mua ngoài' },
-          { ma: 'NNS', kho: 'Kho NVL Chính', tenGoiY: 'Nhựa nguyên sinh' }
+          { ma: 'MN03', kho: 'Kho NVL Chính' },
+          { ma: 'NNS', kho: 'Kho NVL Chính' }
         ]
       },
       {
@@ -267,7 +266,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         mode: 'nhap',
         loaiPhieu: 'Nhập kho từ Nhà cung cấp',
         nguonLoai: 'ncc',
-        lines: [{ kho: 'Kho NVL Phụ', tenGoiY: 'NVL phụ' }]
+        lines: [{ kho: 'Kho NVL Phụ' }]
       }
     ]
   },
