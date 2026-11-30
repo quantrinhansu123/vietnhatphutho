@@ -2408,7 +2408,9 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
     }
     // Chặn dòng lai mã-vs-tên (vụ DH015: mã 2.1m đi với tên SX sót khổ 1.22m).
     // Mã có khổ *Wm nhưng Tên SX không chứa khổ đó → tên sót của variant cũ, lưu sẽ ra ten_san_xuat sai.
+    // Đơn cắt lẻ được hạ khổ / đổi dài nên tên SX khác khổ mã là hợp lệ → bỏ qua kiểm tra.
     for (const [lineIndex, line] of activeProductLines.entries()) {
+      if (isCutLikeOrder) break;
       const productionName = line.productionName.trim()
         || resolveOrderLineProduct(productOptions, line)?.productionName
         || '';
