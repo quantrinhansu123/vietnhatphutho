@@ -2,19 +2,19 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import { createPortal } from 'react-dom';
 import { ChevronDown, Loader2, Search } from 'lucide-react';
 import { orderFieldClass } from '../../features/_shared/orderHelpers';
-
-const DIACRITIC_MARK_RANGE = [
-  String.fromCharCode(0x0300),
-  String.fromCharCode(0x036f)
-];
-const DIACRITIC_MARKS_PATTERN = new RegExp(`[${DIACRITIC_MARK_RANGE[0]}-${DIACRITIC_MARK_RANGE[1]}]`, 'g');
+import {
+  buildSearchIndex,
+  foldSearchText,
+  matchSearchIndex,
+  parseSearchQuery,
+  splitCommaSearchTerms,
+  type SearchIndex,
+  type SearchMatchMode,
+  type SearchQuery
+} from '../../utils/searchNormalize';
 
 function normalizeSearchText(value: string) {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(DIACRITIC_MARKS_PATTERN, '')
-    .replace(/đ/g, 'd');
+  return foldSearchText(value);
 }
 
 /** Giới hạn token khi search bằng dấu phẩy — tránh loop vô ích khi dán chuỗi dài. */
@@ -26,43 +26,28 @@ const LARGE_OPTIONS_THRESHOLD = 300;
 export type CommaSearchMode = 'and' | 'or';
 
 /**
- * Tách query theo dấu phẩy → nhiều từ khóa.
- * Ví dụ: `Hưng Yên, Phế` → ["hung yen", "phe"] (đã bỏ dấu).
- * Không có dấu phẩy → 1 token như search cũ.
- * AND: sắp dài → ngắn để `includes` loại sớm.
+ * Tách query theo dấu phẩy → nhiều từ khóa (dấu phẩy giữa hai chữ số là số thập phân: `2,5li` là 1 từ khóa).
+ * Ví dụ: `Hưng Yên, Phế` → 2 từ khóa. Mỗi từ khóa được chuẩn hóa/so khớp bởi `utils/searchNormalize`
+ * (bỏ dấu, thập phân `,`/`.`, đơn vị li/ly/mm/cm/m, thứ tự số-đơn vị…). AND: từ khóa dài xếp trước.
  */
-function parseCommaAndSearchTokens(query: string, mode: CommaSearchMode = 'and'): string[] {
+function parseCommaAndSearchTokens(query: string, mode: CommaSearchMode = 'and'): SearchQuery[] {
   const raw = String(query || '').trim();
   if (!raw) return [];
-  const normalized = normalizeSearchText(raw);
-  if (!normalized) return [];
-  if (!raw.includes(',')) return [normalized];
-
-  const tokens: string[] = [];
-  const seen = new Set<string>();
-  for (const part of normalized.split(',')) {
-    const token = part.trim();
-    if (!token || seen.has(token)) continue;
-    seen.add(token);
-    tokens.push(token);
-    if (tokens.length >= MAX_COMMA_SEARCH_TOKENS) break;
-  }
-  if (mode === 'and' && tokens.length > 1) {
-    tokens.sort((a, b) => b.length - a.length);
-  }
-  return tokens;
+  const terms = splitCommaSearchTerms(raw).slice(0, MAX_COMMA_SEARCH_TOKENS);
+  if (mode === 'and' && terms.length > 1) terms.sort((a, b) => b.length - a.length);
+  return terms.map(parseSearchQuery).filter(parsed => parsed.tokens.length > 0);
 }
 
-function matchesAllSearchTokens(haystack: string, tokens: string[]): boolean {
+function matchesAllSearchTokens(haystack: SearchIndex, tokens: SearchQuery[], matchMode: SearchMatchMode): boolean {
   for (let i = 0; i < tokens.length; i += 1) {
-    if (!haystack.includes(tokens[i])) return false;
+    if (!matchSearchIndex(haystack, tokens[i], matchMode)) return false;
   }
   return true;
 }
 
-function matchesAnySearchTokens(haystack: string, tokens: string[]): boolean {
+function matchesAnySearchTokens(haystack: SearchIndex, tokens: SearchQuery[], matchMode: SearchMatchMode): boolean {
   for (let i = 0; i < tokens.length; i += 1) {
-    if (haystack.includes(tokens[i])) return true;
+    if (matchSearchIndex(haystack, tokens[i], matchMode)) return true;
   }
   return false;
 }
@@ -233,12 +218,12 @@ export function SearchableSelect({
     if (getSearchText) {
       return options.map(item => ({
         item,
-        haystack: normalizeSearchText(getSearchText(item))
+        haystack: buildSearchIndex(getSearchText(item))
       }));
     }
     return options.map(item => ({
       item,
-      haystack: normalizeSearchText(`${getLabel(item)} ${getValue(item)}`)
+      haystack: buildSearchIndex(`${getLabel(item)} ${getValue(item)}`)
     }));
   }, [options, getSearchText, getLabel, getValue]);
 
@@ -267,13 +252,19 @@ export function SearchableSelect({
     }
 
     const matchTokens = commaSearchMode === 'or' ? matchesAnySearchTokens : matchesAllSearchTokens;
-    const list: unknown[] = [];
-    for (let i = 0; i < optionSearchIndex.length; i += 1) {
-      const row = optionSearchIndex[i];
-      if (!matchTokens(row.haystack, tokens)) continue;
-      list.push(row.item);
-      if (list.length >= maxResults) break;
-    }
+    const collect = (matchMode: SearchMatchMode) => {
+      const found: unknown[] = [];
+      for (let i = 0; i < optionSearchIndex.length; i += 1) {
+        const row = optionSearchIndex[i];
+        if (!matchTokens(row.haystack, tokens, matchMode)) continue;
+        found.push(row.item);
+        if (found.length >= maxResults) break;
+      }
+      return found;
+    };
+    // Chặt trước; chỉ khi không ra kết quả nào mới nới gần đúng (sai 1 ký tự) để không trả nhầm.
+    const list = collect('strict');
+    if (list.length === 0) return collect('fuzzy');
     return list;
   }, [
     optionSearchIndex,

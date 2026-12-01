@@ -1,4 +1,4 @@
-export type AppTab = 'menu' | 'quan-tri' | 'production-reports' | 'report-forms' | 'report-lists' | 'bao-cao-truong-ca-tron' | 'facility-management' | 'hcns' | 'business' | 'factory' | 'factory-quan-doc' | 'factory-qc' | 'so-test-mau-nhua' | 'hang-loi-khach-hang' | 'thong-ke-hang-loi' | 'chi-phi-bao-duong' | 'factory-cong-nhan' | 'factory-kho' | 'control-board' | 'form' | 'weighing-summary' | 'weighing-summary-list' | 'can-tu-dong' | 'can-kiem-kho' | 'kiem-kho' | 'kiem-kho-chenh-lech' | 'quan-ly-kho' | 'damaged-goods-report' | 'damaged-goods-report-list' | 'mixing-report' | 'mixing-report-list' | 'machine-nvl-report' | 'machine-nvl-report-list' | 'so-tron' | 'so-tron-list' | 'so-giao-ca-mmtb' | 'so-giao-ca-mmtb-list' | 'so-che-do-may' | 'so-che-do-may-list' | 'machine-downtime-report' | 'machine-downtime-list' | 'machine-run-log' | 'machine-run-log-list' | 'bao-cao-tuan' | 'bao-cao-thang' | 'bao-cao-thang-list' | 'bao-cao-ngay' | 'bao-cao-ngay-list' | 'acceptance-report' | 'acceptance-report-list' | 'hr' | 'chi-phi-nhan-cong' | 'chi-phi-dien' | 'vehicles' | 'inventory-catalog' | 'products' | 'inventory-limits' | 'machines' | 'materials' | 'warehouse-slip' | 'warehouse-history' | 'ton-kho' | 'orders' | 'customers' | 'suppliers' | 'shipping-orders' | 'production-orders' | 'production-plan-history' |   'dot-san-xuat' | 'dieu-dong-nhan-su' | 'sap-xep-lich-lam-viec' | 'settings' | 'data' | 'dashboard' | 'canh-bao-ton-kho' | 'cat-le' | 'lenh-cat-le' | 'bao-cao-don-cat-le' | 'theo-doi-cat-le' | 'chuyen-kho' | 'phieu-nhap-xuat-tong-hop' | 'phieu-nhap-xuat-tong-hop-list' | 'huong-dan-nhap-nvl' | 'nvl-theo-dot-may' | 'nvl-mo-phong' | 'tong-hop-ncc' | 'thong-ke-nvl' | 'bao-cao-code' | 'so-nvl';
+export type AppTab = 'menu' | 'quan-tri' | 'production-reports' | 'report-forms' | 'report-lists' | 'bao-cao-truong-ca-tron' | 'facility-management' | 'hcns' | 'business' | 'ban-giao' | 'ban-giao-dh' | 'ban-giao-lenh-sx' | 'ban-giao-ke-hoach-cv' | 'factory' | 'factory-quan-doc' | 'factory-qc' | 'so-test-mau-nhua' | 'hang-loi-khach-hang' | 'thong-ke-hang-loi' | 'chi-phi-bao-duong' | 'factory-cong-nhan' | 'factory-kho' | 'control-board' | 'form' | 'weighing-summary' | 'weighing-summary-list' | 'can-tu-dong' | 'can-kiem-kho' | 'kiem-kho' | 'kiem-kho-chenh-lech' | 'quan-ly-kho' | 'damaged-goods-report' | 'damaged-goods-report-list' | 'mixing-report' | 'mixing-report-list' | 'machine-nvl-report' | 'machine-nvl-report-list' | 'so-tron' | 'so-tron-list' | 'so-giao-ca-mmtb' | 'so-giao-ca-mmtb-list' | 'so-che-do-may' | 'so-che-do-may-list' | 'machine-downtime-report' | 'machine-downtime-list' | 'machine-run-log' | 'machine-run-log-list' | 'bao-cao-tuan' | 'bao-cao-thang' | 'bao-cao-thang-list' | 'bao-cao-ngay' | 'bao-cao-ngay-list' | 'acceptance-report' | 'acceptance-report-list' | 'hr' | 'chi-phi-nhan-cong' | 'chi-phi-dien' | 'vehicles' | 'inventory-catalog' | 'products' | 'inventory-limits' | 'machines' | 'materials' | 'warehouse-slip' | 'warehouse-history' | 'ton-kho' | 'orders' | 'customers' | 'suppliers' | 'shipping-orders' | 'production-orders' | 'production-plan-history' |   'dot-san-xuat' | 'dieu-dong-nhan-su' | 'sap-xep-lich-lam-viec' | 'settings' | 'data' | 'dashboard' | 'canh-bao-ton-kho' | 'cat-le' | 'lenh-cat-le' | 'bao-cao-don-cat-le' | 'theo-doi-cat-le' | 'chuyen-kho' | 'phieu-nhap-xuat-tong-hop' | 'phieu-nhap-xuat-tong-hop-list' | 'huong-dan-nhap-nvl' | 'nvl-theo-dot-may' | 'nvl-mo-phong' | 'tong-hop-ncc' | 'thong-ke-nvl' | 'bao-cao-code' | 'nghiem-thu' | 'so-nvl';
 
 export const TAB_ROUTES: Record<AppTab, string> = {
   menu: '/',
@@ -10,6 +10,10 @@ export const TAB_ROUTES: Record<AppTab, string> = {
   'facility-management': '/quan-ly-csvc',
   hcns: '/hcns',
   business: '/kinh-doanh',
+  'ban-giao': '/ban-giao',
+  'ban-giao-dh': '/ban-giao-dh',
+  'ban-giao-lenh-sx': '/ban-giao-lenh-sx',
+  'ban-giao-ke-hoach-cv': '/ban-giao-ke-hoach-cv',
   factory: '/nha-may',
   'factory-quan-doc': '/nha-may/quan-doc',
   'factory-qc': '/nha-may/qc',
@@ -89,6 +93,7 @@ export const TAB_ROUTES: Record<AppTab, string> = {
   'tong-hop-ncc': '/tong-hop-ncc',
   'thong-ke-nvl': '/thong-ke-nvl',
   'bao-cao-code': '/bao-cao-code',
+  'nghiem-thu': '/nghiem-thu',
   'so-nvl': '/so-nvl'
 };
 

@@ -50,7 +50,7 @@ function EmptyRows({ colSpan }: { colSpan: number }) {
   );
 }
 
-function ControlBoardShiftSummaryPrintSheet({
+export function ControlBoardShiftSummaryPrintSheet({
   rows,
   filters,
   phanTichDanhGiaMap = {},

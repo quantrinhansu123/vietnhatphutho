@@ -209,8 +209,8 @@ export function WeighingSlipPrintSheet({
             <>
           <colgroup>
             <col className="weighing-slip-print-col-lan" />
-            <col className="weighing-slip-print-col-code" />
-            <col className="weighing-slip-print-col-name" />
+            {!hideProductFields && <col className="weighing-slip-print-col-code" />}
+            {!hideProductFields && <col className="weighing-slip-print-col-name" />}
             <col className="weighing-slip-print-col-core" />
             <col className="weighing-slip-print-col-shell" />
             <col className="weighing-slip-print-col-weight" />

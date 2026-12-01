@@ -43,6 +43,8 @@ Chạy `supabase-lenh-sx-drop-personnel-columns.sql` để xóa các cột cũ t
 
 Cột `nhan_su` vẫn giữ trên lệnh SX (mặc định “Chưa phân công”) cho báo cáo / snapshot kế hoạch.
 
+Form KHSX cho sửa `nhan_su` của dòng lệnh bằng dropdown tick nhiều người; bấm **Lưu kế hoạch** (`PUT /api/ke-hoach-sx`) đồng bộ về `lenh_sx.nhan_su` cùng snapshot kế hoạch. Không ghi `phan_cong_nhan_su_chi_tiet` hay các cột vai trò cũ.
+
 ### Lọc theo đăng nhập
 
 - Nếu `cong_viec` / chức vụ đăng nhập đúng **Nhân Viên** (không phân biệt hoa thường, bỏ dấu khi so):

@@ -59,6 +59,7 @@ export type TableId =
   | 'phieu_nhap_xuat_tong_hop'
   | 'tong_hop_ncc'
   | 'thong_ke_nvl'
+  | 'nghiem_thu_cong_viec'
   | 'control_board';
 
 export interface TableRegistryEntry {
@@ -271,13 +272,19 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
     sql: [
       'supabase-ke-hoach-sx.sql',
       'supabase-ke-hoach-san-xuat.sql',
-      'supabase-ke-hoach-san-xuat-dong-ptdm-sl.sql'
+      'supabase-ke-hoach-san-xuat-dong-ptdm-sl.sql',
+      'supabase-ke-hoach-san-xuat-cong-viec.sql'
     ],
     apiPrefix: '/api/ke-hoach-sx',
     serverLines: 'ke-hoach-sx routes + saveProductionPlanSnapshot',
     appTab: 'production-plan-history',
     appLines: 'src/features/ke-hoach-san-xuat/index.tsx',
-    components: ['src/components/ProductionPlanNvlPrintSheet.tsx', 'src/components/ControlBoardShiftSummaryTable.tsx'],
+    components: [
+      'src/components/ProductionPlanNvlPrintSheet.tsx',
+      'src/components/ControlBoardShiftSummaryTable.tsx',
+      'src/features/ke-hoach-san-xuat/PtdmDetailModal.tsx',
+      'src/components/MixingNormRatioPrintSheet.tsx'
+    ],
     utils: [
       'src/features/ke-hoach-san-xuat/ptdmPlanHelpers.ts',
       'src/utils/controlBoardShiftSummary.ts',
@@ -776,6 +783,21 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
     appLines: 'src/features/thong-ke-nvl/index.tsx',
     components: ['src/features/xuat-nhap-tong-hop/model.ts', 'src/features/xuat-nhap-tong-hop/chiPhiKemTheo.ts'],
     utils: ['src/utils.ts', 'src/features/so-che-do-may (VnCalendarPicker)']
+  },
+  nghiem_thu_cong_viec: {
+    table: 'nghiem_thu_cong_viec',
+    label: 'Nghiệm thu công việc',
+    sql: ['supabase-nghiem-thu-cong-viec.sql'],
+    apiPrefix: '/api/nghiem-thu-cong-viec',
+    serverLines: 'GET/POST/PUT/DELETE /api/nghiem-thu-cong-viec (+ Cloudinary /api/cloudinary/upload folder nghiem_thu_cong_viec)',
+    appTab: 'nghiem-thu',
+    appLines: 'src/features/nghiem-thu/index.tsx',
+    components: [
+      'src/features/nghiem-thu/ImagePasteField.tsx',
+      'src/features/nghiem-thu/helpers.ts',
+      'src/features/nghiem-thu/types.ts'
+    ],
+    utils: ['src/features/_shared/recordHelpers.ts', 'src/features/so-che-do-may (VnCalendarPicker)']
   },
   control_board: {
     table: 'control_board',

@@ -1,5 +1,7 @@
 import { readNormOrderQuantities } from './src/utils/mixingNormCoverage';
 import { isIsoDate } from './src/utils/isoDate';
+import { normalizeWorkTasks, validateWorkTasks, workTaskSummary, workTaskTime, type PlanWorkTask } from './src/features/ke-hoach-san-xuat/workTasks';
+import { getProductionShiftOptions, normalizeShiftSettings, shiftNamesMatch } from './src/utils/shiftSettings';
 import express from 'express';
 import http from 'http';
 import path from 'path';
@@ -442,6 +444,8 @@ const SUPABASE_CHI_PHI_NHAN_CONG_TABLE = process.env.SUPABASE_CHI_PHI_NHAN_CONG_
 const SUPABASE_DINH_GIA_NHAN_CONG_TABLE = process.env.SUPABASE_DINH_GIA_NHAN_CONG_TABLE || 'dinh_gia_nhan_cong';
 const SUPABASE_CHI_PHI_DIEN_TABLE = process.env.SUPABASE_CHI_PHI_DIEN_TABLE || 'chi_phi_dien';
 const SUPABASE_CHI_PHI_BAO_DUONG_TABLE = process.env.SUPABASE_CHI_PHI_BAO_DUONG_TABLE || 'chi_phi_bao_duong';
+const SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE =
+  process.env.SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE || 'nghiem_thu_cong_viec';
 const SUPABASE_STAFF_DEPARTMENT = process.env.SUPABASE_STAFF_DEPARTMENT || 'Sản xuất';
 const SUPABASE_STAFF_BRANCH = process.env.SUPABASE_STAFF_BRANCH || 'Phú Thọ';
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME?.trim();
@@ -8983,7 +8987,7 @@ function productionPlanWriteErrorMessage(error: { code?: string; message?: strin
     return `Bảng ${SUPABASE_PRODUCTION_PLANS_TABLE} chưa tồn tại. Hãy chạy file supabase-ke-hoach-san-xuat.sql trong Supabase SQL Editor.`;
   }
   if (isMissingColumnError(error)) {
-    return `Bảng ${SUPABASE_PRODUCTION_PLANS_TABLE} đang thiếu cột. Hãy chạy file supabase-ke-hoach-san-xuat.sql.`;
+    return `Bảng kế hoạch sản xuất đang thiếu cột. Hãy chạy supabase-ke-hoach-san-xuat.sql, supabase-ke-hoach-san-xuat-dong-ptdm-sl.sql và supabase-ke-hoach-san-xuat-cong-viec.sql.`;
   }
   return `Không thể lưu kế hoạch sản xuất vào ${SUPABASE_PRODUCTION_PLANS_TABLE}. ${error.message}`;
 }
@@ -8991,10 +8995,17 @@ function productionPlanWriteErrorMessage(error: { code?: string; message?: strin
 function parseProductionPlanDateInput(value: unknown): string | null {
   const raw = String(value ?? '').trim();
   if (!raw) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [year, month, day] = raw.split('-').map(Number);
+    const date = new Date(0);
+    date.setUTCFullYear(year, month - 1, day);
+    return year >= 1 && year <= 2999 && date.getUTCFullYear() === year &&
+      date.getUTCMonth() + 1 === month && date.getUTCDate() === day ? raw : null;
+  }
   const parsed = new Date(raw);
   if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString().slice(0, 10);
+  const iso = parsed.toISOString().slice(0, 10);
+  return parseProductionPlanDateInput(iso);
 }
 
 function makeProductionPlanCode(planDate: string) {
@@ -9017,6 +9028,9 @@ type ProductionPlanPtdmRef = {
 };
 
 type ProductionPlanSnapshotLine = {
+  nguon: 'lenh_sx' | 'ke_hoach_cv';
+  cong_viec: string;
+  chi_tiet_cong_viec?: PlanWorkTask[];
   lenh_sx_id: number | null;
   thu_tu_uu_tien: number;
   vi_tri: string | null;
@@ -9097,6 +9111,13 @@ function normalizeProductionPlanSanPhamQuantities(raw: unknown[]): unknown[] {
 function parseProductionPlanSnapshotLine(raw: unknown): ProductionPlanSnapshotLine | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
+  const nguon = item.nguon === 'ke_hoach_cv' ? 'ke_hoach_cv' : 'lenh_sx';
+  const workTasks = nguon === 'ke_hoach_cv' ? normalizeWorkTasks(item.chi_tiet_cong_viec, {
+    description: pickRowField(item, ['cong_viec', 'congViec'], ''),
+    staff: pickRowField(item, ['nhan_su', 'staff'], ''), note: pickRowField(item, ['ghi_chu', 'note'], '')
+  }) : undefined;
+  const congViec = workTasks ? workTaskSummary(workTasks).congViec : '';
+  if (nguon === 'ke_hoach_cv' && !congViec) return null;
   const thu_tu_uu_tien = Number(item.thu_tu_uu_tien ?? item.priority);
   if (!Number.isFinite(thu_tu_uu_tien) || thu_tu_uu_tien <= 0) return null;
 
@@ -9107,7 +9128,10 @@ function parseProductionPlanSnapshotLine(raw: unknown): ProductionPlanSnapshotLi
   const danh_sach_ptdm = parseProductionPlanPtdmList(item.danh_sach_ptdm ?? item.danhSachPtdm);
 
   return {
-    lenh_sx_id: Number.isFinite(lenhNumeric) ? lenhNumeric : null,
+    nguon,
+    cong_viec: nguon === 'ke_hoach_cv' ? congViec : '',
+    ...(workTasks ? { chi_tiet_cong_viec: workTasks } : {}),
+    lenh_sx_id: nguon === 'lenh_sx' && Number.isFinite(lenhNumeric) ? lenhNumeric : null,
     thu_tu_uu_tien: Math.round(thu_tu_uu_tien),
     vi_tri:
       typeof item.vi_tri === 'string' && item.vi_tri.trim()
@@ -9116,13 +9140,13 @@ function parseProductionPlanSnapshotLine(raw: unknown): ProductionPlanSnapshotLi
           ? item.position.trim()
           : null,
     ghi_chu: typeof item.ghi_chu === 'string' ? item.ghi_chu.trim() : typeof item.note === 'string' ? item.note.trim() : '',
-    ma_lenh_sx: pickRowField(item, ['ma_lenh_sx', 'code'], ''),
-    ma_don_hang: pickRowField(item, ['ma_don_hang', 'orderRef', 'order_code'], ''),
+    ma_lenh_sx: nguon === 'lenh_sx' ? pickRowField(item, ['ma_lenh_sx', 'code'], '') : '',
+    ma_don_hang: nguon === 'lenh_sx' ? pickRowField(item, ['ma_don_hang', 'orderRef', 'order_code'], '') : '',
     ca: pickRowField(item, ['ca', 'shift'], ''),
     may: pickRowField(item, ['may', 'machine'], ''),
-    nhan_su: pickRowField(item, ['nhan_su', 'staff'], ''),
-    san_pham,
-    danh_sach_ptdm
+    nhan_su: workTasks ? workTaskSummary(workTasks).staff : pickRowField(item, ['nhan_su', 'staff'], ''),
+    san_pham: nguon === 'lenh_sx' ? san_pham : [],
+    danh_sach_ptdm: nguon === 'lenh_sx' ? danh_sach_ptdm : []
   };
 }
 
@@ -9144,7 +9168,8 @@ async function saveProductionPlanSnapshot(options: {
     ma_ke_hoach: makeProductionPlanCode(options.planDate),
     ngay_ke_hoach: options.planDate,
     trang_thai: 'Đã lập',
-    so_lenh: options.lines.length,
+    so_lenh: options.lines.filter(line => line.nguon === 'lenh_sx').length,
+    so_cong_viec: options.lines.filter(line => line.nguon === 'ke_hoach_cv').length,
     ghi_chu: options.note,
     nguoi_lap: options.createdBy,
     ma_so: options.maSo || null,
@@ -9273,6 +9298,9 @@ async function saveProductionPlanSnapshot(options: {
 
     return {
       ke_hoach_id: planId,
+      nguon: line.nguon,
+      cong_viec: line.cong_viec || null,
+      chi_tiet_cong_viec: line.nguon === 'ke_hoach_cv' ? line.chi_tiet_cong_viec || null : null,
       lenh_sx_id: line.lenh_sx_id,
       thu_tu_uu_tien: line.thu_tu_uu_tien,
       vi_tri: line.vi_tri,
@@ -12224,6 +12252,61 @@ export function createApp() {
     }
   }
 
+  app.get('/api/ke-hoach-sx/cong-viec-options', async (_req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    try {
+      const names = new Map<string, string>();
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await supabase
+          .from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE)
+          .select('*')
+          .eq('nguon', 'ke_hoach_cv')
+          .order('id', { ascending: true })
+          .range(offset, offset + 999);
+        if (error) return res.status(500).json({ error: productionPlanWriteErrorMessage(error) });
+        for (const row of data || []) {
+          for (const task of normalizeWorkTasks(row.chi_tiet_cong_viec, { description: String(row.cong_viec || '') })) {
+            const name = task.description.trim();
+            if (name) names.set(name.toLocaleLowerCase('vi'), name);
+          }
+        }
+        if (!data || data.length < 1000) break;
+      }
+      return res.json({ names: [...names.values()].sort((a, b) => a.localeCompare(b, 'vi')) });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message || 'Không thể tải tên công việc đã lưu.' });
+    }
+  });
+
+  app.get('/api/ke-hoach-sx/next-ma-so', async (_req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    try {
+      let max = 0n;
+      let width = 1;
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await supabase
+          .from(SUPABASE_PRODUCTION_PLANS_TABLE)
+          .select('id, ma_so')
+          .order('id', { ascending: true })
+          .range(offset, offset + 999);
+        if (error) return res.status(500).json({ error: productionPlanWriteErrorMessage(error) });
+        for (const row of data || []) {
+          const text = String(row.ma_so || '').trim();
+          if (!/^\d+$/.test(text)) continue;
+          const value = BigInt(text);
+          if (value >= max) {
+            max = value;
+            width = text.length;
+          }
+        }
+        if (!data || data.length < 1000) break;
+      }
+      return res.json({ ma_so: String(max + 1n).padStart(width, '0') });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message || 'Không thể lấy mã số kế hoạch tiếp theo.' });
+    }
+  });
+
   app.get('/api/ke-hoach-sx', async (req, res) => {
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
@@ -12300,37 +12383,95 @@ export function createApp() {
       const planId = String(source.id ?? source.planId ?? '').trim();
       const items = source.items;
       if (!Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({ error: 'Danh sách lệnh SX trống.' });
+        return res.status(400).json({ error: 'Danh sách lệnh SX / kế hoạch CV trống.' });
+      }
+      // Kiểm tra migration trước khi cập nhật lệnh SX hoặc thay thế snapshot cũ.
+      const { error: schemaError } = await supabase
+        .from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE)
+        .select('nguon, cong_viec, chi_tiet_cong_viec')
+        .limit(1);
+      if (schemaError) {
+        return res.status(500).json({ error: `Chưa thể lưu kế hoạch có dòng công việc con. Hãy chạy migration supabase-ke-hoach-san-xuat-chi-tiet-cong-viec.sql trước khi dùng API/UI mới. ${productionPlanWriteErrorMessage(schemaError)}` });
+      }
+      const { error: headerSchemaError } = await supabase
+        .from(SUPABASE_PRODUCTION_PLANS_TABLE)
+        .select('so_cong_viec')
+        .limit(1);
+      if (headerSchemaError) {
+        return res.status(500).json({ error: productionPlanWriteErrorMessage(headerSchemaError) });
       }
 
-      const planDate = parseProductionPlanDateInput(source.ngay_ke_hoach ?? source.planDate) ?? todayDateString();
+      const rawPlanDate = source.ngay_ke_hoach ?? source.planDate;
+      const planDate = rawPlanDate ? parseProductionPlanDateInput(rawPlanDate) : todayDateString();
+      if (!planDate) return res.status(400).json({ error: 'Ngày kế hoạch không hợp lệ.' });
       const planNote = typeof source.ghi_chu === 'string' ? source.ghi_chu.trim() : '';
       const createdBy = pickRowField(source, ['nguoi_lap', 'createdBy', 'staff'], '');
       const planMaSo = typeof source.ma_so === 'string' ? source.ma_so.trim() : '';
       const planNgayLienLac = typeof source.ngay_lien_lac === 'string' ? source.ngay_lien_lac : '';
+      if (planNgayLienLac && !parseProductionPlanDateInput(planNgayLienLac)) {
+        return res.status(400).json({ error: 'Ngày liên lạc không hợp lệ.' });
+      }
       const planDacTa = typeof source.dac_ta === 'string' ? source.dac_ta.trim() : '';
 
-      const updates: Array<{ id: string; vi_tri: string | null; thu_tu_uu_tien: number; ghi_chu: string }> = [];
+      // Validate all child rows before any order/header/snapshot write.
+      const previousWorkById = new Map<string, Record<string, unknown>>();
+      if (planId) {
+        const { data: previous, error } = await supabase.from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE)
+          .select('id, chi_tiet_cong_viec').eq('ke_hoach_id', planId);
+        if (error) return res.status(500).json({ error: productionPlanWriteErrorMessage(error) });
+        for (const row of previous || []) previousWorkById.set(String(row.id), row);
+      }
+      let workShiftOptions: Array<{ value: string; label: string }> = [];
+      if (items.some(item => item?.nguon === 'ke_hoach_cv')) {
+        const { data: settings, error } = await supabase.from(SUPABASE_SETTINGS_TABLE).select('*');
+        if (error) return res.status(500).json({ error: 'Không thể đọc cài đặt ca để kiểm tra giờ công việc.' });
+        workShiftOptions = getProductionShiftOptions(normalizeShiftSettings(settings || []));
+      }
+
+      const updates: Array<{ id: string; vi_tri: string | null; thu_tu_uu_tien: number; ghi_chu: string; nhan_su?: string }> = [];
       const snapshotLines: ProductionPlanSnapshotLine[] = [];
       for (const raw of items) {
         if (!raw || typeof raw !== 'object') continue;
         const item = raw as Record<string, unknown>;
+        const isWork = item.nguon === 'ke_hoach_cv';
+        if (isWork) {
+          // Older clients cannot erase child rows they did not send.
+          const previous = previousWorkById.get(String(item.id ?? '').replace(/^cv-/, ''));
+          if (item.chi_tiet_cong_viec === undefined && Array.isArray(previous?.chi_tiet_cong_viec)) {
+            item.chi_tiet_cong_viec = previous.chi_tiet_cong_viec;
+          }
+          const tasks = normalizeWorkTasks(item.chi_tiet_cong_viec, {
+            description: String(item.cong_viec || ''), staff: String(item.nhan_su || ''), note: String(item.ghi_chu || '')
+          });
+          const shift = String(item.ca || '');
+          const shiftLabel = workShiftOptions.find(option => shiftNamesMatch(option.value, shift))?.label || shift;
+          const taskError = validateWorkTasks(tasks, shiftLabel);
+          if (taskError) return res.status(400).json({ error: taskError });
+          if (Array.isArray(item.chi_tiet_cong_viec) &&
+            (!String(item.may || item.vi_tri || '').trim() || shift.split(',').filter(value => value.trim()).length !== 1)) {
+            return res.status(400).json({ error: 'Mỗi nhóm công việc cần chọn máy và đúng một ca.' });
+          }
+        }
         const id = String(item.id ?? item.lenh_sx_id ?? '').trim();
         const thu_tu_uu_tien = Number(item.thu_tu_uu_tien ?? item.priority);
-        if (!id || !Number.isFinite(thu_tu_uu_tien) || thu_tu_uu_tien <= 0) continue;
-        updates.push({
+        if ((!isWork && !id) || !Number.isFinite(thu_tu_uu_tien) || thu_tu_uu_tien <= 0) continue;
+        if (!isWork) updates.push({
           id,
           vi_tri: typeof item.vi_tri === 'string' && item.vi_tri.trim() ? item.vi_tri.trim() : null,
           thu_tu_uu_tien: Math.round(thu_tu_uu_tien),
-          ghi_chu: typeof item.ghi_chu === 'string' ? item.ghi_chu.trim() : ''
+          ghi_chu: typeof item.ghi_chu === 'string' ? item.ghi_chu.trim() : '',
+          ...(typeof item.nhan_su === 'string' ? {
+            nhan_su: item.nhan_su.split(',').map(value => value.trim())
+              .filter(value => value && value !== '-' && value !== 'Chưa phân công').join(', ') || 'Chưa phân công'
+          } : {})
         });
 
         const snapshotLine = parseProductionPlanSnapshotLine(item);
         if (snapshotLine) snapshotLines.push(snapshotLine);
       }
 
-      if (updates.length === 0) {
-        return res.status(400).json({ error: 'Không có lệnh SX hợp lệ để lưu kế hoạch.' });
+      if (snapshotLines.length !== items.length || snapshotLines.length === 0) {
+        return res.status(400).json({ error: 'Có dòng lệnh SX / kế hoạch CV không hợp lệ.' });
       }
 
       for (const item of updates) {
@@ -12339,7 +12480,8 @@ export function createApp() {
           .update({
             vi_tri: item.vi_tri,
             thu_tu_uu_tien: item.thu_tu_uu_tien,
-            ghi_chu: item.ghi_chu
+            ghi_chu: item.ghi_chu,
+            ...(item.nhan_su !== undefined ? { nhan_su: item.nhan_su } : {})
           })
           .eq('id', item.id);
 
@@ -12365,6 +12507,8 @@ export function createApp() {
           ngayLienLac: planNgayLienLac,
           dacTa: planDacTa,
           lines: snapshotLines.length > 0 ? snapshotLines : updates.map((item, index) => ({
+            nguon: 'lenh_sx' as const,
+            cong_viec: '',
             lenh_sx_id: Number(item.id),
             thu_tu_uu_tien: item.thu_tu_uu_tien || index + 1,
             vi_tri: item.vi_tri,
@@ -12374,7 +12518,8 @@ export function createApp() {
             ca: '',
             may: item.vi_tri ?? '',
             nhan_su: '',
-            san_pham: []
+            san_pham: [],
+            danh_sach_ptdm: []
           }))
         })) as Record<string, unknown>;
       } catch (snapshotError: any) {
@@ -24078,7 +24223,7 @@ async function loadKiemKhoLiveTongHopForDot(
       // Load ke_hoach_san_xuat_dong để lấy ma_don_hang, san_pham JSON
       const { data: planLines, error: linesError } = await supabase
         .from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE)
-        .select('ma_lenh_sx, ma_don_hang, san_pham')
+        .select('*')
         .eq('ke_hoach_id', planId)
         .order('created_at', { ascending: true })
         .order('id', { ascending: true });
@@ -24091,7 +24236,7 @@ async function loadKiemKhoLiveTongHopForDot(
       const orderRefs = [...new Set((planLines || []).flatMap(line =>
         String(line.ma_don_hang || '').split(/[,;+|/]+/).map(code => code.trim()).filter(Boolean)
       ))];
-      const productionOrderCodes = [...new Set((planLines || []).map(line => String(line.ma_lenh_sx || '').trim()).filter(Boolean))];
+      const productionOrderCodes = [...new Set((planLines || []).filter(line => line.nguon !== 'ke_hoach_cv').map(line => String(line.ma_lenh_sx || '').trim()).filter(Boolean))];
       const [orderNotesResult, productionNotesResult] = await Promise.all([
         orderRefs.length > 0
           ? supabase.from(SUPABASE_ORDERS_TABLE).select('ma_don_hang, ghi_chu').in('ma_don_hang', orderRefs)
@@ -24182,7 +24327,20 @@ async function loadKiemKhoLiveTongHopForDot(
           don_hang_ghi_chu: donHangGhiChu,
           lenh_ghi_chu: lenhGhiChu
         },
-        rows
+        rows,
+        workLines: (planLines || [])
+          .filter(line => line.nguon === 'ke_hoach_cv')
+          .sort((a, b) => Number(a.thu_tu_uu_tien) - Number(b.thu_tu_uu_tien))
+          .flatMap(line => normalizeWorkTasks(line.chi_tiet_cong_viec, {
+            description: line.cong_viec || '', staff: line.nhan_su || '', note: line.ghi_chu || ''
+          }).map(task => ({
+            cong_viec: task.description,
+            ca: line.ca || '',
+            may: line.may || '',
+            nhan_su: task.staff,
+            gio: workTaskTime(task),
+            ghi_chu: task.note
+          })))
       });
     } catch (err: any) {
       console.error('Error loading print preview:', err);
@@ -24207,7 +24365,13 @@ async function loadKiemKhoLiveTongHopForDot(
       const rowsInput = Array.isArray(body.rows) ? body.rows : [];
 
       if (rowsInput.length === 0) {
-        return res.status(400).json({ error: 'Không có dòng nào để lưu.' });
+        const { data: workLines, error: workError } = await supabase
+          .from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE)
+          .select('id')
+          .eq('ke_hoach_id', planId)
+          .eq('nguon', 'ke_hoach_cv')
+          .limit(1);
+        if (workError || !workLines?.length) return res.status(400).json({ error: 'Không có dòng nào để lưu.' });
       }
 
       const baseRows = await assembleProductionPlanPreviewRows(planId);
@@ -26527,6 +26691,174 @@ async function loadKiemKhoLiveTongHopForDot(
       return res.json({ success: true });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi xóa báo cáo định giá.' });
+    }
+  });
+
+  // ============================================================
+  // NGHIỆM THU CÔNG VIỆC (/api/nghiem-thu-cong-viec) — ảnh URL Cloudinary trong jsonb
+  // ============================================================
+  function sanitizeNghiemThuImages(raw: unknown): { error?: string; images: Array<{ url: string; public_id: string }> } {
+    if (raw == null) return { images: [] };
+    if (!Array.isArray(raw)) return { error: 'anh_minh_hoa phải là mảng.' };
+    const images: Array<{ url: string; public_id: string }> = [];
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const row = item as Record<string, unknown>;
+      const url = String(row.url ?? row.imageUrl ?? '').trim();
+      if (!url) continue;
+      if (/^data:/i.test(url) || url.length > 2048) {
+        return { error: 'Không lưu ảnh base64/data URL. Hãy upload qua /api/cloudinary/upload.' };
+      }
+      if (!/^https?:\/\//i.test(url)) {
+        return { error: 'URL ảnh minh họa không hợp lệ.' };
+      }
+      images.push({
+        url,
+        public_id: String(row.public_id ?? row.publicId ?? row.imagePublicId ?? '').trim()
+      });
+    }
+    return { images };
+  }
+
+  function parseNghiemThuCongViecBody(body: unknown): { error: string } | { record: Record<string, unknown> } {
+    const source = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const ngayThoiGianRaw = String(source.ngay_thoi_gian ?? source.ngayThoiGian ?? '').trim();
+    if (!ngayThoiGianRaw) return { error: 'Vui lòng nhập ngày thời gian.' };
+    const ngayThoiGianDate = new Date(ngayThoiGianRaw);
+    if (Number.isNaN(ngayThoiGianDate.getTime())) return { error: 'Ngày thời gian không hợp lệ.' };
+    const moTa = String(source.mo_ta_van_de ?? source.moTaVanDe ?? '').trim();
+    if (!moTa) return { error: 'Vui lòng nhập mô tả vấn đề.' };
+    const ngayHoanThanhRaw = String(source.ngay_hoan_thanh ?? source.ngayHoanThanh ?? '').trim();
+    let ngayHoanThanh: string | null = null;
+    if (ngayHoanThanhRaw) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ngayHoanThanhRaw)) return { error: 'Ngày hoàn thành không hợp lệ (YYYY-MM-DD).' };
+      const [year, month, day] = ngayHoanThanhRaw.split('-').map(Number);
+      const probe = new Date(0);
+      probe.setUTCFullYear(year, month - 1, day);
+      if (probe.getUTCFullYear() !== year || probe.getUTCMonth() + 1 !== month || probe.getUTCDate() !== day) {
+        return { error: 'Ngày hoàn thành không hợp lệ.' };
+      }
+      ngayHoanThanh = ngayHoanThanhRaw;
+    }
+    const imagesResult = sanitizeNghiemThuImages(source.anh_minh_hoa ?? source.anhMinhHoa);
+    if (imagesResult.error) return { error: imagesResult.error };
+    return {
+      record: {
+        ngay_thoi_gian: ngayThoiGianDate.toISOString(),
+        mo_ta_van_de: moTa,
+        phuong_an_giai_quyet: String(source.phuong_an_giai_quyet ?? source.phuongAnGiaiQuyet ?? '').trim(),
+        ngay_hoan_thanh: ngayHoanThanh,
+        anh_minh_hoa: imagesResult.images,
+        nguoi_lap: String(source.nguoi_lap ?? source.nguoiLap ?? '').trim(),
+        updated_at: new Date().toISOString()
+      }
+    };
+  }
+
+  app.get('/api/nghiem-thu-cong-viec', async (req, res) => {
+    if (!supabase) return res.json({ items: [], total: 0, source: 'local' });
+    try {
+      const limitRaw = Number(req.query.limit);
+      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 200;
+      const q = String(req.query.q || '').trim();
+      let query = supabase
+        .from(SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE)
+        .select('*')
+        .order('ngay_thoi_gian', { ascending: false })
+        .limit(limit);
+      if (q) {
+        query = query.or(
+          `mo_ta_van_de.ilike.%${q}%,phuong_an_giai_quyet.ilike.%${q}%,nguoi_lap.ilike.%${q}%`
+        );
+      }
+      const { data, error } = await query;
+      if (error) {
+        return res.status(500).json({
+          error: `Không đọc được ${SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE}. Hãy chạy supabase-nghiem-thu-cong-viec.sql. ${error.message}`
+        });
+      }
+      return res.json({ items: data || [], total: (data || []).length, source: 'supabase' });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Lỗi khi tải nghiệm thu công việc.' });
+    }
+  });
+
+  app.get('/api/nghiem-thu-cong-viec/:id', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    const id = String(req.params.id || '').trim();
+    if (!id) return res.status(400).json({ error: 'Thiếu ID.' });
+    try {
+      const { data, error } = await supabase
+        .from(SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE)
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (error) return res.status(500).json({ error: error.message });
+      if (!data) return res.status(404).json({ error: 'Không tìm thấy hạng mục nghiệm thu.' });
+      return res.json({ item: data });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Lỗi khi đọc nghiệm thu.' });
+    }
+  });
+
+  app.post('/api/nghiem-thu-cong-viec', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    try {
+      const parsed = parseNghiemThuCongViecBody(req.body);
+      if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+      const { data, error } = await supabase
+        .from(SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE)
+        .insert(parsed.record)
+        .select('*')
+        .single();
+      if (error) {
+        return res.status(500).json({
+          error: `Không lưu được nghiệm thu. Hãy chạy supabase-nghiem-thu-cong-viec.sql. ${error.message}`
+        });
+      }
+      return res.status(201).json({ success: true, item: data });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Lỗi khi tạo nghiệm thu.' });
+    }
+  });
+
+  app.put('/api/nghiem-thu-cong-viec/:id', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    const id = String(req.params.id || '').trim();
+    if (!id) return res.status(400).json({ error: 'Thiếu ID.' });
+    try {
+      const parsed = parseNghiemThuCongViecBody(req.body);
+      if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+      const { data, error } = await supabase
+        .from(SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE)
+        .update(parsed.record)
+        .eq('id', id)
+        .select('*')
+        .maybeSingle();
+      if (error) return res.status(500).json({ error: error.message });
+      if (!data) return res.status(404).json({ error: 'Không tìm thấy hạng mục nghiệm thu.' });
+      return res.json({ success: true, item: data });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Lỗi khi cập nhật nghiệm thu.' });
+    }
+  });
+
+  app.delete('/api/nghiem-thu-cong-viec/:id', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    const id = String(req.params.id || '').trim();
+    if (!id) return res.status(400).json({ error: 'Thiếu ID.' });
+    try {
+      const { data, error } = await supabase
+        .from(SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE)
+        .delete()
+        .eq('id', id)
+        .select('id')
+        .maybeSingle();
+      if (error) return res.status(500).json({ error: error.message });
+      if (!data) return res.status(404).json({ error: 'Không tìm thấy hạng mục nghiệm thu.' });
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Lỗi khi xóa nghiệm thu.' });
     }
   });
 

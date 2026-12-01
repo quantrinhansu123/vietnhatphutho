@@ -44,6 +44,7 @@ import {
 
 import { readCachedReports, STORAGE_DRAFT_KEY, STORAGE_OFFLINE_KEY, STORAGE_REPORTS_CACHE_KEY, STORAGE_AUTH_KEY } from './features/_shared/storage';
 import LoginPage, { grantResolvedAccess, type AuthUser } from './components/LoginPage';
+import { PrintAuditHarness } from './features/print-audit/PrintAuditHarness';
 import { AccessControlProvider } from './app/accessControl';
 import { buildAllowedScopedSet, buildAllowedTabSet, hasFullMenuAccess } from './features/nhan-su/menuViews';
 import { refreshAuthUserPermissions } from './app/refreshAuthPermissions';
@@ -58,7 +59,7 @@ import { BackButton, HomeNavButton, MobileBackNavButton, BACK_TAB_MAP } from './
 import {
   MenuCardGrid, MainMenuFlow, FourStepMenuFlow, MenuPageHeader, SubNav, MAIN_MENU_ITEMS,
   ADMIN_MENU_ITEMS, REPORT_FORM_MENU_ITEMS, PRODUCTION_REPORT_MENU_ITEMS, FACILITY_MENU_ITEMS,
-  REPORT_LIST_MENU_ITEMS, HCNS_MENU_ITEMS, BUSINESS_MENU_ITEMS, FACTORY_MENU_ITEMS,
+  REPORT_LIST_MENU_ITEMS, HCNS_MENU_ITEMS, BUSINESS_MENU_ITEMS, BAN_GIAO_MENU_ITEMS, FACTORY_MENU_ITEMS,
   FACTORY_QUAN_DOC_MENU_ITEMS, FACTORY_QC_MENU_ITEMS, FACTORY_CONG_NHAN_MENU_ITEMS, FACTORY_KHO_MENU_ITEMS,
   CAT_LE_MENU_ITEMS,
   BAO_CAO_TRUONG_CA_TRON_MENU_ITEMS,
@@ -78,9 +79,13 @@ import { SoNvlPanel } from './features/so-nvl';
 import { TongHopListPanel, TongHopPanel, NvlDotMayPanel, MoPhongNvlPanel } from './features/xuat-nhap-tong-hop';
 import { queueTongHopProcess } from './features/xuat-nhap-tong-hop/model';
 import { HuongDanNhapNvlPanel } from './features/huong-dan-nhap-nvl';
+import { BanGiaoDhPanel } from './features/ban-giao-dh';
+import { BanGiaoLenhSxPanel } from './features/ban-giao-lenh-sx';
+import { BanGiaoKeHoachCvPanel } from './features/ban-giao-ke-hoach-cv';
 import { TongHopNccPanel } from './features/tong-hop-ncc';
 import { ThongKeNvlPanel } from './features/thong-ke-nvl';
 import { BaoCaoCodePanel } from './features/bao-cao-code';
+import { NghiemThuPanel } from './features/nghiem-thu';
 import { CustomersPanel } from './features/khach-hang';
 import { SuppliersPanel } from './features/nha-cung-cap';
 import { ShippingOrdersPanel } from './features/lenh-xuat-hang';
@@ -152,6 +157,10 @@ function readStoredAuthUser(): AuthUser | null {
 }
 
 export default function App() {
+  if (typeof window !== 'undefined' && window.location.pathname === '/print-audit') {
+    return <PrintAuditHarness />;
+  }
+
   const [authUser, setAuthUser] = useState<AuthUser | null>(() => readStoredAuthUser());
   const handleLogin = (user: AuthUser) => {
     const resolvedUser = grantResolvedAccess(user);
@@ -820,7 +829,7 @@ export default function App() {
               ? 'overflow-hidden p-0'
               : activeTab === 'phieu-nhap-xuat-tong-hop'
                 ? 'overflow-hidden p-0'
-              : activeTab === 'warehouse-slip' || activeTab === 'warehouse-history' || activeTab === 'phieu-nhap-xuat-tong-hop-list' || activeTab === 'huong-dan-nhap-nvl' || activeTab === 'nvl-theo-dot-may' || activeTab === 'nvl-mo-phong' || activeTab === 'tong-hop-ncc' || activeTab === 'thong-ke-nvl' || activeTab === 'so-nvl'
+              : activeTab === 'warehouse-slip' || activeTab === 'warehouse-history' || activeTab === 'phieu-nhap-xuat-tong-hop-list' || activeTab === 'huong-dan-nhap-nvl' || activeTab === 'ban-giao-dh' || activeTab === 'ban-giao-lenh-sx' || activeTab === 'ban-giao-ke-hoach-cv' || activeTab === 'nvl-theo-dot-may' || activeTab === 'nvl-mo-phong' || activeTab === 'tong-hop-ncc' || activeTab === 'thong-ke-nvl' || activeTab === 'so-nvl'
                 ? 'p-2 md:p-3 pb-4'
                 : activeTab === 'acceptance-report' || activeTab === 'acceptance-report-list'
                   ? 'p-2 md:p-4 pb-4'
@@ -828,7 +837,7 @@ export default function App() {
         }`} id="applet-viewport">
           <div
             className={
-              activeTab === 'machine-nvl-report' || activeTab === 'orders'
+              activeTab === 'machine-nvl-report' || activeTab === 'orders' || activeTab === 'ban-giao-dh'
                 ? 'w-full'
                 : 'mx-auto w-full min-w-0 max-w-none'
             }
@@ -1003,6 +1012,51 @@ export default function App() {
               >
                 <MenuPageHeader title="Kinh doanh" desc="Khách hàng phục vụ lập và tra cứu đơn." />
                 <MenuCardGrid items={filterMenuItems(BUSINESS_MENU_ITEMS)} onNavigate={navigateToTab} />
+              </motion.div>
+            ) : activeTab === 'ban-giao' ? (
+              <motion.div
+                key="ban-giao-menu"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
+                className="space-y-3"
+              >
+                <MenuPageHeader title="Bàn giao" desc="Hướng dẫn bàn giao: Đơn hàng, Lệnh SX và Kế hoạch công việc." />
+                <MenuCardGrid items={filterMenuItems(BAN_GIAO_MENU_ITEMS)} onNavigate={navigateToTab} />
+              </motion.div>
+            ) : activeTab === 'ban-giao-dh' ? (
+              <motion.div
+                key="ban-giao-dh"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
+              >
+                <BanGiaoDhPanel
+                  onBack={() => goBack('ban-giao')}
+                  onOpenForm={() => navigateToTab('orders')}
+                />
+              </motion.div>
+            ) : activeTab === 'ban-giao-lenh-sx' ? (
+              <motion.div
+                key="ban-giao-lenh-sx"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
+              >
+                <BanGiaoLenhSxPanel onBack={() => goBack('ban-giao')} />
+              </motion.div>
+            ) : activeTab === 'ban-giao-ke-hoach-cv' ? (
+              <motion.div
+                key="ban-giao-ke-hoach-cv"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
+              >
+                <BanGiaoKeHoachCvPanel onBack={() => goBack('ban-giao')} />
               </motion.div>
             ) : activeTab === 'factory' ? (
               <motion.div
@@ -1995,6 +2049,16 @@ export default function App() {
               </motion.div>
             ) : activeTab === 'bao-cao-code' ? (
               <BaoCaoCodePanel key="bao-cao-code" onBack={() => goBack('quan-tri')} />
+            ) : activeTab === 'nghiem-thu' ? (
+              <motion.div
+                key="nghiem-thu"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
+              >
+                <NghiemThuPanel onBack={() => goBack('quan-tri')} currentUser={authUser} />
+              </motion.div>
             ) : activeTab === 'data' ? (
               <motion.div
                 key="data"

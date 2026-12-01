@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sơ đồ quy trình tạo đơn hàng — Nhựa Việt Nhật Phú Thọ</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --violet: #7c3aed;
+      --violet-bg: #f3e8ff;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 14.5px;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 24px 16px 80px;
+    }
+
+    .header {
+      background: linear-gradient(135deg, #0369a1 0%, #0c4a6e 100%);
+      color: #fff;
+      padding: 28px 24px;
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+      text-align: center;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.18);
+    }
+    .header h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    .header p {
+      margin: 0;
+      font-size: 14.5px;
+      opacity: 0.95;
+    }
+
+    .section-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+    .section-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0 0 16px;
+      color: var(--primary-dark);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 2px solid #e0f2fe;
+      padding-bottom: 10px;
+    }
+    .step-badge {
+      background: #0284c7;
+      color: #fff;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .alert {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 14px 0;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .alert.info { background: #e0f2fe; color: #0369a1; border-left: 4px solid #0284c7; }
+    .alert.warn { background: var(--warn-bg); color: var(--warn); border-left: 4px solid #f59e0b; }
+    .alert.success { background: var(--success-bg); color: var(--success); border-left: 4px solid #16a34a; }
+    .alert.violet { background: var(--violet-bg); color: #6d28d9; border-left: 4px solid #7c3aed; }
+
+    .svg-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 12px;
+      margin: 16px 0;
+      text-align: center;
+      overflow-x: auto;
+    }
+    .svg-box svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .detail-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .detail-card.cut {
+      border-color: #86efac;
+      background: #f0fdf4;
+    }
+    .detail-card.spec {
+      border-color: #c4b5fd;
+      background: #faf5ff;
+    }
+    .detail-card h4 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      color: #0f172a;
+    }
+    .detail-card ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: #475569;
+    }
+    .detail-card li { margin-bottom: 4px; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 600;
+    }
+    tr:nth-child(even) { background: #fafafa; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .tag.cut { background: #dcfce7; color: #15803d; }
+    .tag.spec { background: #ede9fe; color: #6d28d9; }
+    .tag.sale { background: #e0f2fe; color: #0369a1; }
+    .tag.south { background: #ffedd5; color: #c2410c; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+      margin: 12px 0 4px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid rgba(0,0,0,0.08);
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 30px;
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .header h1 { font-size: 20px; }
+      .section-card { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <h1>SƠ ĐỒ QUY TRÌNH TẠO ĐƠN HÀNG</h1>
+    <p>Tab Đơn hàng (<code>/don-hang</code>) · Phân biệt Đơn cắt lẻ và Đơn theo quy cách khách đặt · Nguồn: <code>don_hang.md</code>, <code>orderScope.ts</code>, form lưu đơn</p>
+  </div>
+
+  <!-- 1. Tổng quan miền / loại đơn -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">1</span>
+      Chọn Miền và Loại đơn (cặp hợp lệ)
+    </div>
+    <p>Form thêm/sửa bắt buộc chọn <strong>Miền</strong> trước; danh sách loại đơn lọc theo miền. Đổi miền tự chọn loại hợp lệ. API chặn cặp sai.</p>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 980 320" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#0284c7"/>
+          </marker>
+        </defs>
+        <rect width="980" height="320" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+
+        <rect x="30" y="24" width="200" height="56" rx="10" fill="#0284c7"/>
+        <text x="130" y="58" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">Mở form Tạo đơn</text>
+
+        <path d="M 230 52 L 290 52" stroke="#0284c7" stroke-width="2.5" marker-end="url(#a1)"/>
+
+        <rect x="295" y="24" width="200" height="56" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+        <text x="395" y="48" text-anchor="middle" fill="#0369a1" font-size="14" font-weight="700">Chọn Miền</text>
+        <text x="395" y="68" text-anchor="middle" fill="#334155" font-size="12">Tất cả · Bắc · Nam</text>
+
+        <path d="M 395 80 L 395 110" stroke="#64748b" stroke-width="2" marker-end="url(#a1)"/>
+
+        <!-- 3 region columns -->
+        <g transform="translate(30, 120)">
+          <rect width="290" height="170" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+          <rect x="0" y="0" width="290" height="36" rx="10" fill="#64748b"/>
+          <rect x="0" y="20" width="290" height="16" fill="#64748b"/>
+          <text x="145" y="24" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">Tất cả</text>
+          <text x="145" y="70" text-anchor="middle" fill="#334155" font-size="13">Chỉ</text>
+          <rect x="50" y="82" width="190" height="40" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+          <text x="145" y="107" text-anchor="middle" fill="#0369a1" font-size="13" font-weight="700">Đơn sản xuất</text>
+          <text x="145" y="150" text-anchor="middle" fill="#64748b" font-size="11">(Quản đốc / admin)</text>
+          <text x="145" y="172" text-anchor="middle" fill="#64748b" font-size="11">SP: san_pham_mb + mn</text>
+        </g>
+
+        <g transform="translate(345, 120)">
+          <rect width="290" height="170" rx="10" fill="#eff6ff" stroke="#0284c7" stroke-width="1.5"/>
+          <rect x="0" y="0" width="290" height="36" rx="10" fill="#0284c7"/>
+          <rect x="0" y="20" width="290" height="16" fill="#0284c7"/>
+          <text x="145" y="24" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">Miền Bắc</text>
+          <rect x="40" y="50" width="210" height="28" rx="6" fill="#fff" stroke="#94a3b8"/>
+          <text x="145" y="69" text-anchor="middle" fill="#334155" font-size="12">Đơn bán</text>
+          <rect x="40" y="86" width="210" height="28" rx="6" fill="#f3e8ff" stroke="#7c3aed"/>
+          <text x="145" y="105" text-anchor="middle" fill="#6d28d9" font-size="12" font-weight="700">Đơn theo quy cách KH đặt</text>
+          <rect x="40" y="122" width="210" height="28" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+          <text x="145" y="141" text-anchor="middle" fill="#15803d" font-size="12" font-weight="700">Đơn cắt lẻ miền Bắc</text>
+          <text x="145" y="170" text-anchor="middle" fill="#64748b" font-size="11">SP: san_pham_mb</text>
+        </g>
+
+        <g transform="translate(660, 120)">
+          <rect width="290" height="170" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+          <rect x="0" y="0" width="290" height="36" rx="10" fill="#ea580c"/>
+          <rect x="0" y="20" width="290" height="16" fill="#ea580c"/>
+          <text x="145" y="24" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">Miền Nam</text>
+          <rect x="40" y="58" width="210" height="28" rx="6" fill="#ffedd5" stroke="#ea580c"/>
+          <text x="145" y="77" text-anchor="middle" fill="#c2410c" font-size="12" font-weight="700">Đơn miền nam</text>
+          <rect x="40" y="100" width="210" height="28" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+          <text x="145" y="119" text-anchor="middle" fill="#15803d" font-size="12" font-weight="700">Đơn cắt lẻ miền Nam</text>
+          <text x="145" y="160" text-anchor="middle" fill="#64748b" font-size="11">SP: san_pham_mn</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="alert info">
+      Đơn cắt lẻ cũ (nhãn «Đơn cắt lẻ») được đọc như <strong>Đơn cắt lẻ miền Bắc</strong>. Đơn sản xuất cũ mở lại với miền <strong>Tất cả</strong>. Không cần migration DB.
+    </div>
+  </div>
+
+  <!-- 2. Luồng chung tạo đơn -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">2</span>
+      Luồng chung tạo / lưu đơn hàng
+    </div>
+    <p>Mọi loại đơn đi chung các bước dưới đây trên form; lưới sản phẩm và bước sau lưu mới rẽ nhánh.</p>
+
+    <div class="legend">
+      <span><i class="swatch" style="background:#0284c7"></i> Bước chung</span>
+      <span><i class="swatch" style="background:#f59e0b"></i> Kiểm tra / validate</span>
+      <span><i class="swatch" style="background:#16a34a"></i> Lưu API</span>
+      <span><i class="swatch" style="background:#7c3aed"></i> Rẽ nhánh sau lưu</span>
+    </div>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 980 520" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+        <defs>
+          <marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#0284c7"/>
+          </marker>
+          <marker id="a2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#16a34a"/>
+          </marker>
+          <marker id="a2v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#7c3aed"/>
+          </marker>
+          <marker id="a2o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#d97706"/>
+          </marker>
+        </defs>
+        <rect width="980" height="520" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+
+        <!-- Row 1 -->
+        <rect x="40" y="28" width="160" height="48" rx="8" fill="#0284c7"/>
+        <text x="120" y="57" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">1. Mở form</text>
+        <path d="M 200 52 L 240 52" stroke="#0284c7" stroke-width="2.5" marker-end="url(#a2b)"/>
+
+        <rect x="245" y="28" width="160" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+        <text x="325" y="48" text-anchor="middle" fill="#0369a1" font-size="12" font-weight="700">2. Miền + Loại</text>
+        <text x="325" y="64" text-anchor="middle" fill="#334155" font-size="11">Tải SP theo miền</text>
+        <path d="M 405 52 L 445 52" stroke="#0284c7" stroke-width="2.5" marker-end="url(#a2b)"/>
+
+        <rect x="450" y="28" width="160" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+        <text x="530" y="48" text-anchor="middle" fill="#0369a1" font-size="12" font-weight="700">3. Mã đơn + Ngày</text>
+        <text x="530" y="64" text-anchor="middle" fill="#334155" font-size="11">Ngày giao (tuỳ chọn)</text>
+        <path d="M 610 52 L 650 52" stroke="#0284c7" stroke-width="2.5" marker-end="url(#a2b)"/>
+
+        <rect x="655" y="28" width="180" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+        <text x="745" y="48" text-anchor="middle" fill="#0369a1" font-size="12" font-weight="700">4. Chọn khách hàng</text>
+        <text x="745" y="64" text-anchor="middle" fill="#334155" font-size="11">Select2 · bắt buộc</text>
+
+        <!-- Arrow down -->
+        <path d="M 745 76 L 745 110" stroke="#0284c7" stroke-width="2.5" marker-end="url(#a2b)"/>
+
+        <!-- Step 5 products -->
+        <rect x="280" y="115" width="460" height="70" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+        <text x="510" y="142" text-anchor="middle" fill="#0369a1" font-size="14" font-weight="700">5. Thêm dòng sản phẩm (JSON san_pham[])</text>
+        <text x="510" y="164" text-anchor="middle" fill="#334155" font-size="12">Chọn Mã AMIS / Tên SX · sắp ĐM kg↑ · kéo/thả STT · nút Thêm SP / nhân bản / xóa</text>
+
+        <path d="M 510 185 L 510 220" stroke="#d97706" stroke-width="2.5" marker-end="url(#a2o)"/>
+
+        <!-- Decision diamond-ish -->
+        <rect x="340" y="225" width="340" height="56" rx="28" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+        <text x="510" y="248" text-anchor="middle" fill="#b45309" font-size="13" font-weight="700">6. Loại lưới form?</text>
+        <text x="510" y="268" text-anchor="middle" fill="#78350f" font-size="12">Cắt lẻ / Miền nam / Quy cách KH  ⟺  Đơn bán / SX</text>
+
+        <!-- Two branches for form grid -->
+        <path d="M 340 253 L 180 253 L 180 300" stroke="#16a34a" stroke-width="2" marker-end="url(#a2g)"/>
+        <path d="M 680 253 L 840 253 L 840 300" stroke="#0284c7" stroke-width="2" marker-end="url(#a2b)"/>
+
+        <rect x="60" y="305" width="240" height="78" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+        <text x="180" y="328" text-anchor="middle" fill="#15803d" font-size="12" font-weight="700">Lưới cắt lẻ / miền nam / QC</text>
+        <text x="180" y="348" text-anchor="middle" fill="#334155" font-size="11">Dài · Khổ · Độ li ĐM · ĐM KG</text>
+        <text x="180" y="366" text-anchor="middle" fill="#334155" font-size="11">Tem · Màu tem · 2 Đầu · SL vùng</text>
+
+        <rect x="720" y="305" width="240" height="78" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+        <text x="840" y="328" text-anchor="middle" fill="#0369a1" font-size="12" font-weight="700">Lưới đơn bán / sản xuất</text>
+        <text x="840" y="348" text-anchor="middle" fill="#334155" font-size="11">SL lệnh · ĐVT · SL Bắc/Trung/Nam</text>
+        <text x="840" y="366" text-anchor="middle" fill="#334155" font-size="11">TL 1 SP · KG · M2 · M dài</text>
+
+        <!-- Merge to validate -->
+        <path d="M 180 383 L 180 410 L 510 410" stroke="#d97706" stroke-width="2"/>
+        <path d="M 840 383 L 840 410 L 510 410" stroke="#d97706" stroke-width="2"/>
+        <path d="M 510 410 L 510 430" stroke="#d97706" stroke-width="2.5" marker-end="url(#a2o)"/>
+
+        <rect x="360" y="435" width="300" height="50" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+        <text x="510" y="455" text-anchor="middle" fill="#b45309" font-size="13" font-weight="700">7. Validate + payload</text>
+        <text x="510" y="473" text-anchor="middle" fill="#78350f" font-size="11">scope · KH · SL · dài · khổ mã↔tên · quy đổi · cắt 4 số KG</text>
+      </svg>
+    </div>
+
+    <div class="alert warn">
+      Bước 7 chạy trong <code>handleSaveOrder</code>: kiểm tra miền/loại, mã đơn, ngày, khách hàng, SL vùng, Định mức KG, lệch khổ mã–tên SX, rồi <code>orderProductLinesToPayload</code> → <code>POST/PATCH /api/don-hang</code>.
+    </div>
+  </div>
+
+  <!-- 3. Phân biệt cắt lẻ vs quy cách -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">3</span>
+      Phân biệt: Đơn cắt lẻ ↔ Đơn theo quy cách khách đặt
+    </div>
+
+    <div class="alert violet">
+      Hai loại này đều dùng lưới «cắt-like» (hạ khổ / hạ li / định mức), nhưng <strong>mã AMIS</strong> và <strong>luồng sau lưu</strong> khác nhau. Đơn miền nam dùng chung lưới cắt-like nhưng không phải «cắt lẻ kho».
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:22%">Tiêu chí</th>
+          <th><span class="tag cut">Đơn cắt lẻ</span> (Bắc / Nam)</th>
+          <th><span class="tag spec">Đơn theo quy cách của khách đặt</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Nhãn hệ thống</td>
+          <td><code>Đơn cắt lẻ miền Bắc</code> · <code>Đơn cắt lẻ miền Nam</code></td>
+          <td><code>Đơn theo quy cách của khách đặt</code> (chỉ Miền Bắc)</td>
+        </tr>
+        <tr>
+          <td>Hàm nhận diện</td>
+          <td><code>isRetailCutOrderType</code></td>
+          <td><code>isCustomSpecOrderType</code></td>
+        </tr>
+        <tr>
+          <td>Form / lưới SP</td>
+          <td>Lưới cắt lẻ–miền nam (Dài, Khổ, Độ li ĐM, ĐM KG, Tem…)</td>
+          <td>Cùng lưới cắt-like (hạ khổ / hạ li / đổi ĐM)</td>
+        </tr>
+        <tr>
+          <td>Sinh Mã AMIS</td>
+          <td><code>buildCutAmisCodeFull</code> — mã đủ thông tin (giữ họ STD08/STS06, gắn khổ/mét/TC-NP/màng/tem/ngày)</td>
+          <td><code>buildMaAmisMoi</code> — chỉ sửa token trên mã gốc (vd chèn <code>*Nm</code>)</td>
+        </tr>
+        <tr>
+          <td>In phiếu</td>
+          <td>Tiêu đề <strong>ĐƠN ĐẶT CẮT LẺ</strong>; Tên hàng = mã AMIS mới; cột Khổ + Dài (m)</td>
+          <td>Mẫu đơn thường / theo quy cách (không dùng mẫu cắt lẻ kho)</td>
+        </tr>
+        <tr>
+          <td>Sau khi lưu đơn</td>
+          <td>Chỉ vào <strong>Lệnh cắt lẻ</strong> (<code>/lenh-cat-le</code>). <em>Không</em> tạo Lệnh SX.</td>
+          <td>Đi <strong>Lệnh sản xuất</strong> (<code>POST /api/lenh-sx/from-don-hang/:id</code>)</td>
+        </tr>
+        <tr>
+          <td>Lọc danh sách lệnh</td>
+          <td>Tab Lệnh SX / KH SX <strong>loại trừ</strong> đơn cắt lẻ</td>
+          <td>Xuất hiện trong danh sách nguồn tạo Lệnh SX</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="detail-grid">
+      <div class="detail-card cut">
+        <h4>Đơn cắt lẻ — ý nghĩa nghiệp vụ</h4>
+        <ul>
+          <li>Kinh doanh nhận đơn lẻ, tạo đơn trên tab Đơn hàng.</li>
+          <li>Kho/tổ cắt cắt tấm nguồn theo khổ–dài yêu cầu.</li>
+          <li>Theo dõi qua Lệnh cắt lẻ → duyệt → ghi kho + bảng cắt lẻ.</li>
+          <li>Nhãn cũ «Đơn cắt lẻ» = cắt lẻ miền Bắc.</li>
+        </ul>
+      </div>
+      <div class="detail-card spec">
+        <h4>Đơn theo quy cách KH đặt — ý nghĩa</h4>
+        <ul>
+          <li>Khách yêu cầu quy cách khác danh mục (khổ/li/mét…).</li>
+          <li>Form vẫn cho hạ khổ/li như cắt-like.</li>
+          <li>Sản xuất theo Lệnh SX (không qua kho cắt lẻ).</li>
+          <li>QC khách đặt ≠ cắt lẻ kho.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Sơ đồ rẽ nhánh sau lưu -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">4</span>
+      Sau khi lưu: rẽ nhánh Lệnh cắt lẻ / Lệnh SX
+    </div>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 980 420" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+        <defs>
+          <marker id="a4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#16a34a"/>
+          </marker>
+          <marker id="a4v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#7c3aed"/>
+          </marker>
+          <marker id="a4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#0284c7"/>
+          </marker>
+          <marker id="a4o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#ea580c"/>
+          </marker>
+        </defs>
+        <rect width="980" height="420" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+
+        <rect x="340" y="20" width="300" height="50" rx="10" fill="#16a34a"/>
+        <text x="490" y="40" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">8. Lưu thành công</text>
+        <text x="490" y="58" text-anchor="middle" fill="#dcfce7" font-size="12">POST/PATCH /api/don-hang → bảng don_hang</text>
+
+        <path d="M 490 70 L 490 100" stroke="#64748b" stroke-width="2.5" marker-end="url(#a4b)"/>
+
+        <rect x="320" y="105" width="340" height="48" rx="24" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+        <text x="490" y="135" text-anchor="middle" fill="#334155" font-size="13" font-weight="700">Loại đơn vừa lưu là gì?</text>
+
+        <!-- 3 branches -->
+        <path d="M 320 129 L 140 129 L 140 180" stroke="#16a34a" stroke-width="2.5" marker-end="url(#a4g)"/>
+        <path d="M 490 153 L 490 180" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#a4v)"/>
+        <path d="M 660 129 L 840 129 L 840 180" stroke="#0284c7" stroke-width="2.5" marker-end="url(#a4b)"/>
+
+        <!-- Cut branch -->
+        <rect x="30" y="185" width="220" height="100" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+        <text x="140" y="212" text-anchor="middle" fill="#15803d" font-size="13" font-weight="700">Cắt lẻ Bắc / Nam</text>
+        <text x="140" y="234" text-anchor="middle" fill="#334155" font-size="12">isRetailCutOrderType</text>
+        <text x="140" y="256" text-anchor="middle" fill="#166534" font-size="12" font-weight="700">→ Lệnh cắt lẻ</text>
+        <text x="140" y="274" text-anchor="middle" fill="#64748b" font-size="11">Không vào Lệnh SX</text>
+
+        <path d="M 140 285 L 140 320" stroke="#16a34a" stroke-width="2" marker-end="url(#a4g)"/>
+        <rect x="40" y="325" width="200" height="70" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+        <text x="140" y="352" text-anchor="middle" fill="#15803d" font-size="12" font-weight="700">/lenh-cat-le</text>
+        <text x="140" y="372" text-anchor="middle" fill="#475569" font-size="11">Chờ duyệt → Duyệt ghi kho</text>
+
+        <!-- Spec / sale / SX branch -->
+        <rect x="380" y="185" width="220" height="100" rx="10" fill="#f3e8ff" stroke="#7c3aed" stroke-width="2"/>
+        <text x="490" y="208" text-anchor="middle" fill="#6d28d9" font-size="12" font-weight="700">Quy cách KH đặt</text>
+        <text x="490" y="226" text-anchor="middle" fill="#6d28d9" font-size="12" font-weight="700">+ Đơn bán + Đơn SX</text>
+        <text x="490" y="248" text-anchor="middle" fill="#334155" font-size="12">isCustomSpec / bán / SX</text>
+        <text x="490" y="270" text-anchor="middle" fill="#5b21b6" font-size="12" font-weight="700">→ Lệnh sản xuất</text>
+
+        <path d="M 490 285 L 490 320" stroke="#7c3aed" stroke-width="2" marker-end="url(#a4v)"/>
+        <rect x="390" y="325" width="200" height="70" rx="8" fill="#faf5ff" stroke="#c4b5fd"/>
+        <text x="490" y="352" text-anchor="middle" fill="#6d28d9" font-size="12" font-weight="700">/api/lenh-sx/from-don-hang</text>
+        <text x="490" y="372" text-anchor="middle" fill="#475569" font-size="11">Tab Lệnh SX · Kế hoạch SX</text>
+
+        <!-- South order -->
+        <rect x="730" y="185" width="220" height="100" rx="10" fill="#ffedd5" stroke="#ea580c" stroke-width="2"/>
+        <text x="840" y="212" text-anchor="middle" fill="#c2410c" font-size="13" font-weight="700">Đơn miền nam</text>
+        <text x="840" y="234" text-anchor="middle" fill="#334155" font-size="12">SOUTH_ORDER_TYPE</text>
+        <text x="840" y="256" text-anchor="middle" fill="#9a3412" font-size="12" font-weight="700">→ Lệnh SX</text>
+        <text x="840" y="274" text-anchor="middle" fill="#64748b" font-size="11">(không phải cắt lẻ kho)</text>
+
+        <path d="M 840 285 L 840 320" stroke="#ea580c" stroke-width="2" marker-end="url(#a4o)"/>
+        <rect x="740" y="325" width="200" height="70" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+        <text x="840" y="352" text-anchor="middle" fill="#c2410c" font-size="12" font-weight="700">Lệnh SX miền Nam</text>
+        <text x="840" y="372" text-anchor="middle" fill="#475569" font-size="11">In: ĐƠN ĐẶT HÀNG MIỀN NAM</text>
+      </svg>
+    </div>
+
+    <div class="alert success">
+      Quy tắc vàng: <code>isRetailCutOrderType</code> → chỉ Lệnh cắt lẻ. <code>isCustomSpecOrderType</code> (QC khách đặt) vẫn đi Lệnh SX cùng đơn bán / đơn sản xuất / đơn miền nam.
+    </div>
+  </div>
+
+  <!-- 5. Chi tiết bước trên form cắt-like -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">5</span>
+      Chi tiết nhập dòng SP (cắt lẻ &amp; quy cách KH &amp; miền nam)
+    </div>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 980 280" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+        <defs>
+          <marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#0284c7"/>
+          </marker>
+        </defs>
+        <rect width="980" height="280" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+
+        <!-- Pipeline steps -->
+        <g font-size="12">
+          <rect x="20" y="40" width="130" height="70" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+          <text x="85" y="70" text-anchor="middle" fill="#0369a1" font-weight="700">Chọn SP</text>
+          <text x="85" y="90" text-anchor="middle" fill="#334155">AMIS / Tên SX</text>
+
+          <path d="M 150 75 L 180 75" stroke="#0284c7" stroke-width="2" marker-end="url(#a5)"/>
+
+          <rect x="185" y="40" width="130" height="70" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+          <text x="250" y="70" text-anchor="middle" fill="#0369a1" font-weight="700">Tự fill</text>
+          <text x="250" y="90" text-anchor="middle" fill="#334155">ĐVT · dài · khổ</text>
+
+          <path d="M 315 75 L 345 75" stroke="#0284c7" stroke-width="2" marker-end="url(#a5)"/>
+
+          <rect x="350" y="40" width="130" height="70" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+          <text x="415" y="70" text-anchor="middle" fill="#b45309" font-weight="700">Hạ quy cách</text>
+          <text x="415" y="90" text-anchor="middle" fill="#78350f">Dài · Khổ · ĐM</text>
+
+          <path d="M 480 75 L 510 75" stroke="#0284c7" stroke-width="2" marker-end="url(#a5)"/>
+
+          <rect x="515" y="40" width="130" height="70" rx="8" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/>
+          <text x="580" y="70" text-anchor="middle" fill="#6d28d9" font-weight="700">Tem / màu</text>
+          <text x="580" y="90" text-anchor="middle" fill="#5b21b6">2 Đầu · Độc lập</text>
+
+          <path d="M 645 75 L 675 75" stroke="#0284c7" stroke-width="2" marker-end="url(#a5)"/>
+
+          <rect x="680" y="40" width="130" height="70" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+          <text x="745" y="70" text-anchor="middle" fill="#15803d" font-weight="700">SL vùng</text>
+          <text x="745" y="90" text-anchor="middle" fill="#166534">Bắc/Trung/Nam</text>
+
+          <path d="M 810 75 L 840 75" stroke="#0284c7" stroke-width="2" marker-end="url(#a5)"/>
+
+          <rect x="845" y="40" width="115" height="70" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+          <text x="902" y="70" text-anchor="middle" fill="#15803d" font-weight="700">Tổng KG</text>
+          <text x="902" y="90" text-anchor="middle" fill="#166534">ĐM × SL</text>
+        </g>
+
+        <rect x="40" y="150" width="900" height="100" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+        <text x="60" y="178" fill="#0f172a" font-size="13" font-weight="700">Ghi chú kỹ thuật trên form</text>
+        <text x="60" y="200" fill="#475569" font-size="12">• SP Sóng: ô Khổ rộng bị khóa — luôn dùng khổ danh mục; tên ghép không gắn khổ; mã AMIS mới không thêm *Nm.</text>
+        <text x="60" y="220" fill="#475569" font-size="12">• Tem độ li chỉ nhóm Đặc; Sóng/Rỗng khóa tem li (màu tem &amp; 2 Đầu vẫn chọn được). Định mức KG &gt; 0 ưu tiên Tổng KG = ĐM × SL.</text>
+        <text x="60" y="240" fill="#475569" font-size="12">• ten_ghep luôn lưu; cắt lẻ nhóm Đặc/Sóng thay token mét dài chính. Trọng lượng cắt 4 số lẻ (không làm tròn).</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- 6. Bảng tổng hợp loại đơn -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">6</span>
+      Bảng tổng hợp toàn bộ loại đơn
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Loại đơn</th>
+          <th>Miền</th>
+          <th>Lưới form</th>
+          <th>Mã AMIS</th>
+          <th>Sau lưu</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="tag sale">Đơn sản xuất</span></td>
+          <td>Tất cả</td>
+          <td>Bán / SX (SL vùng + quy đổi)</td>
+          <td>Danh mục</td>
+          <td>Lệnh SX</td>
+        </tr>
+        <tr>
+          <td><span class="tag sale">Đơn bán</span></td>
+          <td>Miền Bắc</td>
+          <td>Bán / SX</td>
+          <td>Danh mục</td>
+          <td>Lệnh SX</td>
+        </tr>
+        <tr>
+          <td><span class="tag spec">Đơn theo quy cách của khách đặt</span></td>
+          <td>Miền Bắc</td>
+          <td>Cắt-like</td>
+          <td><code>buildMaAmisMoi</code></td>
+          <td><strong>Lệnh SX</strong></td>
+        </tr>
+        <tr>
+          <td><span class="tag cut">Đơn cắt lẻ miền Bắc</span></td>
+          <td>Miền Bắc</td>
+          <td>Cắt-like</td>
+          <td><code>buildCutAmisCodeFull</code></td>
+          <td><strong>Lệnh cắt lẻ</strong></td>
+        </tr>
+        <tr>
+          <td><span class="tag south">Đơn miền nam</span></td>
+          <td>Miền Nam</td>
+          <td>Cắt-like (Nam)</td>
+          <td><code>buildCutAmisCodeFull</code> / SP mới</td>
+          <td>Lệnh SX</td>
+        </tr>
+        <tr>
+          <td><span class="tag cut">Đơn cắt lẻ miền Nam</span></td>
+          <td>Miền Nam</td>
+          <td>Cắt-like (Nam)</td>
+          <td><code>buildCutAmisCodeFull</code></td>
+          <td><strong>Lệnh cắt lẻ</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 7. API / file tham chiếu -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">7</span>
+      Tham chiếu code &amp; API
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Thành phần</th>
+          <th>Đường dẫn</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Manifest bảng</td>
+          <td><code>docs/ai-tables/don_hang.md</code></td>
+        </tr>
+        <tr>
+          <td>Panel form đơn</td>
+          <td><code>src/features/don-hang/index.tsx</code> (<code>handleSaveOrder</code>)</td>
+        </tr>
+        <tr>
+          <td>Quy tắc miền / loại</td>
+          <td><code>src/utils/orderScope.ts</code></td>
+        </tr>
+        <tr>
+          <td>API đơn hàng</td>
+          <td><code>GET/POST/PATCH/DELETE /api/don-hang</code> (server ~7475–7645)</td>
+        </tr>
+        <tr>
+          <td>Tạo Lệnh SX từ đơn</td>
+          <td><code>POST /api/lenh-sx/from-don-hang/:id</code></td>
+        </tr>
+        <tr>
+          <td>Lệnh cắt lẻ</td>
+          <td><code>src/features/lenh-cat-le/</code> · <code>/api/lenh-cat-le</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    Tài liệu trực quan quy trình tạo đơn hàng · Tiếng Việt · Cập nhật theo code hiện tại (orderScope + don-hang feature)<br />
+    File: <code>docs/so-do-tao-don-hang.html</code>
+  </div>
+
+</div>
+</body>
+</html>

@@ -134,7 +134,7 @@ export default function ProductionPlanNvlPrintSheet({
                     )}
                     {group.lines.length > 0 ? (
                       <tr className="production-plan-nvl-print-total-row">
-                        <td colSpan={4} className="production-plan-nvl-print-qty">
+                        <td colSpan={4} className="production-plan-print-center font-bold">
                           Tổng cộng ca {group.shift}
                         </td>
                         <td className="production-plan-nvl-print-qty">{formatPrintQuantity(shiftTotal)}</td>

@@ -69,6 +69,8 @@ export function HomeNavButton({
 // Bảng ánh xạ tab hiện tại → tab cha (dùng cho nút Quay lại ở bottom nav)
 export const BACK_TAB_MAP: Record<string, string> = {
   'quan-tri': 'menu',
+  'nghiem-thu': 'quan-tri',
+  'bao-cao-code': 'quan-tri',
   'acceptance-report-list': 'factory-qc',
   'report-lists': 'factory-cong-nhan',
   'report-forms': 'factory-cong-nhan',
@@ -110,6 +112,10 @@ export const BACK_TAB_MAP: Record<string, string> = {
   'vehicles': 'menu',
   'settings': 'quan-tri',
   'data': 'quan-tri',
+  'ban-giao': 'menu',
+  'ban-giao-dh': 'ban-giao',
+  'ban-giao-lenh-sx': 'ban-giao',
+  'ban-giao-ke-hoach-cv': 'ban-giao',
   'orders': 'business',
   'customers': 'business',
   'suppliers': 'factory-kho',

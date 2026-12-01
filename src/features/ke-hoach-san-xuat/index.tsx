@@ -45,6 +45,22 @@ import { STANDARD_SHIFTS } from '../../types';
 import { ControlBoardShiftSummaryPrintBatch } from '../../components/ControlBoardShiftSummaryPrintSheet';
 import { buildControlBoardShiftSummary, type ControlBoardShiftSummaryRow } from '../../utils/controlBoardShiftSummary';
 import { ProductionPlanPrintPreviewModal, splitProductNameAndNote } from './PrintPreviewModal';
+import { PtdmDetailModal } from './PtdmDetailModal';
+import { WorkAllocationView } from './WorkAllocationView';
+import { MaterialsView } from './MaterialsView';
+import { getNewWorkLineShift } from './workLineDefaults';
+import { sortMachineOptionsByCode } from './machineOptions';
+import { getAvailablePlanStaffIds, loadSavedPlanStaffAssignments, type StaffAssignmentLine } from './staffOptions';
+import { normalizeWorkTasks, workTasksForLine, workTaskSummary, validateWorkTasks, expandWorkTaskLines, type PlanWorkTask } from './workTasks';
+import { WorkPlanEditor } from './WorkPlanEditor';
+import { WorkTaskDetails } from './WorkTaskDetails';
+import { StaffAssignmentPrintSheet, type StaffAssignmentRow } from './StaffAssignmentPrintSheet';
+export { StaffAssignmentPrintSheet, type StaffAssignmentRow };
+import { ProductionPlanMatrixPrintSheet, type ProductionPlanMatrixLine } from './ProductionPlanMatrixPrintSheet';
+export { ProductionPlanMatrixPrintSheet, type ProductionPlanMatrixLine };
+import { ProductionPlanNoteCell } from './planNoteHelpers';
+import { ProductionPlanNotesTab } from './ProductionPlanNotesTab';
+import { VnCalendarPicker, parseDateStr } from '../so-che-do-may';
 import { waitForPrintImagesReady } from '../../utils/printReady';
 import {
   normalizeProducts,
@@ -219,6 +235,10 @@ export function isActiveProductionPlanOrder(row: Pick<ProductionOrderRow, 'statu
 
 export type ProductionPlanLine = {
   id: string;
+  nguon?: 'lenh_sx' | 'ke_hoach_cv';
+  congViec?: string;
+  workTasks?: PlanWorkTask[];
+  workTime?: string;
   code: string;
   name: string;
   productCode: string;
@@ -337,6 +357,7 @@ export function productionOrderToPlanLine(
 
   return {
     id: row.id,
+    nguon: 'lenh_sx',
     code: row.code,
     name: row.name,
     productCode: primaryProduct?.productCode ?? row.productCode,
@@ -405,6 +426,7 @@ export function enrichProductionPlanLines(
     const base = productionOrderToPlanLine(source, line.priority, machines);
     return {
       ...base,
+      staff: line.staff,
       note: line.note,
       danhSachPtdm: line.danhSachPtdm || [],
       products: line.products.length > 0 ? line.products : base.products,
@@ -474,134 +496,27 @@ export function ProductionPlanPrintSheet({
   materialsByLine,
   planDate = '',
   planNote = '',
-  staffMap
+  planCode = '',
+  staffMap,
+  machines
 }: {
   lines: ProductionPlanLine[];
-  materialsByLine: Record<string, ProductionOrderMaterialLine[]>;
+  materialsByLine?: Record<string, ProductionOrderMaterialLine[]>;
   planDate?: string;
   planNote?: string;
+  planCode?: string;
   staffMap?: Map<string, string>;
+  machines?: Array<{ id?: string; code?: string; name: string }>;
 }) {
-  const printRows = buildProductionPlanPrintRows(lines);
-  const printDate = formatProductionPlanPrintDate(planDate);
-  const machineCount = new Set(printRows.map(row => row.machine)).size;
-  const staffCount = new Set(
-    lines.flatMap(line => splitProductionOrderStaffNames(line.staff))
-  ).size;
-
   return (
-    <div className="production-plan-print-sheet">
-      <div className="production-plan-print-doc">
-        <header className="production-plan-print-header">
-          <div className="production-plan-print-brand">
-            <img src={vietNhatLogoUrl} alt={PRINT_COMPANY_NAME} className="production-plan-print-logo" />
-            <div className="production-plan-print-company">
-              <p className="production-plan-print-company-name">{PRINT_COMPANY_NAME}</p>
-            </div>
-          </div>
-          <div className="production-plan-print-title-wrap">
-            <h1>KẾ HOẠCH SẢN XUẤT</h1>
-          </div>
-          <p className="production-plan-print-date">Ngày: {printDate}</p>
-        </header>
-
-        <table className="production-plan-nvl-print-meta-table">
-          <tbody>
-            <tr>
-              <th>Ngày kế hoạch</th>
-              <td>{printDate}</td>
-              <th>Số máy</th>
-              <td>{machineCount}</td>
-            </tr>
-            <tr>
-              <th>Số lệnh SX</th>
-              <td>{printRows.length}</td>
-              <th>Số nhân sự</th>
-              <td>{staffCount}</td>
-            </tr>
-            {planNote.trim() ? (
-              <tr>
-                <th>Ghi chú</th>
-                <td colSpan={3}>{planNote.trim()}</td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-
-        <table className="production-plan-print-table">
-          <thead>
-            <tr>
-              <th>STT</th>
-              <th>Tên máy</th>
-              <th>Ca làm việc</th>
-              <th>Nhân sự</th>
-              <th>Lệnh sản xuất</th>
-              <th>Vật tư / định mức tạm tính</th>
-              <th>Ghi chú</th>
-            </tr>
-          </thead>
-          <tbody>
-            {printRows.map(row => {
-              const materials = getProductionPlanLineMaterials(row.line, materialsByLine);
-
-              return (
-                <tr key={row.line.id}>
-                  <td className="production-plan-print-center">{row.stt}</td>
-                  {row.machineRowSpan > 0 && (
-                    <td rowSpan={row.machineRowSpan} className="production-plan-print-merged">
-                      {row.machine}
-                    </td>
-                  )}
-                  <td>{row.line.shift && row.line.shift !== '-' ? row.line.shift : '-'}</td>
-                  <td>{row.line.staff && row.line.staff !== '-' ? (staffMap?.get(row.line.staff) || row.line.staff) : '-'}</td>
-                  <td>
-                    {getProductionPlanProductCodes(row.line).map(code => (
-                      <div key={`${row.line.id}-${code}`} className="production-plan-print-product-name font-mono">
-                        {code}
-                      </div>
-                    ))}
-                    {getProductionPlanProductCodes(row.line).length === 0 ? '-' : null}
-                  </td>
-                  <td>
-                    {materials.length === 0 ? (
-                      <span className="production-plan-print-empty-material">
-                        Chưa khai báo thành phần NPL
-                      </span>
-                    ) : (
-                      <div className="production-plan-print-material-list">
-                        {materials.map((material, index) => (
-                          <div key={`${row.line.id}-${material.code}-${index}`} className="production-plan-print-material-item">
-                            <span className="production-plan-print-material-name">
-                              {index + 1}. {material.code}{material.name ? ` - ${material.name}` : ''}
-                            </span>
-                            <span className="production-plan-print-material-qty">
-                              {formatProductionOrderPrintQuantity(material.proposedQuantity)}
-                              {material.unit ? ` ${material.unit}` : ''} ({material.normLabel})
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </td>
-                  <td>{row.line.note || '-'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-
-        <div className="production-plan-print-signatures">
-          <div>
-            <p>Người giao</p>
-            <span>(Ký, ghi rõ họ tên)</span>
-          </div>
-          <div>
-            <p>Người nhận</p>
-            <span>(Ký, ghi rõ họ tên)</span>
-          </div>
-        </div>
-      </div>
-    </div>
+    <ProductionPlanMatrixPrintSheet
+      lines={lines}
+      planDate={planDate}
+      planNote={planNote}
+      planCode={planCode}
+      staffMap={staffMap}
+      machines={machines}
+    />
   );
 }
 
@@ -624,6 +539,7 @@ type ProductionPlanFormSnapshot = {
 function cloneProductionPlanLines(lines: ProductionPlanLine[]): ProductionPlanLine[] {
   return lines.map(line => ({
     ...line,
+    ...(line.workTasks ? { workTasks: line.workTasks.map(task => ({ ...task })) } : {}),
     danhSachPtdm: (line.danhSachPtdm || []).map(item => ({
       ...item,
       so_luong_ap_dung_theo_sp: item.so_luong_ap_dung_theo_sp.map(q => ({ ...q }))
@@ -640,92 +556,12 @@ function productionPlanSnapshotSignature(snapshot: ProductionPlanFormSnapshot): 
   });
 }
 
-export function StaffAssignmentPrintSheet({
-  rows,
-  planDate,
-  planNote,
-  staffMap
-}: {
-  rows: StaffAssignmentRow[];
-  planDate: string;
-  planNote: string;
-  staffMap?: Map<string, string>;
-}) {
-  const parsedPlanDate = planDate ? new Date(planDate) : null;
-  const printDate =
-    parsedPlanDate && !Number.isNaN(parsedPlanDate.getTime())
-      ? parsedPlanDate.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
-      : new Date().toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-
-  return (
-    <div className="production-plan-print-sheet">
-      <div className="production-plan-print-doc">
-        <header className="production-plan-print-header">
-          <div className="production-plan-print-brand">
-            <img src={vietNhatLogoUrl} alt={PRINT_COMPANY_NAME} className="production-plan-print-logo" />
-            <div className="production-plan-print-company">
-              <p className="production-plan-print-company-name">{PRINT_COMPANY_NAME}</p>
-            </div>
-          </div>
-          <div className="production-plan-print-title-wrap">
-            <h1>PHÂN CÔNG NHÂN SỰ</h1>
-          </div>
-          <p className="production-plan-print-date">Ngày: {printDate}</p>
-        </header>
-
-        {planNote ? <p className="production-plan-print-date">Ghi chú: {planNote}</p> : null}
-
-        <table className="production-plan-print-table">
-          <thead>
-            <tr>
-              <th>STT</th>
-              <th>Nhân sự</th>
-              <th>Ca làm việc</th>
-              <th>Tên máy</th>
-              <th>Lệnh sản xuất</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={row.key}>
-                <td className="production-plan-print-center">{index + 1}</td>
-                <td>{row.staff && row.staff !== '-' ? (staffMap?.get(row.staff) || row.staff) : '-'}</td>
-                <td>{row.shift}</td>
-                <td>{row.machine}</td>
-                <td className="font-mono">{row.order}</td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td className="production-plan-print-center" colSpan={5}>
-                  Không có dữ liệu phân công nhân sự.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-
-        <div className="production-plan-print-signatures">
-          <div>
-            <p>Người lập</p>
-            <span>(Ký, ghi rõ họ tên)</span>
-          </div>
-          <div>
-            <p>Quản đốc</p>
-            <span>(Ký, ghi rõ họ tên)</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 async function loadProductionPlanMaterials(
   lines: ProductionPlanLine[]
 ): Promise<Record<string, ProductionOrderMaterialLine[]>> {
   const ptdmIds = [
     ...new Set(
-      lines.flatMap(line => (line.danhSachPtdm || []).map(item => item.dinh_muc_id).filter(Boolean))
+      lines.filter(line => line.nguon !== 'ke_hoach_cv').flatMap(line => (line.danhSachPtdm || []).map(item => item.dinh_muc_id).filter(Boolean))
     )
   ];
   const ptdmById = new Map<string, { chi_tiet?: unknown; ten_phieu?: string }>();
@@ -755,7 +591,7 @@ async function loadProductionPlanMaterials(
   }
 
   const entries = await Promise.all(
-    lines.flatMap(line => {
+    lines.filter(line => line.nguon !== 'ke_hoach_cv').flatMap(line => {
       const products =
         line.products.length > 0
           ? line.products
@@ -1015,12 +851,13 @@ export function buildProductionPlanNvlPrintGroups(
   lines: ProductionPlanLine[],
   materialsByLine: Record<string, ProductionOrderMaterialLine[]>
 ): ProductionPlanNvlPrintShiftGroup[] {
-  return buildProductionPlanMaterialAccountingByShift(lines, materialsByLine).map(group => ({
+  const productionLines = lines.filter(line => line.nguon !== 'ke_hoach_cv');
+  return buildProductionPlanMaterialAccountingByShift(productionLines, materialsByLine).map(group => ({
     shift: group.shift,
     orderCount: group.orderCount,
     orderCodes: [
       ...new Set(
-        lines
+        productionLines
           .filter(line => normalizeProductionPlanShift(line.shift) === group.shift)
           .map(line => line.code)
           .filter(code => code && code !== '-')
@@ -1824,11 +1661,29 @@ export function ProductionPlanQrPrintModal({
 }
 
 export function todayDateInputValue() {
-  return new Date().toISOString().slice(0, 10);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date());
+  const get = (type: string) => parts.find(part => part.type === type)?.value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
 export function buildProductionPlanSaveItems(lines: ProductionPlanLine[]) {
   return lines.map((line, index) => {
+    if (line.nguon === 'ke_hoach_cv') return {
+      id: line.id,
+      nguon: 'ke_hoach_cv' as const,
+      cong_viec: workTaskSummary(workTasksForLine(line)).congViec,
+      chi_tiet_cong_viec: workTasksForLine(line),
+      thu_tu_uu_tien: index + 1,
+      vi_tri: line.position && line.position !== '-' ? line.position : null,
+      ghi_chu: line.note.trim(),
+      ca: line.shift && line.shift !== '-' ? line.shift : '',
+      may: line.position && line.position !== '-' ? line.position : '',
+      nhan_su: workTaskSummary(workTasksForLine(line)).staff,
+      san_pham: [],
+      danh_sach_ptdm: []
+    };
     const products =
       line.products.length > 0
         ? line.products
@@ -1845,6 +1700,7 @@ export function buildProductionPlanSaveItems(lines: ProductionPlanLine[]) {
 
     return {
       id: line.id,
+      nguon: 'lenh_sx' as const,
       thu_tu_uu_tien: index + 1,
       vi_tri: line.position && line.position !== '-' ? line.position : null,
       ghi_chu: line.note.trim() || null,
@@ -1891,6 +1747,7 @@ export type ProductionPlanHistorySummary = {
   planDate: string;
   status: string;
   orderCount: number;
+  workCount: number;
   note: string;
   createdBy: string;
   createdAt: string;
@@ -1898,6 +1755,9 @@ export type ProductionPlanHistorySummary = {
 
 export type ProductionPlanHistoryLine = {
   id: string;
+  nguon: 'lenh_sx' | 'ke_hoach_cv';
+  congViec: string;
+  workTasks?: PlanWorkTask[];
   productionOrderId: string;
   priority: number;
   position: string;
@@ -1929,6 +1789,7 @@ export function normalizeProductionPlanHistory(data: unknown): ProductionPlanHis
         planDate: formatCell(record.ngay_ke_hoach ?? record.planDate),
         status: pickText(record, ['trang_thai', 'status'], '-'),
         orderCount: Number(record.so_lenh ?? record.orderCount ?? 0) || 0,
+        workCount: Number(record.so_cong_viec ?? record.workCount ?? 0) || 0,
         note: pickText(record, ['ghi_chu', 'note'], ''),
         createdBy: pickText(record, ['nguoi_lap', 'createdBy'], ''),
         createdAt: formatCell(record.created_at ?? record.createdAt)
@@ -1956,6 +1817,11 @@ export function normalizeProductionPlanHistoryLines(data: unknown): ProductionPl
 
       return {
         id: String(record.id ?? '').trim() || `${record.ma_lenh_sx}-${record.thu_tu_uu_tien}`,
+        nguon: record.nguon === 'ke_hoach_cv' ? 'ke_hoach_cv' : 'lenh_sx',
+        congViec: pickText(record, ['cong_viec', 'congViec'], ''),
+        ...(record.nguon === 'ke_hoach_cv' ? { workTasks: normalizeWorkTasks(record.chi_tiet_cong_viec, {
+          description: String(record.cong_viec || ''), staff: String(record.nhan_su || ''), note: String(record.ghi_chu || '')
+        }) } : {}),
         productionOrderId: String(record.lenh_sx_id ?? '').trim(),
         priority: Number(record.thu_tu_uu_tien ?? 0) || 0,
         position: pickText(record, ['vi_tri', 'position'], '-'),
@@ -1980,187 +1846,23 @@ export function normalizeProductionPlanHistoryLines(data: unknown): ProductionPl
 function ProductionPlanPrintPreviewTableSheet({
   planData,
   staffMap,
-  materialRows = []
+  materialRows = [],
+  machines,
+  lines
 }: {
   planData: any;
   staffMap?: Map<string, string>;
   materialRows?: Array<{ code: string; name: string; unit: string; totalQuantity: number; shift: string; orderCodes: string[] }>;
+  machines?: Array<{ id?: string; code?: string; name: string }>;
+  lines?: ProductionPlanLine[];
 }) {
-  const header = planData.plan || {};
-  const rows = (planData.rows || []).map((r: any) => ({
-    ...r,
-    slsx_bac: Number(r.slsx_bac) || 0,
-    slsx_trung: Number(r.slsx_trung) || 0,
-    slsx_nam: Number(r.slsx_nam) || 0,
-    ghi_chu: r.ghi_chu || '',
-    tong_sx: Number(r.tong_sx) || 0,
-    kg_cuon: r.kg_cuon !== null ? Number(r.kg_cuon) : null,
-    tl_tam: r.tl_tam !== null ? Number(r.tl_tam) : null
-  }));
-  const materialsByShift = (() => {
-    const map = new Map<string, typeof materialRows>();
-    materialRows.forEach(row => {
-      const list = map.get(row.shift) || [];
-      list.push(row);
-      map.set(row.shift, list);
-    });
-    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b, 'vi', { numeric: true }));
-  })();
-
-  const computedRows = rows.map((row: any) => {
-    const bac = Math.max(0, row.slsx_bac);
-    const trung = Math.max(0, row.slsx_trung);
-    const nam = Math.max(0, row.slsx_nam);
-    const totalSlsx = bac + trung + nam;
-
-    let tongTl = 0;
-    if (row.don_vi === 'Cuộn' || row.don_vi === 'cuộn') {
-      tongTl = totalSlsx * (row.kg_cuon || 0);
-    } else if (row.don_vi === 'Tấm' || row.don_vi === 'tấm') {
-      tongTl = totalSlsx * (row.tl_tam || 0);
-    } else if (row.don_vi === 'kg' || row.don_vi === 'Kg' || row.don_vi === 'KG') {
-      tongTl = totalSlsx;
-    }
-
-    const { name, note } = splitProductNameAndNote(row.ten_san_xuat_raw);
-
-    return {
-      ...row,
-      bac,
-      trung,
-      nam,
-      totalSlsx,
-      tongTl,
-      productName: name,
-      noteFromName: note
-    };
-  });
-
   return (
-    <div className="p-4 bg-white">
-      {/* Header - Show only when printing */}
-      <div className="hidden print:block mb-0">
-        <div className="flex items-center justify-between p-2 border-b border-gray-300 min-h-16">
-          <div className="w-12 h-12">
-            <img src="/icon-maskable-512.png" alt="VIETNHATIPT" className="w-full h-full object-contain" />
-          </div>
-          <div className="flex-1 text-center">
-            <div className="text-sm font-bold">KỀ HOẠCH SẢN XUẤT</div>
-          </div>
-          <div className="text-left">
-            <div className="text-xs inline-block p-1">
-              <div className="text-[10px]">Mã số: {header?.ma_so || '—'}</div>
-              <div className="text-[10px]">Lần ban hành: {header?.lan_ban_hanh || '01'}</div>
-              <div className="text-[10px]">Ngày liên lạc: {header?.ngay_lien_lac || '—'}</div>
-            </div>
-          </div>
-        </div>
-        <div className="px-2 py-1 text-xs border-b border-gray-300">
-           {header?.dac_ta || ''}
-        </div>
-      </div>
-
-      <table className="w-full border-collapse text-xs">
-        <thead className="bg-gray-100">
-          <tr>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-8">STT</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-left font-semibold min-w-20">Sản Phẩm</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-left font-semibold min-w-48">Ghi chú</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-12">ĐVT</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-12">Tồn kho</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-14">Kg/cuộn</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-14">Tổng SX</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-14">SL.SX Bắc</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-14">SL.SX Trung</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-14">SL.SX Nam</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-12">TL/Tấm</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-14">Tổng TL</th>
-            <th className="border border-gray-300 px-1 py-0.5 text-center font-semibold w-14">Thực tế SX</th>
-          </tr>
-        </thead>
-        <tbody>
-          {computedRows.map((row: any, rowIdx: number) => (
-            <tr key={`${row.key}-${rowIdx}`}>
-              <td className="border border-gray-300 px-1 py-0.5 text-center font-medium text-xs w-8">
-                {row.stt}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-xs whitespace-normal break-words min-w-20">
-                {row.productName}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-xs min-w-48">
-                {row.noteFromName || row.ghi_chu}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-12">
-                {row.don_vi}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-12" />
-              <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-14">
-                {row.kg_cuon !== null ? formatNumber(truncateTo4Decimals(row.kg_cuon), 4) : '—'}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-center text-xs font-medium w-14">
-                {formatNumber(row.tong_sx, 4)}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-14">
-                {formatNumber(row.bac, 4)}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-14">
-                {formatNumber(row.trung, 4)}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-14">
-                {formatNumber(row.nam, 4)}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-center text-xs w-12">
-                {row.tl_tam !== null ? formatNumber(truncateTo4Decimals(row.tl_tam), 4) : '—'}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-center text-xs font-medium w-14">
-                {formatNumber(truncateTo4Decimals(row.tongTl), 4)}
-              </td>
-              <td className="border border-gray-300 px-1 py-0.5 text-center h-7 w-14" />
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <div className="mt-3 border-t border-gray-300 pt-2">
-        <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-gray-700">
-          Vật tư theo PTĐM (kế hoạch ngày)
-        </div>
-        <p className="mb-1 text-[10px] text-gray-500">Quy đổi định mức 1 cối theo tổng trọng lượng sản xuất của kế hoạch ngày.</p>
-        {materialsByShift.length === 0 ? (
-          <p className="py-2 text-xs text-gray-500">Chưa có vật tư PTĐM trên kế hoạch ngày này.</p>
-        ) : (
-          materialsByShift.map(([shift, rowsOfShift]) => (
-            <div key={shift} className="mb-2">
-              <div className="mb-0.5 text-[11px] font-semibold text-gray-700">Ca {shift}</div>
-              <table className="w-full border-collapse text-xs">
-                <thead className="bg-gray-100">
-                  <tr>
-                    <th className="border border-gray-300 px-1 py-0.5 text-center w-8">STT</th>
-                    <th className="border border-gray-300 px-1 py-0.5 text-left">Mã NVL</th>
-                    <th className="border border-gray-300 px-1 py-0.5 text-left">Tên NVL</th>
-                    <th className="border border-gray-300 px-1 py-0.5 text-center w-12">ĐVT</th>
-                    <th className="border border-gray-300 px-1 py-0.5 text-right w-28">Tổng NVL cần xuất</th>
-                    <th className="border border-gray-300 px-1 py-0.5 text-left">Lệnh SX</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rowsOfShift.map((mat, idx) => (
-                    <tr key={`${shift}-${mat.code}-${idx}`}>
-                      <td className="border border-gray-300 px-1 py-0.5 text-center">{idx + 1}</td>
-                      <td className="border border-gray-300 px-1 py-0.5 font-mono">{mat.code}</td>
-                      <td className="border border-gray-300 px-1 py-0.5">{mat.name || mat.code}</td>
-                      <td className="border border-gray-300 px-1 py-0.5 text-center">{mat.unit || '—'}</td>
-                      <td className="border border-gray-300 px-1 py-0.5 text-right tabular-nums">{formatNumber(mat.totalQuantity, 2)}</td>
-                      <td className="border border-gray-300 px-1 py-0.5">{mat.orderCodes.join(', ') || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+    <ProductionPlanMatrixPrintSheet
+      lines={lines}
+      planData={planData}
+      staffMap={staffMap}
+      machines={machines}
+    />
   );
 }
 
@@ -2172,6 +1874,8 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
   const [plans, setPlans] = useState<ProductionPlanHistorySummary[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [selectedLines, setSelectedLines] = useState<ProductionPlanHistoryLine[]>([]);
+  const [historyViewTab, setHistoryViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'materials' | 'notes'>('orders');
+  const [historyMachines, setHistoryMachines] = useState<MachineRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -2247,6 +1951,15 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     void loadPlans();
+    let cancelled = false;
+    fetch('/api/danh-sach-may')
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Không thể tải danh mục máy.');
+        if (!cancelled) setHistoryMachines(normalizeMachines(data));
+      })
+      .catch(error => { if (!cancelled) setLoadError(error.message); });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -2292,6 +2005,24 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
     }
     return map;
   }, [staffBranches]);
+
+  const historyTabLines = selectedLines.filter(line => historyViewTab === 'work'
+    ? line.nguon === 'ke_hoach_cv' : line.nguon !== 'ke_hoach_cv');
+  const historyAllocationLines: ProductionPlanLine[] = selectedLines.map(line => ({
+    id: line.id, nguon: line.nguon, congViec: line.congViec, workTasks: line.workTasks,
+    code: line.orderCode, name: line.orderCode,
+    productCode: line.products[0]?.productCode || '',
+    productName: line.products[0]?.productName || '',
+    quantity: line.products[0]?.quantity || '',
+    unit: line.products[0]?.unit || '',
+    products: line.products, status: '', orderRef: line.orderRef,
+    position: line.machine !== '-' ? line.machine : line.position,
+    staff: line.staff, shift: line.shift, priority: line.priority,
+    note: line.note, danhSachPtdm: line.danhSachPtdm
+  }));
+  const historyShifts = [...new Set(selectedLines.flatMap(line =>
+    line.shift.split(',').map(shift => shift.trim()).filter(shift => shift && shift !== '-')
+  ))];
 
   const applyFilters = () => {
     if (filterDate) {
@@ -2357,7 +2088,8 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
       setCreateOrders(normalizeProductionOrders(orderData));
       setCreateMachines(normalizeMachines(machineData));
       setEditLines(historyLines.map(line => ({
-        id: line.productionOrderId,
+        id: line.nguon === 'ke_hoach_cv' ? `cv-${line.id}` : line.productionOrderId,
+        nguon: line.nguon, congViec: line.congViec, workTasks: line.workTasks,
         code: line.orderCode,
         name: line.orderCode,
         productCode: line.products[0]?.productCode || '',
@@ -2398,7 +2130,8 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
       setCreateOrders(normalizeProductionOrders(orderData));
       setCreateMachines(normalizeMachines(machineData));
       setPrintLines(historyLines.map(line => ({
-        id: line.productionOrderId,
+        id: line.nguon === 'ke_hoach_cv' ? `cv-${line.id}` : line.productionOrderId,
+        nguon: line.nguon, congViec: line.congViec, workTasks: line.workTasks,
         code: line.orderCode,
         name: line.orderCode,
         productCode: line.products[0]?.productCode || '',
@@ -2438,7 +2171,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1680px]">
+    <div className="w-full min-w-0">
       <div className="space-y-4" inert={printingPlan ? true : undefined}>
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
         <div className="bg-white p-3 text-slate-700 border-b border-slate-200">
@@ -2482,39 +2215,33 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
           ) : null}
           <label className="space-y-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Theo ngày</span>
-            <input
-              type="date"
+            <VnCalendarPicker
               value={filterDate}
-              onChange={event => {
-                setFilterDate(event.target.value);
+              onChange={value => {
+                setFilterDate(value);
                 setFromDate('');
                 setToDate('');
               }}
-              className="h-10 rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-[#ef1b2d]/10"
             />
           </label>
           <label className="space-y-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Từ ngày</span>
-            <input
-              type="date"
+            <VnCalendarPicker
               value={fromDate}
-              onChange={event => {
-                setFromDate(event.target.value);
+              onChange={value => {
+                setFromDate(value);
                 setFilterDate('');
               }}
-              className="h-10 rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-[#ef1b2d]/10"
             />
           </label>
           <label className="space-y-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Đến ngày</span>
-            <input
-              type="date"
+            <VnCalendarPicker
               value={toDate}
-              onChange={event => {
-                setToDate(event.target.value);
+              onChange={value => {
+                setToDate(value);
                 setFilterDate('');
               }}
-              className="h-10 rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-[#ef1b2d]/10"
             />
           </label>
           <button
@@ -2543,7 +2270,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
         </section>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,3.2fr)_minmax(0,8.8fr)] xl:grid-cols-[380px_minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)]">
         <section className="overflow-hidden rounded-2xl border-2 border-zinc-900/10 bg-white shadow-sm">
           <div className="border-b border-zinc-200 bg-zinc-50 px-4 py-3">
             <h3 className="text-sm font-black text-zinc-950">Danh sách kế hoạch</h3>
@@ -2565,10 +2292,10 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                   return (
                   <div key={date}>
                     <div className="sticky top-0 flex items-center justify-between gap-2 bg-zinc-950 px-4 py-2">
-                      <span className="text-xs font-black uppercase tracking-wider text-red-300">{date}</span>
+                      <span className="text-xs font-black uppercase tracking-wider text-red-300">{formatProductionPlanPrintDate(date)}</span>
                       <span className="text-right">
                         <span className="mr-1.5 text-[9px] font-black uppercase tracking-wider text-emerald-300">
-                          Tổng ngày
+                          Tổng ngày (lệnh SX)
                         </span>
                         <span className="font-mono text-xs font-black text-emerald-200">
                           {dateOrderTotal} lệnh SX
@@ -2586,7 +2313,10 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                         <div className="min-w-0">
                           <p className="font-mono text-sm font-black text-zinc-950">{plan.code}</p>
                           <p className="mt-0.5 text-xs font-semibold text-zinc-600">
-                            {plan.orderCount} lệnh SX · {plan.status}
+                             <span className="rounded bg-sky-100 px-1.5 py-0.5 text-sky-800">{plan.orderCount} Lệnh SX</span>
+                             {' · '}
+                             <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">{plan.workCount} Kế hoạch CV</span>
+                             {' · '}{plan.status}
                           </p>
                           {plan.note ? (
                             <p className="mt-1 text-xs font-medium text-zinc-500">{plan.note}</p>
@@ -2615,12 +2345,42 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
             <h3 className="text-sm font-black text-zinc-950">Chi tiết kế hoạch</h3>
             {selectedPlan ? (
               <p className="mt-1 text-xs font-semibold text-zinc-600">
-                {selectedPlan.code} · {selectedPlan.planDate} · {selectedPlan.orderCount} lệnh
+                {selectedPlan.code} · {formatProductionPlanPrintDate(selectedPlan.planDate)} · {selectedLines.filter(line => line.nguon !== 'ke_hoach_cv').length} lệnh SX · {selectedLines.filter(line => line.nguon === 'ke_hoach_cv').length} CV
               </p>
             ) : (
               <p className="mt-1 text-xs font-semibold text-zinc-500">Chọn một bản ghi bên trái để xem chi tiết.</p>
             )}
           </div>
+          {selectedPlan && <div className="border-b border-zinc-200 px-4 py-2">
+            <div role="tablist" aria-label="Chi tiết kế hoạch" className="flex flex-wrap gap-2">
+              {([
+                ['orders', '1. Lệnh SX'],
+                ['work', '2. Kế hoạch công việc'],
+                ['workers', '3. Công việc theo công nhân'],
+                ['machines', '4. Công việc theo máy'],
+                ['materials', '5. Nguyên Vật liệu'],
+                ['notes', '6. Ghi chú']
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={historyViewTab === value}
+                  onClick={() => setHistoryViewTab(value)}
+                  className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${
+                    historyViewTab === value
+                      ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
+                      : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+                  }`}
+                >
+                  {label}
+                  {value === 'notes' && selectedPlan.note?.trim() ? (
+                    <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-400 align-middle" title="Có ghi chú" />
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          </div>}
 
           {!selectedPlan ? (
             <p className="px-4 py-10 text-center text-sm font-semibold text-zinc-500">Chưa chọn kế hoạch.</p>
@@ -2629,39 +2389,78 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
               <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
               Đang tải chi tiết...
             </p>
+          ) : historyViewTab === 'notes' ? (
+            <div className="p-4 space-y-4">
+              <div className="rounded-xl border-2 border-amber-500 bg-amber-50 p-4 text-amber-950 shadow-sm">
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-amber-950">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-600 shrink-0" />
+                  <span>GHI CHÚ CHUNG &amp; YÊU CẦU SẢN XUẤT (LƯU TRONG KẾ HOẠCH)</span>
+                  <span className="ml-auto text-[11px] font-semibold text-amber-800">
+                    Khung vàng bản in ma trận
+                  </span>
+                </div>
+                <p className="mt-2.5 text-xs font-semibold leading-relaxed whitespace-pre-wrap text-amber-950">
+                  {selectedPlan.note?.trim()
+                    ? selectedPlan.note.trim()
+                    : 'Kế hoạch này không có ghi chú riêng. Bản in ma trận sẽ hiển thị hướng dẫn mặc định về an toàn lao động, giao nhận ca và kiểm tra máy.'}
+                </p>
+              </div>
+              {canEdit && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => void openEditPlan(selectedPlan)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-100 px-3 text-xs font-bold text-amber-900 transition hover:bg-amber-200"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Chỉnh sửa ghi chú &amp; kế hoạch
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : historyViewTab === 'materials' ? (
+            <div className="p-3">
+              <MaterialsView key={selectedPlanId} date={selectedPlan.planDate} lines={historyAllocationLines} shifts={[]} />
+            </div>
+          ) : historyViewTab === 'workers' || historyViewTab === 'machines' ? (
+            <div className="p-3">
+              <WorkAllocationView key={`${selectedPlanId}-${historyViewTab}`} mode={historyViewTab} lines={historyAllocationLines} machines={historyMachines} staffMap={staffMap} shifts={historyShifts} />
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-[920px] w-full text-left text-sm">
                 <thead className="bg-zinc-950 text-[10px] uppercase tracking-wider text-white">
                   <tr>
                     <th className="px-3 py-2 font-black">STT</th>
-                    <th className="px-3 py-2 font-black">Mã lệnh</th>
+                    <th className="px-3 py-2 font-black">{historyViewTab === 'work' ? 'Tên công việc' : 'Lệnh sản xuất'}</th>
                     <th className="px-3 py-2 font-black">Máy</th>
                     <th className="px-3 py-2 font-black">Ca</th>
                     <th className="px-3 py-2 font-black">Nhân sự</th>
-                    <th className="px-3 py-2 font-black">Ghi chú</th>
+                    <th className="px-3 py-2 font-black min-w-[200px] max-w-[360px]">Ghi chú</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {selectedLines.map(line => (
+                  {historyTabLines.map(line => (
                     <tr key={line.id}>
                       <td className="px-3 py-2 font-black text-emerald-700">{line.priority}</td>
                       <td className="px-3 py-2">
-                        <p className="font-mono font-bold text-zinc-900">{line.orderCode}</p>
-                        {line.orderRef !== '-' ? (
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${line.nguon === 'ke_hoach_cv' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>{line.nguon === 'ke_hoach_cv' ? 'Kế hoạch CV' : 'Lệnh SX'}</span>
+                        {line.nguon === 'ke_hoach_cv' ? <WorkTaskDetails line={line} staffMap={staffMap} /> : <p className="mt-1 font-mono font-bold text-zinc-900">{line.orderCode}</p>}
+                        {line.nguon !== 'ke_hoach_cv' && line.orderRef !== '-' ? (
                           <p className="text-xs font-semibold text-zinc-500">{line.orderRef}</p>
                         ) : null}
                       </td>
                       <td className="px-3 py-2 text-zinc-700">{line.machine !== '-' ? line.machine : line.position}</td>
                       <td className="px-3 py-2 text-zinc-700">{line.shift}</td>
                       <td className="px-3 py-2 text-zinc-600">{productionOrderStaffDisplay(line, staffMap)}</td>
-                      <td className="px-3 py-2 text-zinc-600">{line.note || '-'}</td>
+                      <td className="px-3 py-2 align-top text-zinc-600 min-w-[200px] max-w-[360px]">
+                        <ProductionPlanNoteCell note={line.note} />
+                      </td>
                     </tr>
                   ))}
-                  {selectedLines.length === 0 && (
+                  {historyTabLines.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="px-3 py-8 text-center font-semibold text-zinc-500">
-                        Kế hoạch này chưa có dòng chi tiết.
+                      <td colSpan={6} className="px-3 py-8 text-center font-semibold text-zinc-500">
+                        {historyViewTab === 'work' ? 'Kế hoạch này chưa có công việc CV.' : 'Kế hoạch này chưa có lệnh SX.'}
                       </td>
                     </tr>
                   )}
@@ -2675,9 +2474,22 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
       <ProductionPlanModal
         open={showCreateModal}
         onClose={() => { setShowCreateModal(false); setEditingPlan(null); setEditLines([]); }}
-        onSaved={async () => {
+        onSaved={async result => {
           setShowCreateModal(false);
-          await loadPlans();
+          setEditingPlan(null);
+          setEditLines([]);
+          const savedDate = String(result?.planDate || '').trim();
+          if (savedDate) {
+            setFilterDate(savedDate);
+            setFromDate('');
+            setToDate('');
+            await loadPlans({ ngay: savedDate });
+          } else if (filterDate) {
+            await loadPlans({ ngay: filterDate });
+          } else {
+            await loadPlans({ tuNgay: fromDate, denNgay: toDate });
+          }
+          if (result?.planId) await loadPlanDetail(result.planId);
         }}
         onOpenWarehouseSlip={() => setShowCreateModal(false)}
         productionOrders={createOrders}
@@ -2712,6 +2524,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
       />
       <ProductionPlanPrintPreviewModal
         open={Boolean(previewPlanId)}
+        staffMap={staffMap}
         planId={previewPlanId}
         onClose={() => setPreviewPlanId('')}
         onAfterSaveAndPrint={() => {
@@ -2746,7 +2559,7 @@ export function ProductionPlanModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSaved: () => void | Promise<void>;
+  onSaved: (result?: { planId?: string; planDate?: string; planCode?: string }) => void | Promise<void>;
   onOpenWarehouseSlip: () => void;
   productionOrders: ProductionOrderRow[];
   machines: MachineRow[];
@@ -2791,15 +2604,22 @@ export function ProductionPlanModal({
   const [accountingInventoryMaterials, setAccountingInventoryMaterials] = useState<MaterialRow[]>([]);
   const [showQrPrintModal, setShowQrPrintModal] = useState(false);
   const [planDate, setPlanDate] = useState(todayDateInputValue());
-  const [planShiftFilter, setPlanShiftFilter] = useState('all');
+  const [planViewTab, setPlanViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'materials' | 'notes'>('orders');
+  const [savedWorkNames, setSavedWorkNames] = useState<string[]>([]);
+  const [savedStaffAssignments, setSavedStaffAssignments] = useState<{ date: string; lines: StaffAssignmentLine[] }>({ date: '', lines: [] });
+  const [staffAssignmentLoadError, setStaffAssignmentLoadError] = useState('');
+  const [isLoadingStaffAssignments, setIsLoadingStaffAssignments] = useState(false);
   const [planHeaderNote, setPlanHeaderNote] = useState('');
   const [planMaSo, setPlanMaSo] = useState('');
+  const maSoEditedRef = useRef(false);
   const [planNgayLienLac, setPlanNgayLienLac] = useState('');
   const [planDacTa, setPlanDacTa] = useState('');
   const [soTronHints, setSoTronHints] = useState<SoTronProductQtyHint[]>([]);
   const [ptdmOptions, setPtdmOptions] = useState<Array<{ id: string; ten_phieu: string; ma_lenh_sx: string }>>([]);
+  const [ptdmDetailAttachments, setPtdmDetailAttachments] = useState<PlanPtdmRef[]>([]);
+  const [ptdmDetailInitialId, setPtdmDetailInitialId] = useState('');
   const [expandedPlanLineIds, setExpandedPlanLineIds] = useState<Set<string>>(new Set());
-  const [pendingStaffAssignmentPrint, setPendingStaffAssignmentPrint] = useState(false);
+  const [pendingPlanMatrixPrint, setPendingPlanMatrixPrint] = useState(false);
   const [isLoadingRelatedPrint, setIsLoadingRelatedPrint] = useState(false);
   const [relatedPrintData, setRelatedPrintData] = useState<ProductionPlanRelatedReports | null>(null);
   const [relatedPrintOrders, setRelatedPrintOrders] = useState<PrintableProductionOrder[]>([]);
@@ -2809,6 +2629,9 @@ export function ProductionPlanModal({
   const [relatedPrintPlanPreviewData, setRelatedPrintPlanPreviewData] = useState<any>(null);
   const [relatedPrintPlanMaterials, setRelatedPrintPlanMaterials] = useState<PlanPrintMaterialRow[]>([]);
   const [pendingRelatedPrint, setPendingRelatedPrint] = useState(false);
+  const [isLoadingAllPrint, setIsLoadingAllPrint] = useState(false);
+  const [isPrintAll, setIsPrintAll] = useState(false);
+  const [allPrintNvlMaterials, setAllPrintNvlMaterials] = useState<Record<string, ProductionOrderMaterialLine[]>>({});
   const [relatedShiftOptions, setRelatedShiftOptions] = useState<ShiftOption[]>([]);
   const [selectedRelatedShifts, setSelectedRelatedShifts] = useState<string[]>([]);
   const [relatedShiftSummaryRows, setRelatedShiftSummaryRows] = useState<ControlBoardShiftSummaryRow[]>([]);
@@ -2823,13 +2646,24 @@ export function ProductionPlanModal({
   const displayLines = useMemo(
     () => {
       const lines = printOnly ? planLines : enrichProductionPlanLines(planLines, productionOrders, machines);
+      const ordersById = new Map(productionOrders.map(order => [order.id, order]));
       return lines.filter(line => {
-        if (!editPlanId && !isActiveProductionPlanOrder(line)) return false;
-        if (planShiftFilter === 'all') return true;
-        return String(line.shift || '').split(',').some(shift => shiftNamesMatch(shift.trim(), planShiftFilter));
+        if (printOnly) return true;
+        if (line.nguon !== 'ke_hoach_cv' && !editPlanId && !isActiveProductionPlanOrder(line)) return false;
+        if (!parseDateStr(planDate)) return false;
+        if (line.nguon !== 'ke_hoach_cv') {
+          const order = ordersById.get(line.id);
+          const orderDate = order
+            ? parseProductionOrderFilterDate(order.ngay_bat_dau || order.ngay_gio_bat_dau || order.startDate)
+            : initialPlanDate;
+          // Snapshot cũ mất lệnh gốc chỉ thuộc ngày đã lưu, không lan sang ngày khác.
+          if (orderDate !== planDate) return false;
+        }
+        if (selectedRelatedShifts.length === 0) return true;
+        return String(line.shift || '').split(',').some(shift => selectedRelatedShifts.some(selected => shiftNamesMatch(shift.trim(), selected)));
       });
     },
-    [planLines, productionOrders, machines, printOnly, editPlanId, planShiftFilter]
+    [planLines, productionOrders, machines, printOnly, editPlanId, selectedRelatedShifts, planDate, initialPlanDate]
   );
   const planShiftOptions = useMemo(() => {
     const shifts: string[] = [];
@@ -2839,14 +2673,29 @@ export function ProductionPlanModal({
     }));
     return shifts.sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   }, [planLines]);
+  const workNameOptions = [...new Set([
+    ...savedWorkNames,
+    ...planLines.filter(line => line.nguon === 'ke_hoach_cv').flatMap(line => workTasksForLine(line).map(task => task.description.trim())).filter(Boolean)
+  ])];
+  const workShiftOptions = relatedShiftOptions.length
+    ? relatedShiftOptions
+    : STANDARD_SHIFTS.map(shift => ({ value: shift, label: shift }));
+  const workMachineOptions = useMemo(() => sortMachineOptionsByCode(machines), [machines]);
+  const updateWorkLine = (id: string, patch: Partial<ProductionPlanLine>) =>
+    setPlanLines(current => current.map(line => line.id === id ? { ...line, ...patch } : line));
   const selectedLines = useMemo(
     () => displayLines
       .filter(line => selectedLineIds.has(line.id))
       .map((line, index) => ({ ...line, priority: index + 1 })),
     [displayLines, selectedLineIds]
   );
-  const selectedVisibleLineCount = displayLines.filter(line => selectedLineIds.has(line.id)).length;
-  const allLinesSelected = displayLines.length > 0 && selectedVisibleLineCount === displayLines.length;
+  const staffAssignments = useMemo(() => [
+    ...expandWorkTaskLines(selectedLines).map(line => ({ ...line, planDate })),
+    ...(savedStaffAssignments.date === planDate ? savedStaffAssignments.lines : [])
+  ], [selectedLines, planDate, savedStaffAssignments]);
+  const tabLines = displayLines.filter(line => planViewTab === 'work' ? line.nguon === 'ke_hoach_cv' : line.nguon !== 'ke_hoach_cv');
+  const selectedVisibleLineCount = tabLines.filter(line => selectedLineIds.has(line.id)).length;
+  const allLinesSelected = tabLines.length > 0 && selectedVisibleLineCount === tabLines.length;
   const someLinesSelected = selectedVisibleLineCount > 0 && !allLinesSelected;
   const currentFormSnapshot = useMemo<ProductionPlanFormSnapshot>(() => ({
     planLines,
@@ -2897,13 +2746,17 @@ export function ProductionPlanModal({
     setAccountingInventoryMaterials([]);
     setShowQrPrintModal(false);
     setPlanDate(initialDate);
-    setPlanShiftFilter('all');
+    setPlanViewTab('orders');
     setPlanHeaderNote(initialHeaderNote);
     setPlanMaSo(initialMaSo || '');
+    maSoEditedRef.current = false;
     setPlanNgayLienLac(initialNgayLienLac || '');
     setPlanDacTa(initialDacTa || '');
-    setPendingStaffAssignmentPrint(false);
+    setPendingPlanMatrixPrint(false);
     setIsLoadingRelatedPrint(false);
+    setIsLoadingAllPrint(false);
+    setIsPrintAll(false);
+    setAllPrintNvlMaterials({});
     setRelatedPrintData(null);
     setRelatedPrintOrders([]);
     setRelatedPrintCustomerOrders([]);
@@ -2926,6 +2779,48 @@ export function ProductionPlanModal({
       .then(data => setRelatedShiftOptions(data ? getProductionShiftOptions(normalizeShiftSettings(data)) : []))
       .catch(() => setRelatedShiftOptions([]));
   }, [open, productionOrders, machines, editPlanId, initialLines, initialPlanDate, initialNote, initialMaSo, initialNgayLienLac, initialDacTa, printOnly]);
+
+  useEffect(() => {
+    if (!open || printOnly || !parseDateStr(planDate)) return;
+    let cancelled = false;
+    setStaffAssignmentLoadError('');
+    setSavedStaffAssignments({ date: planDate, lines: [] });
+    setIsLoadingStaffAssignments(true);
+    loadSavedPlanStaffAssignments(planDate, editPlanId || '')
+      .then(lines => { if (!cancelled) setSavedStaffAssignments({ date: planDate, lines }); })
+      .catch(error => { if (!cancelled) setStaffAssignmentLoadError(error.message); })
+      .finally(() => { if (!cancelled) setIsLoadingStaffAssignments(false); });
+    return () => { cancelled = true; };
+  }, [open, printOnly, planDate, editPlanId]);
+
+  useEffect(() => {
+    if (!open || printOnly) return;
+    let cancelled = false;
+    setSavedWorkNames([]);
+    fetch('/api/ke-hoach-sx/cong-viec-options')
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Không thể tải tên công việc đã lưu.');
+        if (!cancelled) setSavedWorkNames(Array.isArray(data.names) ? data.names : []);
+      })
+      .catch(error => { if (!cancelled) setFormError(error.message); });
+    return () => { cancelled = true; };
+  }, [open, printOnly]);
+
+  useEffect(() => {
+    if (!open || editPlanId || printOnly || initialMaSo) return;
+    let cancelled = false;
+    fetch('/api/ke-hoach-sx/next-ma-so')
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Không thể lấy mã số tiếp theo.');
+        if (!cancelled && !maSoEditedRef.current) setPlanMaSo(String(data.ma_so || '1'));
+      })
+      .catch(error => {
+        if (!cancelled) setFormError(error.message || 'Không thể lấy mã số tiếp theo. Bạn có thể nhập mã số thủ công.');
+      });
+    return () => { cancelled = true; };
+  }, [open, editPlanId, printOnly, initialMaSo, productionOrders, machines]);
 
   useEffect(() => {
     if (checkAllRef.current) checkAllRef.current.indeterminate = someLinesSelected;
@@ -2965,19 +2860,6 @@ export function ProductionPlanModal({
     };
   }, [open, printOnly, anchorElement]);
 
-  useEffect(() => {
-    if (!open) return;
-    if (selectedRelatedShifts.length > 0) return;
-    const defaults = Array.from(
-      new Set(
-        displayLines
-          .map(line => (line.shift || '').trim())
-          .filter(shift => shift && shift !== '-')
-      )
-    );
-    if (defaults.length > 0) setSelectedRelatedShifts(defaults);
-  }, [open, displayLines, selectedRelatedShifts.length]);
-
   const staffAssignmentRows = useMemo(() => {
     const rows: Array<{
       key: string;
@@ -2987,10 +2869,10 @@ export function ProductionPlanModal({
       order: string;
     }> = [];
 
-    displayLines.forEach((line, lineIndex) => {
+    expandWorkTaskLines(displayLines).forEach((line, lineIndex) => {
       const shiftLabel = line.shift && line.shift !== '-' ? line.shift : 'Chưa phân ca';
       const machineLabel = line.position && line.position !== '-' ? line.position : '-';
-      const orderLabel = line.code || '-';
+      const orderLabel = line.nguon === 'ke_hoach_cv' ? `${line.congViec || 'Công việc'} · ${line.workTime || ''}` : line.code || '-';
       const names = String(line.staff || '')
         .split(/[,;/]/)
         .map(name => name.trim())
@@ -3024,6 +2906,11 @@ export function ProductionPlanModal({
       return a.shift.localeCompare(b.shift, 'vi', { numeric: true });
     });
   }, [displayLines]);
+
+  const allPrintNvlGroups = useMemo(() => {
+    if (!isPrintAll || displayLines.length === 0) return [];
+    return buildProductionPlanNvlPrintGroups(displayLines, allPrintNvlMaterials);
+  }, [isPrintAll, displayLines, allPrintNvlMaterials]);
 
   useEffect(() => {
     if (!triggerPrintAfterPreviewSave) return;
@@ -3064,7 +2951,8 @@ export function ProductionPlanModal({
   }, [pendingNvlPrint, displayLines]);
 
   useEffect(() => {
-    if (!pendingStaffAssignmentPrint) return;
+    if (!pendingPlanMatrixPrint || displayLines.length === 0) return;
+    document.body.classList.add('production-plan-matrix-print-active');
     let cancelled = false;
     const timer = window.setTimeout(() => {
       waitForPrintImagesReady().then(() => {
@@ -3074,21 +2962,22 @@ export function ProductionPlanModal({
     }, 150);
     return () => {
       cancelled = true;
+      document.body.classList.remove('production-plan-matrix-print-active');
       window.clearTimeout(timer);
     };
-  }, [pendingStaffAssignmentPrint]);
+  }, [pendingPlanMatrixPrint, displayLines]);
 
   useEffect(() => {
-    if (!pendingRelatedPrint && relatedPrintOrders.length === 0 && relatedPrintCustomerOrders.length === 0 && !relatedPrintData) return;
+    if (!pendingRelatedPrint && relatedPrintOrders.length === 0 && relatedPrintCustomerOrders.length === 0 && !relatedPrintData && (!isPrintAll || (staffAssignmentRows.length === 0 && displayLines.length === 0))) return;
     document.body.classList.add('production-plan-related-print-active');
     return () => {
       document.body.classList.remove('production-plan-related-print-active');
     };
-  }, [pendingRelatedPrint, relatedPrintOrders, relatedPrintCustomerOrders, relatedPrintData]);
+  }, [pendingRelatedPrint, relatedPrintOrders, relatedPrintCustomerOrders, relatedPrintData, isPrintAll, staffAssignmentRows, displayLines]);
 
   useEffect(() => {
     if (!pendingRelatedPrint) return;
-    if (!relatedPrintData && relatedPrintOrders.length === 0 && relatedPrintCustomerOrders.length === 0) return;
+    if (!relatedPrintData && relatedPrintOrders.length === 0 && relatedPrintCustomerOrders.length === 0 && (!isPrintAll || (staffAssignmentRows.length === 0 && displayLines.length === 0))) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       waitForPrintImagesReady().then(() => {
@@ -3100,16 +2989,19 @@ export function ProductionPlanModal({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [pendingRelatedPrint, relatedPrintData, relatedPrintOrders, relatedPrintCustomerOrders]);
+  }, [pendingRelatedPrint, relatedPrintData, relatedPrintOrders, relatedPrintCustomerOrders, isPrintAll, staffAssignmentRows, displayLines]);
 
   useEffect(() => {
     let beforePrintTriggered = false;
     let printCancelTimeout: NodeJS.Timeout | null = null;
 
     const resetAllPrintState = () => {
+      setIsPrintAll(false);
+      setAllPrintNvlMaterials({});
+      setIsLoadingAllPrint(false);
       setPendingPrint(false);
       setPendingNvlPrint(false);
-      setPendingStaffAssignmentPrint(false);
+      setPendingPlanMatrixPrint(false);
       setShowNvlPrintSheet(false);
       setPrintMaterialsByLine({});
       setNvlPrintMaterialsByLine({});
@@ -3151,10 +3043,16 @@ export function ProductionPlanModal({
 
   const reorderLine = (fromIndex: number, toIndex: number) => {
     if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+    const fromId = tabLines[fromIndex]?.id;
+    const toId = tabLines[toIndex]?.id;
+    if (!fromId || !toId) return;
     setPlanLines(prev => {
       const next = [...prev];
-      const [moved] = next.splice(fromIndex, 1);
-      next.splice(toIndex, 0, moved);
+      const actualFrom = next.findIndex(line => line.id === fromId);
+      const actualTo = next.findIndex(line => line.id === toId);
+      if (actualFrom < 0 || actualTo < 0) return prev;
+      const [moved] = next.splice(actualFrom, 1);
+      next.splice(actualTo, 0, moved);
       return next.map((line, index) => ({ ...line, priority: index + 1 }));
     });
   };
@@ -3165,7 +3063,22 @@ export function ProductionPlanModal({
 
   const handleSave = async () => {
     if (selectedLines.length === 0) {
-      setFormError('Vui lòng chọn ít nhất một lệnh sản xuất.');
+      setFormError('Vui lòng chọn ít nhất một lệnh SX hoặc kế hoạch CV.');
+      return;
+    }
+    for (const line of selectedLines.filter(line => line.nguon === 'ke_hoach_cv')) {
+      const shiftLabel = workShiftOptions.find(option => shiftNamesMatch(option.value, line.shift))?.label || line.shift;
+      const error = validateWorkTasks(workTasksForLine(line), shiftLabel);
+      if (error) { setFormError(error); return; }
+      if (!line.position || line.position === '-') { setFormError('Mỗi nhóm công việc cần chọn máy.'); return; }
+    }
+    if (selectedLines.some(line => line.nguon === 'ke_hoach_cv' &&
+      (!line.shift || line.shift === '-' || line.shift.split(',').filter(value => value.trim()).length !== 1))) {
+      setFormError('Mỗi công việc phải chọn đúng một ca làm việc.');
+      return;
+    }
+    if (!parseDateStr(planDate) || (planNgayLienLac && !parseDateStr(planNgayLienLac))) {
+      setFormError('Ngày kế hoạch / ngày liên lạc không hợp lệ.');
       return;
     }
 
@@ -3191,7 +3104,10 @@ export function ProductionPlanModal({
         throw new Error(data.error || 'Không thể lưu kế hoạch sản xuất.');
       }
 
-      await onSaved();
+      const planId = String(data.planId ?? data.plan?.id ?? editPlanId ?? '').trim();
+      const savedPlanDate = String(data.planDate ?? planDate).trim();
+      const savedPlanCode = String(data.planCode ?? data.plan?.ma_ke_hoach ?? '').trim();
+      await onSaved({ planId, planDate: savedPlanDate, planCode: savedPlanCode });
       onClose();
     } catch (error: any) {
       setFormError(error.message || 'Không thể lưu kế hoạch sản xuất.');
@@ -3220,7 +3136,11 @@ export function ProductionPlanModal({
 
   const handlePrintNvl = async () => {
     if (displayLines.length === 0) return;
-    const missingPtdm = displayLines.filter(line => !(line.danhSachPtdm || []).length);
+    if (!displayLines.some(line => line.nguon !== 'ke_hoach_cv')) {
+      setFormError('Kế hoạch chỉ có công việc CV, không có NVL để in.');
+      return;
+    }
+    const missingPtdm = displayLines.filter(line => line.nguon !== 'ke_hoach_cv' && !(line.danhSachPtdm || []).length);
     if (missingPtdm.length > 0) {
       setFormError(
         `Cần gắn ít nhất 1 phiếu PTĐM trước khi in NVL (thiếu: ${missingPtdm.map(l => l.code).join(', ')}).`
@@ -3241,15 +3161,32 @@ export function ProductionPlanModal({
     }
   };
 
-  const handlePrintRelated = async () => {
+  const executeRelatedPrint = async (options: { isAll?: boolean } = {}) => {
+    const isAll = Boolean(options.isAll);
     if (!planDate) {
-      setFormError('Vui lòng chọn ngày kế hoạch trước khi in các phiếu liên quan.');
+      setFormError(`Vui lòng chọn ngày kế hoạch trước khi ${isAll ? 'in tất cả' : 'in các phiếu liên quan'}.`);
       return;
     }
-    setIsLoadingRelatedPrint(true);
+    if (isAll) {
+      setIsLoadingAllPrint(true);
+      setIsPrintAll(true);
+    } else {
+      setIsLoadingRelatedPrint(true);
+      setIsPrintAll(false);
+    }
     setFormError('');
 
     try {
+      if (isAll) {
+        try {
+          if (displayLines.some(line => line.nguon !== 'ke_hoach_cv')) {
+            setAllPrintNvlMaterials(await loadProductionPlanMaterials(displayLines));
+          }
+        } catch {
+          setAllPrintNvlMaterials({});
+        }
+      }
+
       // Tải dữ liệu preview (chứa dữ liệu đã sửa từ ke_hoach_san_xuat_chi_tiet) để render phiếu kế hoạch sản xuất
       if (editPlanId) {
         try {
@@ -3356,7 +3293,7 @@ export function ProductionPlanModal({
         .filter((result): result is PromiseFulfilledResult<PrintableProductionOrder> => result.status === 'fulfilled')
         .map(result => result.value);
 
-      if (data.isEmpty && printableOrders.length === 0 && customerOrders.length === 0) {
+      if (data.isEmpty && printableOrders.length === 0 && customerOrders.length === 0 && (!isAll || (staffAssignmentRows.length === 0 && displayLines.length === 0))) {
         setFormError('Không tìm thấy lệnh sản xuất hay phiếu nào liên quan tới ngày/ca của kế hoạch để in.');
         return;
       }
@@ -3458,11 +3395,18 @@ export function ProductionPlanModal({
         setFormError(messages.join(' '));
       }
     } catch (error: any) {
-      setFormError(error.message || 'Không thể tải các phiếu liên quan để in.');
+      setFormError(error.message || `Không thể tải dữ liệu để ${isAll ? 'in tất cả' : 'in các phiếu liên quan'}.`);
     } finally {
-      setIsLoadingRelatedPrint(false);
+      if (isAll) {
+        setIsLoadingAllPrint(false);
+      } else {
+        setIsLoadingRelatedPrint(false);
+      }
     }
   };
+
+  const handlePrintRelated = () => executeRelatedPrint({ isAll: false });
+  const handlePrintAll = () => executeRelatedPrint({ isAll: true });
 
   const loadMaterialAccounting = async () => {
     if (displayLines.length === 0) return;
@@ -3708,19 +3652,19 @@ export function ProductionPlanModal({
         aria-label={printOnly ? `Chức năng in ${planCode || 'kế hoạch sản xuất'}` : undefined}
         className={printOnly
           ? `fixed z-[80] w-[min(360px,calc(100vw-16px))] ${showMaterialAccountingModal || showQrPrintModal ? 'invisible' : ''}`
-          : 'fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/45 p-0 backdrop-blur-sm sm:items-center sm:p-4'}
+          : 'fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/45 p-0 backdrop-blur-sm sm:items-center sm:p-3'}
       >
         <div className={printOnly
           ? 'flex max-h-[calc(100vh-16px)] w-full flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl'
-          : 'flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl'}
+          : 'flex max-h-[97dvh] w-full max-w-[1920px] flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:h-[96dvh] sm:w-[97vw] sm:rounded-2xl'}
         >
           <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-4 sm:px-5">
             <div>
               <h3 className="text-lg font-black text-zinc-950">{printOnly ? 'In kế hoạch sản xuất' : 'Kế hoạch sản xuất'}</h3>
               <p className="mt-1 text-sm font-medium text-zinc-500">
                 {printOnly
-                  ? `${planCode || 'Kế hoạch'} · ${planDate} · ${displayLines.length} lệnh SX`
-                  : 'Máy, ca, nhân sự và sản phẩm lấy từ lệnh SX. Kéo thả hoặc dùng mũi tên để sắp xếp ưu tiên.'}
+                  ? `${planCode || 'Kế hoạch'} · ${formatProductionPlanPrintDate(planDate)} · ${displayLines.length} dòng`
+                  : 'Lập lệnh SX và công việc ngoài lệnh; xem phân công công nhân/máy, định mức NVL và ghi chú kế hoạch.'}
               </p>
             </div>
             <button
@@ -3732,7 +3676,97 @@ export function ProductionPlanModal({
             </button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
+          {printOnly ? (
+            <div className="flex flex-col gap-2 p-3 overflow-y-auto max-h-[calc(100vh-100px)]">
+              {formError && (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">
+                  {formError}
+                </p>
+              )}
+
+              {/* Nút In tất cả nổi bật ở trên cùng */}
+              <button
+                type="button"
+                onClick={handlePrintAll}
+                disabled={displayLines.length === 0 || isLoadingAllPrint || isLoadingRelatedPrint}
+                title="In tất cả các bộ phiếu của kế hoạch (Kế hoạch SX, Phiếu NVL, Đơn hàng, Lệnh SX và các phiếu liên quan); mỗi bộ nằm gọn trên đúng một trang"
+                className="group flex w-full flex-col gap-1 rounded-xl border-2 border-indigo-600 bg-indigo-600 p-3 text-left text-white shadow-md transition hover:bg-indigo-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-sm font-black">
+                    {isLoadingAllPrint ? <Loader2 className="h-4 w-4 animate-spin text-white" /> : <Printer className="h-4 w-4 text-white" />}
+                    In tất cả
+                  </span>
+                  <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+                    Mỗi bộ 1 trang
+                  </span>
+                </div>
+                <p className="text-[11px] font-medium text-indigo-100">
+                  Kế hoạch SX · Phiếu NVL · Đơn hàng · Lệnh SX &amp; các phiếu liên quan
+                </p>
+              </button>
+
+              <div className="my-1 flex items-center gap-2">
+                <div className="h-px flex-1 bg-zinc-200" />
+                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
+                  Hoặc in riêng từng bộ / phiếu
+                </span>
+                <div className="h-px flex-1 bg-zinc-200" />
+              </div>
+
+              <div className="grid grid-cols-1 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handlePrintRelated}
+                  disabled={displayLines.length === 0 || isLoadingRelatedPrint || isLoadingAllPrint}
+                  title="In gộp tất cả phiếu liên quan (đơn hàng, lệnh SX, tồn NVL, trộn, cân, dừng máy, hàng hỏng, sản lượng, phiếu xuất vật tư) theo ngày + ca của kế hoạch"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 text-xs font-extrabold text-teal-800 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isLoadingRelatedPrint ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+                  In tất cả phiếu liên quan
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintNvl}
+                  disabled={displayLines.length === 0 || isLoadingNvlPrint}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-extrabold text-sky-800 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isLoadingNvlPrint ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+                  In phiếu NVL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingPlanMatrixPrint(true)}
+                  disabled={displayLines.length === 0}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-extrabold text-indigo-800 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  title="In riêng Kế hoạch sản xuất theo mẫu ma trận Lịch làm việc theo ngày các tổ (khổ ngang)"
+                >
+                  <Printer className="h-4 w-4" />
+                  In Kế hoạch SX
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenMaterialAccounting}
+                  disabled={displayLines.length === 0 || isLoadingMaterialAccounting}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 text-xs font-extrabold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isLoadingMaterialAccounting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardList className="h-4 w-4" />}
+                  Định mức NVL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowQrPrintModal(true)}
+                  disabled={displayLines.length === 0}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 text-xs font-extrabold text-zinc-800 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <QrCode className="h-4 w-4" />
+                  In QR
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
             {formError && (
               <p className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700">
                 {formError}
@@ -3743,19 +3777,14 @@ export function ProductionPlanModal({
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="space-y-1.5">
                   <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày kế hoạch</span>
-                  <input
-                    type="date"
-                    value={planDate}
-                    onChange={event => setPlanDate(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-                  />
+                  <VnCalendarPicker value={planDate} onChange={setPlanDate} />
                 </label>
                 <label className="space-y-1.5">
                   <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã số</span>
                   <input
                     type="text"
                     value={planMaSo}
-                    onChange={event => setPlanMaSo(event.target.value)}
+                    onChange={event => { maSoEditedRef.current = true; setPlanMaSo(event.target.value); }}
                     placeholder="Nhập mã số"
                     className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
                   />
@@ -3764,20 +3793,24 @@ export function ProductionPlanModal({
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="space-y-1.5">
                   <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày liên lạc</span>
-                  <input
-                    type="date"
-                    value={planNgayLienLac}
-                    onChange={event => setPlanNgayLienLac(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-                  />
+                  <VnCalendarPicker value={planNgayLienLac} onChange={setPlanNgayLienLac} />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú kế hoạch</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú kế hoạch</span>
+                    <button
+                      type="button"
+                      onClick={() => setPlanViewTab('notes')}
+                      className="text-[11px] font-bold text-amber-600 transition hover:text-amber-700 hover:underline"
+                    >
+                      Mở tab Ghi chú →
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={planHeaderNote}
                     onChange={event => setPlanHeaderNote(event.target.value)}
-                    placeholder="Ghi chú chung khi lưu snapshot"
+                    placeholder="Ghi chú chung khi lưu snapshot (hoặc xem tại tab 6. Ghi chú)"
                     className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
                   />
                 </label>
@@ -3796,27 +3829,27 @@ export function ProductionPlanModal({
 
             {!printOnly && <section className="mb-4 rounded-xl border border-zinc-200 bg-white p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Lọc phiếu theo ca (khi in phiếu liên quan)</p>
+                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Lọc theo ca — áp dụng cho cả 4 tab bên dưới</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setSelectedRelatedShifts(relatedShiftOptions.map(opt => opt.value))}
+                    onClick={() => setSelectedRelatedShifts([])}
                     className="h-8 rounded-lg border border-zinc-200 bg-white px-3 text-[11px] font-black text-zinc-700 transition hover:bg-zinc-50"
                   >
-                    Chọn tất cả
+                    Tất cả ca
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedRelatedShifts([])}
                     className="h-8 rounded-lg border border-zinc-200 bg-white px-3 text-[11px] font-black text-zinc-700 transition hover:bg-zinc-50"
                   >
-                    Bỏ chọn
+                    Xóa bộ lọc
                   </button>
                 </div>
               </div>
 
               <div className="mt-2 flex flex-wrap gap-2">
-                {(relatedShiftOptions.length > 0 ? relatedShiftOptions : STANDARD_SHIFTS.map(shift => ({ value: shift, label: shift }))).map(opt => {
+                {(relatedShiftOptions.length > 0 ? relatedShiftOptions : [...new Set([...STANDARD_SHIFTS, ...planShiftOptions])].map(shift => ({ value: shift, label: shift }))).map(opt => {
                   const checked = selectedRelatedShifts.some(item => shiftNamesMatch(item, opt.value));
                   return (
                     <label
@@ -3844,21 +3877,85 @@ export function ProductionPlanModal({
             </section>}
 
             {!printOnly && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-white p-3">
-              <label className="text-xs font-black uppercase tracking-wider text-zinc-500" htmlFor="production-plan-shift-filter">Lọc theo ca</label>
-              <SimpleSelect
-                value={planShiftFilter}
-                onChange={setPlanShiftFilter}
-                options={[{ value: 'all', label: 'Tất cả ca' }, ...planShiftOptions.map(shift => ({ value: shift, label: shift }))]}
-                placeholder="Chọn ca"
-                getLabel={item => String((item as { label?: string }).label || '')}
-                getValue={item => String((item as { value?: string }).value || '')}
-              />
-              <span className="text-xs text-zinc-500">Chỉ hiển thị lệnh có trạng thái Chờ sx.</span>
+              <div role="tablist" aria-label="Nội dung kế hoạch" className="flex flex-wrap gap-2">
+                {([
+                  ['orders', '1. Lệnh SX'],
+                  ['work', '2. Kế hoạch công việc'],
+                  ['workers', '3. Công việc theo công nhân'],
+                  ['machines', '4. Công việc theo máy'],
+                  ['materials', '5. Nguyên Vật liệu'],
+                  ['notes', '6. Ghi chú']
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    role="tab"
+                    aria-selected={planViewTab === value}
+                    type="button"
+                    onClick={() => setPlanViewTab(value)}
+                    className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${
+                      planViewTab === value
+                        ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
+                        : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+                    }`}
+                  >
+                    {label}
+                    {value === 'notes' && planHeaderNote.trim() ? (
+                      <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-400 align-middle" title="Có nội dung ghi chú" />
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+              {planViewTab === 'work' && <button type="button" onClick={() => {
+                const id = `cv-${crypto.randomUUID()}`;
+                setPlanLines(current => [...current, {
+                  id, nguon: 'ke_hoach_cv', congViec: '', workTasks: [{
+                    id: crypto.randomUUID(), staff: '', description: '', startTime: '', endTime: '', note: ''
+                  }], code: '', name: '',
+                  productCode: '', productName: '', quantity: '', unit: '', products: [],
+                  // Keep the new inline form visible even when several shifts are filtered.
+                  status: '', orderRef: '', position: '', staff: '', shift: getNewWorkLineShift(selectedRelatedShifts),
+                  priority: current.length + 1, note: '', danhSachPtdm: []
+                }]);
+                setSelectedLineIds(current => new Set([...current, id]));
+              }} className="h-8 rounded-lg bg-amber-600 px-3 text-xs font-bold text-white">
+                + Kế hoạch CV
+              </button>}
             </div>}
 
-            {!printOnly && (displayLines.length === 0 ? (
+            {!printOnly && isLoadingStaffAssignments && <p className="mb-3 text-xs text-zinc-500">Đang đối chiếu nhân sự trong kế hoạch đã lưu theo ngày, ca và máy…</p>}
+            {!printOnly && staffAssignmentLoadError && <p role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{staffAssignmentLoadError} Hiện chỉ đối chiếu các dòng trong kế hoạch đang mở.</p>}
+
+            {!printOnly && (planViewTab === 'workers' || planViewTab === 'machines') && (
+              <WorkAllocationView key={planViewTab} mode={planViewTab} lines={displayLines.filter(line => selectedLineIds.has(line.id))} machines={machines} staffMap={staffMap || new Map()} shifts={selectedRelatedShifts.length ? selectedRelatedShifts : [...new Set([...STANDARD_SHIFTS, ...planShiftOptions])]} />
+            )}
+
+            {!printOnly && planViewTab === 'materials' && (
+              <MaterialsView date={planDate} lines={displayLines.filter(line => selectedLineIds.has(line.id))} shifts={selectedRelatedShifts} />
+            )}
+
+            {!printOnly && planViewTab === 'notes' && (
+              <ProductionPlanNotesTab
+                note={planHeaderNote}
+                onChange={setPlanHeaderNote}
+              />
+            )}
+
+            {!printOnly && planViewTab === 'work' && <WorkPlanEditor
+              lines={tabLines} machines={workMachineOptions} shifts={workShiftOptions} staffMap={staffMap}
+              workNames={workNameOptions} selectedIds={selectedLineIds}
+              onSelect={(id, checked) => setSelectedLineIds(current => { const next = new Set(current); checked ? next.add(id) : next.delete(id); return next; })}
+              onUpdate={updateWorkLine}
+              onRemove={id => {
+                setPlanLines(current => current.filter(line => line.id !== id));
+                setSelectedLineIds(current => { const next = new Set(current); next.delete(id); return next; });
+              }}
+              staffOptions={(line, task) => getAvailablePlanStaffIds([...(staffMap?.keys() || [])], {
+                id: `${line.id}:${task.id}`, staff: task.staff, planDate, shift: line.shift, position: line.position
+              }, staffAssignments, machines)}
+            />}
+            {!printOnly && ['orders'].includes(planViewTab) && (tabLines.length === 0 ? (
               <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-8 text-center text-sm font-semibold text-zinc-500">
-                Không có lệnh SX trạng thái Chờ sx trong ca đã chọn.
+                Không có lệnh SX / kế hoạch CV phù hợp ngày kế hoạch và ca đã chọn.
               </p>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-zinc-200">
@@ -3871,7 +3968,11 @@ export function ProductionPlanModal({
                           type="checkbox"
                           checked={allLinesSelected}
                           onChange={event => setSelectedLineIds(
-                            event.target.checked ? new Set(displayLines.map(line => line.id)) : new Set()
+                            current => {
+                              const next = new Set(current);
+                              tabLines.forEach(line => event.target.checked ? next.add(line.id) : next.delete(line.id));
+                              return next;
+                            }
                           )}
                           className="h-4 w-4 cursor-pointer rounded border-zinc-400 accent-emerald-500 focus:ring-2 focus:ring-emerald-300"
                           aria-label="Chọn tất cả lệnh sản xuất"
@@ -3882,14 +3983,14 @@ export function ProductionPlanModal({
                       <th className="px-2 py-2 font-black">Tên máy</th>
                       <th className="px-2 py-2 font-black">Ca làm việc</th>
                       <th className="px-2 py-2 font-black">Nhân sự</th>
-                      <th className="px-2 py-2 font-black">Lệnh sản xuất</th>
-                      <th className="px-2 py-2 font-black">PTĐM</th>
-                      <th className="px-2 py-2 font-black">Ghi chú</th>
+                      <th className="px-2 py-2 font-black">{planViewTab === 'work' ? 'Tên công việc' : 'Lệnh sản xuất'}</th>
+                      {planViewTab !== 'work' && <th className="px-2 py-2 font-black">PTĐM</th>}
+                      <th className="px-2 py-2 font-black min-w-[200px] max-w-[320px]">Ghi chú</th>
                       <th className="px-2 py-2 font-black">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100">
-                    {displayLines.map((line, index) => {
+                    {tabLines.map((line, index) => {
                       const expanded = expandedPlanLineIds.has(line.id);
                       const ptdmCount = (line.danhSachPtdm || []).length;
                       const linePtdmOptions = ptdmOptions.filter(option => {
@@ -3932,11 +4033,11 @@ export function ProductionPlanModal({
                               });
                             }}
                             className="h-4 w-4 cursor-pointer rounded border-zinc-300 accent-emerald-600 focus:ring-2 focus:ring-emerald-200"
-                            aria-label={`Chọn lệnh sản xuất dòng ${index + 1}`}
+                            aria-label={`Chọn dòng kế hoạch ${index + 1}`}
                           />
                         </td>
                         <td className="w-8 px-1 py-2 text-center">
-                          <button
+                          {line.nguon !== 'ke_hoach_cv' && <button
                             type="button"
                             onPointerDown={event => event.stopPropagation()}
                             onClick={() => {
@@ -3951,30 +4052,73 @@ export function ProductionPlanModal({
                             title={expanded ? 'Thu gọn SL / PTĐM' : 'SL ngày & PTĐM'}
                           >
                             {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                          </button>
+                          </button>}
                         </td>
                         <td className="px-2 py-2 font-black text-emerald-700">{index + 1}</td>
-                        <td className="px-2 py-2 font-semibold text-zinc-800">{line.position || '-'}</td>
-                        <td className="px-2 py-2 text-zinc-700">{line.shift && line.shift !== '-' ? line.shift : '-'}</td>
-                        <td className="px-2 py-2 text-zinc-600">{productionOrderStaffDisplay(line, staffMap)}</td>
+                        <td className="min-w-44 px-2 py-2 font-semibold text-zinc-800">{line.nguon === 'ke_hoach_cv' ? <SearchableSelect
+                          value={line.position} onChange={value => updateWorkLine(line.id, { position: value })}
+                          options={workMachineOptions} placeholder="Chọn máy"
+                          getLabel={item => { const machine = item as MachineRow; return `${machine.name} (${machine.code})`; }}
+                          getValue={item => resolveMachineDisplayValue(machineSelectValue(item as MachineRow), machines)}
+                        /> : line.position || '-'}</td>
+                        <td className="min-w-36 px-2 py-2 text-zinc-700">{line.nguon === 'ke_hoach_cv' ? <SimpleSelect
+                          value={line.shift} onChange={value => updateWorkLine(line.id, { shift: value })}
+                          options={workShiftOptions} placeholder="Chọn 1 ca"
+                          getLabel={item => String((item as { label: string }).label)}
+                          getValue={item => String((item as { value: string }).value)}
+                        /> : line.shift && line.shift !== '-' ? line.shift : '-'}</td>
+                        <td className="w-72 min-w-60 px-2 py-2 text-zinc-600"><div className="w-64 max-w-full whitespace-normal"><SearchableMultiSelect
+                          values={line.staff.split(',').map(value => value.trim()).filter(value => value && value !== '-' && value !== 'Chưa phân công')}
+                          onChange={values => updateWorkLine(line.id, { staff: values.join(', ') })}
+                          options={getAvailablePlanStaffIds([...(staffMap?.keys() || [])], { ...line, planDate }, staffAssignments, machines)} allowCustomValues={false}
+                          getLabel={id => staffMap?.get(id) || id} getSearchText={id => `${staffMap?.get(id) || ''} ${id}`}
+                          placeholder="Chọn nhân sự" maxResults={200}
+                        /></div></td>
                         <td className="px-2 py-2 font-mono text-xs font-bold text-zinc-900">
-                          {line.code}
+                          <span className={`mb-1 inline-block rounded px-1.5 py-0.5 text-[10px] ${line.nguon === 'ke_hoach_cv' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>
+                            {line.nguon === 'ke_hoach_cv' ? 'Kế hoạch CV' : 'Lệnh SX'}
+                          </span>
+                          {line.nguon === 'ke_hoach_cv' ? (
+                            <SearchableSelect value={line.congViec || ''} onChange={value => updateWorkLine(line.id, { congViec: value })}
+                              options={workNameOptions} allowCustomValue placeholder="Chọn hoặc nhập tên công việc"
+                              getLabel={item => String(item)} getValue={item => String(item)} />
+                          ) : <span className="block">{line.code}</span>}
                         </td>
-                        <td className="px-2 py-2 text-xs font-semibold text-zinc-700">
-                          {ptdmCount > 0 ? `${ptdmCount} phiếu` : <span className="text-zinc-400">Chưa gắn</span>}
-                        </td>
-                        <td className="px-2 py-2 align-top">
+                        {planViewTab !== 'work' && <td className="px-2 py-2 text-xs font-semibold text-zinc-700">
+                          {ptdmCount > 0 ? (
+                            <button
+                              type="button"
+                              onPointerDown={event => event.stopPropagation()}
+                              onClick={event => {
+                                event.stopPropagation();
+                                setPtdmDetailAttachments(line.danhSachPtdm || []);
+                                setPtdmDetailInitialId((line.danhSachPtdm || [])[0]?.dinh_muc_id || '');
+                              }}
+                              className="rounded px-1 py-0.5 font-bold text-emerald-700 underline-offset-2 hover:bg-emerald-50 hover:underline"
+                              title="Xem chi tiết phiếu trộn định mức đã gắn"
+                            >
+                              {ptdmCount} phiếu
+                            </button>
+                          ) : (
+                            <span className="text-zinc-400">Chưa gắn</span>
+                          )}
+                        </td>}
+                        <td className="px-2 py-2 align-top min-w-[200px] max-w-[320px]">
                           <textarea
                             value={line.note}
                             onChange={event => updateLineNote(line.id, event.target.value)}
                             rows={3}
-                            className="w-full min-w-[220px] rounded-lg border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                            className="w-full min-w-[190px] max-w-[320px] rounded-lg border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
                             placeholder="Nhập ghi chú cho lệnh này"
                           />
                         </td>
                         <td className="px-2 py-2">
                           <RowActionsMenu label={`Thao tác dòng ${index + 1}`}>
                           <div className="flex items-center gap-1">
+                            {line.nguon === 'ke_hoach_cv' && <button type="button" title="Xóa công việc" onClick={() => {
+                              setPlanLines(current => current.filter(item => item.id !== line.id));
+                              setSelectedLineIds(current => { const next = new Set(current); next.delete(line.id); return next; });
+                            }} className="flex h-7 w-7 items-center justify-center text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>}
                             <button
                               type="button"
                               onClick={() => moveLine(index, -1)}
@@ -3987,7 +4131,7 @@ export function ProductionPlanModal({
                             <button
                               type="button"
                               onClick={() => moveLine(index, 1)}
-                              disabled={index === displayLines.length - 1}
+                              disabled={index === tabLines.length - 1}
                               className="flex h-7 w-7 items-center justify-center rounded border border-zinc-200 text-zinc-600 disabled:opacity-40"
                               title="Xuống"
                             >
@@ -4000,7 +4144,7 @@ export function ProductionPlanModal({
                           </RowActionsMenu>
                         </td>
                       </tr>
-                      {expanded ? (
+                      {expanded && line.nguon !== 'ke_hoach_cv' ? (
                         <tr className="bg-zinc-50/80">
                           <td colSpan={10} className="px-3 py-3">
                             <div className="space-y-3">
@@ -4134,15 +4278,25 @@ export function ProductionPlanModal({
                                 {(line.danhSachPtdm || []).length > 0 ? (
                                   <ul className="space-y-1 text-xs text-zinc-600">
                                     {(line.danhSachPtdm || []).map(ptdm => (
-                                      <li key={ptdm.dinh_muc_id} className="rounded-lg border border-zinc-200 bg-white px-2 py-1.5">
-                                        <span className="font-semibold text-zinc-800">{ptdm.ten_phieu}</span>
-                                        <span className="mx-2 text-zinc-400">·</span>
-                                        <span>Gắn: {formatPlanPtdmAttachedAtVn(ptdm.thoi_gian_gan)}</span>
-                                        <span className="mx-2 text-zinc-400">·</span>
-                                        <span>
-                                          SL áp dụng:{' '}
-                                          {ptdm.so_luong_ap_dung_theo_sp.map(q => `${q.ma_sp}:${q.so_luong_ap_dung}`).join(', ') || '-'}
-                                        </span>
+                                      <li key={ptdm.dinh_muc_id}>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setPtdmDetailAttachments(line.danhSachPtdm || []);
+                                            setPtdmDetailInitialId(ptdm.dinh_muc_id);
+                                          }}
+                                          className="w-full rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50"
+                                          title="Xem chi tiết phiếu trộn định mức"
+                                        >
+                                          <span className="font-semibold text-emerald-800 underline-offset-2 hover:underline">{ptdm.ten_phieu}</span>
+                                          <span className="mx-2 text-zinc-400">·</span>
+                                          <span>Gắn: {formatPlanPtdmAttachedAtVn(ptdm.thoi_gian_gan)}</span>
+                                          <span className="mx-2 text-zinc-400">·</span>
+                                          <span>
+                                            SL áp dụng:{' '}
+                                            {ptdm.so_luong_ap_dung_theo_sp.map(q => `${q.ma_sp}:${q.so_luong_ap_dung}`).join(', ') || '-'}
+                                          </span>
+                                        </button>
                                       </li>
                                     ))}
                                   </ul>
@@ -4160,67 +4314,22 @@ export function ProductionPlanModal({
             ))}
           </div>
 
-          <div className={printOnly
-            ? 'grid grid-cols-1 gap-2 border-t border-zinc-200 p-3'
-            : 'flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200 px-4 py-4 sm:px-5'}
-          >
-            {printOnly ? <>
-            <button
-              type="button"
-              onClick={() => setPendingStaffAssignmentPrint(true)}
-              disabled={displayLines.length === 0}
-              className="mr-auto inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-extrabold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Users className="h-4 w-4" />
-              Phân công nhân sự
-            </button>
-            <button
-              type="button"
-              onClick={handleOpenMaterialAccounting}
-              disabled={displayLines.length === 0 || isLoadingMaterialAccounting}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-4 text-sm font-extrabold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isLoadingMaterialAccounting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardList className="h-4 w-4" />}
-              Định mức NVL
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowQrPrintModal(true)}
-              disabled={displayLines.length === 0}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-extrabold text-zinc-800 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <QrCode className="h-4 w-4" />
-              In QR
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintNvl}
-              disabled={displayLines.length === 0 || isLoadingNvlPrint}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-extrabold text-sky-800 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isLoadingNvlPrint ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-              In phiếu NVL
-            </button>
-            <button
-              type="button"
-              onClick={handlePrint}
-              disabled={displayLines.length === 0 || isLoadingPlanPrint}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-extrabold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isLoadingPlanPrint ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-              In kế hoạch
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintRelated}
-              disabled={displayLines.length === 0 || isLoadingRelatedPrint}
-              title="In gộp tất cả phiếu liên quan (đơn hàng, lệnh SX, tồn NVL, trộn, cân, dừng máy, hàng hỏng, sản lượng, phiếu xuất vật tư) theo ngày + ca của kế hoạch"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-4 text-sm font-extrabold text-teal-800 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isLoadingRelatedPrint ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-              In tất cả phiếu liên quan
-            </button>
-            </> : <>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200 px-4 py-4 sm:px-5">
+            <div className="mr-auto min-w-0 max-w-xl space-y-1">
+              <p className="text-xs font-bold text-zinc-500">
+                Chỉ lưu <span className="text-emerald-700">{selectedLines.length}</span> dòng đã chọn khớp ngày / ca phía trên
+                {selectedLines.some(line => line.nguon === 'ke_hoach_cv')
+                  ? ` · gồm ${selectedLines.filter(line => line.nguon === 'ke_hoach_cv').length} nhóm CV`
+                  : planViewTab === 'work'
+                    ? ' · tab CV chưa có nhóm được chọn để lưu'
+                    : ''}
+              </p>
+              {formError ? (
+                <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-xs font-bold text-rose-700">
+                  {formError}
+                </p>
+              ) : null}
+            </div>
             {editPlanId ? (
               <button
                 id="btn-reset"
@@ -4232,9 +4341,6 @@ export function ProductionPlanModal({
                 Khôi phục
               </button>
             ) : null}
-            <span className="mr-auto text-xs font-bold text-zinc-500">
-              Đã chọn <span className="text-emerald-700">{selectedLines.length}</span>/{displayLines.length} lệnh SX
-            </span>
             {canCreate ? (
               <button
                 type="button"
@@ -4246,16 +4352,28 @@ export function ProductionPlanModal({
                 Lưu kế hoạch SX
               </button>
             ) : null}
-            </>}
           </div>
+        </>
+      )}
         </div>
       </div>
 
-      {pendingStaffAssignmentPrint && (
-        <StaffAssignmentPrintSheet rows={staffAssignmentRows} planDate={planDate} planNote={planHeaderNote} staffMap={staffMap} />
-      )}
+      {pendingPlanMatrixPrint && displayLines.length > 0 &&
+        createPortal(
+          <div className="production-plan-standalone-print-portal">
+            <ProductionPlanMatrixPrintSheet
+              lines={displayLines}
+              planDate={planDate}
+              planNote={planHeaderNote}
+              planCode={planCode}
+              staffMap={staffMap}
+              machines={createMachines.length > 0 ? createMachines : machines}
+            />
+          </div>,
+          document.body
+        )}
 
-      {(relatedPrintOrders.length > 0 || relatedPrintCustomerOrders.length > 0 || relatedPrintData) &&
+      {(relatedPrintOrders.length > 0 || relatedPrintCustomerOrders.length > 0 || relatedPrintData || (isPrintAll && displayLines.length > 0)) &&
         createPortal(
           <div className="production-order-print-batch">
             {/* 1. Phiếu đơn hàng */}
@@ -4272,6 +4390,8 @@ export function ProductionPlanModal({
                   planData={relatedPrintPlanPreviewData}
                   staffMap={staffMap}
                   materialRows={relatedPrintPlanMaterials}
+                  machines={createMachines.length > 0 ? createMachines : machines}
+                  lines={displayLines}
                 />
               </div>
             ) : displayLines.length > 0 ? (
@@ -4282,9 +4402,21 @@ export function ProductionPlanModal({
                   planDate={planDate}
                   planNote={planHeaderNote}
                   staffMap={staffMap}
+                  machines={createMachines.length > 0 ? createMachines : machines}
                 />
               </div>
             ) : null}
+
+            {/* 2b. Phiếu NVL theo định mức (khi In tất cả) */}
+            {isPrintAll && allPrintNvlGroups.length > 0 && (
+              <div className="production-order-print-page">
+                <ProductionPlanNvlPrintSheet
+                  planDate={planDate}
+                  planNote={planHeaderNote}
+                  shiftGroups={allPrintNvlGroups}
+                />
+              </div>
+            )}
 
             {/* 3. Lệnh sản xuất */}
             {relatedPrintOrders.map(item => (
@@ -4323,6 +4455,7 @@ export function ProductionPlanModal({
           planDate={planDate}
           planNote={planHeaderNote}
           staffMap={staffMap}
+          machines={createMachines.length > 0 ? createMachines : machines}
         />
       )}
 
@@ -4352,6 +4485,16 @@ export function ProductionPlanModal({
         lines={displayLines}
         planDate={planDate}
         staffMap={staffMap}
+      />
+
+      <PtdmDetailModal
+        open={ptdmDetailAttachments.length > 0}
+        attachments={ptdmDetailAttachments}
+        initialId={ptdmDetailInitialId}
+        onClose={() => {
+          setPtdmDetailAttachments([]);
+          setPtdmDetailInitialId('');
+        }}
       />
     </>
   );
@@ -4534,8 +4677,10 @@ export function resolveFinishedProductWeightKg(
   return formatProductionOrderFinishedWeight(orderQuantity, catalogProduct);
 }
 
-export function parseProductionOrderQuantity(value: string) {
-  const normalized = value.replace(/[^\d.,-]/g, '').replace(',', '.');
+export function parseProductionOrderQuantity(value: string | number | null | undefined) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const str = String(value ?? '');
+  const normalized = str.replace(/[^\d.,-]/g, '').replace(',', '.');
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : 0;
 }
@@ -8096,7 +8241,7 @@ function resolvePersonnelName(personnelId: string, staffMap: Map<string, string>
   return personnelId;
 }
 
-function productionOrderStaffDisplay(row: ProductionOrderRow, staffMap: Map<string, string>) {
+function productionOrderStaffDisplay(row: Pick<ProductionOrderRow, 'staff'>, staffMap: Map<string, string>) {
   if (row.staff === 'Chưa phân công') {
     return row.staff;
   }

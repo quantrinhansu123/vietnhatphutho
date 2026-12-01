@@ -25,7 +25,9 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
       { tab: 'dashboard-auto', label: 'Báo cáo mới' },
       { tab: 'bieu-do-th', label: 'Biểu đồ TH' },
       { tab: 'settings', label: 'Cài đặt / phân quyền' },
-      { tab: 'data', label: 'Data (bảng / cột Supabase)' }
+      { tab: 'data', label: 'Data (bảng / cột Supabase)' },
+      { tab: 'bao-cao-code', label: 'Báo cáo công việc code' },
+      { tab: 'nghiem-thu', label: 'Nghiệm thu' }
     ]
   },
   {
@@ -47,6 +49,15 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
       { tab: 'products', label: 'Sản phẩm' },
       { tab: 'inventory-limits', label: 'Tồn kho tối thiểu - Tồn kho tối đa' },
       { tab: 'hang-loi-khach-hang', label: 'Báo cáo hàng lỗi hỏng' }
+    ]
+  },
+  {
+    menu: 'ban-giao',
+    label: 'Bàn giao',
+    children: [
+      { tab: 'ban-giao-dh', label: 'Đơn hàng' },
+      { tab: 'ban-giao-lenh-sx', label: 'Lệnh Sản xuất' },
+      { tab: 'ban-giao-ke-hoach-cv', label: 'Kế hoạch công việc' }
     ]
   },
   {

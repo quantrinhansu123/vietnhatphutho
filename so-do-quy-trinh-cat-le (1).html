@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quy Trình Cắt Lẻ Dễ Hiểu — Nhựa Việt Nhật Phú Thọ</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'neutral',
+      fontFamily: 'Segoe UI, system-ui, sans-serif'
+    });
+  </script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 14.5px;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 24px 16px 60px;
+    }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #0284c7, #075985);
+      color: #fff;
+      padding: 24px 20px;
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.15);
+    }
+    .header h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .header p {
+      margin: 0;
+      font-size: 14px;
+      opacity: 0.95;
+    }
+
+    /* Card Box */
+    .box {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.03);
+    }
+    .box-title {
+      font-size: 16.5px;
+      font-weight: 700;
+      margin: 0 0 14px;
+      color: var(--primary-dark);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 2px solid #e0f2fe;
+      padding-bottom: 8px;
+    }
+
+    /* Grid Vai trò */
+    .grid-roles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .role-item {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      border-top: 4px solid var(--primary);
+    }
+    .role-item.r1 { border-top-color: #0284c7; }
+    .role-item.r2 { border-top-color: #10b981; }
+    .role-item.r3 { border-top-color: #f59e0b; }
+    .role-item.r4 { border-top-color: #8b5cf6; }
+    .role-item h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      color: #0f172a;
+    }
+    .role-item p {
+      margin: 0;
+      font-size: 13.5px;
+      color: #475569;
+    }
+
+    /* Alerts */
+    .note {
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+    .note.info { background: #e0f2fe; color: #0369a1; border-left: 4px solid #0284c7; }
+    .note.warn { background: var(--warn-bg); color: var(--warn); border-left: 4px solid #f59e0b; }
+    .note.success { background: var(--success-bg); color: var(--success); border-left: 4px solid #16a34a; }
+
+    /* Mermaid */
+    .diagram-wrap {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      text-align: center;
+      overflow-x: auto;
+    }
+
+    /* Visual Cut Blocks */
+    .cut-graphic {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin: 14px 0;
+    }
+    .cut-block {
+      padding: 12px;
+      border-radius: 6px;
+      font-weight: 600;
+      text-align: center;
+      margin-bottom: 8px;
+      font-size: 13.5px;
+    }
+    .cut-block.step1-src {
+      background: #e2e8f0;
+      border: 2px solid #94a3b8;
+    }
+    .cut-block-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .cut-block.mid {
+      background: #bae6fd;
+      border: 2px solid #0284c7;
+      color: #0369a1;
+      flex: 2;
+    }
+    .cut-block.tail {
+      background: #fef08a;
+      border: 2px solid #eab308;
+      color: #854d0e;
+      flex: 1;
+    }
+    .cut-block.product {
+      background: #bbf7d0;
+      border: 2px solid #16a34a;
+      color: #166534;
+      flex: 1;
+    }
+    .cut-block.edge {
+      background: #fed7aa;
+      border: 2px solid #f97316;
+      color: #9a3412;
+      flex: 1;
+    }
+    .arrow-text {
+      text-align: center;
+      color: #0284c7;
+      font-weight: 700;
+      font-size: 14px;
+      margin: 6px 0;
+    }
+
+    /* Calculator Simple */
+    .calc-container {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 14px;
+    }
+    .calc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .calc-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .calc-item label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #166534;
+    }
+    .calc-item input {
+      padding: 7px 10px;
+      border: 1px solid #86efac;
+      border-radius: 6px;
+      background: #fff;
+      font-size: 13.5px;
+    }
+    .calc-btn {
+      background: #16a34a;
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .calc-btn:hover { background: #15803d; }
+    .calc-result {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed #86efac;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 10px 0;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th {
+      background: #f1f5f9;
+      color: #334155;
+    }
+    tr:nth-child(even) { background: #f8fafc; }
+
+    /* Checklist */
+    .check-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+    .check-item input {
+      width: 16px;
+      height: 16px;
+      accent-color: #16a34a;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>SƠ ĐỒ QUY TRÌNH ĐƠN CẮT LẺ</h1>
+    <p>Nhà máy Nhựa Việt Nhật Phú Thọ &bull; Bản đơn giản, dễ hiểu cho vận hành</p>
+  </div>
+
+  <!-- Phần 1: Ai làm gì? -->
+  <div class="box">
+    <div class="box-title">👤 1. Các Vai Trò Tham Gia (Ai làm gì?)</div>
+    <div class="grid-roles">
+      <div class="role-item r1">
+        <h3>💼 Kinh doanh</h3>
+        <p>• Lập đơn cắt lẻ theo kích thước khách cần.<br>• Nếu kho thiếu hàng: báo xưởng sản xuất.<br>• Khi đủ hàng: lập lệnh xuất hàng giao khách.</p>
+      </div>
+      <div class="role-item r2">
+        <h3>📦 Thủ kho / Tổ cắt</h3>
+        <p>• Kiểm tra tồn kho tấm nguồn.<br>• So màu với mẫu (nếu là hàng màu trà).<br>• Cắt đúng thứ tự: <b>Dài trước, Hạ khổ sau</b>.<br>• Cân đo, dán tem mã cho tấm cắt và phần thừa.</p>
+      </div>
+      <div class="role-item r3">
+        <h3>⚙️ Xưởng sản xuất</h3>
+        <p>• Nhận phiếu đặt sản xuất từ kinh doanh.<br>• Xem có chạy máy được không: đồng ý thì sản xuất rồi nhập về kho; không được thì từ chối.</p>
+      </div>
+      <div class="role-item r4">
+        <h3>🛡️ Người duyệt</h3>
+        <p>• Kiểm tra số đo, cân nặng khớp với tấm ban đầu.<br>• Bấm Duyệt lệnh trên hệ thống.<br>• Đã duyệt là khóa cứng, không sửa/xóa được.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phần 2: Sơ đồ toàn trình -->
+  <div class="box">
+    <div class="box-title">🔄 2. Sơ Đồ Toàn Bộ Quy Trình (Các Bước Đi)</div>
+    <div class="diagram-wrap">
+      <pre class="mermaid">
+flowchart TD
+    A(["Khách đặt hàng kích thước lẻ"]) --> B["1. Kinh doanh: Tạo Đơn cắt lẻ"]
+    B --> C{"2. Kho: Kiểm tra tồn kho tấm nguồn?"}
+
+    %% Nhánh thiếu
+    C -- "Thiếu hàng" --> D{"Kinh doanh hỏi Xưởng:\nCó làm thêm được không?"}
+    D -- "Không làm được" --> E["Kinh doanh báo khách:\nHủy đơn hoặc hẹn ngày khác"]
+    E --> EndHuy(["Kết thúc"])
+
+    D -- "Làm được" --> F["Tạo Phiếu đặt sản xuất (gắn vào đơn gốc)"]
+    F --> G["Xưởng: Chạy máy ra tấm nguyên & Nhập về kho"]
+    G --> C
+
+    %% Nhánh đủ
+    C -- "Đủ hàng" --> H{"Hàng có phải Màu trà không?"}
+    H -- "Là màu trà" --> I{"So mắt với mẫu thật:\nCó đúng màu không?"}
+    I -- "Lệch màu" --> J["Báo Kinh doanh đổi tấm khác"]
+    J --> EndHuy
+    I -- "Đúng màu" --> K["Tổ cắt: Rút tấm ra cắt"]
+    H -- "Màu bình thường" --> K
+
+    %% Thao tác cắt
+    subgraph CatThaoTac ["Thao tác cắt của kho"]
+        K --> L["Bước 1: Cắt theo chiều DÀI trước (giữ nguyên khổ rộng)\nRa: Tấm trung gian + Phần đuôi thừa"]
+        L --> M{"Khổ rộng có cần hạ không?"}
+        M -- "Có hạ khổ" --> N["Bước 2: Xẻ hạ khổ tấm trung gian\nRa: Tấm giao khách + Phần thừa biên"]
+        M -- "Khổ nguyên" --> O["Xong luôn (Tấm trung gian chính là tấm giao khách)"]
+    end
+
+    N --> P["Cân đo, dán tem mã cho tấm cắt và phần thừa"]
+    O --> P
+    P --> Q["Lưu lệnh trên máy (Chờ duyệt)"]
+
+    Q --> R{"Người duyệt kiểm tra:\nKích thước, cân nặng có khớp không?"}
+    R -- "Sai / Lệch" --> S["Sửa lại số đo hoặc làm lại"]
+    S --> Q
+    R -- "Chuẩn 100%" --> T["Bấm DUYỆT LỆNH"]
+
+    %% Tự động ghi kho
+    subgraph TuDongKho ["Hệ thống tự động thực hiện"]
+        T --> U["• Xuất tấm nguồn khỏi kho\n• Nhập tấm thành phẩm vào kho\n• Nhập toàn bộ phần thừa vào kho\n• Khóa lệnh (không sửa, không xóa)"]
+    end
+
+    U --> V["Kinh doanh: Tạo lệnh xuất hàng"]
+    V --> W["Kho: Giao hàng cho khách"]
+    W --> Done(["Hoàn tất"])
+      </pre>
+    </div>
+  </div>
+
+  <!-- Phần 3: Nhánh thiếu hàng -->
+  <div class="box">
+    <div class="box-title">⚠️ 3. Khi Kho Thiếu Hàng (Nhánh Sản Xuất)</div>
+    <div class="note warn">
+      📌 <b>Quy tắc quan trọng:</b> Khi kho không đủ hàng để cắt, Kinh doanh tạo <b>Phiếu đặt sản xuất gắn thẳng vào Đơn cắt lẻ ban đầu</b>. Tuyệt đối <b>KHÔNG tạo Đơn cắt lẻ mới</b> (để không bị tính trùng đơn bán hàng).
+    </div>
+    <table style="margin-top: 10px;">
+      <thead>
+        <tr>
+          <th>Tình huống</th>
+          <th>Người phụ trách</th>
+          <th>Cách xử lý</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>Xưởng nhận làm</b></td>
+          <td>Xưởng sản xuất (anh Văn)</td>
+          <td>Xưởng xác nhận làm $\to$ Chạy máy xong thì nhập tấm nguyên về kho $\to$ Kho tiếp nhận và mang ra cắt.</td>
+        </tr>
+        <tr>
+          <td><b>Xưởng từ chối</b></td>
+          <td>Kinh doanh</td>
+          <td>Xưởng báo bận/không có nguyên liệu $\to$ Kinh doanh liên hệ ngay với khách để thỏa thuận đổi quy cách hoặc hủy đơn.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Phần 4: Cắt dài trước, hạ khổ sau -->
+  <div class="box">
+    <div class="box-title">✂️ 4. Quy Tắc Cắt: Dài Trước, Hạ Khổ Sau</div>
+
+    <div style="display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+      <div class="note success" style="flex: 1; margin: 0;">
+        <b>✅ Vì sao bắt buộc cắt dài trước?</b><br>
+        1. Máy cắt ngang cắt đứt rất nhanh, phẳng và vuông góc.<br>
+        2. <b>Phần đuôi thừa giữ nguyên được khổ chuẩn ban đầu</b> $\to$ rất to và dễ dùng lại cho đơn sau hoặc bán tấm ngắn.
+      </div>
+      <div class="note warn" style="flex: 1; margin: 0;">
+        <b>❌ Nếu xẻ dọc (hạ khổ) trước:</b><br>
+        1. Xẻ cuộn dài cả chục mét cực kỳ khó, dễ lệch dao làm hỏng tấm.<br>
+        2. Sinh ra dải phoi thừa hẹp dài ngoằng, không dùng vào đâu được, thành phế liệu vứt đi!
+      </div>
+    </div>
+
+    <!-- Hình vẽ trực quan -->
+    <div class="cut-graphic">
+      <div style="font-weight: 700; margin-bottom: 10px; color: #0369a1; text-align: center;">
+        HÌNH VẼ MINH HỌA CẮT 2 BƯỚC
+      </div>
+
+      <div class="cut-block step1-src">
+        TẤM NGUỒN BAN ĐẦU: Khổ rộng W &times; Chiều dài L (Nặng K kg)
+      </div>
+
+      <div class="arrow-text">⬇️ BƯỚC 1: Cắt theo chiều DÀI trước (giữ nguyên khổ rộng W)</div>
+
+      <div class="cut-block-row">
+        <div class="cut-block mid">
+          TẤM TRUNG GIAN (chuyển sang bước 2)<br>
+          Khổ rộng W &times; Chiều dài l
+        </div>
+        <div class="cut-block tail">
+          PHẦN THỪA 1: ĐUÔI DÀI<br>
+          Khổ rộng W &times; Dài (L - l)<br>
+          <i>(Khổ vẫn to nguyên vẹn, cất kho dùng tiếp!)</i>
+        </div>
+      </div>
+
+      <div class="arrow-text">⬇️ BƯỚC 2: Xẻ hạ khổ tấm trung gian (giữ nguyên chiều dài l)</div>
+
+      <div class="cut-block-row">
+        <div class="cut-block product">
+          TẤM GIAO KHÁCH<br>
+          Khổ rộng w &times; Chiều dài l
+        </div>
+        <div class="cut-block edge">
+          PHẦN THỪA 2: BIÊN RỘNG<br>
+          Khổ (W - w) &times; Chiều dài l
+        </div>
+        <div class="cut-block tail" style="opacity: 0.85;">
+          PHẦN THỪA 1: ĐUÔI DÀI<br>
+          Khổ rộng W &times; Dài (L - l)
+        </div>
+      </div>
+    </div>
+
+    <div class="note info">
+      🎯 <b>Quy tắc bảo toàn:</b> Tổng diện tích và tổng số cân của (Tấm giao khách + Các phần thừa) luôn luôn bằng đúng diện tích và số cân của Tấm ban đầu (chỉ lệch một chút do làm tròn số lẻ).
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px;">
+      <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 12px;">
+        <b>📏 Phần thừa ngắn dưới 2m:</b><br>
+        Vẫn cất lại ở <b>Kho cắt lẻ</b>, dán mã để cắt mẫu hoặc đơn nhỏ sau này. <b>Không vứt đi, không chuyển kho tái chế</b>.
+      </div>
+      <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 12px;">
+        <b>🍵 Với hàng Màu trà:</b><br>
+        Trước khi cắt, thợ cắt phải cầm mẫu thật của khách so mắt với tấm nhựa. Đúng màu mới được cắt.
+      </div>
+    </div>
+
+    <!-- Bảng tính thử cắt -->
+    <div class="calc-container">
+      <div style="font-weight: 700; color: #166534; margin-bottom: 8px;">
+        🧮 Bảng Tính Thử Kích Thước & Cân Nặng (Tự Động):
+      </div>
+      <div class="calc-grid">
+        <div class="calc-item">
+          <label>Khổ ban đầu W (m)</label>
+          <input type="number" id="w_src" value="2.1" step="0.1">
+        </div>
+        <div class="calc-item">
+          <label>Dài ban đầu L (m)</label>
+          <input type="number" id="l_src" value="6.0" step="0.1">
+        </div>
+        <div class="calc-item">
+          <label>Tổng cân K (kg)</label>
+          <input type="number" id="k_src" value="25.2" step="0.1">
+        </div>
+        <div class="calc-item">
+          <label>Khổ khách cần w (m)</label>
+          <input type="number" id="w_cut" value="1.0" step="0.1">
+        </div>
+        <div class="calc-item">
+          <label>Dài khách cần l (m)</label>
+          <input type="number" id="l_cut" value="4.0" step="0.1">
+        </div>
+      </div>
+      <button class="calc-btn" onclick="calcSimple()">Bấm Xem Kết Quả Cắt</button>
+      <div id="simple_result" class="calc-result"></div>
+    </div>
+  </div>
+
+  <!-- Phần 5: Duyệt và ghi kho -->
+  <div class="box">
+    <div class="box-title">🛡️ 5. Duyệt Lệnh Và Ghi Sổ Kho</div>
+    <p>Trước khi bấm <b>Duyệt</b>, người kiểm tra tick đối chiếu các điều sau:</p>
+    <div class="check-item"><input type="checkbox" checked> 1. Mã tấm nguồn trên giấy đúng với tấm thực tế đã mang ra cắt.</div>
+    <div class="check-item"><input type="checkbox" checked> 2. Đã cắt đúng thứ tự: Dài trước, hạ khổ sau.</div>
+    <div class="check-item"><input type="checkbox" checked> 3. Cân nặng và kích thước các miếng cộng lại khớp với tấm ban đầu.</div>
+    <div class="check-item"><input type="checkbox" checked> 4. Kích thước tấm cắt đúng với yêu cầu của đơn hàng.</div>
+    <div class="check-item"><input type="checkbox" checked> 5. Toàn bộ phần thừa đã được dán tem nhãn cất vào kho.</div>
+    <div class="check-item"><input type="checkbox" checked> 6. Nếu là màu trà: Đã xác nhận so đúng màu.</div>
+
+    <div class="note success" style="margin-top: 14px;">
+      <b>Khi bấm DUYỆT:</b><br>
+      • Máy tính tự động trừ kho tấm ban đầu.<br>
+      • Tự động cộng vào kho tấm thành phẩm theo đơn.<br>
+      • Tự động cộng vào kho các miếng thừa (kể cả miếng ngắn dưới 2m).<br>
+      • Lệnh chuyển thành <b>ĐÃ DUYỆT</b> và <b>khóa lại, không ai được tự ý sửa hoặc xóa</b>.
+    </div>
+  </div>
+
+  <!-- Phần 6: Các điểm chưa chốt -->
+  <div class="box">
+    <div class="box-title">❓ 6. Các Điểm Chưa Chốt (Cần Lãnh Đạo / Xưởng Thống Nhất)</div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 40px;">STT</th>
+          <th style="width: 220px;">Điểm cần thống nhất</th>
+          <th>Tình trạng & Hướng đề xuất</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td><b>Phiếu đặt sản xuất</b></td>
+          <td>Hiện tại viết tay bên ngoài. Đề xuất: Làm thành nút bấm trên máy để kinh doanh gửi thẳng sang xưởng.</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td><b>Ưu tiên chọn tấm nào để cắt?</b></td>
+          <td>Đề xuất: Ưu tiên lấy phần thừa vừa đủ dùng trước để đỡ tốn tấm to; nếu không có mới lấy tấm nguyên mới nhập.</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td><b>Phần thừa cất vào kho nào?</b></td>
+          <td>Đề xuất: Tấm giao khách cất theo kho sản phẩm để xuất bán; Toàn bộ phần thừa gom chung về <b>Kho cắt lẻ</b> để dễ quản lý.</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td><b>Lỡ cắt sai sau khi đã duyệt thì sao?</b></td>
+          <td>Lệnh đã duyệt bị khóa không sửa được. Đề xuất: Phải làm phiếu điều chỉnh kho có chữ ký của Kế toán trưởng.</td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td><b>Ai được quyền bấm Duyệt?</b></td>
+          <td>Đề xuất: Chỉ Quản lý kho hoặc Kế toán mới bấm được nút Duyệt; nhân viên chỉ lập lệnh nháp.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    Nhà máy Nhựa Việt Nhật Phú Thọ &bull; Sơ đồ quy trình cắt lẻ tinh gọn
+  </div>
+
+</div>
+
+<script>
+  function calcSimple() {
+    const W = parseFloat(document.getElementById('w_src').value) || 0;
+    const L = parseFloat(document.getElementById('l_src').value) || 0;
+    const K = parseFloat(document.getElementById('k_src').value) || 0;
+    const w = parseFloat(document.getElementById('w_cut').value) || 0;
+    const l = parseFloat(document.getElementById('l_cut').value) || 0;
+
+    if (w > W || l > L) {
+      document.getElementById('simple_result').innerHTML = `
+        <div style="color: #b91c1c; font-weight: 600;">❌ Kích thước cần cắt (${w}m &times; ${l}m) không được lớn hơn tấm ban đầu (${W}m &times; ${L}m)!</div>
+      `;
+      return;
+    }
+
+    const S = W * L;
+    const rate = S > 0 ? (K / S) : 0;
+
+    const S_tp = w * l;
+    const kg_tp = S_tp * rate;
+
+    const S_tail = W * (L - l);
+    const kg_tail = S_tail * rate;
+
+    const S_edge = (W - w) * l;
+    const kg_edge = S_edge * rate;
+
+    const tail_short = (L - l) > 0 && (L - l) < 2.0;
+
+    document.getElementById('simple_result').innerHTML = `
+      <div style="font-weight: 600; color: #166534; margin-bottom: 6px;">Kết Quả Phân Tách:</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Phần</th>
+            <th>Kích thước</th>
+            <th>Cân nặng</th>
+            <th>Số phận miếng này</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style="background: #dcfce7; font-weight: 600;">
+            <td>🟢 Tấm giao khách</td>
+            <td>Rộng ${w.toFixed(2)}m &times; Dài ${l.toFixed(2)}m</td>
+            <td>${kg_tp.toFixed(2)} kg</td>
+            <td>Giao cho khách</td>
+          </tr>
+          <tr style="background: #fef08a;">
+            <td>🟡 Đuôi thừa (Phần 1)</td>
+            <td>Rộng ${W.toFixed(2)}m &times; Dài ${(L - l).toFixed(2)}m</td>
+            <td>${kg_tail.toFixed(2)} kg</td>
+            <td>${(L - l) === 0 ? 'Không thừa' : `Giữ nguyên khổ to ${W}m! Cất kho dùng tiếp ${tail_short ? '(Dưới 2m cất Kho cắt lẻ)' : ''}`}</td>
+          </tr>
+          <tr style="background: #fed7aa;">
+            <td>🟠 Biên thừa (Phần 2)</td>
+            <td>Rộng ${(W - w).toFixed(2)}m &times; Dài ${l.toFixed(2)}m</td>
+            <td>${kg_edge.toFixed(2)} kg</td>
+            <td>${(W - w) === 0 ? 'Không thừa' : 'Cất kho cắt lẻ'}</td>
+          </tr>
+          <tr style="font-weight: 700; background: #e2e8f0;">
+            <td>Tổng cộng</td>
+            <td>Bằng tấm ban đầu</td>
+            <td>${(kg_tp + kg_tail + kg_edge).toFixed(2)} / ${K.toFixed(2)} kg</td>
+            <td>✅ Khớp 100% cân nặng và diện tích!</td>
+          </tr>
+        </tbody>
+      </table>
+    `;
+  }
+  window.addEventListener('DOMContentLoaded', calcSimple);
+</script>
+
+</body>
+</html>

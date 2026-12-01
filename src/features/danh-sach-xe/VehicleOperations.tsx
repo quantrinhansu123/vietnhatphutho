@@ -221,16 +221,10 @@ function escapePrintHtml(value: unknown) {
     .replaceAll("'", '&#039;');
 }
 
-function printVehicleExpenses(
+export function buildVehicleExpensesPrintHtml(
   rows: VehicleExpense[],
   filters: { fromDate: string; toDate: string; vehicle: string; staff: string }
-) {
-  const popup = window.open('', '_blank', 'width=900,height=1000');
-  if (!popup) {
-    window.alert('Trình duyệt đang chặn cửa sổ in. Vui lòng cho phép popup rồi thử lại.');
-    return;
-  }
-  popup.opener = null;
+): string {
   const total = rows.reduce((sum, row) => sum + row.so_luong * row.so_tien, 0);
   const driver = filters.staff || [...new Set(rows.map(row => row.nhan_vien_phu_trach).filter(Boolean))].join(', ');
   const vehicle = filters.vehicle || [...new Set(rows.map(row => row.bien_so_xe).filter(Boolean))].join(', ');
@@ -249,7 +243,7 @@ function printVehicleExpenses(
         </tr>`).join('')
     : '<tr><td colspan="6" class="center empty">Không có dữ liệu phù hợp bộ lọc</td></tr>';
 
-  popup.document.write(`<!doctype html>
+  return `<!doctype html>
   <html lang="vi"><head><meta charset="utf-8"><title>Báo cáo chi phí lái xe</title>
   <style>
     @page { size: A4 portrait; margin: 10mm; }
@@ -328,13 +322,12 @@ function printVehicleExpenses(
       </div>
     </main>
     <script>window.addEventListener('load', () => { window.print(); });<\/script>
-  </body></html>`);
-  popup.document.close();
+  </body></html>`;
 }
 
-function printVehicleKmLogs(
-  rows: VehicleKmLog[],
-  filters: { fromDate: string; toDate: string; vehicle: string; driver: string }
+function printVehicleExpenses(
+  rows: VehicleExpense[],
+  filters: { fromDate: string; toDate: string; vehicle: string; staff: string }
 ) {
   const popup = window.open('', '_blank', 'width=900,height=1000');
   if (!popup) {
@@ -342,6 +335,14 @@ function printVehicleKmLogs(
     return;
   }
   popup.opener = null;
+  popup.document.write(buildVehicleExpensesPrintHtml(rows, filters));
+  popup.document.close();
+}
+
+export function buildVehicleKmPrintHtml(
+  rows: VehicleKmLog[],
+  filters: { fromDate: string; toDate: string; vehicle: string; driver: string }
+): string {
   const driver = filters.driver || [...new Set(rows.map(row => row.ten_lai_xe).filter(Boolean))].join(', ');
   const vehicle = filters.vehicle || [...new Set(rows.map(row => row.bien_so_xe).filter(Boolean))].join(', ');
   const totalKm = rows.reduce((sum, row) => sum + row.tong_km, 0);
@@ -358,7 +359,7 @@ function printVehicleKmLogs(
         </tr>`).join('')
     : `<tr><td class="blank-cell"></td><td class="blank-cell"></td><td class="blank-cell"></td><td class="blank-cell"></td><td class="blank-cell"></td><td class="blank-cell"></td><td class="blank-cell"></td></tr>`;
 
-  popup.document.write(`<!doctype html>
+  return `<!doctype html>
   <html lang="vi"><head><meta charset="utf-8"><title>Phiếu xác nhận KM lái xe</title>
   <style>
     @page { size: A4 portrait; margin: 10mm; }
@@ -431,7 +432,20 @@ function printVehicleKmLogs(
       </div>
     </main>
     <script>window.addEventListener('load', () => { window.print(); });<\/script>
-  </body></html>`);
+  </body></html>`;
+}
+
+function printVehicleKmLogs(
+  rows: VehicleKmLog[],
+  filters: { fromDate: string; toDate: string; vehicle: string; driver: string }
+) {
+  const popup = window.open('', '_blank', 'width=900,height=1000');
+  if (!popup) {
+    window.alert('Trình duyệt đang chặn cửa sổ in. Vui lòng cho phép popup rồi thử lại.');
+    return;
+  }
+  popup.opener = null;
+  popup.document.write(buildVehicleKmPrintHtml(rows, filters));
   popup.document.close();
 }
 

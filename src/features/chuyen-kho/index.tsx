@@ -143,7 +143,7 @@ const newTransferLine = (): TransferLine => {
 };
 
 /** Tờ in dùng chung xem trước + batch in (CSS dot-san-xuat-print-*). */
-function ChuyenKhoPrintSheet({ phieu }: { phieu: ChuyenKhoPhieu }) {
+export function ChuyenKhoPrintSheet({ phieu }: { phieu: ChuyenKhoPhieu }) {
   const lines = Array.isArray(phieu.chi_tiet) ? phieu.chi_tiet : [];
   const tongSl = lines.reduce((sum, line) => sum + (Number(line.so_luong) || 0), 0);
   const tongKg = lines.reduce(

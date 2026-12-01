@@ -35,7 +35,7 @@ export const TAB_ACCESS_ALIASES: Record<string, string> = {
  */
 export const HUB_IMPLIED_TABS: Record<string, readonly string[]> = {
   /** Có quyền hub Quản trị → luôn thấy Data (và các card quản trị khác). */
-  'quan-tri': ['dashboard-auto', 'dashboard', 'bieu-do-th', 'settings', 'data', 'bao-cao-code'],
+  'quan-tri': ['dashboard-auto', 'dashboard', 'bieu-do-th', 'settings', 'data', 'bao-cao-code', 'nghiem-thu'],
   /** Sổ trộn, sổ giao ca MMTB, sổ chế độ máy — menu riêng cho công nhân sản xuất. */
   'bao-cao-truong-ca-tron': [
     'so-tron',
@@ -158,6 +158,12 @@ export function hubHasAllowedChild(
   scoped?: Set<string>
 ): boolean {
   if (allowed.has(hubTab)) return true;
+  // Hub bàn giao: hiện nếu có quyền hướng dẫn lên đơn / lệnh SX (hoặc quyền đơn hàng cũ).
+  if (hubTab === 'ban-giao') {
+    return ['ban-giao-dh', 'ban-giao-lenh-sx', 'ban-giao-ke-hoach-cv', 'orders', 'production-orders'].some(tab =>
+      allowed.has(tab)
+    );
+  }
   if (hubTab === 'inventory-catalog') {
     return ['materials', 'products'].some(tab => allowed.has(tab));
   }

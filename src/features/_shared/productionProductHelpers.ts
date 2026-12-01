@@ -236,7 +236,7 @@ function escapeNoteRegExp(value: string): string {
  */
 export function extractBareNoteText(
   note: string,
-  identifiers?: { orderCode?: string; productCode?: string; productionName?: string }
+  identifiers?: { orderCode?: string; productCode?: string; productionName?: string; tenGhep?: string }
 ): string {
   let text = String(note || '').trim();
   if (!text) return '';
@@ -263,7 +263,7 @@ export function extractBareNoteText(
 
   // Bóc đoạn tên ghép + dấu phân cách sau nó. Chỉ bóc khi phần trước tên ghép
   // không phải câu chữ (trống, hoặc mã/ký hiệu ngắn có số) để khỏi cắt câu thật.
-  const productionDisplayName = String(identifiers?.productionName || '').trim();
+  const productionDisplayName = String(identifiers?.tenGhep || identifiers?.productionName || '').trim();
   if (productionDisplayName) {
     const idx = text.toLowerCase().indexOf(productionDisplayName.toLowerCase());
     if (idx >= 0) {

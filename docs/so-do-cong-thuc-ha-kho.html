@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sơ đồ công thức hạ khổ, hạ li &amp; tính trọng lượng Lệnh Sản Xuất</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --card-alt: #f1f5f9;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --primary-light: #e0f2fe;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --success-border: #86efac;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --warn-border: #fcd34d;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --danger-border: #fca5a5;
+      --violet: #7c3aed;
+      --violet-bg: #f3e8ff;
+      --violet-border: #c4b5fd;
+      --code-bg: #f1f5f9;
+      --radius: 12px;
+      --shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --card: #1e293b;
+        --card-alt: #0f172a;
+        --text: #f8fafc;
+        --text-muted: #94a3b8;
+        --border: #334155;
+        --primary: #38bdf8;
+        --primary-dark: #0284c7;
+        --primary-light: #0c4a6e;
+        --success: #4ade80;
+        --success-bg: #064e3b;
+        --success-border: #059669;
+        --warn: #fbbf24;
+        --warn-bg: #451a03;
+        --warn-border: #b45309;
+        --danger: #f87171;
+        --danger-bg: #450a0a;
+        --danger-border: #dc2626;
+        --violet: #c084fc;
+        --violet-bg: #3b0764;
+        --violet-border: #7c3aed;
+        --code-bg: #0f172a;
+        --shadow: 0 4px 12px rgba(0,0,0,0.4);
+      }
+    }
+
+    [data-theme="light"] {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --card-alt: #f1f5f9;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --primary-light: #e0f2fe;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --success-border: #86efac;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --warn-border: #fcd34d;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --danger-border: #fca5a5;
+      --violet: #7c3aed;
+      --violet-bg: #f3e8ff;
+      --violet-border: #c4b5fd;
+      --code-bg: #f1f5f9;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --card: #1e293b;
+      --card-alt: #0f172a;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: #334155;
+      --primary: #38bdf8;
+      --primary-dark: #0284c7;
+      --primary-light: #0c4a6e;
+      --success: #4ade80;
+      --success-bg: #064e3b;
+      --success-border: #059669;
+      --warn: #fbbf24;
+      --warn-bg: #451a03;
+      --warn-border: #b45309;
+      --danger: #f87171;
+      --danger-bg: #450a0a;
+      --danger-border: #dc2626;
+      --violet: #c084fc;
+      --violet-bg: #3b0764;
+      --violet-border: #7c3aed;
+      --code-bg: #0f172a;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 14.5px;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px 16px 80px;
+    }
+
+    /* Top bar */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .theme-toggle-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 14px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #0284c7 0%, #0369a1 50%, #0f172a 100%);
+      color: #fff;
+      padding: 32px 24px;
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+      text-align: center;
+      box-shadow: 0 4px 16px rgba(2, 132, 199, 0.25);
+    }
+    .header h1 {
+      margin: 0 0 10px;
+      font-size: 25px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      line-height: 1.3;
+    }
+    .header p {
+      margin: 0 0 12px;
+      font-size: 15px;
+      opacity: 0.95;
+    }
+    .header-tags {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 12px;
+      border-radius: 999px;
+      letter-spacing: 0.2px;
+    }
+    .pill.green { background: #dcfce7; color: #166534; }
+    .pill.red { background: #fee2e2; color: #991b1b; }
+    .pill.amber { background: #fef3c7; color: #92400e; }
+
+    /* Cards */
+    .section-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+    .section-card.problem-zone {
+      border: 2px solid var(--danger-border);
+      background: linear-gradient(180deg, var(--card) 0%, rgba(239, 68, 68, 0.04) 100%);
+    }
+    .section-card.question-zone {
+      border: 2px solid var(--warn-border);
+      background: linear-gradient(180deg, var(--card) 0%, rgba(245, 158, 11, 0.04) 100%);
+    }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0 0 16px;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .section-title.danger { color: var(--danger); }
+    .section-title.warn { color: var(--warn); }
+
+    .step-badge {
+      background: var(--primary);
+      color: #fff;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .step-badge.danger { background: var(--danger); }
+    .step-badge.warn { background: var(--warn); }
+
+    /* Status indicators */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .status-badge.implemented {
+      background: var(--success-bg);
+      color: var(--success);
+      border: 1px solid var(--success-border);
+    }
+    .status-badge.problem {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid var(--danger-border);
+    }
+    .status-badge.question {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border: 1px solid var(--warn-border);
+    }
+
+    /* Alerts */
+    .alert {
+      padding: 14px 18px;
+      border-radius: 8px;
+      margin: 14px 0;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .alert.info { background: var(--primary-light); color: var(--text); border-left: 4px solid var(--primary); }
+    .alert.warn { background: var(--warn-bg); color: var(--text); border-left: 4px solid var(--warn); }
+    .alert.danger { background: var(--danger-bg); color: var(--text); border-left: 4px solid var(--danger); }
+    .alert.success { background: var(--success-bg); color: var(--text); border-left: 4px solid var(--success); }
+
+    /* Code references */
+    .code-ref {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      background: var(--code-bg);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .code-ref-link {
+      font-size: 11.5px;
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* SVG Containers */
+    .svg-box {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 12px;
+      margin: 16px 0;
+      text-align: center;
+      overflow-x: auto;
+    }
+    .svg-box svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    /* Grids & Cards */
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .detail-card {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .detail-card h4 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .detail-card p {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+    .detail-card ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+    }
+    .detail-card li { margin-bottom: 6px; }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--card-alt);
+      color: var(--text);
+      font-weight: 700;
+    }
+    tr:nth-child(even) { background: rgba(0,0,0,0.015); }
+
+    .formula-banner {
+      background: var(--card-alt);
+      border: 2px dashed var(--primary);
+      border-radius: 10px;
+      padding: 16px;
+      margin: 16px 0;
+      text-align: center;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+      margin-top: 40px;
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+    }
+
+    @media (max-width: 640px) {
+      .header h1 { font-size: 21px; }
+      .section-card { padding: 16px; }
+      .formula-banner { font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <div class="top-bar">
+    <span style="font-weight: 700; font-size: 13px; color: var(--text-muted);">HỆ THỐNG QUẢN TRỊ SẢN XUẤT VIỆT NHẬT PHÚ THỌ</span>
+    <button class="theme-toggle-btn" id="themeToggle" onclick="toggleTheme()">🌓 Đổi giao diện Sáng / Tối</button>
+  </div>
+
+  <div class="header">
+    <h1>SƠ ĐỒ CƠ CHẾ &amp; CÔNG THỨC HẠ KHỔ / ĐỔI QUY CÁCH</h1>
+    <p>Tài liệu hướng dẫn trực quan dành cho Quản đốc, Quản lý sản xuất &amp; Kỹ sư hệ thống</p>
+    <div class="header-tags">
+      <span class="pill green">✓ ĐÃ TRIỂN KHAI (IMPLEMENTED)</span>
+      <span class="pill red">⚠ BẤT CẬP / LỖI ĐÃ PHÁT HIỆN (PROBLEM)</span>
+      <span class="pill amber">? CẦN XÁC NHẬN NGHIỆP VỤ (QUESTION)</span>
+    </div>
+  </div>
+
+  <!-- PHẦN 1: TỔNG QUAN LUỒNG DỮ LIỆU -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">1</span>
+      Tổng quan luồng dữ liệu: Snapshot từ Đơn hàng sang Lệnh Sản Xuất
+      <span class="status-badge implemented" style="margin-left: auto;">IMPLEMENTED</span>
+    </div>
+    <p>
+      <strong>Nguyên tắc cốt lõi:</strong> Lệnh Sản Xuất (Lệnh SX) <strong>KHÔNG</strong> tự thiết kế hay sinh ra kích thước mới. 
+      Lệnh SX chỉ sao chép nguyên trạng (Snapshot) mọi trường quy cách từ dòng Đơn Hàng đã được tạo trước đó.
+    </p>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 980 320" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+        <defs>
+          <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#0284c7"/>
+          </marker>
+          <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#16a34a"/>
+          </marker>
+        </defs>
+
+        <!-- Nguồn sinh kích thước mới -->
+        <g transform="translate(30, 20)">
+          <rect width="280" height="270" rx="12" fill="var(--card)" stroke="#0284c7" stroke-width="2"/>
+          <rect width="280" height="42" rx="12" fill="#0284c7"/>
+          <rect y="25" width="280" height="17" fill="#0284c7"/>
+          <text x="140" y="27" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">1. NƠI SINH KÍCH THƯỚC MỚI</text>
+
+          <!-- Branch A -->
+          <rect x="15" y="55" width="250" height="85" rx="8" fill="#e0f2fe" stroke="#38bdf8"/>
+          <text x="25" y="78" fill="#0369a1" font-size="13" font-weight="700">A. Lưới Đơn hàng (Quy cách KH đặt)</text>
+          <text x="25" y="98" fill="#334155" font-size="11.5">• Nhập Khổ hạ (w), M dài (l), Độ li (li)</text>
+          <text x="25" y="116" fill="#334155" font-size="11.5">• Tính toán tự động bởi calculateCutOrderWeight</text>
+          <text x="25" y="132" fill="#0284c7" font-size="10.5" font-family="monospace">orderHelpers.ts:898-921</text>
+
+          <!-- Branch B -->
+          <rect x="15" y="155" width="250" height="95" rx="8" fill="#dcfce7" stroke="#4ade80"/>
+          <text x="25" y="178" fill="#166534" font-size="13" font-weight="700">B. Lệnh cắt lẻ thực tế tại Kho</text>
+          <text x="25" y="198" fill="#334155" font-size="11.5">• Cắt từ cây/tấm mẹ trong kho (w1, l1, kg1)</text>
+          <text x="25" y="216" fill="#334155" font-size="11.5">• Ra thành phẩm con (w2, l2, kg2) + phần thừa</text>
+          <text x="25" y="234" fill="#16a34a" font-size="10.5" font-family="monospace">lenh-cat-le/logic.ts:321-335, 391-419</text>
+        </g>
+
+        <!-- Mũi tên chuyển giao -->
+        <path d="M 315 155 L 365 155" stroke="#0284c7" stroke-width="3" marker-end="url(#arrow-blue)"/>
+        <text x="340" y="145" text-anchor="middle" fill="#64748b" font-size="11" font-weight="700">LƯU ĐƠN</text>
+
+        <!-- Trạm lưu Snapshot: don_hang -->
+        <g transform="translate(370, 45)">
+          <rect width="250" height="220" rx="12" fill="var(--card)" stroke="#64748b" stroke-width="2"/>
+          <rect width="250" height="38" rx="12" fill="#64748b"/>
+          <rect y="22" width="250" height="16" fill="#64748b"/>
+          <text x="125" y="25" text-anchor="middle" fill="#fff" font-size="13.5" font-weight="700">2. SNAPSHOT ĐƠN HÀNG</text>
+
+          <text x="20" y="65" fill="var(--text)" font-size="12" font-weight="700">Bảng: don_hang (JSON san_pham)</text>
+          <text x="20" y="90" fill="var(--text-muted)" font-size="12">• kho: Khổ rộng đã hạ</text>
+          <text x="20" y="112" fill="var(--text-muted)" font-size="12">• dai_m: Chiều dài tấm/cuộn</text>
+          <text x="20" y="134" fill="var(--text-muted)" font-size="12">• do_li: Độ dày đặt</text>
+          <text x="20" y="156" fill="var(--text-muted)" font-size="12">• tl_tam / tl_cuon: Trọng lượng 1 chiếc</text>
+          <text x="20" y="178" fill="var(--text-muted)" font-size="12">• tong_kg: Tổng khối lượng cả lô</text>
+          <text x="20" y="200" fill="#0284c7" font-size="10.5" font-family="monospace">docs/ai-tables/don_hang.md</text>
+        </g>
+
+        <!-- Mũi tên sang Lệnh SX -->
+        <path d="M 625 155 L 675 155" stroke="#16a34a" stroke-width="3" marker-end="url(#arrow-green)"/>
+        <text x="650" y="145" text-anchor="middle" fill="#16a34a" font-size="11" font-weight="700">POST API</text>
+
+        <!-- Lệnh sản xuất đích -->
+        <g transform="translate(680, 20)">
+          <rect width="270" height="270" rx="12" fill="var(--card)" stroke="#16a34a" stroke-width="2"/>
+          <rect width="270" height="42" rx="12" fill="#16a34a"/>
+          <rect y="25" width="270" height="17" fill="#16a34a"/>
+          <text x="135" y="27" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">3. LỆNH SẢN XUẤT (ĐÍCH)</text>
+
+          <rect x="15" y="55" width="240" height="85" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+          <text x="25" y="78" fill="#166534" font-size="12.5" font-weight="700">POST /api/lenh-sx/from-don-hang</text>
+          <text x="25" y="98" fill="#334155" font-size="11.5">Sao chép nguyên văn Snapshot:</text>
+          <text x="25" y="115" fill="#334155" font-size="11">kho, dai_m, do_li, tl_tam, tl_cuon, tong_kg</text>
+          <text x="25" y="132" fill="#166534" font-size="10.5" font-family="monospace">server.ts:8633-8673</text>
+
+          <rect x="15" y="150" width="240" height="100" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+          <text x="25" y="172" fill="#991b1b" font-size="12" font-weight="700">KHÔNG TÍNH LẠI KÍCH THƯỚC!</text>
+          <text x="25" y="192" fill="#7f1d1d" font-size="11">Nếu Đơn Hàng tính sai hoặc thiếu,</text>
+          <text x="25" y="208" fill="#7f1d1d" font-size="11">Lệnh SX sẽ giữ nguyên giá trị sai đó</text>
+          <text x="25" y="224" fill="#7f1d1d" font-size="11">mà không tự sửa đổi hay tính lại.</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="alert info">
+      <strong>Kết luận thực tế:</strong> Quản đốc và Trưởng ca khi nhận Lệnh Sản Xuất cần hiểu rằng kích thước và trọng lượng trên lệnh là 
+      kết quả được truyền từ Đơn Hàng (kinh doanh) hoặc Lệnh cắt lẻ (kho). Lệnh SX chỉ tiếp nhận snapshot <span class="code-ref">server.ts:8633-8673</span>.
+    </div>
+  </div>
+
+  <!-- PHẦN 2: CÔNG THỨC TẤM & SƠ ĐỒ CẮT HÌNH HỌC -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">2</span>
+      Công thức hạ quy cách TẤM (Khổ &amp; Dài &amp; Độ Li) &amp; Sơ đồ trực quan
+      <span class="status-badge implemented" style="margin-left: auto;">IMPLEMENTED</span>
+    </div>
+
+    <div class="formula-banner">
+      kg_mới = kg_gốc × (w / W) × (l / L) × (li_mới / li_gốc)
+    </div>
+
+    <div class="detail-grid">
+      <div class="detail-card">
+        <h4>Giải nghĩa biến số</h4>
+        <ul>
+          <li><strong>kg_gốc (sheetKg):</strong> Trọng lượng tấm danh mục chuẩn.</li>
+          <li><strong>w / W (widthScale):</strong> Tỉ lệ Khổ mới (w) / Khổ danh mục (W).</li>
+          <li><strong>l / L (lengthScale):</strong> Tỉ lệ Dài mới (l) / Dài danh mục (L).</li>
+          <li><strong>li_mới / li_gốc (liScale):</strong> Tỉ lệ Độ li mới / Độ li chuẩn.</li>
+          <li><span class="code-ref">orderHelpers.ts:898-921</span></li>
+        </ul>
+      </div>
+
+      <div class="detail-card">
+        <h4>Ví dụ tính toán từng bước (Worked Example)</h4>
+        <p><strong>Tấm danh mục gốc:</strong> 2m × 6m = <strong>12 kg</strong> (li chuẩn = 2 li)</p>
+        <ul>
+          <li><strong>Bước 1 (Hạ khổ):</strong> 1m × 6m = 12 × (1/2) × (6/6) = <strong>6 kg</strong></li>
+          <li><strong>Bước 2 (Hạ cả khổ và dài):</strong> 1m × 3m = 12 × (1/2) × (3/6) = <strong>3 kg/tấm</strong></li>
+          <li><strong>Bước 3 (Nhân số lượng):</strong> Khách đặt q = 10 tấm → Tổng = <strong>30 kg</strong></li>
+        </ul>
+      </div>
+    </div>
+
+    <h4 style="margin: 20px 0 8px; color: var(--primary);">Bản vẽ hình học mô phỏng: Cắt tấm 2m × 6m (12kg) thành 1m × 3m (3kg)</h4>
+    <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 12px;">
+      Khi cắt một tấm phôi chuẩn 2m × 6m (12kg) để lấy 1 tấm con 1m × 3m (3kg), tổng vật chất được phân bổ thành: 
+      <strong>1 tấm thành phẩm (3kg)</strong> + <strong>1 tấm thừa cắt dọc (3kg)</strong> + <strong>1 tấm thừa lớn cắt ngang (6kg)</strong> = <strong>12kg tròn</strong>.
+    </p>
+
+    <!-- Sơ đồ SVG Cắt Tấm trực quan -->
+    <div class="svg-box">
+      <svg viewBox="0 0 920 380" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+        <!-- Viền tấm phôi ban đầu -->
+        <rect x="60" y="50" width="780" height="260" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4"/>
+        
+        <!-- Nhãn kích thước tổng phôi -->
+        <text x="450" y="35" text-anchor="middle" fill="#334155" font-size="14" font-weight="700">TẤM GỐC DANH MỤC: KHỔ RỘNG W = 2.0m × CHIỀU DÀI L = 6.0m (TỔNG = 12.0 kg)</text>
+        <line x1="60" y1="42" x2="840" y2="42" stroke="#64748b" stroke-width="1.5"/>
+        <line x1="60" y1="38" x2="60" y2="46" stroke="#64748b" stroke-width="1.5"/>
+        <line x1="840" y1="38" x2="840" y2="46" stroke="#64748b" stroke-width="1.5"/>
+
+        <!-- Kích thước chiều cao khổ W=2m -->
+        <line x1="45" y1="50" x2="45" y2="310" stroke="#64748b" stroke-width="1.5"/>
+        <line x1="40" y1="50" x2="50" y2="50" stroke="#64748b" stroke-width="1.5"/>
+        <line x1="40" y1="310" x2="50" y2="310" stroke="#64748b" stroke-width="1.5"/>
+        <text x="32" y="185" text-anchor="middle" fill="#334155" font-size="13" font-weight="700" transform="rotate(-90 32 185)">Khổ W = 2.0m</text>
+
+        <!-- Nửa 1: Thành phẩm và Thừa nhỏ (Xẻ ngang chiều dài tại L = 3.0m) -->
+        <!-- Đường cắt 1: Cắt ngang chia đôi chiều dài 6m thành 3m và 3m -->
+        <line x1="450" y1="50" x2="450" y2="310" stroke="#ef4444" stroke-width="3" stroke-dasharray="8 4"/>
+        <circle cx="450" cy="180" r="14" fill="#ef4444"/>
+        <text x="450" y="185" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">✂ 1</text>
+
+        <!-- Khối THÀNH PHẨM LẤY (1m x 3m, 3kg) -->
+        <rect x="60" y="50" width="390" height="130" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5"/>
+        <text x="255" y="100" text-anchor="middle" fill="#15803d" font-size="16" font-weight="800">THÀNH PHẨM LẤY (✓)</text>
+        <text x="255" y="125" text-anchor="middle" fill="#166534" font-size="14" font-weight="700">1.0m × 3.0m = 3.0 kg</text>
+        <text x="255" y="145" text-anchor="middle" fill="#166534" font-size="12">(Hạ khổ 1/2 × Cắt dài 1/2)</text>
+
+        <!-- Đường cắt 2: Xẻ dọc chiều rộng 2m thành 1m và 1m -->
+        <line x1="60" y1="180" x2="450" y2="180" stroke="#ef4444" stroke-width="3" stroke-dasharray="8 4"/>
+        <circle cx="255" cy="180" r="14" fill="#ef4444"/>
+        <text x="255" y="185" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">✂ 2</text>
+
+        <!-- Khối PHẦN THỪA CẮT DỌC 1 (1m x 3m, 3kg) -->
+        <rect x="60" y="180" width="390" height="130" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5"/>
+        <text x="255" y="235" text-anchor="middle" fill="#c2410c" font-size="14" font-weight="700">PHẦN THỪA DỌC 1</text>
+        <text x="255" y="258" text-anchor="middle" fill="#9a3412" font-size="13" font-weight="600">Khổ thừa 1.0m × Dài 3.0m = 3.0 kg</text>
+        <text x="255" y="280" text-anchor="middle" fill="#7c2d12" font-size="11.5">(Nhập lại kho cắt lẻ hoặc tái sử dụng)</text>
+
+        <!-- Khối PHẦN THỪA LỚN CẮT NGANG 2 (2m x 3m, 6kg) -->
+        <rect x="450" y="50" width="390" height="260" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="645" y="165" text-anchor="middle" fill="#334155" font-size="15" font-weight="700">PHẦN THỪA LỚN 2 (NGUYÊN KHỔ)</text>
+        <text x="645" y="195" text-anchor="middle" fill="#0f172a" font-size="15" font-weight="800">Khổ 2.0m × Dài 3.0m = 6.0 kg</text>
+        <text x="645" y="220" text-anchor="middle" fill="#475569" font-size="12">(Còn nguyên khổ danh mục W=2m, dễ xuất bán tiếp)</text>
+
+        <!-- Chú thích bảo toàn vật chất dưới đáy -->
+        <rect x="60" y="325" width="780" height="38" rx="8" fill="var(--card)" stroke="var(--border)"/>
+        <text x="450" y="349" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">
+          CÂN BẰNG KHỐI LƯỢNG: 3.0 kg (Thành phẩm) + 3.0 kg (Thừa 1) + 6.0 kg (Thừa 2) = 12.0 kg (Phôi ban đầu 100%)
+        </text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- PHẦN 3: CÔNG THỨC CUỘN & THỨ TỰ FALLBACK -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">3</span>
+      Công thức CUỘN &amp; Thứ tự ưu tiên suy luận (Fallback Order)
+      <span class="status-badge implemented" style="margin-left: auto;">IMPLEMENTED</span>
+    </div>
+
+    <div class="formula-banner">
+      kg_cuộn = l × (kg/m dài) × (w / W) × s
+    </div>
+
+    <p>
+      Với mặt hàng cuộn, trọng lượng cuộn mới phụ thuộc trực tiếp vào mét dài đặt hàng (<strong>l</strong>), 
+      suất tiêu hao trên 1 mét dài danh mục (<strong>kg/m dài</strong>), tỉ lệ hạ khổ (<strong>w/W</strong>) và hệ số độ li (<strong>s</strong>).
+    </p>
+
+    <div class="alert success">
+      <strong>Ví dụ cuộn thực tế:</strong> Khổ danh mục W = 2.0m, tiêu chuẩn 2.0 kg/m dài. 
+      Khách đặt hạ khổ w = 1.0m, chiều dài l = 10m mỗi cuộn.
+      <br/>
+      → Trọng lượng 1m dài sau hạ khổ = 2.0 × (1.0 / 2.0) = <strong>1.0 kg/m</strong>.
+      <br/>
+      → Trọng lượng 1 cuộn = 10m × 1.0 kg/m = <strong>10.0 kg/cuộn</strong>.
+      <br/>
+      → Đặt số lượng q = 3 cuộn → Tổng khối lượng = 3 × 10.0 = <strong>30.0 kg</strong>.
+    </div>
+
+    <h4 style="margin: 18px 0 10px; color: var(--primary);">Thứ tự 3 bậc Fallback khi tính trọng lượng Cuộn / Tấm (orderHelpers.ts:924-960)</h4>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 15%;">Thứ tự</th>
+          <th style="width: 30%;">Nguồn dữ liệu sử dụng</th>
+          <th style="width: 35%;">Công thức áp dụng</th>
+          <th style="width: 20%;">Mã code thực thi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong style="color: #16a34a;">Bậc 1 (Tối ưu)</strong></td>
+          <td><strong>trongLuongKgMDai</strong><br/><span style="font-size:12px;color:var(--text-muted)">Có sẵn kg trên 1 mét dài</span></td>
+          <td><code>kg1Sp = l × (kg_m_dài × w/W × s)</code><br/>Nhân trực tiếp chiều dài và hệ số khổ, độ li</td>
+          <td><span class="code-ref">orderHelpers.ts:924-931</span></td>
+        </tr>
+        <tr>
+          <td><strong style="color: #0284c7;">Bậc 2 (Dự phòng 1)</strong></td>
+          <td><strong>trongLuongKgM2</strong><br/><span style="font-size:12px;color:var(--text-muted)">Khi thiếu kg/m dài, có kg/m²</span></td>
+          <td><code>kg1Sp = (l × w) × (kg_m² × s)</code><br/>Tính diện tích tấm/cuộn nhân suất kg/m² đã nhân tỉ lệ li</td>
+          <td><span class="code-ref">orderHelpers.ts:933-942</span></td>
+        </tr>
+        <tr>
+          <td><strong style="color: #b45309;">Bậc 3 (Dự phòng 2)</strong></td>
+          <td><strong>trongLuongKgCuon</strong><br/><span style="font-size:12px;color:var(--text-muted)">Chỉ có trọng lượng cuộn chuẩn</span></td>
+          <td><code>kg1Sp = kg_cuộn_gốc × (l / L_chuẩn) × (w/W) × s</code><br/>Quy đổi tỉ lệ kép theo cả mét dài lẫn khổ rộng</td>
+          <td><span class="code-ref">orderHelpers.ts:944-962</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- PHẦN 4: CHUỖI QUY ĐỔI DANH MỤC CHUẨN -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">4</span>
+      Chuỗi công thức quy đổi danh mục chuẩn (Catalog Conversions)
+      <span class="status-badge implemented" style="margin-left: auto;">IMPLEMENTED</span>
+    </div>
+    <p>
+      Trong bảng khai báo sản phẩm gốc (<span class="code-ref">src/utils/productConversionCalculation.ts:62-92</span>), 
+      các đại lượng được liên kết chặt chẽ qua khổ rộng và suất kg/m²:
+    </p>
+
+    <div class="detail-grid">
+      <div class="detail-card">
+        <h4>1. kg trên 1m dài</h4>
+        <div style="font-size: 16px; font-weight: 700; color: var(--primary); margin: 8px 0;">kg/m dài = W × kg/m²</div>
+        <p>Lấy khổ rộng danh mục (W) nhân trọng lượng trên 1 mét vuông.</p>
+        <span class="code-ref">productConversionCalculation.ts:70</span>
+      </div>
+
+      <div class="detail-card">
+        <h4>2. kg trên 1 tấm</h4>
+        <div style="font-size: 16px; font-weight: 700; color: var(--primary); margin: 8px 0;">kg/tấm = L × kg/m dài</div>
+        <p>Lấy chiều dài tấm (L) nhân trọng lượng 1 mét dài (hoặc W × L × kg/m²).</p>
+        <span class="code-ref">productConversionCalculation.ts:78</span>
+      </div>
+
+      <div class="detail-card">
+        <h4>3. kg trên 1 cuộn</h4>
+        <div style="font-size: 16px; font-weight: 700; color: var(--primary); margin: 8px 0;">kg/cuộn = Diện tích × kg/m²</div>
+        <p>Lấy diện tích cả cuộn (W × L_cuộn) nhân với suất kg/m².</p>
+        <span class="code-ref">productConversionCalculation.ts:87</span>
+      </div>
+    </div>
+
+    <div class="alert info" style="margin-top: 16px;">
+      <strong>Ví dụ minh họa chuẩn danh mục:</strong> Sản phẩm có Khổ W = 2.0m, Tấm dài L = 6.0m, Cuộn chuẩn 30m, Suất trọng lượng = 1.0 kg/m²:
+      <ul>
+        <li><strong>Trọng lượng 1 mét dài:</strong> 2.0m × 1.0 kg/m² = <strong>2.0 kg/m</strong></li>
+        <li><strong>Trọng lượng 1 tấm 6m:</strong> 6.0m × 2.0 kg/m = <strong>12.0 kg/tấm</strong></li>
+        <li><strong>Diện tích 1 cuộn 30m:</strong> 2.0m × 30m = 60 m² → <strong>Trọng lượng cuộn:</strong> 60 m² × 1.0 kg/m² = <strong>60.0 kg/cuộn</strong></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- PHẦN 5: THỨ TỰ ƯU TIÊN NGUỒN CÂN & DỮ LIỆU THIẾU -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">5</span>
+      Thứ tự ưu tiên nguồn trọng lượng &amp; Xử lý khi thiếu thông tin
+      <span class="status-badge implemented" style="margin-left: auto;">IMPLEMENTED</span>
+    </div>
+
+    <div class="detail-grid">
+      <div class="detail-card">
+        <h4 style="color: var(--primary);">Thứ tự ưu tiên tính Tổng KG</h4>
+        <ol style="padding-left: 20px; margin: 0; line-height: 1.8;">
+          <li>
+            <strong>1. Tổng KG nhập tay (effectiveManualTotalKg):</strong> ƯU TIÊN SỐ 1. Nếu người dùng tự gõ số cân thực tế hoặc số thỏa thuận với khách, hệ thống lấy thẳng số này và bỏ qua tính toán.
+          </li>
+          <li>
+            <strong>2. Định mức tự tính (dinhMucKgPerUnit × SL):</strong> ƯU TIÊN SỐ 2. Nếu có khai báo định mức riêng cho dòng đơn.
+          </li>
+          <li>
+            <strong>3. Tính toán tự động (calculateCutOrderWeight):</strong> ƯU TIÊN SỐ 3 (Mặc định). Tự động nhân theo công thức hạ khổ / hạ li / hạ dài.
+          </li>
+        </ol>
+        <div style="margin-top: 10px;"><span class="code-ref">src/features/don-hang/index.tsx:1261-1264</span></div>
+      </div>
+
+      <div class="detail-card">
+        <h4 style="color: var(--warn);">Hành vi khi dữ liệu bị thiếu (Missing Data)</h4>
+        <ul style="padding-left: 20px; margin: 0; line-height: 1.8;">
+          <li>
+            <strong>Thiếu Khổ danh mục (W):</strong> Hệ số khổ <code>widthScale = 1</code> (hệ thống giữ nguyên khổ gốc, không điều chỉnh).
+          </li>
+          <li>
+            <strong>Thiếu Chiều dài danh mục (L):</strong> Hệ số dài <code>lengthScale = 1</code> (âm thầm giữ nguyên trọng lượng tấm/cuộn chuẩn).
+          </li>
+          <li>
+            <strong>Thiếu bảng quy đổi / Chiều dài ≤ 0 / Số lượng ≤ 0:</strong> Trả về <code>null</code> (không tính được cân, giao diện để trống hoặc chờ nhập tay).
+          </li>
+        </ul>
+        <div style="margin-top: 10px;"><span class="code-ref">orderHelpers.ts:894, 908, 955</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHẦN 6: QUY TẮC THEO NHÓM SẢN PHẨM -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">6</span>
+      Quy tắc cấu hình theo Nhóm Sản Phẩm (Đặc, Sóng, Rỗng)
+      <span class="status-badge implemented" style="margin-left: auto;">IMPLEMENTED</span>
+    </div>
+    
+    <table>
+      <thead>
+        <tr>
+          <th>Nhóm sản phẩm</th>
+          <th>Dạng sản phẩm cho phép</th>
+          <th>Quy định hạ khổ trên lưới cắt lẻ / QC</th>
+          <th>Cơ sở kỹ thuật nhà máy</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Nhóm Đặc</strong></td>
+          <td><span class="pill green">Tấm</span> hoặc <span class="pill green">Cuộn</span></td>
+          <td><strong>Cho phép hạ khổ tự do</strong><br/>(Nhập khổ bất kỳ w &lt; W)</td>
+          <td>Tấm phẳng nguyên khối, dùng dao cắt xẻ biên linh hoạt theo mọi khổ rộng yêu cầu.</td>
+        </tr>
+        <tr>
+          <td><strong>Nhóm Sóng</strong></td>
+          <td><span class="pill green">Tấm</span> hoặc <span class="pill green">Cuộn</span></td>
+          <td><strong style="color: var(--danger);">KHÓA Ô HẠ KHỔ</strong><br/>(Luôn bắt buộc dùng khổ danh mục W)</td>
+          <td>Bước sóng và biên dạng được dập định hình theo khuôn đùn/lô tạo sóng. Không được xẻ dọc vì làm mất mép sóng gối đầu và hỏng kết cấu lắp ghép.</td>
+        </tr>
+        <tr>
+          <td><strong>Nhóm Rỗng</strong></td>
+          <td><span class="pill green">Chỉ có TẤM</span><br/><span style="color:var(--danger);font-weight:700;">Không có dạng Cuộn</span></td>
+          <td><strong>Cho phép hạ khổ / hạ dài</strong></td>
+          <td>Cấu trúc vách rỗng (tổ ong/nhiều lớp) cứng giòn, không thể cuộn tròn (sẽ gãy gập phá hủy vách chịu lực).</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- PHẦN 7: VÙNG CẢNH BÁO ĐỎ - CÁC BẤT CẬP & LỖI KỸ THUẬT ĐÃ PHÁT HIỆN -->
+  <div class="section-card problem-zone">
+    <div class="section-title danger">
+      <span class="step-badge danger">7</span>
+      CÁC BẤT CẬP &amp; LỖI KỸ THUẬT ĐÃ PHÁT HIỆN TRONG CODE (CẦN SỬA)
+      <span class="status-badge problem" style="margin-left: auto;">PROBLEM</span>
+    </div>
+
+    <div class="alert danger">
+      <strong>Cảnh báo quan trọng cho Quản đốc:</strong> 
+      Dưới đây là 3 điểm sai lệch toán học và nghiệp vụ đang tồn tại trong mã nguồn hiện hành. 
+      Cần nắm rõ để tránh sai số khi đối soát kế hoạch sản xuất và kiểm kê phôi cắt kho.
+    </div>
+
+    <div class="detail-grid">
+      <!-- Problem A -->
+      <div class="detail-card" style="border-left: 4px solid var(--danger);">
+        <h4 style="color: var(--danger);">
+          (a) Đổi Dài + Đổi Li giữ khổ: Bị BỎ QUÊN ĐỘ LI
+          <span class="pill red">LỆCH CÂN</span>
+        </h4>
+        <p><strong>Vị trí file:</strong> <span class="code-ref">src/features/don-hang/variantConversions.ts:45-65</span></p>
+        <p>
+          Trong hàm <code>calculateVariantConversions</code>, khi người dùng đổi chiều dài và đổi độ li nhưng giữ nguyên khổ rộng 
+          (<code>widthUnchanged = true</code>), biến <code>scaledSheetFromLength</code> được kích hoạt và chỉ nhân tỉ lệ dài: 
+          <code>oldSheet * (length / oldLength)</code>, <strong>hoàn toàn bỏ qua hệ số độ li (weightScale)</strong>!
+        </p>
+        <div style="background: var(--code-bg); padding: 10px; border-radius: 6px; font-size: 13px; margin: 8px 0;">
+          <strong>Ví dụ sai lệch:</strong> Tấm gốc 6m nặng 12kg (li chuẩn = 2 li).<br/>
+          Khách đặt cắt thành 3m và giảm độ li xuống 1 li (hệ số li s = 0.5):<br/>
+          • <em>Đúng thực tế:</em> 12kg × (3/6) × 0.5 = <strong>3.0 kg</strong>.<br/>
+          • <em>Hệ thống tính:</em> 12kg × (3/6) = <strong>6.0 kg</strong> (Bỏ quên độ li s=0.5, thừa gấp đôi cân!).
+        </div>
+      </div>
+
+      <!-- Problem B -->
+      <div class="detail-card" style="border-left: 4px solid var(--danger);">
+        <h4 style="color: var(--danger);">
+          (b) Hạ Li khi cắt kho: MẤT CÂN KHÔNG VẾT TÍCH
+          <span class="pill red">THẤT THOÁT KHO</span>
+        </h4>
+        <p><strong>Vị trí file:</strong> <span class="code-ref">src/features/lenh-cat-le/logic.ts:406-419</span></p>
+        <p>
+          Trong logic lệnh cắt lẻ kho, công thức tính phần thừa <code>totalKgThua = (kg1 * aThua) / a1</code> 
+          dựa thuần túy vào diện tích thừa (<code>aThua = a1 - a2*pieces</code>). Khi người dùng ép mỏng độ li từ 2 li xuống 1 li mà giữ nguyên kích thước:
+        </p>
+        <div style="background: var(--code-bg); padding: 10px; border-radius: 6px; font-size: 13px; margin: 8px 0;">
+          <strong>Hậu quả thực tế:</strong> Tấm phôi 2m × 6m nặng 12kg (li 2).<br/>
+          Cắt ép li xuống còn li 1 (ra thành phẩm 2m × 6m nặng 6kg):<br/>
+          • Diện tích tấm không đổi → <code>aThua = 0</code> → <code>totalKgThua = 0 kg</code>.<br/>
+          • Phôi xuất kho: 12kg | Thành phẩm thu: 6kg | Thừa ghi nhận: 0kg.<br/>
+          • <strong>Biến mất 6.0 kg nhựa</strong> mà không hề có bất kỳ dòng hao hụt hay phế liệu nào được lưu!
+        </div>
+      </div>
+
+      <!-- Problem C -->
+      <div class="detail-card" style="border-left: 4px solid var(--danger);">
+        <h4 style="color: var(--danger);">
+          (c) Lệch Diện Tích M² giữa Giao diện (FE) và Máy chủ (BE)
+          <span class="pill red">BẤT ĐỒNG BỘ</span>
+        </h4>
+        <p><strong>Vị trí so sánh:</strong> 
+          <br/><span class="code-ref">server.ts:8234-8238</span> vs <span class="code-ref">src/features/don-hang/index.tsx:1275-1280</span>
+        </p>
+        <p>
+          Khi tính diện tích M² cho sản phẩm hạ khổ:
+          <br/>• <strong>FE (Giao diện người dùng):</strong> Lấy Khổ nhập tay (<code>enteredWidth</code>) → diện tích = dài × khổ mới × số lượng.
+          <br/>• <strong>BE (Máy chủ server.ts):</strong> Gọi <code>extractProductWidthServer</code> lấy <strong>Khổ danh mục gốc</strong>!
+        </p>
+        <div style="background: var(--code-bg); padding: 10px; border-radius: 6px; font-size: 13px; margin: 8px 0;">
+          <strong>Ví dụ sai lệch:</strong> Phôi khổ 2m, hạ khổ còn 1m, dài 3m, số lượng 10 tấm:<br/>
+          • <em>Giao diện FE hiển thị:</em> 3m × 1m × 10 tấm = <strong>30.0 m²</strong>.<br/>
+          • <em>Máy chủ BE tính &amp; lưu:</em> 3m × 2m × 10 tấm = <strong>60.0 m²</strong>.<br/>
+          → Khách xem một số, máy chủ lưu một số (lệch gấp đôi diện tích!).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHẦN 8: HỘP HỔ PHÁCH - CẦN NGHIỆP VỤ XÁC NHẬN -->
+  <div class="section-card question-zone">
+    <div class="section-title warn">
+      <span class="step-badge warn">8</span>
+      CẦN NGHIỆP VỤ XÁC NHẬN (CÂU HỎI CHIẾN LƯỢC DÀNH CHO LÃNH ĐẠO)
+      <span class="status-badge question" style="margin-left: auto;">QUESTION</span>
+    </div>
+
+    <p>
+      Để phần mềm hoàn toàn đồng nhất với thực tế vận hành tại nhà xưởng, Ban Giám đốc và Bộ phận Kỹ thuật sản xuất 
+      cần thống nhất 5 câu hỏi nghiệp vụ sau:
+    </p>
+
+    <div class="detail-grid">
+      <div class="detail-card" style="border-top: 3px solid var(--warn);">
+        <h4 style="color: var(--warn);">1. Bản chất của "Độ li" trong hệ thống?</h4>
+        <p>
+          Độ li đang là <strong>Độ dày vật lý thực tế</strong> (đo bằng thước kẹp panme) hay là <strong>Định mức thương mại</strong> quy ước theo barem trọng lượng? 
+          Nếu là định mức thương mại, có cho phép nhân tỉ lệ tuyến tính <code>li_mới / li_cũ</code> hay bắt buộc tra cứu theo barem cố định?
+        </p>
+      </div>
+
+      <div class="detail-card" style="border-top: 3px solid var(--warn);">
+        <h4 style="color: var(--warn);">2. Quy cách chuẩn &amp; Trừ bì cuộn?</h4>
+        <p>
+          Khi cuộn hạ khổ hoặc cắt mét dài, lấy <strong>chiều dài tấm</strong> hay <strong>chiều dài cuộn chuẩn</strong> làm mẫu số quy đổi? 
+          Khối lượng cuộn có cần tự động trừ trọng lượng lõi giấy/nhựa và màng co quấn bảo vệ bên ngoài không?
+        </p>
+      </div>
+
+      <div class="detail-card" style="border-top: 3px solid var(--warn);">
+        <h4 style="color: var(--warn);">3. Thứ tự ưu tiên &amp; Cảnh báo dung sai?</h4>
+        <p>
+          Hệ thống đang để <strong>Tổng KG nhập tay đè bẹp 100%</strong> mọi công thức tính toán. Có cần đặt ngưỡng cảnh báo dung sai (ví dụ lệch quá ±5% so với công thức lý thuyết thì yêu cầu Quản đốc duyệt) để tránh nhân viên nhập nhầm số cân?
+        </p>
+      </div>
+
+      <div class="detail-card" style="border-top: 3px solid var(--warn);">
+        <h4 style="color: var(--warn);">4. Hạch toán hao hụt hạ li / hạ khổ ở đâu?</h4>
+        <p>
+          Khi hạ li hoặc hạ khổ sinh ra lượng nhựa thừa/mạt cưa phế liệu (như trường hợp 12kg hạ còn 6kg), lượng hao hụt 6kg này sẽ được tự động ghi vào kho phế liệu tái sinh hay hạch toán vào tài khoản chi phí hao hụt sản xuất nào?
+        </p>
+      </div>
+
+      <div class="detail-card" style="border-top: 3px solid var(--warn);">
+        <h4 style="color: var(--warn);">5. Có cho phép TĂNG KHỔ / TĂNG DÀI không?</h4>
+        <p>
+          Tại Lệnh sản xuất mới (chạy máy đùn mới), khách hàng có được đặt quy cách lớn hơn quy cách danh mục chuẩn (tăng khổ hoặc nối dài) không, hay hệ thống chỉ cho phép "Hạ quy cách" (kích thước mới luôn nhỏ hơn hoặc bằng danh mục)?
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHẦN BẢNG THAM CHIẾU CODE -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">9</span>
+      Bảng tổng hợp vị trí file &amp; dòng code tham chiếu
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Hạng mục logic</th>
+          <th>Đường dẫn file mã nguồn</th>
+          <th>Dòng code</th>
+          <th>Nội dung xử lý</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Snapshot sang Lệnh SX</td>
+          <td><code>server.ts</code></td>
+          <td><span class="code-ref">8633–8673</span></td>
+          <td>Sao chép nguyên văn quy cách (kho, dai_m, do_li, tl_tam, tong_kg) sang Lệnh SX</td>
+        </tr>
+        <tr>
+          <td>Tính trọng lượng hạ khổ (FE)</td>
+          <td><code>src/features/_shared/orderHelpers.ts</code></td>
+          <td><span class="code-ref">898–921, 924–960</span></td>
+          <td>Công thức tấm (w/W * l/L * s) và chuỗi fallback cuộn 3 cấp độ</td>
+        </tr>
+        <tr>
+          <td>Cắt kho thực tế &amp; Phần thừa</td>
+          <td><code>src/features/lenh-cat-le/logic.ts</code></td>
+          <td><span class="code-ref">321–335, 391–419</span></td>
+          <td>Suy khổ phôi mẹ, tính cân thành phẩm và diện tích thừa</td>
+        </tr>
+        <tr>
+          <td>Quy đổi danh mục chuẩn</td>
+          <td><code>src/utils/productConversionCalculation.ts</code></td>
+          <td><span class="code-ref">62–92</span></td>
+          <td>Tính kg/m dài, kg/tấm, kg/cuộn từ W, L và kg/m²</td>
+        </tr>
+        <tr>
+          <td>Ưu tiên cân &amp; Tính M2 trên đơn</td>
+          <td><code>src/features/don-hang/index.tsx</code></td>
+          <td><span class="code-ref">1261–1264, 1275–1280</span></td>
+          <td>Ưu tiên số nhập tay > định mức > tính tự động; M2 dùng enteredWidth</td>
+        </tr>
+        <tr>
+          <td>Lỗi bỏ quên độ li</td>
+          <td><code>src/features/don-hang/variantConversions.ts</code></td>
+          <td><span class="code-ref">45–65</span></td>
+          <td>scaledSheetFromLength bỏ quên weightScale khi widthUnchanged</td>
+        </tr>
+        <tr>
+          <td>Lỗi M2 lấy khổ danh mục (BE)</td>
+          <td><code>server.ts</code></td>
+          <td><span class="code-ref">8234–8238</span></td>
+          <td>extractProductWidthServer lấy khổ danh mục thay vì khổ hạ</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="footer">
+    Tài liệu trực quan kỹ thuật sản xuất · Hệ thống ERP Nhựa Việt Nhật Phú Thọ<br/>
+    File tự chứa (Single self-contained HTML): <code>docs/so-do-cong-thuc-ha-kho.html</code> · Không phụ thuộc thư viện ngoài · Tương thích điện thoại &amp; Chế độ Tối/Sáng
+  </div>
+
+</div>
+
+<script>
+  function toggleTheme() {
+    const html = document.documentElement;
+    const currentTheme = html.getAttribute('data-theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    
+    if (!currentTheme) {
+      html.setAttribute('data-theme', prefersDark ? 'light' : 'dark');
+    } else if (currentTheme === 'dark') {
+      html.setAttribute('data-theme', 'light');
+    } else {
+      html.setAttribute('data-theme', 'dark');
+    }
+  }
+</script>
+</body>
+</html>

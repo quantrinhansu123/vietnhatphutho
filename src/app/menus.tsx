@@ -55,7 +55,7 @@ import {
   FilePlus2, Layers, History, UsersRound, Building2, BriefcaseBusiness, Package, Cpu, Boxes,
   ClipboardList, Database, Factory, LayoutDashboard, FlaskConical, ArrowDownToLine, ArrowLeftRight, Scale, Settings,
   CalendarDays, ChevronRight, ChevronLeft, ClipboardCheck, PackageX, BarChart3, Activity, Truck,
-  ArrowRight, ArrowDown, ShieldCheck, UserRound, Warehouse, Ban, AlertTriangle, Coins, Scissors, BookOpen
+  ArrowRight, ArrowDown, ShieldCheck, UserRound, Warehouse, Ban, AlertTriangle, Coins, Scissors, BookOpen, Handshake
 } from 'lucide-react';
 import type { AppTab } from '../routes';
 import { hubHasAllowedChild, isScopedPermissionTab, resolveAccessTab } from './tabAccess';
@@ -94,6 +94,13 @@ export const MAIN_MENU_ITEMS: MenuCardConfig[] = [
     icon: BriefcaseBusiness,
     icon3d: briefcase3d,
     tab: 'business'
+  },
+  {
+    title: 'Bàn giao',
+    desc: 'Đơn hàng và lệnh sản xuất phục vụ bàn giao giữa các bộ phận.',
+    icon: Handshake,
+    icon3d: checkMarkButton3d,
+    tab: 'ban-giao'
   },
   {
     title: 'Quản Đốc',
@@ -372,6 +379,13 @@ export const ADMIN_MENU_ITEMS: MenuCardConfig[] = [
     tab: 'bao-cao-code'
   },
   {
+    title: 'Nghiệm thu',
+    desc: 'Ghi nhận hạng mục nghiệm thu, phương án và ảnh minh họa (Ctrl+V).',
+    icon: ClipboardCheck,
+    icon3d: books3d,
+    tab: 'nghiem-thu'
+  },
+  {
     title: 'Danh mục dùng chung',
     desc: 'Sản phẩm, nguyên vật liệu, máy móc, kho/vị trí kho và phương tiện.',
     icon: Boxes,
@@ -426,6 +440,30 @@ export const HCNS_MENU_ITEMS: MenuCardConfig[] = [
     icon3d: ledger3d,
     tab: 'hcns',
     disabled: true
+  }
+];
+
+export const BAN_GIAO_MENU_ITEMS: MenuCardConfig[] = [
+  {
+    title: 'Đơn hàng',
+    desc: 'Hướng dẫn từng bước thao tác lên đơn — giao diện mẫu có khoanh đỏ theo bước.',
+    icon: ClipboardList,
+    icon3d: receipt3d,
+    tab: 'ban-giao-dh'
+  },
+  {
+    title: 'Lệnh Sản xuất',
+    desc: 'Bản tập bàn giao lệnh SX: khoanh vùng và nhiều ghi chú độc lập.',
+    icon: Factory,
+    icon3d: factory3d,
+    tab: 'ban-giao-lenh-sx'
+  },
+  {
+    title: 'Kế hoạch công việc',
+    desc: 'Bản tập tab Kế hoạch CV: nhiều ghi chú theo vùng máy/ca.',
+    icon: ClipboardCheck,
+    icon3d: ledger3d,
+    tab: 'ban-giao-ke-hoach-cv'
   }
 ];
 
@@ -1016,6 +1054,7 @@ export const PRIMARY_NAV_GROUPS: {
       { label: 'Cấu hình hệ thống', tab: 'settings' },
       { label: 'Data', tab: 'data' },
       { label: 'Báo cáo công việc code', tab: 'bao-cao-code' },
+      { label: 'Nghiệm thu', tab: 'nghiem-thu' },
       { label: 'Danh mục dùng chung', tab: 'quan-tri', disabled: true }
     ]
   },
@@ -1044,6 +1083,16 @@ export const PRIMARY_NAV_GROUPS: {
       { label: 'Tồn kho tối thiểu - Tồn kho tối đa', tab: 'inventory-limits' },
       { label: 'Báo cáo hàng lỗi hỏng', tab: 'hang-loi-khach-hang' },
       { label: 'Báo cáo kinh doanh', tab: 'business', disabled: true }
+    ]
+  },
+  {
+    title: 'Bàn giao',
+    icon: Handshake,
+    tab: 'ban-giao',
+    children: [
+      { label: 'Đơn hàng', tab: 'ban-giao-dh' },
+      { label: 'Lệnh Sản xuất', tab: 'ban-giao-lenh-sx' },
+      { label: 'Kế hoạch công việc', tab: 'ban-giao-ke-hoach-cv' }
     ]
   },
   {
@@ -1123,8 +1172,13 @@ export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {
   'menu': { group: 'Trang chủ', sub: 'Chọn chức năng' },
   'quan-tri': { group: 'Trang chủ', sub: 'Quản trị' },
   'bao-cao-code': { group: 'Quản trị', sub: 'Báo cáo công việc code' },
+  'nghiem-thu': { group: 'Quản trị', sub: 'Nghiệm thu' },
   'hcns': { group: 'Trang chủ', sub: 'HCNS' },
   'business': { group: 'Trang chủ', sub: 'Kinh doanh' },
+  'ban-giao': { group: 'Trang chủ', sub: 'Bàn giao' },
+  'ban-giao-dh': { group: 'Bàn giao', sub: 'Đơn hàng' },
+  'ban-giao-lenh-sx': { group: 'Bàn giao', sub: 'Lệnh Sản xuất' },
+  'ban-giao-ke-hoach-cv': { group: 'Bàn giao', sub: 'Kế hoạch công việc' },
   'control-board': { group: 'Quản Đốc', sub: 'Theo dõi sản xuất' },
   'bao-cao-truong-ca-tron': { group: 'Sản xuất', sub: 'Báo cáo Trưởng ca + Trộn' },
   'report-forms': { group: 'Sản xuất', sub: 'Nhập báo cáo ca' },

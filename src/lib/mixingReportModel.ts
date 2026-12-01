@@ -131,18 +131,21 @@ export function normalizePhoiTron(source: unknown): MixingPhoiTron {
   return phoiTron;
 }
 
-export function getRoundItems(phoiTron: MixingPhoiTron, key: MixingRoundKey) {
+export function getRoundItems(phoiTron: MixingPhoiTron | null | undefined, key: MixingRoundKey) {
+  if (!phoiTron) return [];
   return phoiTron[key] ?? [];
 }
 
-export function visibleRoundCount(phoiTron: MixingPhoiTron) {
+export function visibleRoundCount(phoiTron: MixingPhoiTron | null | undefined) {
+  if (!phoiTron) return 1;
   for (let index = MIXING_ROUND_KEYS.length - 1; index >= 0; index -= 1) {
     if (phoiTron[MIXING_ROUND_KEYS[index]] !== undefined) return index + 1;
   }
   return 1;
 }
 
-export function getRoundBatchWeight(phoiTron: MixingPhoiTron, key: MixingRoundKey): number | null {
+export function getRoundBatchWeight(phoiTron: MixingPhoiTron | null | undefined, key: MixingRoundKey): number | null {
+  if (!phoiTron) return null;
   const weight = phoiTron.khoi_luong_me?.[key];
   if (weight === null || weight === undefined || weight <= 0) return null;
   return roundNormWeight(weight);

@@ -9,11 +9,13 @@ import { AlertTriangle, Loader2, Printer, Save, X } from 'lucide-react';
 import { isCuonProduct, isTamProduct } from '../_shared/orderHelpers';
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from '../../components/layout/constants';
 import { formatNumber } from '../../utils';
+import { VnCalendarPicker, parseDateStr } from '../so-che-do-may';
 import {
   loadAggregatedPlanMaterialsFromPtdm,
   parsePlanPtdmList,
   type PlanPrintMaterialRow
 } from './ptdmPlanHelpers';
+import { ProductionPlanMatrixPrintSheet } from './ProductionPlanMatrixPrintSheet';
 
 interface PreviewRow {
   key: string;
@@ -104,12 +106,14 @@ export function ProductionPlanPrintPreviewModal({
   open,
   planId,
   onClose,
-  onAfterSaveAndPrint
+  onAfterSaveAndPrint,
+  staffMap
 }: {
   open: boolean;
   planId: string;
   onClose: () => void;
   onAfterSaveAndPrint?: () => void;
+  staffMap?: Map<string, string>;
 }) {
   const { canEdit } = useTabAccess('production-plan-history');
 
@@ -126,6 +130,7 @@ export function ProductionPlanPrintPreviewModal({
     lenh_ghi_chu: string;
   } | null>(null);
   const [rows, setRows] = useState<PreviewRow[]>([]);
+  const [workLines, setWorkLines] = useState<Array<{ cong_viec: string; ca: string; may: string; nhan_su: string; gio?: string; ghi_chu: string }>>([]);
   const [materialRows, setMaterialRows] = useState<PlanPrintMaterialRow[]>([]);
   const [hasAttachedPtdm, setHasAttachedPtdm] = useState(false);
   const [materialsError, setMaterialsError] = useState('');
@@ -144,6 +149,7 @@ export function ProductionPlanPrintPreviewModal({
       setFormError('');
       setMaterialsError('');
       setMaterialRows([]);
+      setWorkLines([]);
       setHasAttachedPtdm(false);
       try {
         const [res, detailRes] = await Promise.all([
@@ -193,6 +199,7 @@ export function ProductionPlanPrintPreviewModal({
         }));
 
         setRows(rowsWithNames);
+        setWorkLines(Array.isArray(data.workLines) ? data.workLines : []);
 
         const newEdits: typeof edits = {};
         rowsWithNames.forEach((row, idx) => {
@@ -319,6 +326,10 @@ export function ProductionPlanPrintPreviewModal({
       setFormError('Có dòng vượt quá Tổng SX. Vui lòng kiểm tra lại trước khi lưu.');
       return false;
     }
+    if (header?.ngay_lien_lac && !parseDateStr(header.ngay_lien_lac)) {
+      setFormError('Ngày liên lạc không hợp lệ.');
+      return false;
+    }
     setIsSaving(true);
     try {
       const res = await fetch(`/api/ke-hoach-sx/${planId}/print-preview`, {
@@ -372,6 +383,26 @@ export function ProductionPlanPrintPreviewModal({
   const productionNote = String(header?.lenh_ghi_chu || '').trim();
   const showProductionNote = Boolean(productionNote && !orderNoteLines.includes(productionNote));
 
+  const previewPlanData = useMemo(() => {
+    return {
+      plan: {
+        ...header,
+        lan_ban_hanh: lanBanHanh
+      },
+      rows: computedRows.map((r, idx) => {
+        const editKey = `${r.key}-${idx}`;
+        return {
+          ...r,
+          slsx_bac: r.bac,
+          slsx_trung: r.trung,
+          slsx_nam: r.nam,
+          ghi_chu: edits[editKey]?.ghiChu ?? r.ghiChu
+        };
+      }),
+      workLines
+    };
+  }, [header, lanBanHanh, computedRows, edits, workLines]);
+
   return createPortal(
     <div className="production-order-preview-print-root fixed inset-0 z-[90] flex items-end justify-center bg-zinc-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4">
       <div className="production-order-preview-print-frame flex h-[100dvh] w-full max-w-[1400px] flex-col overflow-hidden bg-white shadow-2xl sm:h-[94dvh] sm:rounded-2xl">
@@ -415,12 +446,10 @@ export function ProductionPlanPrintPreviewModal({
             </div>
             <div className="col-span-2 md:col-span-1">
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-zinc-500">Ngày liên lạc</label>
-              <input
-                type="date"
+              <VnCalendarPicker
                 value={header?.ngay_lien_lac || ''}
                 disabled={!canEdit}
-                onChange={event => setHeader(current => current ? { ...current, ngay_lien_lac: event.target.value } : current)}
-                className={FIELD_CLASS}
+                onChange={value => setHeader(current => current ? { ...current, ngay_lien_lac: value } : current)}
               />
             </div>
             <div className="col-span-2 md:col-span-4">
@@ -455,35 +484,15 @@ export function ProductionPlanPrintPreviewModal({
 
         {!loading && !error && (
           <div className="production-order-preview-print-sheet flex-1 overflow-auto print:overflow-visible">
+            {/* Bản in ma trận kế hoạch sản xuất theo chuẩn BM-SX-01 */}
             <div className="hidden print:block">
-              <div className="flex min-h-16 items-center justify-between border-b border-gray-300 p-2">
-                <img src={vietNhatLogoUrl} alt={PRINT_COMPANY_NAME} className="h-12 w-auto object-contain" />
-                <div className="flex-1 text-center">
-                  <div className="text-[10px] font-semibold uppercase">{PRINT_COMPANY_NAME}</div>
-                  <div className="text-sm font-bold">KẾ HOẠCH SẢN XUẤT</div>
-                  <div className="text-[10px]">
-                    Số: {header?.ma_ke_hoach || '-'} &nbsp;·&nbsp; Ngày: {formatPlanDate(header?.ngay_ke_hoach || '')}
-                  </div>
-                </div>
-                <div className="text-left text-[10px]">
-                  <div>Mã số: {header?.ma_so || '—'}</div>
-                  <div>Lần ban hành: {lanBanHanh || '—'}</div>
-                  <div>Ngày liên lạc: {formatPlanDate(header?.ngay_lien_lac || '')}</div>
-                </div>
-              </div>
-              {header?.dac_ta && (
-                <div className="whitespace-pre-wrap break-words border-b border-gray-300 px-2 py-1 text-[10px]">{header.dac_ta}</div>
-              )}
-              {(showProductionNote || orderNoteLines.length > 0) && (
-                <div className="border-b border-gray-300 px-2 py-1 text-[10px]">
-                  <div className="font-bold">Ghi chú chung từ đơn hàng:</div>
-                  {showProductionNote && <div className="whitespace-pre-wrap break-words">Ghi chú lệnh SX: {productionNote}</div>}
-                  {orderNoteLines.map((line, idx) => <div key={idx} className="whitespace-pre-wrap break-words">{line}</div>)}
-                </div>
-              )}
+              <ProductionPlanMatrixPrintSheet
+                planData={previewPlanData}
+                staffMap={staffMap}
+              />
             </div>
 
-            <div className="production-order-preview-print-body bg-zinc-100 p-4 sm:p-6 print:bg-transparent print:p-0">
+            <div className="production-order-preview-print-body bg-zinc-100 p-4 sm:p-6 print:hidden">
               {(showProductionNote || orderNoteLines.length > 0) && (
                 <div className="production-order-preview-noprint mx-auto mb-3 max-w-[1400px] rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
                   <p className="text-[10px] font-black uppercase tracking-wider text-amber-800">Ghi chú chung từ đơn hàng</p>
@@ -514,7 +523,7 @@ export function ProductionPlanPrintPreviewModal({
                     </thead>
                     <tbody>
                       {computedRows.length === 0 ? (
-                        <tr><td colSpan={14} className="px-4 py-10 text-center text-sm font-semibold text-zinc-400">Kế hoạch sản xuất chưa có dòng sản phẩm.</td></tr>
+                        <tr><td colSpan={14} className="px-4 py-10 text-center text-sm font-semibold text-zinc-400">{workLines.length ? 'Kế hoạch này chỉ có công việc CV, không có dòng sản phẩm.' : 'Kế hoạch sản xuất chưa có dòng sản phẩm.'}</td></tr>
                       ) : computedRows.map((row, rowIdx) => {
                         const editKey = `${row.key}-${rowIdx}`;
                         return (
@@ -523,7 +532,8 @@ export function ProductionPlanPrintPreviewModal({
                             <td className={`${bodyCell} whitespace-nowrap font-bold text-zinc-700`}>{row.ma_don_hang || '—'}</td>
                             <td className={`${bodyCell} break-words font-semibold text-zinc-900`}>{row.productName || row.ten_sp || '—'}</td>
                             <td className={bodyCell}>
-                              <input type="text" value={edits[editKey]?.ghiChu ?? ''} onChange={event => updateEdit(editKey, { ghiChu: event.target.value })} className={CELL_INPUT_CLASS} />
+                              <input type="text" value={edits[editKey]?.ghiChu ?? ''} onChange={event => updateEdit(editKey, { ghiChu: event.target.value })} className={`${CELL_INPUT_CLASS} print:hidden`} />
+                              <span className="hidden print:inline text-[10px] break-words">{edits[editKey]?.ghiChu || '—'}</span>
                             </td>
                             <td className={`${bodyCell} text-center text-zinc-700`}>{row.don_vi || '—'}</td>
                             <td className={`${bodyCell} bg-zinc-50/60 print:bg-transparent`} />
@@ -551,6 +561,18 @@ export function ProductionPlanPrintPreviewModal({
                   </table>
                 </div>
               </div>
+              {workLines.length > 0 && <section className="mx-auto mt-4 max-w-[1400px] rounded-xl border border-zinc-200 bg-white print:max-w-none print:rounded-none">
+                <h4 className="border-b bg-amber-50 px-3 py-2 text-xs font-black">KẾ HOẠCH CV (không áp dụng PTĐM/NVL)</h4>
+                <table className="w-full border-collapse text-xs">
+                  <thead><tr>{['STT', 'Công việc', 'Ca', 'Máy/khu vực', 'Nhân sự', 'Giờ bắt đầu – kết thúc', 'Ghi chú'].map(label => <th key={label} className="border px-2 py-1 text-left">{label}</th>)}</tr></thead>
+                  <tbody>{workLines.map((line, index) => <tr key={index}>
+                    <td className="border px-2 py-1">{index + 1}</td><td className="border px-2 py-1">{line.cong_viec}</td>
+                    <td className="border px-2 py-1">{line.ca || '—'}</td><td className="border px-2 py-1">{line.may || '—'}</td>
+                    <td className="border px-2 py-1">{String(line.nhan_su || '').split(',').map(value => value.trim()).filter(Boolean).map(value => staffMap?.get(value) || value).join(', ') || '—'}</td>
+                    <td className="border px-2 py-1">{line.gio || 'Chưa nhập giờ'}</td><td className="border px-2 py-1">{line.ghi_chu || '—'}</td>
+                  </tr>)}</tbody>
+                </table>
+              </section>}
 
               {computedRows.length > 0 && (
                 <div className="production-order-preview-noprint mx-auto mt-3 max-w-[1400px]">
@@ -573,7 +595,9 @@ export function ProductionPlanPrintPreviewModal({
                   <p className="px-4 py-6 text-center text-sm font-semibold text-zinc-400">
                     {hasAttachedPtdm
                       ? 'PTĐM đã được gắn nhưng chưa quy đổi ra vật tư. Kiểm tra sản phẩm trong PTĐM và dữ liệu trọng lượng sản phẩm.'
-                      : 'Kế hoạch này chưa lưu PTĐM. Hãy gắn PTĐM cho lệnh rồi lưu kế hoạch.'}
+                      : workLines.length && computedRows.length === 0
+                        ? 'Kế hoạch CV không áp dụng PTĐM/NVL.'
+                        : 'Kế hoạch này chưa lưu PTĐM. Hãy gắn PTĐM cho lệnh rồi lưu kế hoạch.'}
                   </p>
                 ) : (
                   materialsByShift.map(([shift, rowsOfShift]) => (
@@ -612,6 +636,17 @@ export function ProductionPlanPrintPreviewModal({
                   ))
                 )}
               </div>
+
+              <div className="hidden print:flex justify-between items-start mt-6 px-12 text-center text-xs">
+                <div>
+                  <p className="font-bold">Người lập</p>
+                  <span className="text-[10px] italic">(Ký, ghi rõ họ tên)</span>
+                </div>
+                <div>
+                  <p className="font-bold">Quản đốc / Phê duyệt</p>
+                  <span className="text-[10px] italic">(Ký, ghi rõ họ tên)</span>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -626,6 +661,7 @@ export function ProductionPlanPrintPreviewModal({
           <div className="production-order-preview-noprint flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-zinc-200 bg-white px-5 py-3">
             <div className="hidden text-xs font-semibold text-zinc-500 sm:block">
               {computedRows.length > 0 ? `${computedRows.length} SP` : ''}
+              {workLines.length > 0 ? ` · ${workLines.length} CV` : ''}
               {materialRows.length > 0 ? ` · ${materialRows.length} NVL` : ''}
             </div>
             <div className="flex flex-1 justify-end gap-2 sm:flex-none">

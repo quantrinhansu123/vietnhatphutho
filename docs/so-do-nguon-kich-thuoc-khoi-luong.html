@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sơ đồ nguồn gốc kích thước, trọng lượng &amp; luồng Snapshot Đơn hàng - Lệnh SX</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --card-alt: #f1f5f9;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --primary-light: #e0f2fe;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --success-border: #86efac;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --warn-border: #fcd34d;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --danger-border: #fca5a5;
+      --violet: #7c3aed;
+      --violet-bg: #f3e8ff;
+      --violet-border: #c4b5fd;
+      --code-bg: #0f172a;
+      --code-fg: #38bdf8;
+      --code-inline-bg: #f1f5f9;
+      --code-inline-fg: #0369a1;
+      --radius: 12px;
+      --shadow: 0 4px 12px rgba(0,0,0,0.05);
+      --lane-catalog: #f0f9ff;
+      --lane-quydoi: #f5f3ff;
+      --lane-order: #ecfdf5;
+      --lane-production: #fffbeb;
+      --svg-node-bg: #ffffff;
+      --svg-node-border: #94a3b8;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --card: #1e293b;
+        --card-alt: #0f172a;
+        --text: #f8fafc;
+        --text-muted: #94a3b8;
+        --border: #334155;
+        --border-light: #1e293b;
+        --primary: #38bdf8;
+        --primary-dark: #0284c7;
+        --primary-light: #0c4a6e;
+        --success: #4ade80;
+        --success-bg: #064e3b;
+        --success-border: #059669;
+        --warn: #fbbf24;
+        --warn-bg: #451a03;
+        --warn-border: #b45309;
+        --danger: #f87171;
+        --danger-bg: #450a0a;
+        --danger-border: #dc2626;
+        --violet: #c084fc;
+        --violet-bg: #3b0764;
+        --violet-border: #7c3aed;
+        --code-bg: #030712;
+        --code-fg: #7dd3fc;
+        --code-inline-bg: #1e293b;
+        --code-inline-fg: #38bdf8;
+        --shadow: 0 4px 16px rgba(0,0,0,0.4);
+        --lane-catalog: #082f49;
+        --lane-quydoi: #2e1065;
+        --lane-order: #064e3b;
+        --lane-production: #451a03;
+        --svg-node-bg: #1e293b;
+        --svg-node-border: #475569;
+      }
+    }
+
+    [data-theme="light"] {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --card-alt: #f1f5f9;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --primary-light: #e0f2fe;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --success-border: #86efac;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --warn-border: #fcd34d;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --danger-border: #fca5a5;
+      --violet: #7c3aed;
+      --violet-bg: #f3e8ff;
+      --violet-border: #c4b5fd;
+      --code-bg: #0f172a;
+      --code-fg: #38bdf8;
+      --code-inline-bg: #f1f5f9;
+      --code-inline-fg: #0369a1;
+      --shadow: 0 4px 12px rgba(0,0,0,0.05);
+      --lane-catalog: #f0f9ff;
+      --lane-quydoi: #f5f3ff;
+      --lane-order: #ecfdf5;
+      --lane-production: #fffbeb;
+      --svg-node-bg: #ffffff;
+      --svg-node-border: #94a3b8;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --card: #1e293b;
+      --card-alt: #0f172a;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: #334155;
+      --border-light: #1e293b;
+      --primary: #38bdf8;
+      --primary-dark: #0284c7;
+      --primary-light: #0c4a6e;
+      --success: #4ade80;
+      --success-bg: #064e3b;
+      --success-border: #059669;
+      --warn: #fbbf24;
+      --warn-bg: #451a03;
+      --warn-border: #b45309;
+      --danger: #f87171;
+      --danger-bg: #450a0a;
+      --danger-border: #dc2626;
+      --violet: #c084fc;
+      --violet-bg: #3b0764;
+      --violet-border: #7c3aed;
+      --code-bg: #030712;
+      --code-fg: #7dd3fc;
+      --code-inline-bg: #1e293b;
+      --code-inline-fg: #38bdf8;
+      --shadow: 0 4px 16px rgba(0,0,0,0.4);
+      --lane-catalog: #082f49;
+      --lane-quydoi: #2e1065;
+      --lane-order: #064e3b;
+      --lane-production: #451a03;
+      --svg-node-bg: #1e293b;
+      --svg-node-border: #475569;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 14.5px;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 24px 16px 80px;
+    }
+
+    /* Top bar */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .system-title {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--text-muted);
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .theme-toggle-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 14px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .theme-toggle-btn:hover {
+      border-color: var(--primary);
+    }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #0369a1 0%, #0f172a 100%);
+      color: #fff;
+      padding: 32px 24px;
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+      text-align: center;
+      box-shadow: 0 6px 20px rgba(3, 105, 161, 0.25);
+    }
+    .header h1 {
+      margin: 0 0 10px;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      line-height: 1.35;
+    }
+    .header p {
+      margin: 0 0 12px;
+      font-size: 15px;
+      opacity: 0.95;
+      max-width: 900px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .header-tags {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      letter-spacing: 0.2px;
+    }
+    .pill.blue { background: #e0f2fe; color: #0369a1; }
+    .pill.purple { background: #f3e8ff; color: #6b21a8; }
+    .pill.green { background: #dcfce7; color: #166534; }
+    .pill.amber { background: #fef3c7; color: #92400e; }
+    .pill.red { background: #fee2e2; color: #991b1b; }
+
+    /* Section Cards */
+    .section-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+    .section-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0 0 16px;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 2px solid var(--border-light);
+      padding-bottom: 10px;
+    }
+    .step-badge {
+      background: var(--primary);
+      color: #fff;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .step-badge.purple { background: var(--violet); }
+    .step-badge.green { background: var(--success); }
+    .step-badge.amber { background: var(--warn); }
+    .step-badge.red { background: var(--danger); }
+
+    /* Snapshot Warning Box */
+    .snapshot-banner {
+      background: linear-gradient(135deg, rgba(185, 28, 28, 0.08) 0%, rgba(100, 116, 139, 0.12) 100%);
+      border: 2px solid #ef4444;
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin: 16px 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .snapshot-icon {
+      font-size: 26px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .snapshot-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--danger);
+      margin: 0 0 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .snapshot-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* SVG Containers */
+    .svg-box {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 12px;
+      margin: 18px 0;
+      overflow-x: auto;
+      text-align: center;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
+    }
+    .svg-box svg {
+      max-width: 100%;
+      min-width: 820px;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    /* Grids & Cards */
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .detail-card {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      position: relative;
+    }
+    .detail-card.lane-1 { border-top: 4px solid #0284c7; }
+    .detail-card.lane-2 { border-top: 4px solid #7c3aed; }
+    .detail-card.lane-3 { border-top: 4px solid #16a34a; }
+    .detail-card.lane-4 { border-top: 4px solid #d97706; }
+    
+    .detail-card h4 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .detail-card p {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+    .detail-card ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+    }
+    .detail-card li {
+      margin-bottom: 5px;
+    }
+
+    /* Priority Hierarchy Cards */
+    .priority-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .priority-item {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      transition: transform 0.15s ease;
+    }
+    .priority-item:hover {
+      transform: translateX(4px);
+    }
+    .priority-rank {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      font-weight: 800;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #fff;
+    }
+    .rank-1 { background: #b91c1c; }
+    .rank-2 { background: #d97706; }
+    .rank-3 { background: #0284c7; }
+    .priority-content {
+      flex: 1;
+    }
+    .priority-name {
+      font-weight: 700;
+      font-size: 15px;
+      margin-bottom: 3px;
+      color: var(--text);
+    }
+    .priority-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 14px 0;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--card-alt);
+      color: var(--text);
+      font-weight: 700;
+    }
+    tr:nth-child(even) {
+      background: rgba(0,0,0,0.015);
+    }
+
+    /* Code styling */
+    code, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 12.5px;
+      background: var(--code-inline-bg);
+      color: var(--code-inline-fg);
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+    .code-ref {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      background: var(--code-inline-bg);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    /* Worked example visual layout */
+    .example-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin: 16px 0;
+    }
+    @media (max-width: 768px) {
+      .example-grid { grid-template-columns: 1fr; }
+    }
+    .example-box {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .example-box h4 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 13.5px;
+    }
+    .stat-row:last-child {
+      border-bottom: none;
+    }
+    .stat-label { color: var(--text-muted); }
+    .stat-value { font-weight: 700; font-family: monospace; }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+      margin-top: 40px;
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+      line-height: 1.6;
+    }
+
+    @media (max-width: 640px) {
+      .header { padding: 24px 16px; }
+      .header h1 { font-size: 20px; }
+      .section-card { padding: 16px; }
+      .snapshot-banner { flex-direction: column; gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- TOP BAR -->
+  <div class="top-bar">
+    <span class="system-title">Kiến Trúc Dữ Liệu ERP · Nhựa Việt Nhật Phú Thọ</span>
+    <button class="theme-toggle-btn" id="themeToggle" onclick="toggleTheme()">🌓 Đổi giao diện Sáng / Tối</button>
+  </div>
+
+  <!-- HEADER -->
+  <div class="header">
+    <h1>SƠ ĐỒ NGUỒN GỐC KÍCH THƯỚC, TRỌNG LƯỢNG<br/>&amp; LUỒNG SNAPSHOT VÀO ĐƠN HÀNG - LỆNH SẢN XUẤT</h1>
+    <p>Bản đồ luồng dữ liệu danh mục gốc (MB/MN), bảng quy đổi kích thước, cơ chế Snapshot JSON bất biến và thứ tự ưu tiên tính trọng lượng cho sản xuất</p>
+    <div class="header-tags">
+      <span class="pill blue">Danh mục: san_pham_mb / mn</span>
+      <span class="pill purple">Bảng quy đổi: san_pham_quy_doi</span>
+      <span class="pill green">Đơn hàng: don_hang.san_pham (JSON)</span>
+      <span class="pill amber">Lệnh SX: lenh_sx.san_pham (Snapshot)</span>
+      <span class="pill red">Bất biến lịch sử (Immutable)</span>
+    </div>
+  </div>
+
+  <!-- PHẦN 1: 4 SWIM-LANES DIAGRAM -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge">1</span>
+      Bản đồ 4 Swim-lane: Nguồn gốc ban đầu &rarr; Hợp nhất Đơn hàng &rarr; Snapshot Lệnh Sản Xuất
+    </div>
+    <p style="margin-top: 0; color: var(--text-muted);">
+      Hệ thống tổ chức dữ liệu theo nguyên tắc <strong>Tách rời Nguồn gốc &amp; Đóng băng Thực thi (Snapshotting)</strong>: 
+      Danh mục gốc và bảng quy đổi cung cấp thông số ban đầu, nhưng khi tạo Đơn hàng và bàn giao sang Lệnh SX, 
+      toàn bộ quy cách kích thước và trọng lượng được chụp nguyên trạng vào cấu trúc JSON để phục vụ sản xuất.
+    </p>
+
+    <!-- BANNER NHẮC NHỞ SNAPSHOT BẤT BIẾN -->
+    <div class="snapshot-banner">
+      <div class="snapshot-icon">🔒</div>
+      <div>
+        <div class="snapshot-title">Snapshot Bất Biến: Danh mục đổi sau này KHÔNG làm thay đổi Lệnh cũ</div>
+        <p class="snapshot-desc">
+          Khi phòng kinh doanh hoặc thủ kho chỉnh sửa kích thước, độ li hay trọng lượng trong bảng danh mục <code class="mono">san_pham</code> hay bảng <code class="mono">san_pham_quy_doi</code>, 
+          tất cả Đơn hàng và Lệnh Sản Xuất đã lập trước đó <strong>tuyệt đối không bị thay đổi</strong>. Xưởng sản xuất luôn chạy đúng kích thước và cân nặng đã chốt tại thời điểm phát lệnh!
+        </p>
+      </div>
+    </div>
+
+    <!-- MAIN SVG DIAGRAM (4 SWIM-LANES) -->
+    <div class="svg-box">
+      <svg viewBox="0 0 1140 540" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#0284c7"/>
+          </marker>
+          <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#16a34a"/>
+          </marker>
+          <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#7c3aed"/>
+          </marker>
+          <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#d97706"/>
+          </marker>
+          <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+            <feDropShadow dx="0" dy="2" stdDeviation="3" flood-opacity="0.08"/>
+          </filter>
+        </defs>
+
+        <!-- SWIM-LANE BACKGROUNDS -->
+        <!-- Lane 1: Danh mục SP -->
+        <rect x="15" y="15" width="260" height="510" rx="12" fill="var(--lane-catalog)" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="none" filter="url(#shadow)"/>
+        <!-- Lane 2: Bảng quy đổi -->
+        <rect x="295" y="15" width="260" height="510" rx="12" fill="var(--lane-quydoi)" stroke="#7c3aed" stroke-width="1.5" filter="url(#shadow)"/>
+        <!-- Lane 3: Đơn hàng Snapshot -->
+        <rect x="575" y="15" width="265" height="510" rx="12" fill="var(--lane-order)" stroke="#16a34a" stroke-width="1.5" filter="url(#shadow)"/>
+        <!-- Lane 4: Lệnh SX Snapshot -->
+        <rect x="860" y="15" width="265" height="510" rx="12" fill="var(--lane-production)" stroke="#d97706" stroke-width="1.5" filter="url(#shadow)"/>
+
+        <!-- LANE HEADERS -->
+        <!-- Header 1 -->
+        <rect x="15" y="15" width="260" height="46" rx="12" fill="#0284c7"/>
+        <rect x="15" y="45" width="260" height="16" fill="#0284c7"/>
+        <text x="145" y="40" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">1. DANH MỤC GỐC (MB / MN)</text>
+
+        <!-- Header 2 -->
+        <rect x="295" y="15" width="260" height="46" rx="12" fill="#7c3aed"/>
+        <rect x="295" y="45" width="260" height="16" fill="#7c3aed"/>
+        <text x="425" y="40" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">2. BẢNG QUY ĐỔI SẢN PHẨM</text>
+
+        <!-- Header 3 -->
+        <rect x="575" y="15" width="265" height="46" rx="12" fill="#16a34a"/>
+        <rect x="575" y="45" width="265" height="16" fill="#16a34a"/>
+        <text x="707" y="40" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">3. ĐƠN HÀNG (SNAPSHOT JSON)</text>
+
+        <!-- Header 4 -->
+        <rect x="860" y="15" width="265" height="46" rx="12" fill="#d97706"/>
+        <rect x="860" y="45" width="265" height="16" fill="#d97706"/>
+        <text x="992" y="40" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">4. LỆNH SX (SNAPSHOT JSON)</text>
+
+        <!-- CONTENT LANE 1: DANH MỤC SP -->
+        <g transform="translate(25, 75)">
+          <!-- Sub-table box MB/MN -->
+          <rect width="240" height="84" rx="8" fill="var(--svg-node-bg)" stroke="var(--svg-node-border)"/>
+          <text x="10" y="20" font-size="11.5" font-weight="700" fill="#0369a1">Tables: san_pham_mb / mn</text>
+          <text x="10" y="38" font-size="10.5" fill="var(--text)">• san_pham tổng: 2.597 dòng</text>
+          <text x="10" y="54" font-size="10.5" fill="var(--text)">• san_pham_mb: 881 | mn: 1.716 (cùng id)</text>
+          <text x="10" y="70" font-size="10" fill="#0284c7" font-family="monospace">orderScope.ts:14 | server.ts:9915</text>
+
+          <!-- Columns Box -->
+          <rect y="96" width="240" height="162" rx="8" fill="var(--svg-node-bg)" stroke="var(--svg-node-border)"/>
+          <text x="10" y="115" font-size="11" font-weight="700" fill="var(--text)">Cột kích thước còn lại:</text>
+          <text x="10" y="133" font-size="10.5" font-family="monospace" fill="#0284c7">• kho_rong</text>
+          <text x="105" y="133" font-size="10" fill="var(--text-muted)">(Khổ rộng, m)</text>
+          <text x="10" y="151" font-size="10.5" font-family="monospace" fill="#0284c7">• do_dai_m</text>
+          <text x="105" y="151" font-size="10" fill="var(--text-muted)">(Mét dài tiêu chuẩn)</text>
+          <text x="10" y="169" font-size="10.5" font-family="monospace" fill="#0284c7">• do_dai_tam_tieu_chuan</text>
+          <text x="10" y="184" font-size="9.5" fill="var(--text-muted)">  (Dài tấm chuẩn ĐM Sóng)</text>
+          <text x="10" y="201" font-size="10.5" font-family="monospace" fill="#0284c7">• do_li / do_li_dm</text>
+          <text x="110" y="201" font-size="10" fill="var(--text-muted)">(Độ li danh mục)</text>
+          <text x="10" y="219" font-size="10.5" font-family="monospace" fill="#0284c7">• dinh_muc_kg</text>
+          <text x="100" y="219" font-size="10" fill="var(--text-muted)">(ĐM kg nhánh riêng)</text>
+          <text x="10" y="244" font-size="9.5" fill="var(--text-muted)">Lọc theo Miền: Bắc hoặc Nam</text>
+
+          <!-- Notice: Columns Dropped -->
+          <rect y="270" width="240" height="155" rx="8" fill="var(--danger-bg)" stroke="var(--danger-border)"/>
+          <text x="10" y="290" font-size="11" font-weight="700" fill="var(--danger)">CÁC CỘT ĐÃ BỎ (DROPPED):</text>
+          <text x="10" y="308" font-size="10" fill="var(--text)">Đã DROP khỏi bảng san_pham:</text>
+          <text x="15" y="325" font-size="10" font-family="monospace" fill="var(--danger)">- kho_cuon, chieu_dai_cuon</text>
+          <text x="15" y="341" font-size="10" font-family="monospace" fill="var(--danger)">- tong_trong_luong</text>
+          <text x="15" y="357" font-size="10" font-family="monospace" fill="var(--danger)">- trong_luong_loi / tui / nhua</text>
+          <text x="10" y="380" font-size="9.5" fill="var(--text-muted)">Migration SQL:</text>
+          <text x="10" y="396" font-size="9" font-family="monospace" fill="#b91c1c">supabase-san-pham-kho-cuon-</text>
+          <text x="10" y="410" font-size="9" font-family="monospace" fill="#b91c1c">trong-luong.sql</text>
+        </g>
+
+        <!-- CONTENT LANE 2: BẢNG QUY ĐỔI -->
+        <g transform="translate(305, 75)">
+          <!-- Info box -->
+          <rect width="240" height="84" rx="8" fill="var(--svg-node-bg)" stroke="var(--svg-node-border)"/>
+          <text x="10" y="20" font-size="11.5" font-weight="700" fill="#7c3aed">Table: san_pham_quy_doi</text>
+          <text x="10" y="38" font-size="10.5" fill="var(--text)">• 1 dòng duy nhất / 1 sản phẩm</text>
+          <text x="10" y="54" font-size="10.5" fill="var(--text)">• Khóa liên kết: san_pham_id</text>
+          <text x="10" y="70" font-size="9.5" fill="#7c3aed" font-family="monospace">supabase-san-pham-quy-doi.sql</text>
+
+          <!-- Columns Box -->
+          <rect y="96" width="240" height="248" rx="8" fill="var(--svg-node-bg)" stroke="var(--svg-node-border)"/>
+          <text x="10" y="115" font-size="11" font-weight="700" fill="var(--text)">Các cột quy cách &amp; Trọng lượng:</text>
+          
+          <text x="10" y="133" font-size="10" font-family="monospace" fill="#7c3aed">• kho_tam_rong_m</text>
+          <text x="135" y="133" font-size="9.5" fill="var(--text-muted)">(Rộng tấm, m)</text>
+          
+          <text x="10" y="151" font-size="10" font-family="monospace" fill="#7c3aed">• kho_tam_dai_m</text>
+          <text x="135" y="151" font-size="9.5" fill="var(--text-muted)">(Dài tấm, m)</text>
+          
+          <text x="10" y="169" font-size="10" font-family="monospace" fill="#7c3aed">• kho_cuon_rong_m</text>
+          <text x="135" y="169" font-size="9.5" fill="var(--text-muted)">(Rộng cuộn)</text>
+          
+          <text x="10" y="187" font-size="10" font-family="monospace" fill="#7c3aed">• kho_cuon_dai_m</text>
+          <text x="135" y="187" font-size="9.5" fill="var(--text-muted)">(Dài cuộn)</text>
+          
+          <text x="10" y="205" font-size="10" font-family="monospace" fill="#7c3aed">• dien_tich_m2</text>
+          <text x="135" y="205" font-size="9.5" fill="var(--text-muted)">(Diện tích m²)</text>
+          
+          <text x="10" y="225" font-size="10" font-family="monospace" fill="#7c3aed">• trong_luong_kg_m_dai</text>
+          <text x="10" y="243" font-size="10" font-family="monospace" fill="#7c3aed">• trong_luong_kg_m2</text>
+          <text x="10" y="261" font-size="10" font-family="monospace" fill="#7c3aed">• trong_luong_kg_tam</text>
+          <text x="10" y="279" font-size="10" font-family="monospace" fill="#7c3aed">• trong_luong_kg_cuon</text>
+
+          <text x="10" y="304" font-size="9.5" fill="var(--text-muted)">Đọc API tại:</text>
+          <text x="10" y="322" font-size="9.5" font-family="monospace" fill="#7c3aed">server.ts:8108-8123 (fetchMap)</text>
+
+          <!-- FK Note -->
+          <rect y="356" width="240" height="69" rx="8" fill="var(--warn-bg)" stroke="var(--warn-border)"/>
+          <text x="10" y="374" font-size="10" font-weight="700" fill="var(--warn)">LƯU Ý KHÓA NGOẠI (FK):</text>
+          <text x="10" y="391" font-size="9.5" fill="var(--text)">SQL khai báo FK đến san_pham,</text>
+          <text x="10" y="407" font-size="9.5" fill="var(--text)">nhưng DB thực tế không có FK constraint.</text>
+        </g>
+
+        <!-- CONTENT LANE 3: ĐƠN HÀNG (SNAPSHOT JSON) -->
+        <g transform="translate(585, 75)">
+          <!-- Merge function box -->
+          <rect width="245" height="96" rx="8" fill="var(--svg-node-bg)" stroke="var(--svg-node-border)"/>
+          <text x="10" y="19" font-size="11" font-weight="700" fill="#16a34a">HỢP NHẤT TẠI SERVER:</text>
+          <text x="10" y="35" font-size="9.5" font-family="monospace" fill="#0369a1">enrichOrderProductsWithConversionData</text>
+          <text x="10" y="51" font-size="9.5" fill="#16a34a" font-family="monospace">server.ts:8160-8220</text>
+          <text x="10" y="68" font-size="9.5" fill="var(--text)">Ghép Catalog MB/MN + Quy đổi</text>
+          <text x="10" y="84" font-size="9.5" fill="var(--text)">Giữ số nhập tay / định mức</text>
+
+          <!-- Snapshot JSON Storage -->
+          <rect y="108" width="245" height="236" rx="8" fill="var(--svg-node-bg)" stroke="var(--svg-node-border)"/>
+          <text x="10" y="127" font-size="11" font-weight="700" fill="#16a34a">Cột don_hang.san_pham (JSON):</text>
+          
+          <text x="10" y="146" font-size="10" font-family="monospace" fill="#16a34a">• kho</text>
+          <text x="95" y="146" font-size="9.5" fill="var(--text-muted)">(Khổ hạ / Khổ đặt)</text>
+          
+          <text x="10" y="164" font-size="10" font-family="monospace" fill="#16a34a">• dai_m</text>
+          <text x="95" y="164" font-size="9.5" fill="var(--text-muted)">(Mét dài khách đặt)</text>
+          
+          <text x="10" y="182" font-size="10" font-family="monospace" fill="#16a34a">• do_li</text>
+          <text x="95" y="182" font-size="9.5" fill="var(--text-muted)">(Độ li thực tế dòng)</text>
+          
+          <text x="10" y="200" font-size="10" font-family="monospace" fill="#16a34a">• tl_tam / tl_cuon</text>
+          <text x="125" y="200" font-size="9.5" fill="var(--text-muted)">(KG/tấm, cuộn)</text>
+          
+          <text x="10" y="218" font-size="10" font-family="monospace" fill="#16a34a">• tong_kg</text>
+          <text x="95" y="218" font-size="9.5" fill="var(--text-muted)">(Tổng KG dòng đơn)</text>
+          
+          <text x="10" y="236" font-size="10" font-family="monospace" fill="#16a34a">• ket_qua_quy_doi</text>
+          <text x="125" y="236" font-size="9.5" fill="var(--text-muted)">(Mảng mô tả quy đổi)</text>
+
+          <text x="10" y="256" font-size="10" font-weight="700" fill="var(--text)">Nguồn tính (nguon_quy_doi):</text>
+          <text x="15" y="273" font-size="9.5" font-family="monospace" fill="#b91c1c">"khach_hang_nhap_kg"</text>
+          <text x="15" y="289" font-size="9.5" font-family="monospace" fill="#d97706">"dinh_muc"</text>
+          <text x="15" y="305" font-size="9.5" font-family="monospace" fill="#0284c7">"he_thong_tinh"</text>
+
+          <text x="10" y="330" font-size="9.5" fill="var(--text-muted)">FE lưu trữ snapshot đầy đủ</text>
+
+          <!-- Snapshot Status -->
+          <rect y="356" width="245" height="69" rx="8" fill="var(--success-bg)" stroke="var(--success-border)"/>
+          <text x="10" y="374" font-size="10" font-weight="700" fill="var(--success)">ĐÓNG BĂNG ĐƠN HÀNG:</text>
+          <text x="10" y="391" font-size="9.5" fill="var(--text)">Kinh doanh chốt quy cách nào,</text>
+          <text x="10" y="407" font-size="9.5" fill="var(--text)">JSON lưu chính xác giá trị đó!</text>
+        </g>
+
+        <!-- CONTENT LANE 4: LỆNH SẢN XUẤT (SNAPSHOT TEXT/JSON) -->
+        <g transform="translate(870, 75)">
+          <!-- Transfer function box -->
+          <rect width="245" height="96" rx="8" fill="var(--svg-node-bg)" stroke="var(--svg-node-border)"/>
+          <text x="10" y="19" font-size="11" font-weight="700" fill="#d97706">HÀM SAO CHÉP LỆNH:</text>
+          <text x="10" y="35" font-size="9.5" font-family="monospace" fill="#0369a1">buildProductionOrderRecordFromOrder</text>
+          <text x="10" y="51" font-size="9.5" fill="#d97706" font-family="monospace">server.ts:8633-8673</text>
+          <text x="10" y="68" font-size="9.5" fill="var(--text)">Sao chép nguyên trạng selectedProduct</text>
+          <text x="10" y="84" font-size="9.5" fill="var(--text)">từ đơn hàng sang dòng Lệnh SX</text>
+
+          <!-- Snapshot Storage -->
+          <rect y="108" width="245" height="236" rx="8" fill="var(--svg-node-bg)" stroke="var(--svg-node-border)"/>
+          <text x="10" y="127" font-size="11" font-weight="700" fill="#d97706">Cột lenh_sx.san_pham (Text JSON):</text>
+          
+          <text x="10" y="146" font-size="10" font-family="monospace" fill="#d97706">• kho</text>
+          <text x="95" y="146" font-size="9.5" fill="var(--text-muted)">(Khổ hạ cần chạy)</text>
+          
+          <text x="10" y="164" font-size="10" font-family="monospace" fill="#d97706">• dai_m / quy_cach_m_dai</text>
+          <text x="10" y="182" font-size="10" font-family="monospace" fill="#d97706">• do_li</text>
+          <text x="95" y="182" font-size="9.5" fill="var(--text-muted)">(Độ li cần ép/chạy)</text>
+          
+          <text x="10" y="200" font-size="10" font-family="monospace" fill="#d97706">• tl_tam / tl_cuon</text>
+          <text x="125" y="200" font-size="9.5" fill="var(--text-muted)">(TL chuẩn chiếc)</text>
+          
+          <text x="10" y="218" font-size="10" font-family="monospace" fill="#d97706">• tong_kg</text>
+          <text x="95" y="218" font-size="9.5" fill="var(--text-muted)">(Tổng KG giao ca)</text>
+          
+          <text x="10" y="236" font-size="10" font-family="monospace" fill="#d97706">• sl_sx</text>
+          <text x="95" y="236" font-size="9.5" fill="var(--text-muted)">(Số lượng Bắc/Trung/Nam)</text>
+
+          <text x="10" y="258" font-size="10" font-weight="700" fill="var(--text)">Đặc tính lưu trữ Database:</text>
+          <text x="10" y="275" font-size="9.5" fill="var(--text)">Cột Text chứa chuỗi JSON</text>
+          <text x="10" y="291" font-size="9.5" fill="var(--text)">Không liên kết JOIN động danh mục</text>
+          <text x="10" y="307" font-size="9.5" fill="var(--text)">Bảo toàn 100% lịch sử nhà máy</text>
+
+          <text x="10" y="330" font-size="9.5" fill="var(--text-muted)">Xưởng in phôi theo snapshot này</text>
+
+          <!-- Golden Rule of Immutability -->
+          <rect y="356" width="245" height="69" rx="8" fill="var(--danger-bg)" stroke="var(--danger-border)"/>
+          <text x="10" y="374" font-size="10" font-weight="700" fill="var(--danger)">QUY TẮC BẤT DI BẤT DỊCH:</text>
+          <text x="10" y="391" font-size="9.5" font-weight="700" fill="var(--text)">Sửa danh mục sau ngày lập lệnh</text>
+          <text x="10" y="407" font-size="9.5" font-weight="700" fill="var(--danger)">KHÔNG BAO GIỜ làm đổi lệnh cũ!</text>
+        </g>
+
+        <!-- CONNECTING ARROWS & LABELS -->
+        <!-- Arrow 1 -> 3 (Catalog to Order) -->
+        <path d="M 265 170 C 310 170, 530 115, 575 115" fill="none" stroke="#0284c7" stroke-width="2" marker-end="url(#arrow)"/>
+        <rect x="360" y="125" width="130" height="20" rx="4" fill="var(--card)" stroke="#0284c7" stroke-width="1"/>
+        <text x="425" y="139" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#0284c7">server.ts:9915</text>
+
+        <!-- Arrow 2 -> 3 (QuyDoi to Order) -->
+        <path d="M 545 130 L 575 130" fill="none" stroke="#7c3aed" stroke-width="2.5" marker-end="url(#arrow-purple)"/>
+        <rect x="532" y="142" width="56" height="18" rx="4" fill="var(--card)" stroke="#7c3aed" stroke-width="1"/>
+        <text x="560" y="154" text-anchor="middle" font-size="9" font-family="monospace" fill="#7c3aed">8160</text>
+
+        <!-- Arrow 3 -> 4 (Order to Production Order) -->
+        <path d="M 830 130 L 860 130" fill="none" stroke="#d97706" stroke-width="2.5" marker-end="url(#arrow-amber)"/>
+        <rect x="822" y="142" width="76" height="18" rx="4" fill="var(--card)" stroke="#d97706" stroke-width="1"/>
+        <text x="860" y="154" text-anchor="middle" font-size="9" font-family="monospace" fill="#d97706">8633-8673</text>
+
+        <!-- Bottom Timeline / Arrow Bar -->
+        <g transform="translate(30, 495)">
+          <path d="M 10 15 L 1060 15" fill="none" stroke="var(--text-muted)" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <circle cx="120" cy="15" r="4" fill="#0284c7"/>
+          <circle cx="395" cy="15" r="4" fill="#7c3aed"/>
+          <circle cx="675" cy="15" r="4" fill="#16a34a"/>
+          <circle cx="960" cy="15" r="4" fill="#d97706"/>
+          <text x="540" y="10" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-muted)">TIẾN TRÌNH DỮ LIỆU: TỪ DANH MỤC BAN ĐẦU &rarr; CHỐT ĐƠN HÀNG &rarr; LỆNH XƯỞNG SẢN XUẤT</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <!-- PHẦN 2: THỨ TỰ ƯU TIÊN TÍNH TRỌNG LƯỢNG (KG PRIORITY HIERARCHY) -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge amber">2</span>
+      Thứ tự Ưu tiên Xác định Trọng lượng (Kg Priority Hierarchy)
+    </div>
+    <p>
+      Khi tạo hoặc cập nhật dòng Đơn hàng, hàm <code class="mono">enrichOrderProductsWithConversionData</code> (tại <code class="code-ref">server.ts:8201-8220</code>) 
+      và logic giao diện Frontend tại <code class="code-ref">src/features/don-hang/index.tsx:1261-1264</code> tuân thủ nghiêm ngặt <strong>3 cấp độ ưu tiên</strong> sau:
+    </p>
+
+    <div class="priority-list">
+      <!-- Cấp 1 -->
+      <div class="priority-item" style="border-left: 5px solid #b91c1c;">
+        <div class="priority-rank rank-1">1</div>
+        <div class="priority-content">
+          <div class="priority-name" style="color: #b91c1c;">ƯU TIÊN CAO NHẤT: Khách hàng / Kinh doanh nhập Tổng KG bằng tay</div>
+          <p class="priority-desc">
+            Khi người dùng chủ động điền vào ô <strong>Tổng KG</strong> trên lưới đơn hàng, hệ thống đánh dấu <code class="mono">nguon_quy_doi = 'khach_hang_nhap_kg'</code>.
+            Server bảo toàn nguyên vẹn số KG này và tính ngược lại: <code class="mono">TL_1_sp = tong_kg / so_luong</code>. Mọi công thức tự động khác bị vô hiệu hóa.
+          </p>
+        </div>
+        <span class="code-ref">server.ts:8205-8210</span>
+      </div>
+
+      <!-- Cấp 2 -->
+      <div class="priority-item" style="border-left: 5px solid #d97706;">
+        <div class="priority-rank rank-2">2</div>
+        <div class="priority-content">
+          <div class="priority-name" style="color: #d97706;">ƯU TIÊN TRUNG GIAN: Tính theo Định mức tự động (Đơn Cắt lẻ &amp; Miền Nam)</div>
+          <p class="priority-desc">
+            Áp dụng cho các sản phẩm tính theo định mức sóng hoặc định mức độ li (<code class="mono">nguon_quy_doi = 'dinh_muc'</code>). 
+            Frontend tính trọng lượng dựa trên định mức danh mục <code class="mono">dinh_muc_kg</code> hoặc <code class="mono">do_li_dm</code>; 
+            Server nhận diện và giữ đúng giá trị đã lưu, không tính đè lại theo danh mục chuẩn.
+          </p>
+        </div>
+        <span class="code-ref">server.ts:8176-8195, 8219</span>
+      </div>
+
+      <!-- Cấp 3 -->
+      <div class="priority-item" style="border-left: 5px solid #0284c7;">
+        <div class="priority-rank rank-3">3</div>
+        <div class="priority-content">
+          <div class="priority-name" style="color: #0284c7;">ƯU TIÊN MẶC ĐỊNH: Tính tự động theo tỷ lệ từ Bảng quy đổi (san_pham_quy_doi)</div>
+          <p class="priority-desc">
+            Khi không có số nhập tay hay định mức, hệ thống tự động suy ra từ bảng <code class="mono">san_pham_quy_doi</code> theo tỷ lệ hình học: 
+            <br/>• <strong>Tấm:</strong> <code class="mono">TL = (kho_hạ / kho_tam_rong_m) &times; (dài_đặt / kho_tam_dai_m) &times; trong_luong_kg_tam</code>
+            <br/>• <strong>Cuộn:</strong> Tính theo <code class="mono">trong_luong_kg_m_dai &times; dai_m</code> hoặc <code class="mono">trong_luong_kg_m2 &times; dien_tich</code>.
+          </p>
+        </div>
+        <span class="code-ref">server.ts:8117-8140</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHẦN 3: VÍ DỤ MINH HỌA HẠ KHỔ BẰNG HÌNH HỌC (WORKED EXAMPLE) -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge green">3</span>
+      Ví dụ Minh họa Trực quan: Tấm Đặc hạ khổ từ 2m xuống 1m
+    </div>
+    <p>
+      Minh họa hình học chữ nhật của sản phẩm <strong>Tấm Đặc</strong> trong toàn bộ chu trình từ Bảng quy đổi &rarr; Đơn hàng &rarr; Lệnh Sản Xuất:
+    </p>
+
+    <!-- HÌNH VẼ SVG MINH HỌA TẤM GỐC VÀ TẤM HẠ KHỔ -->
+    <div class="svg-box">
+      <svg viewBox="0 0 960 310" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+        <defs>
+          <pattern id="cutStripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="8" stroke="#fca5a5" stroke-width="2"/>
+          </pattern>
+          <marker id="ex-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="#16a34a"/>
+          </marker>
+        </defs>
+
+        <!-- 1. TẤM GỐC TẠI BẢNG QUY ĐỔI -->
+        <g transform="translate(30, 20)">
+          <text x="120" y="20" text-anchor="middle" font-size="14" font-weight="800" fill="#7c3aed">A. PHÔI GỐC (san_pham_quy_doi)</text>
+          
+          <!-- Phôi chữ nhật 2m x 6m (Scale: rộng 240px, dài/cao 180px) -->
+          <rect x="0" y="35" width="240" height="190" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+          
+          <!-- Kích thước -->
+          <line x1="0" y1="235" x2="240" y2="235" stroke="#7c3aed" stroke-width="1.5"/>
+          <text x="120" y="252" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3aed">Rộng gốc: kho_tam_rong_m = 2.0 m</text>
+          
+          <line x1="250" y1="35" x2="250" y2="225" stroke="#7c3aed" stroke-width="1.5"/>
+          <text x="260" y="135" font-size="12" font-weight="700" fill="#7c3aed" transform="rotate(90, 260, 135)">kho_tam_dai_m = 6.0 m</text>
+
+          <text x="120" y="115" text-anchor="middle" font-size="15" font-weight="800" fill="#6d28d9">TẤM ĐẶC GỐC</text>
+          <text x="120" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Diện tích: 12 m²</text>
+          <text x="120" y="160" text-anchor="middle" font-size="13" font-weight="800" fill="#b91c1c">Trọng lượng: 12.0 kg / tấm</text>
+          <text x="120" y="180" text-anchor="middle" font-size="11" fill="var(--text-muted)">(Định mức quy chuẩn: 1.0 kg/m²)</text>
+        </g>
+
+        <!-- MŨI TÊN CHUYỂN HÓA HẠ KHỔ -->
+        <g transform="translate(325, 115)">
+          <path d="M 0 20 L 70 20" fill="none" stroke="#0284c7" stroke-width="3" marker-end="url(#arrow)"/>
+          <text x="35" y="10" text-anchor="middle" font-size="11" font-weight="700" fill="#0284c7">Khách đặt hạ khổ</text>
+          <text x="35" y="38" text-anchor="middle" font-size="10" font-family="monospace" fill="#0284c7">kho: 2m &rarr; 1m</text>
+        </g>
+
+        <!-- 2. TẤM THÀNH PHẨM TRÊN ĐƠN HÀNG & LỆNH SX -->
+        <g transform="translate(425, 20)">
+          <text x="140" y="20" text-anchor="middle" font-size="14" font-weight="800" fill="#16a34a">B. THÀNH PHẨM (ĐƠN HÀNG &amp; LỆNH SX)</text>
+          
+          <!-- Nửa tấm giao cho khách (Rộng 1m = 120px) -->
+          <rect x="0" y="35" width="120" height="190" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          
+          <!-- Phần phôi cắt ra / dư (120px) -->
+          <rect x="120" y="35" width="120" height="190" rx="8" fill="url(#cutStripe)" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+          <!-- Kích thước tấm đặt -->
+          <line x1="0" y1="235" x2="120" y2="235" stroke="#16a34a" stroke-width="2"/>
+          <text x="60" y="252" text-anchor="middle" font-size="12" font-weight="700" fill="#16a34a">Khổ hạ: 1.0 m</text>
+
+          <line x1="120" y1="235" x2="240" y2="235" stroke="#f87171" stroke-width="1.5"/>
+          <text x="180" y="252" text-anchor="middle" font-size="11" fill="#b91c1c">Cắt phôi: 1.0 m</text>
+
+          <text x="60" y="115" text-anchor="middle" font-size="13" font-weight="800" fill="#15803d">TẤM ĐƠN HÀNG</text>
+          <text x="60" y="135" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Dài: 6.0 m</text>
+          <text x="60" y="155" text-anchor="middle" font-size="13" font-weight="800" fill="#15803d">TL: 6.0 kg/tấm</text>
+
+          <text x="180" y="125" text-anchor="middle" font-size="11" font-weight="700" fill="#b91c1c">Phần phôi</text>
+          <text x="180" y="145" text-anchor="middle" font-size="11" fill="#b91c1c">hạ khổ (6.0 kg)</text>
+        </g>
+
+        <!-- 3. BẢNG ĐỐI CHIẾU TRẠNG THÁI DỮ LIỆU -->
+        <g transform="translate(710, 35)">
+          <rect width="230" height="235" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+          <text x="115" y="25" text-anchor="middle" font-size="12" font-weight="800" fill="var(--text)">ĐỐI SOÁT DỮ LIỆU THỰC TẾ</text>
+          
+          <line x1="10" y1="36" x2="220" y2="36" stroke="var(--border)" stroke-width="1"/>
+
+          <text x="15" y="56" font-size="11" font-weight="700" fill="#7c3aed">1. san_pham_quy_doi:</text>
+          <text x="15" y="73" font-size="10.5" font-family="monospace" fill="var(--text)">trong_luong_kg_tam = 12.0</text>
+          <text x="15" y="88" font-size="10" fill="var(--text-muted)">(&rarr; GIỮ NGUYÊN 12 kg, không đổi)</text>
+
+          <text x="15" y="115" font-size="11" font-weight="700" fill="#16a34a">2. don_hang.san_pham:</text>
+          <text x="15" y="132" font-size="10.5" font-family="monospace" fill="var(--text)">kho = 1.0 | dai_m = 6.0</text>
+          <text x="15" y="148" font-size="10.5" font-family="monospace" fill="#16a34a">tl_tam = 6.0 kg/tấm</text>
+          <text x="15" y="163" font-size="10" fill="var(--text-muted)">(&rarr; Snapshot dòng đơn: 6 kg)</text>
+
+          <text x="15" y="190" font-size="11" font-weight="700" fill="#d97706">3. lenh_sx.san_pham:</text>
+          <text x="15" y="207" font-size="10.5" font-family="monospace" fill="var(--text)">kho = 1.0 | tl_tam = 6.0</text>
+          <text x="15" y="222" font-size="10" font-weight="700" fill="#d97706">(&rarr; Sao chép 6 kg sang lệnh SX)</text>
+        </g>
+      </svg>
+    </div>
+
+    <!-- CHI TIẾT BÀI TOÁN SỐ LIỆU -->
+    <div class="example-grid">
+      <div class="example-box">
+        <h4><span style="color: #7c3aed;">●</span> Thông số gốc trong Bảng Quy Đổi</h4>
+        <div class="stat-row">
+          <span class="stat-label">Sản phẩm:</span>
+          <span class="stat-value">Tấm Đặc tiêu chuẩn</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Khổ rộng gốc (<code class="mono">kho_tam_rong_m</code>):</span>
+          <span class="stat-value">2.0 m</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Chiều dài gốc (<code class="mono">kho_tam_dai_m</code>):</span>
+          <span class="stat-value">6.0 m</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Diện tích tấm gốc (<code class="mono">dien_tich_m2</code>):</span>
+          <span class="stat-value">2.0 &times; 6.0 = 12.0 m²</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Trọng lượng gốc (<code class="mono">trong_luong_kg_tam</code>):</span>
+          <span class="stat-value" style="color: #7c3aed;">12.0 kg / tấm</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Trọng lượng riêng (<code class="mono">trong_luong_kg_m2</code>):</span>
+          <span class="stat-value">1.0 kg / m²</span>
+        </div>
+      </div>
+
+      <div class="example-box">
+        <h4><span style="color: #16a34a;">●</span> Kết quả Snapshot trên Đơn hàng &amp; Lệnh SX</h4>
+        <div class="stat-row">
+          <span class="stat-label">Khách đặt hạ khổ rộng (<code class="mono">kho</code>):</span>
+          <span class="stat-value" style="color: #0284c7;">1.0 m (hạ 50%)</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Chiều dài đặt (<code class="mono">dai_m</code>):</span>
+          <span class="stat-value">6.0 m (giữ nguyên)</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Công thức tính TL/tấm:</span>
+          <span class="stat-value">12.0 &times; (1.0 / 2.0) &times; (6.0 / 6.0)</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">TL/tấm Đơn hàng (<code class="mono">tl_tam</code>):</span>
+          <span class="stat-value" style="color: #16a34a;">6.0 kg / tấm</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Trạng thái Bảng quy đổi:</span>
+          <span class="stat-value" style="color: #7c3aed;">Vẫn giữ 12.0 kg (Không đổi)</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Lệnh SX nhận bàn giao (<code class="mono">lenh_sx</code>):</span>
+          <span class="stat-value" style="color: #d97706;">Copy đúng 6.0 kg / tấm</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHẦN 4: TRA CỨU CODE & FILE THAM CHIẾU -->
+  <div class="section-card">
+    <div class="section-title">
+      <span class="step-badge purple">4</span>
+      Bảng Đối chiếu Tệp mã nguồn &amp; Dòng mã xử lý (Code Reference)
+    </div>
+    <p>Tất cả các vị trí xử lý cốt lõi trong codebase liên quan đến luồng kích thước và khối lượng:</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;">Nghiệp vụ / Chức năng</th>
+          <th style="width: 30%;">Tệp mã nguồn</th>
+          <th style="width: 16%;">Dòng code</th>
+          <th style="width: 30%;">Nội dung xử lý chính</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Phân vùng Miền sản phẩm</strong></td>
+          <td><code class="mono">src/utils/orderScope.ts</code></td>
+          <td><span class="code-ref">dòng 14–20</span></td>
+          <td>Hàm <code class="mono">orderProductTablesForRegion</code>: điều hướng đọc bảng <code class="mono">san_pham_mb</code> hoặc <code class="mono">san_pham_mn</code> theo miền đơn.</td>
+        </tr>
+        <tr>
+          <td><strong>API đọc danh mục theo miền</strong></td>
+          <td><code class="mono">server.ts</code></td>
+          <td><span class="code-ref">dòng ~9915–9935</span></td>
+          <td>Phân trang PostgREST (1000 dòng/trang), gộp danh mục theo id và gán nhãn miền.</td>
+        </tr>
+        <tr>
+          <td><strong>Migration loại bỏ cột cũ</strong></td>
+          <td><code class="mono">supabase-san-pham-kho-cuon-trong-luong.sql</code></td>
+          <td><span class="code-ref">dòng 4–10</span></td>
+          <td>Lệnh <code class="mono">DROP COLUMN</code> loại bỏ các cột <code class="mono">tong_trong_luong</code>, <code class="mono">kho_cuon</code>, v.v. khỏi bảng <code class="mono">san_pham</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Migration bảng quy đổi</strong></td>
+          <td><code class="mono">supabase-san-pham-quy-doi.sql</code></td>
+          <td><span class="code-ref">dòng 2–27</span></td>
+          <td>Tạo bảng <code class="mono">san_pham_quy_doi</code> lưu W, L, m², kg/m dài, kg/m², kg/tấm, kg/cuộn (liên kết <code class="mono">san_pham_id</code>).</td>
+        </tr>
+        <tr>
+          <td><strong>Truy vấn bảng quy đổi</strong></td>
+          <td><code class="mono">server.ts</code></td>
+          <td><span class="code-ref">dòng 8108–8123</span></td>
+          <td>Hàm <code class="mono">fetchConversionMapBySanPhamIds</code> nạp Map dữ liệu quy đổi từ Postgres theo danh sách ID sản phẩm.</td>
+        </tr>
+        <tr>
+          <td><strong>Hợp nhất Snapshot Đơn hàng</strong></td>
+          <td><code class="mono">server.ts</code></td>
+          <td><span class="code-ref">dòng 8160–8220</span></td>
+          <td>Hàm <code class="mono">enrichOrderProductsWithConversionData</code> gộp thông số danh mục + quy đổi, xử lý ưu tiên nhập tay / định mức và đóng gói snapshot JSON.</td>
+        </tr>
+        <tr>
+          <td><strong>Sao chép Snapshot sang Lệnh SX</strong></td>
+          <td><code class="mono">server.ts</code></td>
+          <td><span class="code-ref">dòng 8633–8673</span></td>
+          <td>Hàm <code class="mono">buildProductionOrderRecordFromOrder</code> copy nguyên khối dữ liệu <code class="mono">selectedProduct</code> vào mảng JSON trong cột <code class="mono">lenh_sx.san_pham</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- FOOTER -->
+  <div class="footer">
+    Tài liệu kỹ thuật kiến trúc luồng dữ liệu · Hệ thống ERP Nhựa Việt Nhật Phú Thọ<br/>
+    Tệp tự chứa duy nhất: <code>docs/so-do-nguon-kich-thuoc-khoi-luong.html</code> · Không phụ thuộc thư viện ngoài · Hỗ trợ Light / Dark &amp; Thiết bị di động
+  </div>
+
+</div>
+
+<!-- THEME TOGGLE SCRIPT -->
+<script>
+  function toggleTheme() {
+    const html = document.documentElement;
+    const currentTheme = html.getAttribute('data-theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    
+    if (!currentTheme) {
+      html.setAttribute('data-theme', prefersDark ? 'light' : 'dark');
+    } else if (currentTheme === 'dark') {
+      html.setAttribute('data-theme', 'light');
+    } else {
+      html.setAttribute('data-theme', 'dark');
+    }
+  }
+</script>
+</body>
+</html>

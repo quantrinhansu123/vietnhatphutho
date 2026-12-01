@@ -80,8 +80,8 @@ function splitNgay(ngay: string) {
   return { d: m[3], m: m[2], y: m[1] };
 }
 
-function padRows<T>(rows: T[], count: number): (T | null)[] {
-  const out: (T | null)[] = [...rows];
+function padRows<T>(rows: T[] | null | undefined, count: number): (T | null)[] {
+  const out: (T | null)[] = Array.isArray(rows) ? [...rows] : [];
   while (out.length < count) out.push(null);
   return out;
 }
@@ -115,8 +115,8 @@ export function buildSoTronSlipHtml(input: SoTronPrintInput) {
     (_, i) => `<th style="width:${lanWidth}%">L${i + 1}</th>`
   ).join('');
 
-  const spTotalSl = input.sp.reduce((s, r) => s + num(r.so_luong), 0);
-  const spTotalTl = input.sp.reduce((s, r) => s + num(r.trong_luong), 0);
+  const spTotalSl = (input.sp || []).reduce((s, r) => s + num(r.so_luong), 0);
+  const spTotalTl = (input.sp || []).reduce((s, r) => s + num(r.trong_luong), 0);
   const spRows = padRows(input.sp, SP_PAD_ROWS)
     .map(
       row => `<tr>
@@ -129,7 +129,7 @@ export function buildSoTronSlipHtml(input: SoTronPrintInput) {
     )
     .join('');
 
-  const loiTotal = input.loi.reduce((s, r) => s + num(r.so_luong), 0);
+  const loiTotal = (input.loi || []).reduce((s, r) => s + num(r.so_luong), 0);
   const loiRows = padRows(input.loi, LOI_PAD_ROWS)
     .map(
       (row, i) => `<tr>

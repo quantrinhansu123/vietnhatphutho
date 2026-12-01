@@ -86,6 +86,10 @@ Danh sách chỉ hiển thị `Thành phẩm`; mỗi sản phẩm là nhóm dòn
 - File mẫu cũ kiểu Tên NVL/Loại/Giá trị → báo lỗi hướng dẫn dùng mẫu danh mục
 - Định mức NVL riêng: **Mẫu định mức NVL** / **Nhập định mức NVL**
 
+### Tìm kiếm tên/mã sản phẩm
+
+Bộ chuẩn hóa chung: `src/utils/searchNormalize.ts` (test: `tests/unit/searchNormalize.test.ts`). Dùng ở `SearchableSelect` (`src/components/shared/`, mọi ô chọn SP/AMIS) và ô tìm danh sách `/san-pham` (`filteredProducts`). Fold NFKC + bỏ dấu + `đ`; `2,5`=`2.5`=`2.50`; `2.5li`=`2.5 ly`=`2.5mm`=`li 2.5`; `250cm`=`2.5m`; `2m4`=`2.4m`; số so theo GIÁ TRỊ (không so chuỗi con: `2` không khớp `12.5`), đơn vị khác loại không khớp (`2.5li` ≠ `2.5m`); số có 0 đầu (`01`) là phần mã. Chế độ gần đúng (sai 1 ký tự chữ ≥ 5 ký tự) chỉ chạy khi chế độ chặt trả 0 kết quả; số không bao giờ được nới. Dấu phẩy kẹp giữa 2 chữ số là thập phân, không tách từ khóa.
+
 ## Không đọc
 
 Các file feature ở trên — không mở `App.monolith.backup.tsx` trừ khi cần tham chiếu lịch sử.

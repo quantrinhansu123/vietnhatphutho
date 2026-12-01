@@ -124,8 +124,45 @@ import {
   RowActionsMenu
 } from '../../components/shared/table';
 import { showAppToast } from '../../lib/appToast';
+import { VnCalendarPicker } from '../so-che-do-may';
+import { isIsoDate } from '../../utils/isoDate';
 import { OrderProductCreateModal, fetchProductSnapshot, type ProductSnapshot } from './OrderProductCreateModal';
 import type { ProductFormState } from '../san-pham';
+
+/** Ngày local dạng YYYY-MM-DD; offsetDays = ± so với hôm nay. */
+function localIsoDate(offsetDays = 0): string {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function defaultOrderListDateRange() {
+  return { from: localIsoDate(-2), to: localIsoDate(2) };
+}
+
+/** Ngày dùng để lọc danh sách đơn (ưu tiên ngày đơn, rồi ngày tạo). */
+function orderListDateIso(order: OrderRow): string {
+  const candidates = [order.orderDate, order.createdAt];
+  for (const raw of candidates) {
+    const value = String(raw || '').trim();
+    if (!value) continue;
+    const direct = value.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (direct && isIsoDate(direct[1])) return direct[1];
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) {
+      const y = parsed.getFullYear();
+      const m = String(parsed.getMonth() + 1).padStart(2, '0');
+      const day = String(parsed.getDate()).padStart(2, '0');
+      const iso = `${y}-${m}-${day}`;
+      if (isIsoDate(iso)) return iso;
+    }
+  }
+  return '';
+}
 
 export type { OrderProductLine, OrderRow };
 
@@ -1463,7 +1500,11 @@ export function orderToForm(order: OrderRow): OrderFormState {
   };
 }
 
-export function OrdersPanel({ onBack }: { onBack: () => void }) {
+export function OrdersPanel({
+  onBack
+}: {
+  onBack: () => void;
+}) {
   const { canCreate, canEdit, canDelete } = useTabAccess('orders');
   const { canCreate: canCreateProduct } = useTabAccess('products');
   const { canView, isAdmin } = useAccessControl();
@@ -1480,6 +1521,8 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [searchText, setSearchText] = useState('');
   const [selectedType, setSelectedType] = useState('all');
+  const [dateFrom, setDateFrom] = useState(() => defaultOrderListDateRange().from);
+  const [dateTo, setDateTo] = useState(() => defaultOrderListDateRange().to);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState('');
   const [formMode, setFormMode] = useState<'add' | 'edit' | null>(null);
@@ -1713,6 +1756,9 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
     setSelectedProductLineKey(null);
     setDragProductIndex(null);
   };
+
+  /** Giữ chữ ký cũ của các ô form; bàn giao ĐH dùng mock riêng, không khoanh form thật. */
+  const wrapGuide = (_target: string, children: React.ReactNode, _className = '') => children;
 
   /**
    * Đơn miền nam lưu trước đây tự gắn màng mặc định SUN PC. Mở để sửa: sản phẩm không có màng trong danh mục
@@ -2712,19 +2758,31 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
         `${order.orderCode} ${order.orderType} ${order.status} ${order.staffName} ${order.customer} ${formatOrderProductsSummary(getOrderProductLines(order))} ${order.note} ${getOrderProductLines(order).map(line => line.note).join(' ')}`
           .toLowerCase()
           .includes(normalizedSearch);
-      return matchesType && matchesSearch;
+      const orderIso = orderListDateIso(order);
+      const matchesDate =
+        (!dateFrom || (orderIso && orderIso >= dateFrom)) &&
+        (!dateTo || (orderIso && orderIso <= dateTo));
+      return matchesType && matchesSearch && matchesDate;
     });
-  }, [visibleOrders, normalizedSearch, selectedType]);
+  }, [visibleOrders, normalizedSearch, selectedType, dateFrom, dateTo]);
 
-  const hasActiveFilters = selectedType !== 'all' || Boolean(searchText);
+  const defaultDates = defaultOrderListDateRange();
+  const hasActiveFilters =
+    selectedType !== 'all' ||
+    Boolean(searchText) ||
+    dateFrom !== defaultDates.from ||
+    dateTo !== defaultDates.to;
 
   const resetFilters = () => {
+    const next = defaultOrderListDateRange();
     setSelectedType('all');
     setSearchText('');
+    setDateFrom(next.from);
+    setDateTo(next.to);
   };
 
-  const customerCount = new Set(visibleOrders.map(order => order.customer).filter(customer => customer && customer !== '-')).size;
-  const totalQuantity = visibleOrders.reduce((sum, order) => {
+  const customerCount = new Set(filteredOrders.map(order => order.customer).filter(customer => customer && customer !== '-')).size;
+  const totalQuantity = filteredOrders.reduce((sum, order) => {
     const value = Number(order.quantity);
     return Number.isFinite(value) ? sum + value : sum;
   }, 0);
@@ -2773,11 +2831,12 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
         placeholder="0"
       />
     );
-    return withLabel ? (
+    const cell = withLabel ? (
       <OrderLineField label="SL lệnh SX">{input}</OrderLineField>
     ) : (
       <div className="col-span-1 min-w-0">{input}</div>
     );
+    return wrapGuide('sl-lenh-sx', cell);
   };
 
   const renderProductLineShell = (
@@ -2866,121 +2925,163 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
               </div>
             )}
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-7 sm:p-5">
-              {/* Dòng 1: thông tin đơn gọn */}
-              <label className="space-y-1">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã đơn *</span>
-                <input
-                  value={orderForm.orderCode}
-                  onChange={e => setOrderForm(prev => ({ ...prev, orderCode: e.target.value }))}
-                  readOnly={formMode === 'add'}
-                  className={orderFieldClass}
-                  placeholder="DH001"
-                  title={formMode === 'add' ? 'Mã tự tăng theo thứ tự DH001, DH002…' : undefined}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày tạo *</span>
-                <input
-                  type="date"
-                  value={orderForm.createdAt}
-                  onChange={e => setOrderForm(prev => ({ ...prev, createdAt: e.target.value }))}
-                  className={orderFieldClass}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày giao hàng</span>
-                <input type="date" value={orderForm.deliveryDate} onChange={e => setOrderForm(prev => ({ ...prev, deliveryDate: e.target.value }))} className={orderFieldClass} />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Loại đơn</span>
-                <SearchableSelect
-                  value={orderForm.orderType}
-                  onChange={changeOrderType}
-                  options={orderTypeOptionsForRegion('', canSeeProductionOrder)}
-                  placeholder="Chọn loại đơn"
-                  getLabel={item => String(item)}
-                  getValue={item => String(item)}
-                  allowEmpty={false}
-                  comboboxMode
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Miền *</span>
-                <SearchableSelect
-                  value={formRegion}
-                  onChange={changeOrderRegion}
-                  options={[...ORDER_REGION_OPTIONS]}
-                  placeholder="Chọn miền"
-                  getLabel={item => String(item)}
-                  getValue={item => String(item)}
-                  allowEmpty={false}
-                  comboboxMode
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Trạng thái</span>
-                <SearchableSelect
-                  value={orderForm.status}
-                  onChange={status => setOrderForm(prev => ({ ...prev, status }))}
-                  options={[...ORDER_STATUS_OPTIONS]}
-                  placeholder="Gõ để tìm trạng thái"
-                  getLabel={item => String(item)}
-                  getValue={item => String(item)}
-                  allowEmpty={false}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Nhân viên</span>
-                <SearchableSelect
-                  value={orderForm.staffName}
-                  onChange={staffName => setOrderForm(prev => ({ ...prev, staffName }))}
-                  options={staffOptions}
-                  placeholder="Tìm nhân viên Phòng Kinh Doanh"
-                  isLoading={isLoadingLookups}
-                  getValue={item => (item as StaffOption).name}
-                  getLabel={item => (item as StaffOption).name}
-                  getSearchText={item => {
-                    const staff = item as StaffOption;
-                    return `${staff.name}`;
-                  }}
-                  inputClassName={orderFieldClass}
-                  allowCustomValue={false}
-                />
-              </label>
-              {/* Dòng 2: khách hàng + ghi chú */}
-              <label className="space-y-1 sm:col-span-2 xl:col-span-3">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Khách hàng *</span>
-                <Select2
-                  value={orderForm.customer}
-                  disabled={isLoadingLookups}
-                  onValueChange={customer => setOrderForm(prev => ({ ...prev, customer }))}
-                  select2Options={customerSelect2Options}
-                  refreshKey={customerSelect2RefreshKey}
-                  dropdownParent={orderFormOverlayEl}
-                  className={orderFieldClass}
-                >
-                  <option value="">
-                    {isLoadingLookups ? 'Đang tải khách hàng...' : 'Gõ để tìm khách hàng'}
-                  </option>
-                  {orderForm.customer &&
-                  !customerOptions.some(customer => customer.name === orderForm.customer) ? (
-                    <option value={orderForm.customer}>{orderForm.customer}</option>
-                  ) : null}
-                  {customerOptions.map(customer => (
-                    <option key={customer.id || customer.code || customer.name} value={customer.name}>
-                      {customer.code ? `${customer.code} · ${customer.name}` : customer.name}
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 px-3 py-2 sm:grid-cols-4 xl:grid-cols-7">
+              {/* Header đơn: nhãn nhỏ + ô thấp */}
+              {wrapGuide(
+                'ma-don',
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Mã đơn *</span>
+                  <input
+                    value={orderForm.orderCode}
+                    onChange={e => setOrderForm(prev => ({ ...prev, orderCode: e.target.value }))}
+                    readOnly={formMode === 'add'}
+                    className={`${orderFieldClass} h-9 px-2.5`}
+                    placeholder="DH001"
+                    title={formMode === 'add' ? 'Mã tự tăng theo thứ tự DH001, DH002…' : undefined}
+                  />
+                </label>
+              )}
+              {wrapGuide(
+                'ngay',
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Ngày tạo *</span>
+                  <VnCalendarPicker
+                    value={orderForm.createdAt}
+                    onChange={createdAt => setOrderForm(prev => ({ ...prev, createdAt }))}
+                    compact
+                    triggerClassName={`${orderFieldClass} h-9 px-2.5`}
+                  />
+                </label>
+              )}
+              {wrapGuide(
+                'ngay',
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Ngày giao</span>
+                  <VnCalendarPicker
+                    value={orderForm.deliveryDate}
+                    onChange={deliveryDate => setOrderForm(prev => ({ ...prev, deliveryDate }))}
+                    compact
+                    triggerClassName={`${orderFieldClass} h-9 px-2.5`}
+                  />
+                </label>
+              )}
+              {wrapGuide(
+                'mien-loai',
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Loại đơn</span>
+                  <SearchableSelect
+                    value={orderForm.orderType}
+                    onChange={changeOrderType}
+                    options={orderTypeOptionsForRegion('', canSeeProductionOrder)}
+                    placeholder="Chọn loại đơn"
+                    getLabel={item => String(item)}
+                    getValue={item => String(item)}
+                    allowEmpty={false}
+                    comboboxMode
+                    inputClassName={`${orderFieldClass} h-9 px-2.5`}
+                  />
+                </label>
+              )}
+              {wrapGuide(
+                'mien-loai',
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Miền *</span>
+                  <SearchableSelect
+                    value={formRegion}
+                    onChange={changeOrderRegion}
+                    options={[...ORDER_REGION_OPTIONS]}
+                    placeholder="Chọn miền"
+                    getLabel={item => String(item)}
+                    getValue={item => String(item)}
+                    allowEmpty={false}
+                    comboboxMode
+                    inputClassName={`${orderFieldClass} h-9 px-2.5`}
+                  />
+                </label>
+              )}
+              {wrapGuide(
+                'trang-thai-nv',
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Trạng thái</span>
+                  <SearchableSelect
+                    value={orderForm.status}
+                    onChange={status => setOrderForm(prev => ({ ...prev, status }))}
+                    options={[...ORDER_STATUS_OPTIONS]}
+                    placeholder="Trạng thái"
+                    getLabel={item => String(item)}
+                    getValue={item => String(item)}
+                    allowEmpty={false}
+                    inputClassName={`${orderFieldClass} h-9 px-2.5`}
+                  />
+                </label>
+              )}
+              {wrapGuide(
+                'trang-thai-nv',
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Nhân viên</span>
+                  <SearchableSelect
+                    value={orderForm.staffName}
+                    onChange={staffName => setOrderForm(prev => ({ ...prev, staffName }))}
+                    options={staffOptions}
+                    placeholder="NV Kinh doanh"
+                    isLoading={isLoadingLookups}
+                    getValue={item => (item as StaffOption).name}
+                    getLabel={item => (item as StaffOption).name}
+                    getSearchText={item => {
+                      const staff = item as StaffOption;
+                      return `${staff.name}`;
+                    }}
+                    inputClassName={`${orderFieldClass} h-9 px-2.5 font-bold`}
+                    allowCustomValue={false}
+                  />
+                </label>
+              )}
+              {wrapGuide(
+                'khach-hang',
+                <label className="min-w-0 col-span-2 sm:col-span-2 xl:col-span-3">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Khách hàng *</span>
+                  <Select2
+                    value={orderForm.customer}
+                    disabled={isLoadingLookups}
+                    onValueChange={customer => setOrderForm(prev => ({ ...prev, customer }))}
+                    select2Options={customerSelect2Options}
+                    refreshKey={customerSelect2RefreshKey}
+                    dropdownParent={orderFormOverlayEl}
+                    className={`${orderFieldClass} h-9 px-2.5`}
+                  >
+                    <option value="">
+                      {isLoadingLookups ? 'Đang tải…' : 'Gõ tìm khách hàng'}
                     </option>
-                  ))}
-                </Select2>
-              </label>
+                    {orderForm.customer &&
+                    !customerOptions.some(customer => customer.name === orderForm.customer) ? (
+                      <option value={orderForm.customer}>{orderForm.customer}</option>
+                    ) : null}
+                    {customerOptions.map(customer => (
+                      <option key={customer.id || customer.code || customer.name} value={customer.name}>
+                        {customer.code ? `${customer.code} · ${customer.name}` : customer.name}
+                      </option>
+                    ))}
+                  </Select2>
+                </label>
+              )}
 
-              <label className="space-y-1 sm:col-span-2 xl:col-span-4">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú đơn hàng</span>
-                <textarea value={orderForm.note} onChange={e => setOrderForm(prev => ({ ...prev, note: e.target.value }))} className={`${orderFieldClass} min-h-11 py-2`} placeholder="Nhập ghi chú đơn hàng" />
-              </label>
+              {wrapGuide(
+                'ghi-chu',
+                <label className="min-w-0 col-span-2 sm:col-span-2 xl:col-span-4">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Ghi chú</span>
+                  <textarea
+                    rows={1}
+                    value={orderForm.note}
+                    onChange={e => setOrderForm(prev => ({ ...prev, note: e.target.value }))}
+                    className={`${orderFieldClass} h-9 min-h-9 resize-y px-2.5 py-1.5 leading-5`}
+                    placeholder="Ghi chú đơn hàng"
+                  />
+                </label>
+              )}
 
-              <div className="col-span-1 min-w-0 sm:col-span-2 xl:col-span-7">
+              <div className="col-span-2 min-w-0 sm:col-span-4 xl:col-span-7">
+              {wrapGuide(
+                'dong-sp',
               <div className="max-h-[65vh] overflow-auto">
               <div className={isFormRegionQtyOrder ? ORDER_PRODUCTION_TABLE_MIN_WIDTH : isFormSouthOrder ? ORDER_MIEN_NAM_TABLE_MIN_WIDTH : isFormCutLikeOrder ? ORDER_SOUTH_TABLE_MIN_WIDTH : ORDER_PRODUCT_TABLE_MIN_WIDTH}>
               <RepeatableLinesBlock
@@ -3517,53 +3618,68 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
                       </OrderLineField>
                       {isFormRegionQtyOrder ? (
                         <>
-                          <OrderLineField label="Bắc">
-                            <OrderNumberInput
-                              value={line.slBac ?? ''}
-                              onChange={e => updateConversionProductLine(line.key, { slBac: e.target.value })}
-                              className={`${orderFieldClass} bg-white text-right`}
-                              placeholder="0"
-                              title="SL Bắc"
-                            />
-                          </OrderLineField>
-                          <OrderLineField label="Trung">
-                            <OrderNumberInput
-                              value={line.slTrung ?? ''}
-                              onChange={e => updateConversionProductLine(line.key, { slTrung: e.target.value })}
-                              className={`${orderFieldClass} bg-white text-right`}
-                              placeholder="0"
-                              title="SL Trung"
-                            />
-                          </OrderLineField>
-                          <OrderLineField label="Nam">
-                            <OrderNumberInput
-                              value={line.slNam ?? ''}
-                              onChange={e => updateConversionProductLine(line.key, { slNam: e.target.value })}
-                              className={`${orderFieldClass} bg-white text-right`}
-                              placeholder="0"
-                              title="SL Nam"
-                            />
-                          </OrderLineField>
-                          <OrderLineField label="SL (tổng)" required>
-                            <input
-                              type="text"
-                              value={regionQtyTotal !== null ? formatNumber(regionQtyTotal, 3) : ''}
-                              readOnly
-                              title="SL tổng = Bắc + Trung + Nam. Nhập ít nhất một ô Bắc, Trung hoặc Nam."
-                              className={`${orderFieldClass} bg-zinc-50 text-right font-black`}
-                              placeholder="Tự tính"
-                            />
-                          </OrderLineField>
+                          {wrapGuide(
+                            'sl-vung',
+                            <OrderLineField label="Bắc">
+                              <OrderNumberInput
+                                value={line.slBac ?? ''}
+                                onChange={e => updateConversionProductLine(line.key, { slBac: e.target.value })}
+                                className={`${orderFieldClass} bg-white text-right`}
+                                placeholder="0"
+                                title="SL Bắc"
+                              />
+                            </OrderLineField>
+                          )}
+                          {wrapGuide(
+                            'sl-vung',
+                            <OrderLineField label="Trung">
+                              <OrderNumberInput
+                                value={line.slTrung ?? ''}
+                                onChange={e => updateConversionProductLine(line.key, { slTrung: e.target.value })}
+                                className={`${orderFieldClass} bg-white text-right`}
+                                placeholder="0"
+                                title="SL Trung"
+                              />
+                            </OrderLineField>
+                          )}
+                          {wrapGuide(
+                            'sl-vung',
+                            <OrderLineField label="Nam">
+                              <OrderNumberInput
+                                value={line.slNam ?? ''}
+                                onChange={e => updateConversionProductLine(line.key, { slNam: e.target.value })}
+                                className={`${orderFieldClass} bg-white text-right`}
+                                placeholder="0"
+                                title="SL Nam"
+                              />
+                            </OrderLineField>
+                          )}
+                          {wrapGuide(
+                            'sl-vung',
+                            <OrderLineField label="SL (tổng)" required>
+                              <input
+                                type="text"
+                                value={regionQtyTotal !== null ? formatNumber(regionQtyTotal, 3) : ''}
+                                readOnly
+                                title="SL tổng = Bắc + Trung + Nam. Nhập ít nhất một ô Bắc, Trung hoặc Nam."
+                                className={`${orderFieldClass} bg-zinc-50 text-right font-black`}
+                                placeholder="Tự tính"
+                              />
+                            </OrderLineField>
+                          )}
                         </>
                       ) : (
-                        <OrderLineField label="SL" required>
-                          <OrderNumberInput
-                            value={line.quantity}
-                            onChange={e => updateConversionProductLine(line.key, { quantity: e.target.value })}
-                            className={`${orderFieldClass} bg-white`}
-                            placeholder="0"
-                          />
-                        </OrderLineField>
+                        wrapGuide(
+                          'sl-vung',
+                          <OrderLineField label="SL" required>
+                            <OrderNumberInput
+                              value={line.quantity}
+                              onChange={e => updateConversionProductLine(line.key, { quantity: e.target.value })}
+                              className={`${orderFieldClass} bg-white`}
+                              placeholder="0"
+                            />
+                          </OrderLineField>
+                        )
                       )}
                       <OrderLineField label="Trọng lượng 1 SP">
                         <input
@@ -3581,66 +3697,79 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
                           placeholder="—"
                         />
                       </OrderLineField>
-                      <OrderLineField label="KG (nhập)">
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={line.manualTongKg
-                            ? String(line.tongKg ?? '')
-                            : kgValue !== null && Number.isFinite(kgValue)
-                              ? formatNumber(truncateTo4Decimals(kgValue), 4)
-                              : ''}
-                          onChange={e => updateProductLine(line.key, {
-                            tongKg: e.target.value,
-                            manualTongKg: e.target.value.trim() !== '',
-                            manualFromSaved: false,
-                            shouldRecalculateConversion: true
-                          })}
-                          onBlur={e => {
-                            const next = orderDuplicateDecimalText(e.target.value);
-                            if (next === e.target.value) return;
-                            updateProductLine(line.key, {
-                              tongKg: next,
-                              manualTongKg: next.trim() !== '',
+                      {wrapGuide(
+                        'kg',
+                        <OrderLineField label="KG (nhập)">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={line.manualTongKg
+                              ? String(line.tongKg ?? '')
+                              : kgValue !== null && Number.isFinite(kgValue)
+                                ? formatNumber(truncateTo4Decimals(kgValue), 4)
+                                : ''}
+                            onChange={e => updateProductLine(line.key, {
+                              tongKg: e.target.value,
+                              manualTongKg: e.target.value.trim() !== '',
                               manualFromSaved: false,
                               shouldRecalculateConversion: true
-                            });
-                          }}
-                          title={line.manualTongKg
-                            ? `KG do khách hàng nhập${isCuonProduct(effectiveUnit) ? '; dùng để tính TL/cuộn' : isTamProduct(effectiveUnit) ? '; dùng để tính TL/tấm' : ''}`
-                            : 'Có thể nhập KG của khách hàng để ưu tiên giá trị thực tế'}
-                          placeholder="Nhập KG"
-                          className="h-12 w-full rounded-lg border border-zinc-200 px-3 text-sm leading-6 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10 bg-white"
-                        />
-                      </OrderLineField>
-                      <OrderLineField label="M2">
-                        <input
-                          type="text"
-                          value={m2Value !== null ? formatNumber(m2Value, 3) : ''}
-                          readOnly
-                          className="h-12 w-full rounded-lg border border-zinc-200 px-3 text-sm leading-6 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10 bg-white"
-                        />
-                      </OrderLineField>
-                      <OrderLineField label="M dài">
-                        <input
-                          type="text"
-                          value={mdaiValue !== null ? formatNumber(mdaiValue, 3) : ''}
-                          readOnly
-                          className="h-12 w-full rounded-lg border border-zinc-200 px-3 text-sm leading-6 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10 bg-white"
-                        />
-                      </OrderLineField>
+                            })}
+                            onBlur={e => {
+                              const next = orderDuplicateDecimalText(e.target.value);
+                              if (next === e.target.value) return;
+                              updateProductLine(line.key, {
+                                tongKg: next,
+                                manualTongKg: next.trim() !== '',
+                                manualFromSaved: false,
+                                shouldRecalculateConversion: true
+                              });
+                            }}
+                            title={line.manualTongKg
+                              ? `KG do khách hàng nhập${isCuonProduct(effectiveUnit) ? '; dùng để tính TL/cuộn' : isTamProduct(effectiveUnit) ? '; dùng để tính TL/tấm' : ''}`
+                              : 'Có thể nhập KG của khách hàng để ưu tiên giá trị thực tế'}
+                            placeholder="Nhập KG"
+                            className="h-12 w-full rounded-lg border border-zinc-200 px-3 text-sm leading-6 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10 bg-white"
+                          />
+                        </OrderLineField>
+                      )}
+                      {wrapGuide(
+                        'kg',
+                        <OrderLineField label="M2">
+                          <input
+                            type="text"
+                            value={m2Value !== null ? formatNumber(m2Value, 3) : ''}
+                            readOnly
+                            className="h-12 w-full rounded-lg border border-zinc-200 px-3 text-sm leading-6 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10 bg-white"
+                          />
+                        </OrderLineField>
+                      )}
+                      {wrapGuide(
+                        'kg',
+                        <OrderLineField label="M dài">
+                          <input
+                            type="text"
+                            value={mdaiValue !== null ? formatNumber(mdaiValue, 3) : ''}
+                            readOnly
+                            className="h-12 w-full rounded-lg border border-zinc-200 px-3 text-sm leading-6 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10 bg-white"
+                          />
+                        </OrderLineField>
+                      )}
                     </>,
                     isFormRegionQtyOrder ? orderProductionRow2GridClass : orderProductRow2GridClass,
-                    <div className="min-w-0 space-y-1">
-                      <span className={orderLineFieldLabelClass}>Tên sản xuất</span>
-                      {renderProductionNameSelect(line)}
-                    </div>,
+                    wrapGuide(
+                      'ten-sx',
+                      <div className="min-w-0 space-y-1">
+                        <span className={orderLineFieldLabelClass}>Tên sản xuất</span>
+                        {renderProductionNameSelect(line)}
+                      </div>
+                    ),
                     mismatched
                   );
                 })}
               </RepeatableLinesBlock>
               </div>
               </div>
+              )}
               </div>
 
               <datalist id="order-unit-suggestions">
@@ -3650,24 +3779,27 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
               </datalist>
               </div>
             </div>
-            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3">
-              <button
-                type="button"
-                onClick={closeForm}
-                className="h-10 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-600 transition hover:bg-zinc-50"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveOrder}
-                disabled={isSavingOrder || isLoadingLookups || isSyncingProducts}
-                className="flex h-10 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-4 text-xs font-extrabold text-white transition hover:bg-[#b30d1c] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSavingOrder ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                {isSavingOrder ? 'Đang lưu...' : formMode === 'edit' ? 'Cập nhật' : 'Lưu đơn'}
-              </button>
-            </div>
+            {wrapGuide(
+              'luu',
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={closeForm}
+                  className="h-10 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-600 transition hover:bg-zinc-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveOrder}
+                  disabled={isSavingOrder || isLoadingLookups || isSyncingProducts}
+                  className="flex h-10 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-4 text-xs font-extrabold text-white transition hover:bg-[#b30d1c] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSavingOrder ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  {isSavingOrder ? 'Đang lưu...' : formMode === 'edit' ? 'Cập nhật' : 'Lưu đơn'}
+                </button>
+              </div>
+            )}
           </div>
         </div>,
         document.body
@@ -3874,7 +4006,7 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3 text-[11px] font-bold text-zinc-500">
-            <span>{visibleOrders.length} đơn{showDeleted ? ' đã xóa' : ''}</span>
+            <span>{filteredOrders.length} đơn{showDeleted ? ' đã xóa' : ''}</span>
             <span>{customerCount} KH</span>
             <span>SL {formatNumber(totalQuantity)}</span>
           </div>
@@ -3909,12 +4041,34 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
           loadError={ordersError}
           actionMessage={actionMessage}
         >
-          <TableSearchInput
-            value={searchText}
-            onChange={setSearchText}
-            placeholder="Tìm mã đơn, khách hàng, mã hàng..."
-            disabled={isLoadingOrders}
-          />
+          <div className="min-w-[220px] max-w-md flex-[1_1_16rem]">
+            <TableSearchInput
+              value={searchText}
+              onChange={setSearchText}
+              placeholder="Tìm mã đơn, khách hàng, mã hàng..."
+              disabled={isLoadingOrders}
+            />
+          </div>
+
+          <label className="flex h-11 shrink-0 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3">
+            <span className="shrink-0 text-[10px] font-black uppercase tracking-wider text-zinc-400">Từ ngày</span>
+            <VnCalendarPicker
+              value={dateFrom}
+              onChange={setDateFrom}
+              compact
+              triggerClassName="min-h-0 border-0 bg-transparent px-0 shadow-none ring-0 hover:bg-transparent"
+            />
+          </label>
+          <label className="flex h-11 shrink-0 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3">
+            <span className="shrink-0 text-[10px] font-black uppercase tracking-wider text-zinc-400">Đến ngày</span>
+            <VnCalendarPicker
+              value={dateTo}
+              onChange={setDateTo}
+              compact
+              alignRight
+              triggerClassName="min-h-0 border-0 bg-transparent px-0 shadow-none ring-0 hover:bg-transparent"
+            />
+          </label>
 
           <FilterCombobox
             label="Loại đơn"
@@ -3923,33 +4077,48 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
             onChange={setSelectedType}
             compact
             searchable={false}
-            dropdownWidth="w-full"
+            dropdownWidth="w-max min-w-[14rem]"
+            buttonClassName="shrink-0 min-w-[11rem]"
           />
         </TableToolbar>
 
-        <TableShell
-          minWidthClassName="min-w-[1480px]"
-        >
+        <TableShell minWidthClassName="min-w-[1560px] table-fixed">
+          <colgroup>
+            <col className="w-[4.5%]" />
+            <col className="w-[7%]" />
+            <col className="w-[9.5%]" />
+            <col className="w-[6%]" />
+            <col className="w-[7%]" />
+            <col className="w-[8.5%]" />
+            <col className="w-[8%]" />
+            <col className="w-[36%]" />
+            <col className="w-[7.5%]" />
+            <col className="w-[6%]" />
+          </colgroup>
           <TableHead>
             <TableHeadCell>Mã đơn</TableHeadCell>
             <TableHeadCell className="whitespace-nowrap">Ngày tạo</TableHeadCell>
-            <TableHeadCell className="w-24 min-w-24 whitespace-nowrap">Loại đơn</TableHeadCell>
+            <TableHeadCell className="whitespace-nowrap">Loại đơn</TableHeadCell>
             <TableHeadCell>Trạng thái</TableHeadCell>
-            <TableHeadCell className="min-w-[140px]">Ghi chú chung</TableHeadCell>
+            <TableHeadCell>Ghi chú chung</TableHeadCell>
             <TableHeadCell>Nhân viên</TableHeadCell>
             <TableHeadCell>Khách hàng</TableHeadCell>
-            <TableHeadCell className="min-w-[560px]">
-              <div className="grid grid-cols-[2rem_minmax(120px,1.15fr)_minmax(140px,1.45fr)_64px_48px_56px] gap-2">
+            <TableHeadCell>
+              <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-2">
                 <span>STT</span>
-                <span>Mã SP</span>
-                <span>Tên sản xuất</span>
-                <span className="text-right">SL</span>
-                <span>ĐVT</span>
-                <span className="text-right">SL LSX</span>
+                <div className="grid min-w-0 grid-cols-[minmax(5.5rem,0.55fr)_minmax(0,1fr)] gap-2">
+                  <span>Mã SP</span>
+                  <span>Tên sản xuất</span>
+                </div>
+                <div className="grid grid-cols-[2.75rem_2.25rem_3rem] gap-1.5">
+                  <span className="text-right">SL</span>
+                  <span>ĐVT</span>
+                  <span className="text-right">SL LSX</span>
+                </div>
               </div>
             </TableHeadCell>
-            <TableHeadCell className="min-w-[160px]">Ghi chú</TableHeadCell>
-            <TableHeadCell className="w-28" align="center">Thao tác</TableHeadCell>
+            <TableHeadCell>Ghi chú</TableHeadCell>
+            <TableHeadCell align="center">Thao tác</TableHeadCell>
           </TableHead>
           <TableBody>
             {filteredOrders.map(order => {
@@ -3974,64 +4143,100 @@ export function OrdersPanel({ onBack }: { onBack: () => void }) {
                 <TableRow key={`${order.id}-line-${index}`}>
                   {index === 0 ? (
                     <>
-                  <td rowSpan={rowSpan} className="px-3 py-2.5 align-top font-black text-zinc-950">{order.orderCode || '-'}</td>
-                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-mono text-xs font-semibold text-zinc-600">
+                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-middle font-black text-zinc-950">{order.orderCode || '-'}</td>
+                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-middle font-mono text-xs font-semibold text-zinc-600">
                     {formatOrderCreatedAt(order.createdAt)}
                   </td>
-                  <td rowSpan={rowSpan} className="w-24 min-w-24 whitespace-nowrap px-3 py-2.5 align-top">
+                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-middle">
                     <StatusBadge label={order.orderType} color="rose" />
                   </td>
-                  <td rowSpan={rowSpan} className="px-3 py-2.5 align-top">
+                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-middle">
                     <StatusBadge label={order.status} color="amber" />
                   </td>
-                  <td rowSpan={rowSpan} className="min-w-[140px] px-3 py-2.5 align-top text-xs font-semibold text-zinc-600">{order.note || '-'}</td>
-                  <td rowSpan={rowSpan} className="px-3 py-2.5 align-top font-semibold text-zinc-700">{order.staffName}</td>
-                  <td rowSpan={rowSpan} className="px-3 py-2.5 align-top font-bold text-zinc-800">{order.customer}</td>
+                  <td
+                    rowSpan={rowSpan}
+                    className="truncate whitespace-nowrap px-3 py-2.5 align-middle text-xs font-semibold text-zinc-600"
+                    title={order.note || undefined}
+                  >
+                    {order.note || '-'}
+                  </td>
+                  <td
+                    rowSpan={rowSpan}
+                    className="truncate whitespace-nowrap px-3 py-2.5 align-middle font-semibold text-zinc-700"
+                    title={order.staffName || undefined}
+                  >
+                    {order.staffName}
+                  </td>
+                  <td
+                    rowSpan={rowSpan}
+                    className="px-3 py-2.5 align-middle font-bold text-zinc-800"
+                    title={order.customer || undefined}
+                  >
+                    <span className="line-clamp-2 break-words leading-snug">{order.customer}</span>
+                  </td>
                     </>
                   ) : null}
-                  <td className="px-3 py-2.5 align-top">
+                  <td className="px-3 py-2.5 align-middle">
                     {line ? (
-                      <>
-                        <div className="grid grid-cols-[2rem_minmax(120px,1.15fr)_minmax(140px,1.45fr)_64px_48px_56px] gap-2 text-xs font-semibold text-zinc-700">
-                          <span className="font-black tabular-nums text-zinc-500">{line.stt || index + 1}</span>
-                          <span
-                            className="break-words font-black leading-snug text-zinc-950 [overflow-wrap:anywhere]"
-                            title={line.productCode || undefined}
-                          >
-                            {line.productCode || '-'}
-                          </span>
-                          <span className="text-zinc-800">{line.productionName || line.productName || '-'}</span>
-                          <span className="text-right font-mono font-bold text-zinc-900">{line.quantity || '-'}</span>
-                          <span className="font-bold text-zinc-600">{line.unit || '-'}</span>
-                          <span className="text-right font-mono font-bold text-amber-700" title="Tổng SL đã lập lệnh sản xuất cho dòng này">
-                            {formatNumber(getAllocatedQtyFromMap(allocatedQtyMap, order.orderCode, {
-                              productId: line.productId,
-                              productCode: line.productCode,
-                              productionName: line.productionName,
-
-                              stt: duplicateLineStt(productLines, index)
-                            }), 3)}
-                          </span>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-2 text-xs font-semibold text-zinc-700">
+                          <span className="pt-0.5 font-black tabular-nums leading-snug text-zinc-500">{line.stt || index + 1}</span>
+                          <div className="grid min-w-0 grid-cols-[minmax(5.5rem,0.55fr)_minmax(0,1fr)] items-start gap-2">
+                            <span
+                              className="line-clamp-2 break-words font-black leading-snug text-zinc-950"
+                              title={line.productCode || undefined}
+                            >
+                              {line.productCode || '-'}
+                            </span>
+                            <span
+                              className="line-clamp-2 break-words leading-snug text-zinc-800"
+                              title={line.productionName || line.productName || undefined}
+                            >
+                              {line.productionName || line.productName || '-'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-[2.75rem_2.25rem_3rem] items-center gap-1.5">
+                            <span className="whitespace-nowrap text-right font-mono font-bold text-zinc-900">{line.quantity || '-'}</span>
+                            <span className="whitespace-nowrap font-bold text-zinc-600">{line.unit || '-'}</span>
+                            <span
+                              className="whitespace-nowrap text-right font-mono font-bold text-amber-700"
+                              title="Tổng SL đã lập lệnh sản xuất cho dòng này"
+                            >
+                              {formatNumber(getAllocatedQtyFromMap(allocatedQtyMap, order.orderCode, {
+                                productId: line.productId,
+                                productCode: line.productCode,
+                                productionName: line.productionName,
+                                stt: duplicateLineStt(productLines, index)
+                              }), 3)}
+                            </span>
+                          </div>
                         </div>
-                        {specText ? <div className="mt-0.5 text-[11px] font-semibold text-zinc-400">{specText}</div> : null}
+                        {specText ? (
+                          <div className="truncate whitespace-nowrap text-[11px] font-semibold text-zinc-400" title={specText}>
+                            {specText}
+                          </div>
+                        ) : null}
                         {positiveRegionTotal(line.soLuongBac, line.soLuongTrung, line.soLuongNam) !== null ? (
-                          <div className="mt-0.5 text-[11px] font-bold text-sky-700">
+                          <div className="truncate whitespace-nowrap text-[11px] font-bold text-sky-700">
                             Bắc {line.soLuongBac || 0} · Trung {line.soLuongTrung || 0} · Nam {line.soLuongNam || 0}
                           </div>
                         ) : null}
                         {line.conversionResults && line.conversionResults.length > 0 ? (
-                          <div className="mt-1 flex flex-wrap gap-1">
+                          <div className="flex flex-nowrap gap-1 overflow-hidden">
                             {line.conversionResults.filter(r => r.unit !== 'kg/1 SP').map(r => (
-                              <span key={r.unit} className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                              <span key={r.unit} className="shrink-0 whitespace-nowrap rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
                                 {formatNumber(r.value, r.unit.toLowerCase() === 'kg' ? 4 : 3)} {r.unit}
                               </span>
                             ))}
                           </div>
                         ) : null}
-                      </>
+                      </div>
                     ) : '-'}
                   </td>
-                  <td className="min-w-[160px] px-3 py-2.5 align-top text-xs font-semibold text-zinc-600">
+                  <td
+                    className="truncate whitespace-nowrap px-3 py-2.5 align-middle text-xs font-semibold text-zinc-600"
+                    title={lineNote || undefined}
+                  >
                     {lineNote || '-'}
                   </td>
                   {index === 0 ? (

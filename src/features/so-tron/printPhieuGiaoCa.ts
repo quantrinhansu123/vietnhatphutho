@@ -753,25 +753,25 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
         <div class="sig-title">Thủ kho vật tư</div>
         <div class="sig-sub">(Ký, họ tên)</div>
         <div class="sig-space"></div>
-        <div class="sig-name">${esc(input.chuKy.thuKhoVatTu || '')}</div>
+        <div class="sig-name">${esc(input.chuKy?.thuKhoVatTu || '')}</div>
       </div>
       <div class="sig-col">
         <div class="sig-title">Trưởng ca sản xuất</div>
         <div class="sig-sub">(Giao ca sau - Ký, họ tên)</div>
         <div class="sig-space"></div>
-        <div class="sig-name">${esc(input.chuKy.truongCa || '')}</div>
+        <div class="sig-name">${esc(input.chuKy?.truongCa || '')}</div>
       </div>
       <div class="sig-col">
         <div class="sig-title">Thủ kho thành phẩm</div>
         <div class="sig-sub">(Ký, họ tên)</div>
         <div class="sig-space"></div>
-        <div class="sig-name">${esc(input.chuKy.thuKhoThanhPham || '')}</div>
+        <div class="sig-name">${esc(input.chuKy?.thuKhoThanhPham || '')}</div>
       </div>
       <div class="sig-col">
         <div class="sig-title">Kế hoạch sản xuất</div>
         <div class="sig-sub">(Ký, họ tên)</div>
         <div class="sig-space"></div>
-        <div class="sig-name">${esc(input.chuKy.keHoachSanXuat || '')}</div>
+        <div class="sig-name">${esc(input.chuKy?.keHoachSanXuat || '')}</div>
       </div>
     </div>
   </div>

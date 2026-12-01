@@ -246,6 +246,123 @@ function buildPreviewRows(rows: LichRow[]): PreviewLichRow[] {
   return previewRows;
 }
 
+function escHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export const LICH_LAM_VIEC_PRINT_STYLE = `
+  @page { size: A4 landscape; margin: 10mm; }
+  body { font-family: Arial, sans-serif; margin: 0; padding: 8mm; color: #111; }
+  h1 { font-size: 16px; text-align: center; margin: 4px 0; }
+  h2 { font-size: 13px; font-weight: normal; text-align: center; margin: 2px 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+  th, td { border: 1px solid #333; padding: 3px 4px; text-align: left; vertical-align: top; word-wrap: break-word; }
+  th { background: #f0f0f0; font-weight: bold; }
+  .schedule-time-col { width: 11%; font-size: 11px; white-space: nowrap; }
+  .schedule-shift-col { width: 10%; font-size: 11px; white-space: nowrap; }
+  .note-cell { white-space: pre-line; font-style: normal; color: inherit; }
+  .footer-note { background: #ffeb3b; font-size: 13px; padding: 6px 8px; font-weight: bold; text-align: center; vertical-align: middle; line-height: 1.35; }
+  .schedule-note-item { white-space: pre-line; font-size: 14px; line-height: 1.25; margin-top: 2px; }
+  .schedule-note-item:first-child { margin-top: 0; }
+`;
+
+export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
+  const displayMachineList = schedule.may_list_hien_thi ?? schedule.may_list ?? [];
+  const shiftList = schedule.ca_list ?? [];
+  const notes = schedule.ghi_chu_chi_tiet ?? [];
+  const generalNote = schedule.ghi_chu_chung?.ghi_chu || '';
+  const previewRows = buildPreviewRows(schedule.lich ?? []);
+
+  const canonical = (ca: string) => {
+    const normalized = String(ca || '').trim();
+    if (!normalized) return '';
+    const found = shiftList.find(s =>
+      shiftValue(s) === normalized || shiftAliases(s).includes(normalized)
+    );
+    return (found ? shiftValue(found) : '') || normalized;
+  };
+
+  const notesByCell = new Map<string, ScheduleNote[]>();
+  for (const note of notes) {
+    const key = noteCellKey(note.ma_may, canonical(note.ca_lam_viec));
+    const list = notesByCell.get(key) ?? [];
+    list.push(note);
+    notesByCell.set(key, list);
+  }
+
+  const headerCells = displayMachineList
+    .map(may => `<th>${escHtml(machineLabel(may))}</th>`)
+    .join('');
+
+  const bodyRowsHtml = previewRows
+    .map(row => {
+      const timeTd = row.showKhungGio
+        ? `<td rowspan="${row.khungGioRowSpan}" class="schedule-time-col">${escHtml(row.previewKhungGio)}</td>`
+        : '';
+      const shiftTd = `<td class="schedule-shift-col">${escHtml(row.previewTenCa)}</td>`;
+      const machineTds = row.machines
+        .map(cell => {
+          const displayNameOf = (p: { name?: string; maNhanSu?: string }) =>
+            String(p.name || p.maNhanSu || '').trim();
+          const ordered = sortSchedulePeopleForPrint(cell.nhanSu);
+          const cellNotes =
+            notesByCell.get(noteCellKey(cell.maMay, canonical(row.tenCa))) ??
+            notesByCell.get(noteCellKey(cell.maMay, canonical(row.maCa || ''))) ??
+            [];
+          const namesLine = ordered
+            .map(p => {
+              const d = displayNameOf(p);
+              if (!d) return '';
+              if (!String(p.vaiTro || '').trim()) return d;
+              const sched = !p.dispatch ? formatPersonTimeRange(p.batDau, p.ketThuc, row.khungGio) : '';
+              return sched ? `(${d} ${sched})` : d;
+            })
+            .filter(Boolean)
+            .join(', ');
+          const timeNotes = ordered
+            .map(p => {
+              const d = displayNameOf(p);
+              if (!d || String(p.vaiTro || '').trim() || String(p.dispatch || '').trim()) return '';
+              const sched = formatPersonTimeRange(p.batDau, p.ketThuc, row.khungGio);
+              return sched ? `(${d} ${sched})` : '';
+            })
+            .filter(Boolean);
+          const dispatched = ordered.filter(p => String(p.dispatch || '').trim());
+          const hasNhanSu = ordered.some(p => displayNameOf(p));
+          if (!hasNhanSu && cellNotes.length === 0) return '<td><span>-</span></td>';
+          const parts: string[] = [];
+          if (namesLine) parts.push(`<div>${escHtml(namesLine)}</div>`);
+          for (const line of timeNotes) parts.push(`<div class="note-cell">${escHtml(line)}</div>`);
+          for (const p of dispatched) {
+            const dName = displayNameOf(p) || 'NV';
+            const fixed = String(p.dispatch || '')
+              .split('\n')
+              .map(l => l.trim())
+              .filter(Boolean)
+              .map(l => (l.includes(dName) ? l : l.startsWith('(') ? `(${dName} ${l.slice(1).trimStart()}` : `(${dName} ${l})`));
+            parts.push(`<div class="note-cell">${escHtml(fixed.join('\n'))}</div>`);
+          }
+          for (const n of cellNotes) {
+            parts.push(`<div class="schedule-note-item">(${escHtml(n.ghi_chu)})</div>`);
+          }
+          return `<td>${parts.join('')}</td>`;
+        })
+        .join('');
+      return `<tr>${timeTd}${shiftTd}${machineTds}</tr>`;
+    })
+    .join('');
+
+  const footerRow = generalNote.trim()
+    ? `<tr><td class="footer-note" colspan="${displayMachineList.length + 2}">${escHtml(generalNote.trim())}</td></tr>`
+    : '';
+
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Lịch làm việc ${escHtml(formatDate(schedule.ngay))}</title><style>${LICH_LAM_VIEC_PRINT_STYLE}</style></head><body><h1>LỊCH LÀM VIỆC THEO NGÀY CÁC TỔ</h1><h2>NGÀY ${escHtml(formatDate(schedule.ngay))}</h2><table><thead><tr><th class="schedule-time-col">Khung Giờ</th><th class="schedule-shift-col">Ca SX</th>${headerCells}</tr></thead><tbody>${bodyRowsHtml}${footerRow}</tbody></table></body></html>`;
+}
+
 export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
   const [data, setData] = useState<ScheduleData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -633,21 +750,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
     const win = window.open('', '', 'width=1200,height=800');
     if (!win) return;
     win.document.write(`<!DOCTYPE html><html><head><title>Lịch làm việc ${formatDate(data?.ngay || ngay)}</title>
-      <style>
-        @page { size: A4 landscape; margin: 10mm; }
-        body { font-family: Arial, sans-serif; margin: 0; padding: 8mm; color: #111; }
-        h1 { font-size: 16px; text-align: center; margin: 4px 0; }
-        h2 { font-size: 13px; font-weight: normal; text-align: center; margin: 2px 0 10px; }
-        table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
-        th, td { border: 1px solid #333; padding: 3px 4px; text-align: left; vertical-align: top; word-wrap: break-word; }
-        th { background: #f0f0f0; font-weight: bold; }
-        .schedule-time-col { width: 11%; font-size: 11px; white-space: nowrap; }
-        .schedule-shift-col { width: 10%; font-size: 11px; white-space: nowrap; }
-        .note-cell { white-space: pre-line; font-style: normal; color: inherit; }
-        .footer-note { background: #ffeb3b; font-size: 35px; padding: 8px 4px; font-weight: bold; text-align: center; vertical-align: middle; }
-        .schedule-note-item { white-space: pre-line; font-size: 14px; line-height: 1.25; margin-top: 2px; }
-        .schedule-note-item:first-child { margin-top: 0; }
-      </style></head><body>${element.innerHTML}</body></html>`);
+      <style>${LICH_LAM_VIEC_PRINT_STYLE}</style></head><body>${element.innerHTML}</body></html>`);
     win.document.close();
     win.focus();
     win.print();
@@ -1024,7 +1127,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                     ))}
                     {generalNote.trim() ? (
                       <tr>
-                        <td className="footer-note border border-zinc-300 px-2 py-2 text-center font-bold" style={{ backgroundColor: '#ffeb3b', fontSize: 35, textAlign: 'center' }} colSpan={displayMachineList.length + 2}>
+                        <td className="footer-note border border-zinc-300 px-3 py-2 text-center font-bold" style={{ backgroundColor: '#ffeb3b', fontSize: 13, textAlign: 'center', lineHeight: 1.35 }} colSpan={displayMachineList.length + 2}>
                           {generalNote.trim()}
                         </td>
                       </tr>

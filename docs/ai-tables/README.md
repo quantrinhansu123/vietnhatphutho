@@ -74,6 +74,10 @@ Khi tách feature mới: cập nhật manifest (`appLines` → `src/features/...
 | `phieu_chuyen_kho` | `/chuyen-kho` (card **Chuyển kho** trong `/nha-may/kho`) | [phieu_chuyen_kho.md](./phieu_chuyen_kho.md) |
 | `phieu_nhap_xuat_tong_hop` | `/phieu-nhap-xuat-tong-hop`, `/danh-sach-phieu-nhap-xuat-tong-hop`, `/nvl-theo-dot-may` | [xuat_nhap_tong_hop.md](./xuat_nhap_tong_hop.md) |
 | *(UI hướng dẫn)* | `/huong-dan-nhap-nvl` | [huong_dan_nhap_nvl.md](./huong_dan_nhap_nvl.md) |
+| *(UI bàn giao)* | `/ban-giao-dh` | [ban_giao_dh.md](./ban_giao_dh.md) |
+| *(UI bàn giao)* | `/ban-giao-lenh-sx` | [ban_giao_lenh_sx.md](./ban_giao_lenh_sx.md) |
+| *(UI bàn giao)* | `/ban-giao-ke-hoach-cv` | [ban_giao_ke_hoach_cv.md](./ban_giao_ke_hoach_cv.md) |
+| `nghiem_thu_cong_viec` | `/nghiem-thu` (card **Nghiệm thu** trong `/quan-tri`) | [nghiem_thu_cong_viec.md](./nghiem_thu_cong_viec.md) |
 | *(tổng hợp từ `phieu_nhap_xuat_tong_hop` + `nha_cung_cap`)* | `/tong-hop-ncc` | [tong_hop_ncc.md](./tong_hop_ncc.md) |
 | *(tổng hợp từ `phieu_nhap_xuat_tong_hop`, lọc đa máy/kho)* | `/thong-ke-nvl` | [thong_ke_nvl.md](./thong_ke_nvl.md) |
 | *(tổng hợp)* | `/bang-dieu-khien` | [control_board.md](./control_board.md) |

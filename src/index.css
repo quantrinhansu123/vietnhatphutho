@@ -1397,6 +1397,54 @@ input[type="number"] {
     margin: 1cm;
   }
 
+  @page production-plan-matrix-page {
+    size: A4 landscape;
+    margin: 5mm 6mm;
+  }
+
+  .production-plan-matrix-sheet {
+    page: production-plan-matrix-page;
+    width: 100% !important;
+    max-width: 100% !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    box-sizing: border-box !important;
+  }
+
+  .production-plan-matrix-sheet table {
+    width: 100% !important;
+    table-layout: auto !important;
+    border-collapse: collapse !important;
+  }
+
+  .production-plan-matrix-sheet th,
+  .production-plan-matrix-sheet td {
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+  }
+
+  body.production-plan-matrix-print-active {
+    page: production-plan-matrix-page !important;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.production-plan-matrix-print-active #root {
+    display: none !important;
+  }
+
+  body.production-plan-matrix-print-active .production-plan-standalone-print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+
+  body.production-plan-matrix-print-active .production-plan-standalone-print-portal * {
+    visibility: visible !important;
+  }
+
   .production-plan-preview-print-sheet,
   .production-plan-preview-print-sheet * {
     visibility: visible !important;
@@ -1756,6 +1804,15 @@ input[type="number"] {
     position: static !important;
     width: 100% !important;
     overflow: visible !important;
+    break-after: page !important;
+    page-break-after: always !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .production-order-print-batch .production-order-print-page:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
   }
 
   .production-order-print-batch .production-order-print-page .order-print-sheet {
@@ -2403,6 +2460,15 @@ input[type="number"] {
     position: static !important;
     width: 100% !important;
     overflow: visible !important;
+    break-after: page !important;
+    page-break-after: always !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .production-order-print-batch .production-order-print-page:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
   }
 
   .production-order-print-batch .production-order-print-page .order-print-sheet {
@@ -2541,16 +2607,139 @@ input[type="number"] {
     margin: 0 !important;
   }
 
+  @page production-plan-batch-page {
+    size: A4 portrait;
+    margin: 6mm 8mm;
+  }
+
+  body.production-plan-related-print-active {
+    page: production-plan-batch-page !important;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
   body.production-plan-related-print-active #root {
     display: none !important;
   }
 
   body.production-plan-related-print-active .production-order-print-batch {
+    page: production-plan-batch-page !important;
     display: block !important;
     position: static !important;
     inset: auto !important;
     width: 100% !important;
     overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  /* Force each slip page in batch print to fit strictly on 1 page and break cleanly */
+  body.production-plan-related-print-active .production-order-print-batch .production-order-print-page {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-height: 278mm !important;
+    overflow: hidden !important;
+    break-after: page !important;
+    page-break-after: always !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    box-sizing: border-box !important;
+  }
+
+  body.production-plan-related-print-active .production-order-print-batch .production-order-print-page:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
+  /* Compact spacing in batch print so each slip comfortably fits exactly on one page */
+  body.production-plan-related-print-active .production-order-print-batch table,
+  body.production-plan-related-print-active .production-order-print-batch tr,
+  body.production-plan-related-print-active .production-order-print-batch .production-order-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .order-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .production-plan-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .production-plan-nvl-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .shift-summary-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .warehouse-slip-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .machine-nvl-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .mixing-report-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .weighing-slip-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .acceptance-report-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .machine-downtime-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .bb-machine-report-print-doc {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  body.production-plan-related-print-active .production-order-print-batch .production-order-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .order-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .production-plan-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .production-plan-nvl-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .shift-summary-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .warehouse-slip-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .machine-nvl-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .mixing-report-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .weighing-slip-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .acceptance-report-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .machine-downtime-print-doc,
+  body.production-plan-related-print-active .production-order-print-batch .bb-machine-report-print-doc {
+    font-size: 9.5pt !important;
+    line-height: 1.25 !important;
+  }
+
+  body.production-plan-related-print-active .production-order-print-batch table th,
+  body.production-plan-related-print-active .production-order-print-batch table td {
+    padding: 1mm 1.5mm !important;
+    font-size: 8.5pt !important;
+  }
+
+  /* Compact brand logos and headers in batch print */
+  body.production-plan-related-print-active .production-order-print-batch img {
+    max-height: 12mm !important;
+    width: auto !important;
+  }
+
+  body.production-plan-related-print-active .production-order-print-batch header {
+    margin-bottom: 2mm !important;
+    padding-bottom: 1.5mm !important;
+  }
+
+  /* Compact all signature blocks and prevent them from spilling to next page */
+  body.production-plan-related-print-active .production-order-print-batch .production-order-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .order-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .production-plan-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .staff-assignment-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .production-plan-matrix-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .weighing-slip-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .mixing-report-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .shift-summary-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .bb-machine-report-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .acceptance-report-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .machine-nvl-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .machine-downtime-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .machine-run-log-print-signatures,
+  body.production-plan-related-print-active .production-order-print-batch .warehouse-slip-print-signatures {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    margin-top: 3mm !important;
+    padding-top: 1mm !important;
+  }
+
+  body.production-plan-related-print-active .production-order-print-batch .production-order-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .order-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .production-plan-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .staff-assignment-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .production-plan-matrix-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .weighing-slip-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .mixing-report-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .shift-summary-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .bb-machine-report-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .acceptance-report-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .machine-nvl-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .machine-downtime-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .machine-run-log-print-signatures span,
+  body.production-plan-related-print-active .production-order-print-batch .warehouse-slip-print-signatures span {
+    margin-top: 8mm !important;
   }
 }
 
@@ -3292,6 +3481,8 @@ input[type="number"] {
 .production-order-print-page {
   break-after: page;
   page-break-after: always;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .production-order-print-page:last-child {
@@ -5133,5 +5324,55 @@ input[type="number"] {
 
   .dot-san-xuat-print-table tr {
     page-break-inside: avoid;
+  }
+}
+
+/* ===== Kế hoạch sản xuất: Lịch làm việc theo ngày các tổ (Ma trận & Khung vàng ghi chú) ===== */
+@media print {
+  @page production-plan-matrix-page {
+    size: A4 landscape;
+    margin: 5mm 6mm;
+  }
+
+  body.production-plan-matrix-print-active {
+    background: #ffffff !important;
+  }
+
+  body.production-plan-matrix-print-active #root {
+    display: none !important;
+  }
+
+  body.production-plan-matrix-print-active .production-plan-standalone-print-portal,
+  body.production-plan-matrix-print-active .production-plan-standalone-print-portal * {
+    visibility: visible !important;
+  }
+
+  body.production-plan-matrix-print-active .production-plan-standalone-print-portal {
+    display: block !important;
+    position: absolute !important;
+    inset: 0 !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    z-index: 999999 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body.production-plan-matrix-print-active .production-plan-matrix-sheet {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+
+  body.production-plan-matrix-print-active .production-plan-matrix-note-box {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    background-color: #fef3c7 !important; /* amber-100 */
+    border: 2px solid #f59e0b !important; /* amber-500 */
+    color: #451a03 !important; /* amber-950 */
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 }

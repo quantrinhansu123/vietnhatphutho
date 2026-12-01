@@ -29,7 +29,7 @@ export type ProductQrPrintLabel = {
   unit?: string;
 };
 
-async function createQrDataUrl(payload: string) {
+export async function createQrDataUrl(payload: string) {
   return QRCode.toDataURL(payload, {
     errorCorrectionLevel: 'H',
     margin: 1,
@@ -38,7 +38,7 @@ async function createQrDataUrl(payload: string) {
   });
 }
 
-function ProductQrCards({
+export function ProductQrCards({
   labels,
   images,
   printLayout = false,

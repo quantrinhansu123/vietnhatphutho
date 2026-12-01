@@ -69,6 +69,7 @@ import { variantConversion } from '../don-hang/variantConversions';
 import { showAppToast } from '../../lib/appToast';
 import { matchesWarehouseFilter, normalizeWarehouseName, type InventoryBalanceRow } from '../kho-hang';
 import { waitForPrintImagesReady } from '../../utils/printReady';
+import { buildSearchIndex, matchSearchIndex, parseSearchQuery, type SearchMatchMode } from '../../utils/searchNormalize';
 import ProductQrPrintModal, {
   type ProductQrPrintLabel as WarehouseProductQrPrintLabel
 } from '../../components/ProductQrPrintModal';
@@ -4925,25 +4926,41 @@ export function ProductsPanel({
     () => Array.from(new Set(displayProducts.map(product => product.nature))).sort((a, b) => String(a).localeCompare(String(b), 'vi')),
     [displayProducts]
   );
-  const normalizedSearch = searchText.trim().toLowerCase();
-  const filteredProducts = useMemo(() => {
-    const filtered = displayProducts.filter(product => {
-      const matchesWarehouse = matchesWarehouseFilter(product.warehouse, warehouseFilter, {
-        includeUnassigned
-      });
-      const matchesGroup = selectedGroup === 'all' || product.group === selectedGroup;
-      const matchesNature = selectedNatures.size === 0 || selectedNatures.has(product.nature);
+  const normalizedSearch = searchText.trim();
+  /** Index tìm kiếm dựng sẵn mỗi SP: bỏ dấu, 2.5 = 2,5, 2.5li = 2,5 ly = li 2.5… (utils/searchNormalize). */
+  const productSearchIndexes = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof buildSearchIndex>>();
+    for (const product of displayProducts) {
       const row = product as ProductRow;
-      const matchesSearch =
-        !normalizedSearch ||
-        `${row.code} ${row.newCode} ${row.amisCode} ${row.amisOldCode || ''} ${row.name} ${row.productionName || ''} ${row.productionName || ''} ${row.nature} ${row.group} ${row.origin} ${formatProductNplSummary(row.nplItems)}`
-          .toLowerCase()
-          .includes(normalizedSearch);
-      return matchesWarehouse && matchesGroup && matchesNature && matchesSearch;
-    });
+      map.set(
+        product.id,
+        buildSearchIndex(
+          `${row.code} ${row.newCode} ${row.amisCode} ${row.amisOldCode || ''} ${row.name} ${row.productionName || ''} ${row.nature} ${row.group} ${row.origin} ${formatProductNplSummary(row.nplItems)}`
+        )
+      );
+    }
+    return map;
+  }, [displayProducts]);
+  const filteredProducts = useMemo(() => {
+    const query = normalizedSearch ? parseSearchQuery(normalizedSearch) : null;
+    const run = (searchMode: SearchMatchMode) =>
+      displayProducts.filter(product => {
+        const matchesWarehouse = matchesWarehouseFilter(product.warehouse, warehouseFilter, {
+          includeUnassigned
+        });
+        const matchesGroup = selectedGroup === 'all' || product.group === selectedGroup;
+        const matchesNature = selectedNatures.size === 0 || selectedNatures.has(product.nature);
+        if (!(matchesWarehouse && matchesGroup && matchesNature)) return false;
+        if (!query || query.tokens.length === 0) return true;
+        const index = productSearchIndexes.get(product.id);
+        return index ? matchSearchIndex(index, query, searchMode) : false;
+      });
+    let filtered = run('strict');
+    // Chặt trước; không ra gì mới nới gần đúng (sai 1 ký tự chữ ≥ 5 ký tự) để không trả nhầm.
+    if (query && query.tokens.length > 0 && filtered.length === 0) filtered = run('fuzzy');
     // Hiển thị tăng dần theo kg rồi số m (mét dài).
     return sortProductsByKgThenMeters(filtered);
-  }, [displayProducts, includeUnassigned, isCatalogMode, normalizedSearch, selectedGroup, selectedNatures, warehouseFilter]);
+  }, [displayProducts, includeUnassigned, isCatalogMode, normalizedSearch, productSearchIndexes, selectedGroup, selectedNatures, warehouseFilter]);
 
   const totalProductQuantity = useMemo(
     () => displayProducts.reduce((sum, product) => sum + (parseProductSpecNumber(product.stock) ?? 0), 0),

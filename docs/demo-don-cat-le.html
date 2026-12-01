@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo đơn cắt lẻ T11/2026</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#18304b;font:15px/1.55 system-ui,sans-serif}.wrap{max-width:1200px;margin:auto;padding:28px}h1{margin:0;font-size:28px}h2{font-size:19px;margin:0 0 12px}.sub{color:#53677c}.notice{background:#fff6db;border:1px solid #f3d67e;border-radius:10px;padding:14px;margin:20px 0}.layout{display:grid;grid-template-columns:370px 1fr;gap:18px}.card{background:white;border:1px solid #dce5ef;border-radius:12px;padding:18px}.orders{display:grid;gap:7px}.order{font:inherit;border:1px solid #dce5ef;background:#fff;border-radius:8px;text-align:left;padding:10px;cursor:pointer;color:inherit}.order.active{background:#e7f3ff;border-color:#0877cf}.order small{display:block;color:#53677c}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.step{background:#f4f8fc;border-radius:9px;padding:12px}.step b{color:#0067b2}.bars{margin:18px 0;display:grid;gap:10px}.bar{border:1px solid #c8d9e9;border-radius:8px;padding:11px;background:#edf5ff}.bar.finished{background:#e1f8ea;border-color:#a4ddbb}.bar.scrap{background:#fff6df;border-color:#efd59a}.metrics{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}.metric{background:#f1f6fa;border-radius:8px;padding:10px;flex:1;min-width:145px}.flow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.flow span{background:#eaf3fc;padding:8px 12px;border-radius:7px}.foot{color:#53677c;font-size:13px}button:focus-visible{outline:3px solid #0784d8}@media(max-width:800px){.layout{grid-template-columns:1fr}.steps{grid-template-columns:1fr}.wrap{padding:16px}}
+</style></head><body><main class="wrap">
+<h1>Demo hành trình một đơn cắt lẻ</h1><p class="sub">Đơn T11/2026 · Chọn từng dòng để xem tấm nguồn và kết quả cắt</p>
+<div class="notice"><strong>Dữ liệu minh họa:</strong> 11 dòng thành phẩm lấy từ ảnh đơn. Tấm nguồn giả định rộng 2,1 m, dài 6 m; riêng dòng dài 11 m giả định tấm dài 12 m. Mỗi tấm nguồn làm ra một thành phẩm; chưa tối ưu ghép nhiều miếng, chưa kiểm tra tồn thực tế và chưa có trọng lượng hoặc mã AMIS. Demo không ghi dữ liệu kho.</div>
+<div class="layout"><section class="card"><h2>Danh sách khách đặt</h2><div id="orders" class="orders"></div></section>
+<section class="card" aria-live="polite"><h2 id="title"></h2><p id="detail" class="sub"></p><div class="flow"><span>Đơn hàng</span> → <span>Kiểm tra tồn</span> → <span>Cắt</span> → <span>Chờ duyệt</span> → <span>Duyệt và ghi kho</span></div><div class="metrics" id="metrics"></div><div class="steps"><div class="step"><b>1. Tấm nguồn</b><div id="source"></div></div><div class="step"><b>2. Cắt chiều dài</b><div id="length"></div></div><div class="step"><b>3. Hạ khổ</b><div id="width"></div></div></div><div id="visual"></div><div class="bars" id="results"></div><p id="check" class="foot"></p><div class="notice"><strong>Sau khi duyệt:</strong> xuất tấm nguồn, nhập thành phẩm và phần thừa, đồng thời ghi từng miếng để theo dõi. Lệnh chờ duyệt chưa làm thay đổi tồn. Kho nhận cụ thể cần đối chiếu cấu hình và quy trình thực tế.</div></section></div>
+<p class="foot">Đơn trong ảnh ghi “Đơn theo quy cách của khách đặt”; đây là demo tính cắt để trao đổi nghiệp vụ, không khẳng định loại đơn này đã được hệ thống nối vào Lệnh cắt lẻ.</p></main>
+<script>
+const rows=[['Nhựa đặc 5li xanh',1.22,3.05,2],['Nhựa đặc 5li xanh',2.1,3.05,1],['Nhựa đặc 5li xám',1.22,1.96,2],['Nhựa đặc 5li xám',1.22,2.1,1],['Nhựa đặc 2li trắng',1.22,2.5,1],['Nhựa đặc 6li trắng',2.1,2.4,1],['Nhựa đặc 6li trắng',1.56,3.2,1],['Nhựa đặc 6li trắng',1.56,3,1],['Nhựa đặc 6li xám',2.1,11,1],['Nhựa đặc 6li trắng',1.82,1.62,2],['Nhựa đặc 3li trà',1.22,2.05,4]];
+const f=n=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:3}).format(Math.round(n*1000)/1000);const $=id=>document.getElementById(id);
+function diagrams(W,L,w,l,q){
+  const tail=L-l,strip=W-w;
+  const box=(label,content)=>`<div style="border:1px solid #dce5ef;border-radius:10px;padding:14px;margin:12px 0"><strong>${label}</strong>${content}</div>`;
+  const svg=(content)=>`<svg viewBox="0 0 620 220" role="img" aria-label="Hình tấm và đường cắt" style="display:block;width:100%;max-height:240px;margin:10px auto">${content}</svg>`;
+  const text=(x,y,t)=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="14" fill="#18304b">${t}</text>`;
+  const base=`<rect x="65" y="35" width="490" height="150" fill="#dbeafe" stroke="#447096" stroke-width="2"/>`;
+  const source=svg(base+text(310,110,'Tấm nguồn')+text(310,132,`${f(W)} m khổ × ${f(L)} m dài`));
+  const x=65+490*l/L;
+  const length=svg(`<rect x="65" y="35" width="${490*l/L}" height="150" fill="#dbeafe"/><rect x="${x}" y="35" width="${490*tail/L}" height="150" fill="#fff1c2"/><rect x="65" y="35" width="490" height="150" fill="none" stroke="#447096" stroke-width="2"/>`+(tail>0?`<line x1="${x}" y1="25" x2="${x}" y2="195" stroke="#d93131" stroke-width="3" stroke-dasharray="8 5"/>`:'' )+text(310,211,`Chiều dài tấm nguồn: ${f(L)} m`));
+  const y=35+150*w/W;
+  const width=svg(`<rect x="65" y="35" width="490" height="${150*w/W}" fill="#d9f5e3"/><rect x="65" y="${y}" width="490" height="${150*strip/W}" fill="#fff1c2"/><rect x="65" y="35" width="490" height="150" fill="none" stroke="#447096" stroke-width="2"/>`+(strip>0.000001?`<line x1="55" y1="${y}" x2="565" y2="${y}" stroke="#d93131" stroke-width="3" stroke-dasharray="8 5"/>`:'')+text(310,211,`Chiều dài tấm trung gian: ${f(l)} m`));
+  return `<h2 style="margin-top:22px">Minh họa từng bước trên 1 tấm</h2><p class="foot">Độ dài và khổ của từng hình được chia theo tỷ lệ trong tấm đó; lặp lại với ${q} tấm nguồn.</p>`+
+    box('Bước 1 · Lấy tấm nguồn',source)+
+    box('Bước 2 · Cắt chiều dài',length+`<p>🟦 Tấm trung gian: <b>${f(W)} × ${f(l)} m</b>${tail>0?`<br>🟨 Phần thừa chiều dài: <b>${f(W)} × ${f(tail)} m</b><br>🔴 Nét đứt: vị trí cắt chiều dài`:'<br>Giữ nguyên chiều dài, không có phần thừa.'}</p>`)+
+    box('Bước 3 · Hạ khổ tấm trung gian',width+`<p>🟩 Thành phẩm: <b>${f(w)} × ${f(l)} m</b>${strip>0.000001?`<br>🟨 Phần thừa hạ khổ: <b>${f(strip)} × ${f(l)} m</b><br>🔴 Nét đứt: vị trí hạ khổ`:'<br>Giữ nguyên khổ, không có phần thừa.'}</p>`)+
+    box('Bước 4 · Duyệt và ghi nhận',`<p>Người duyệt kiểm tra rồi bấm <b>Duyệt</b>: xuất ${q} tấm nguồn, nhập ${q} thành phẩm${tail>0?' và '+q+' phần thừa chiều dài':''}${strip>0.000001?' và '+q+' phần thừa hạ khổ':''}.</p>`);
+}
+function show(i){const [name,w,l,q]=rows[i],W=2.1,L=l>6?12:6,tail=L-l,strip=W-w,area=W*L,finished=w*l,tailArea=W*tail,stripArea=strip*l;
+document.querySelectorAll('.order').forEach((el,j)=>{el.classList.toggle('active',i===j);el.setAttribute('aria-pressed',String(i===j))});
+$('title').textContent=`Dòng ${i+1}: ${name}`;$('detail').textContent=`Khách đặt ${q} tấm ${f(w)} × ${f(l)} m`;
+$('metrics').innerHTML=`<div class="metric">Tấm nguồn giả định<br><strong>${q} tấm</strong></div><div class="metric">Thành phẩm giao khách<br><strong>${q} tấm</strong></div><div class="metric">Diện tích nguồn<br><strong>${f(area*q)} m²</strong></div>`;
+$('source').textContent=`${q} tấm × ${f(W)} × ${f(L)} m`;$('length').textContent=tail>0?`Cắt xuống ${f(l)} m; còn đuôi ${f(W)} × ${f(tail)} m mỗi tấm.`:'Giữ nguyên chiều dài, không có đuôi.';$('width').textContent=strip>0.000001?`Hạ xuống ${f(w)} m; còn dải ${f(strip)} × ${f(l)} m mỗi tấm.`:'Giữ nguyên khổ, không có dải thừa.';
+const block=(cls,label,a,b,ar)=>`<div class="bar ${cls}"><strong>${label}</strong> · ${q} tấm × ${f(a)} × ${f(b)} m · ${f(ar*q)} m²</div>`;
+$('visual').innerHTML=diagrams(W,L,w,l,q);$('results').innerHTML=block('finished','Thành phẩm',w,l,finished)+(tail>0?block('scrap','Phần thừa sau cắt dài',W,tail,tailArea):'')+(strip>0.000001?block('scrap','Phần thừa sau hạ khổ',strip,l,stripArea):'');$('check').textContent=`Đối chiếu diện tích: ${f(finished*q)} + ${f(tailArea*q)} + ${f(stripArea*q)} = ${f(area*q)} m² (chênh lệch làm tròn nếu có).`;}
+rows.forEach(([name,w,l,q],i)=>{const b=document.createElement('button');b.type='button';b.className='order';b.innerHTML=`<strong>${i+1}. ${name}</strong><small>${f(w)} × ${f(l)} m · ${q} tấm</small>`;b.addEventListener('click',()=>show(i));$('orders').appendChild(b)});show(0);
+</script></body></html>

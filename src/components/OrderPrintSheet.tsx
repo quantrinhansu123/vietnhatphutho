@@ -108,11 +108,12 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
           </div>
           <div className="order-print-cut-signs">
             <div>
-              <p>Điều phối sản xuất.</p>
+              <p>Điều phối sản xuất</p>
+              <span>(Ký, ghi rõ họ tên)</span>
             </div>
             <div>
               <p>Người lập</p>
-              <span>{displayCell(order.staffName)}</span>
+              <span>{displayCell(order.staffName) || '(Ký, ghi rõ họ tên)'}</span>
             </div>
           </div>
         </div>
@@ -166,7 +167,7 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
             </tr>
             <tr>
               <th>Địa chỉ khách hàng</th>
-              <td colSpan={3} />
+              <td colSpan={3}>{displayCell((order as any).deliveryAddress || (order as any).customerAddress || (order as any).address) || '—'}</td>
             </tr>
             <tr>
               <th>Thời hạn giao hàng</th>

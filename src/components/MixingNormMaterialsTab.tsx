@@ -1134,6 +1134,11 @@ function formatUnitTotal(value: number): string {
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(value);
 }
 
+/** Parse API `/api/bang-tron-vat-tu-dinh-muc` payload → rows for print/detail views. */
+export function normalizeMixingNormApiRows(data: unknown): MixingNormRow[] {
+  return normalizeRows(data);
+}
+
 function normalizeRows(data: unknown): MixingNormRow[] {
   const rows = Array.isArray(data)
     ? data

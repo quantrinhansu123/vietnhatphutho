@@ -290,6 +290,108 @@ const cellInputClass =
 const handInputClass =
   'w-full bg-transparent outline-none placeholder:text-slate-400 text-blue-900 italic focus:bg-amber-50/60 rounded px-1 -mx-1 py-0.5 text-[14px]';
 
+export interface BaoCaoTuanPrintInput {
+  tuan: string;
+  tuNgayVN: string;
+  denNgayVN: string;
+  thang: string;
+  tenMayHienThi: string;
+  maMay: string;
+  nguoiThucHien: string;
+  tongVatTu: string;
+  thanhPhamMang: string;
+  thanhPhamKhongMang: string;
+  chiTieuTb: string;
+  munCua: string;
+  soNgaySx: string;
+  nxSanLuong: string;
+  pheBatBuoc: string;
+  tiLePheBatBuoc: string;
+  pheTrongSx: string;
+  tiLePheTrongSx: string;
+  haoHut: string;
+  nxHangHong: string;
+  soCongNhan: string;
+  tongNgayCong: string;
+  gioTangCa: string;
+  nxNhanSu: string;
+  mayRows: BaoCaoTuanMayRow[];
+  suCoRows: BaoCaoTuanSuCoRow[];
+  soCbDuocDaoTao: number;
+  daoTaoRows: BaoCaoTuanDaoTaoRow[];
+  daoTaoTuHoc: string;
+  phoiHopRows: BaoCaoTuanPhoiHopRow[];
+  diemRows: BaoCaoTuanDiemRow[];
+  caiTien: string;
+  ngayKy: string;
+  thangKy: string;
+  namKy: string;
+  nguoiKy: string;
+}
+
+export function buildBaoCaoTuanPrintHtml(input: BaoCaoTuanPrintInput): string {
+  const {
+    tuan, tuNgayVN, denNgayVN, thang, tenMayHienThi, maMay, nguoiThucHien,
+    tongVatTu, thanhPhamMang, thanhPhamKhongMang, chiTieuTb, munCua, soNgaySx, nxSanLuong,
+    pheBatBuoc, tiLePheBatBuoc, pheTrongSx, tiLePheTrongSx, haoHut, nxHangHong,
+    soCongNhan, tongNgayCong, gioTangCa, nxNhanSu,
+    mayRows, suCoRows, soCbDuocDaoTao, daoTaoRows, daoTaoTuHoc,
+    phoiHopRows, diemRows, caiTien, ngayKy, thangKy, namKy, nguoiKy
+  } = input;
+  const td = (v: string, extra = '') =>
+    `<td style="border:1px solid #111;padding:6px 8px;vertical-align:top;font-size:14px;${extra}">${escapeHtml(v) || '&nbsp;'}</td>`;
+  const th = (v: string, extra = '') =>
+    `<th style="border:1px solid #111;padding:6px 8px;font-size:14px;background:#f1f5f9;${extra}">${escapeHtml(v)}</th>`;
+  const mayHtml = mayRows
+    .map(
+      r =>
+        `<tr>${td(r.may)}${td(r.soNgayHoatDong, 'text-align:center;')}${td(r.soNgayKhongHoatDong, 'text-align:center;')}${td(r.lyDo)}${td(r.luuY)}</tr>`
+    )
+    .join('');
+  const suCoHtml = suCoRows
+    .map(r => `<tr>${td(r.suCo)}${td(r.giaiPhap)}</tr>`)
+    .join('');
+  const daoTaoHtml = daoTaoRows
+    .map(r => `<tr>${td(r.tenNhanVien)}${td(r.noiDung)}</tr>`)
+    .join('');
+  const phoiHopHtml = phoiHopRows
+    .map(r => `<tr>${td(r.matXich)}${td(r.thuanLoi)}${td(r.khoKhan)}</tr>`)
+    .join('');
+  const diemHtml = diemRows
+    .map(
+      r =>
+        `<tr>${td(r.donVi)}${td(r.hdcv, 'text-align:center;')}${td(r.tuanThu5S, 'text-align:center;')}${td(r.ghiChep, 'text-align:center;')}${td(r.noiQuy, 'text-align:center;')}${td(r.hieuSuat, 'text-align:center;')}</tr>`
+    )
+    .join('');
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo tuần ${escapeHtml(tuan)} — ${escapeHtml(tenMayHienThi || maMay)}</title>
+<style>@page{size:A4 portrait;margin:12mm 10mm;}body{font-family:"Times New Roman",Times,serif;color:#111;font-size:14px;}h1{font-size:20px;text-align:center;margin:4px 0;}h2{font-size:15px;margin:14px 0 6px;}table{width:100%;border-collapse:collapse;font-size:14px;}p{font-size:14px;}</style></head><body>
+<p style="display:flex;justify-content:space-between"><strong>CÔNG TY TNHH VIỆT NHẬT PHÚ THỌ</strong><span style="font-size:13px">Mẫu số: BC01-V3 — Ngày cấp nhật: 27/3/2024</span></p>
+<h1>BÁO CÁO ĐÁNH GIÁ SẢN XUẤT TUẦN/THÁNG</h1>
+<p style="text-align:center">TUẦN ${escapeHtml(tuan || '...')} TỪ ${escapeHtml(tuNgayVN)} ĐẾN ${escapeHtml(denNgayVN)} ${escapeHtml(thang || '')}</p>
+<p>Máy: ${escapeHtml(tenMayHienThi || maMay)} &nbsp;&nbsp; Người thực hiện: ${escapeHtml(nguoiThucHien)}</p>
+<h2>I. SẢN LƯỢNG, TIẾN ĐỘ</h2>
+<table><tr>${th('TIÊU CHÍ', 'width:28%')}${th('KẾT QUẢ', 'width:44%')}${th('TỰ NHẬN XÉT HIỆU SUẤT - HIỆU QUẢ', 'width:28%')}</tr>
+<tr>${td('1. Tình hình sản xuất trong tháng')}${td(`1. Tổng vật tư sử dụng: ${tongVatTu}\n2. Tổng thành phẩm đạt màng: ${thanhPhamMang}\n3. Tổng thành phẩm không màng: ${thanhPhamKhongMang}${chiTieuTb ? `\n   Đạt: ${chiTieuTb} % chỉ tiêu` : ''}\n4. Mùn cưa sử dụng: ${munCua}\n5. Số ngày sản xuất: ${soNgaySx}`, 'white-space:pre-line;')}${td(nxSanLuong)}</tr>
+<tr>${td('Hàng hỏng và % lỗi trên sản lượng')}${td(`1. Phế bắt buộc: ${pheBatBuoc}${tiLePheBatBuoc ? `\n   Chiếm: ${tiLePheBatBuoc}` : ''}\n2. Phế trong sản xuất: ${pheTrongSx}${tiLePheTrongSx ? `\n   Chiếm: ${tiLePheTrongSx}` : ''}\n3. Hao hụt: ${haoHut}`, 'white-space:pre-line;')}${td(nxHangHong)}</tr>
+<tr>${td('Số lượng CBCNV tham gia SX')}${td(`Số công nhân sản xuất: ${soCongNhan}\nTổng ngày công trong tháng: ${tongNgayCong}\nSố giờ tăng ca: ${gioTangCa}`, 'white-space:pre-line;')}${td(nxNhanSu)}</tr></table>
+<h2>II. QUẢN LÝ MÁY MÓC</h2>
+<table><tr>${th('Quản lý máy')}${th('Số ngày hoạt động')}${th('Số ngày không hoạt động')}${th('Lý do không hoạt động')}${th('Lưu ý vận hành / sửa chữa tuần kế tiếp')}</tr>${mayHtml}</table>
+<h2>SỰ CỐ PHÁT SINH VÀ GIẢI PHÁP</h2>
+<table><tr>${th('Sự cố phát sinh', 'width:50%')}${th('Giải pháp', 'width:50%')}</tr>${suCoHtml}</table>
+<h2>III. ĐÀO TẠO (Số CBCNV được đào tạo: ${soCbDuocDaoTao})</h2>
+<table><tr>${th('Người được đào tạo', 'width:35%')}${th('Nội dung đào tạo', 'width:65%')}</tr>${daoTaoHtml}</table>
+<table><tr>${td('Nội dung tự học của quản lý sản xuất:', 'width:35%;font-weight:bold;')}${td(daoTaoTuHoc, 'width:65%;white-space:pre-line;')}</tr></table>
+<h2>IV. PHỐI HỢP VỚI CÁC MẮT XÍCH</h2>
+<table><tr>${th('Mắt xích')}${th('Thuận lợi')}${th('Khó khăn')}</tr>${phoiHopHtml}</table>
+<h2>V. ĐÁNH GIÁ CHO ĐIỂM CÁC BỘ PHẬN (1→10)</h2>
+<table><tr>${th('Tên đơn vị')}${th('Tuân thủ HDCV')}${th('Tuân thủ 5S')}${th('Ghi chép sản xuất')}${th('Nội quy - quy định')}${th('Hiệu suất công việc')}</tr>${diemHtml}</table>
+<h2>VI. LƯU Ý CẢI TIẾN TUẦN/THÁNG KẾ TIẾP</h2>
+<p style="white-space:pre-line;min-height:80px">${escapeHtml(caiTien) || '&nbsp;'}</p>
+<p>Ngày ${escapeHtml(ngayKy || '..')} tháng ${escapeHtml(thangKy || '..')} năm ${escapeHtml(namKy || '....')}</p>
+<p>Người thực hiện: Trưởng bộ phận — ${escapeHtml(nguoiKy)}</p>
+<script>window.onload=function(){window.print();};</script></body></html>`;
+}
+
 export function BaoCaoTuanPanel({ onBack }: { onBack?: () => void }) {
   const [machines, setMachines] = useState<MachineRow[]>([]);
   const [isLoadingMaster, setIsLoadingMaster] = useState(false);
@@ -614,58 +716,14 @@ export function BaoCaoTuanPanel({ onBack }: { onBack?: () => void }) {
     setDiemRows(prev => prev.map(r => (r.key === key ? { ...r, ...patch } : r)));
 
   const handlePrint = () => {
-    const td = (v: string, extra = '') =>
-      `<td style="border:1px solid #111;padding:6px 8px;vertical-align:top;font-size:14px;${extra}">${escapeHtml(v) || '&nbsp;'}</td>`;
-    const th = (v: string, extra = '') =>
-      `<th style="border:1px solid #111;padding:6px 8px;font-size:14px;background:#f1f5f9;${extra}">${escapeHtml(v)}</th>`;
-    const mayHtml = mayRows
-      .map(
-        r =>
-          `<tr>${td(r.may)}${td(r.soNgayHoatDong, 'text-align:center;')}${td(r.soNgayKhongHoatDong, 'text-align:center;')}${td(r.lyDo)}${td(r.luuY)}</tr>`
-      )
-      .join('');
-    const suCoHtml = suCoRows
-      .map(r => `<tr>${td(r.suCo)}${td(r.giaiPhap)}</tr>`)
-      .join('');
-    const daoTaoHtml = daoTaoRows
-      .map(r => `<tr>${td(r.tenNhanVien)}${td(r.noiDung)}</tr>`)
-      .join('');
-    const phoiHopHtml = phoiHopRows
-      .map(r => `<tr>${td(r.matXich)}${td(r.thuanLoi)}${td(r.khoKhan)}</tr>`)
-      .join('');
-    const diemHtml = diemRows
-      .map(
-        r =>
-          `<tr>${td(r.donVi)}${td(r.hdcv, 'text-align:center;')}${td(r.tuanThu5S, 'text-align:center;')}${td(r.ghiChep, 'text-align:center;')}${td(r.noiQuy, 'text-align:center;')}${td(r.hieuSuat, 'text-align:center;')}</tr>`
-      )
-      .join('');
-    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo tuần ${escapeHtml(tuan)} — ${escapeHtml(tenMayHienThi || maMay)}</title>
-<style>@page{size:A4 portrait;margin:12mm 10mm;}body{font-family:"Times New Roman",Times,serif;color:#111;font-size:14px;}h1{font-size:20px;text-align:center;margin:4px 0;}h2{font-size:15px;margin:14px 0 6px;}table{width:100%;border-collapse:collapse;font-size:14px;}p{font-size:14px;}</style></head><body>
-<p style="display:flex;justify-content:space-between"><strong>CÔNG TY TNHH VIỆT NHẬT PHÚ THỌ</strong><span style="font-size:13px">Mẫu số: BC01-V3 — Ngày cấp nhật: 27/3/2024</span></p>
-<h1>BÁO CÁO ĐÁNH GIÁ SẢN XUẤT TUẦN/THÁNG</h1>
-<p style="text-align:center">TUẦN ${escapeHtml(tuan || '...')} TỪ ${escapeHtml(tuNgayVN)} ĐẾN ${escapeHtml(denNgayVN)} ${escapeHtml(thang || '')}</p>
-<p>Máy: ${escapeHtml(tenMayHienThi || maMay)} &nbsp;&nbsp; Người thực hiện: ${escapeHtml(nguoiThucHien)}</p>
-<h2>I. SẢN LƯỢNG, TIẾN ĐỘ</h2>
-<table><tr>${th('TIÊU CHÍ', 'width:28%')}${th('KẾT QUẢ', 'width:44%')}${th('TỰ NHẬN XÉT HIỆU SUẤT - HIỆU QUẢ', 'width:28%')}</tr>
-<tr>${td('1. Tình hình sản xuất trong tháng')}${td(`1. Tổng vật tư sử dụng: ${tongVatTu}\n2. Tổng thành phẩm đạt màng: ${thanhPhamMang}\n3. Tổng thành phẩm không màng: ${thanhPhamKhongMang}${chiTieuTb ? `\n   Đạt: ${chiTieuTb} % chỉ tiêu` : ''}\n4. Mùn cưa sử dụng: ${munCua}\n5. Số ngày sản xuất: ${soNgaySx}`, 'white-space:pre-line;')}${td(nxSanLuong)}</tr>
-<tr>${td('Hàng hỏng và % lỗi trên sản lượng')}${td(`1. Phế bắt buộc: ${pheBatBuoc}${tiLePheBatBuoc ? `\n   Chiếm: ${tiLePheBatBuoc}` : ''}\n2. Phế trong sản xuất: ${pheTrongSx}${tiLePheTrongSx ? `\n   Chiếm: ${tiLePheTrongSx}` : ''}\n3. Hao hụt: ${haoHut}`, 'white-space:pre-line;')}${td(nxHangHong)}</tr>
-<tr>${td('Số lượng CBCNV tham gia SX')}${td(`Số công nhân sản xuất: ${soCongNhan}\nTổng ngày công trong tháng: ${tongNgayCong}\nSố giờ tăng ca: ${gioTangCa}`, 'white-space:pre-line;')}${td(nxNhanSu)}</tr></table>
-<h2>II. QUẢN LÝ MÁY MÓC</h2>
-<table><tr>${th('Quản lý máy')}${th('Số ngày hoạt động')}${th('Số ngày không hoạt động')}${th('Lý do không hoạt động')}${th('Lưu ý vận hành / sửa chữa tuần kế tiếp')}</tr>${mayHtml}</table>
-<h2>SỰ CỐ PHÁT SINH VÀ GIẢI PHÁP</h2>
-<table><tr>${th('Sự cố phát sinh', 'width:50%')}${th('Giải pháp', 'width:50%')}</tr>${suCoHtml}</table>
-<h2>III. ĐÀO TẠO (Số CBCNV được đào tạo: ${soCbDuocDaoTao})</h2>
-<table><tr>${th('Người được đào tạo', 'width:35%')}${th('Nội dung đào tạo', 'width:65%')}</tr>${daoTaoHtml}</table>
-<table><tr>${td('Nội dung tự học của quản lý sản xuất:', 'width:35%;font-weight:bold;')}${td(daoTaoTuHoc, 'width:65%;white-space:pre-line;')}</tr></table>
-<h2>IV. PHỐI HỢP VỚI CÁC MẮT XÍCH</h2>
-<table><tr>${th('Mắt xích')}${th('Thuận lợi')}${th('Khó khăn')}</tr>${phoiHopHtml}</table>
-<h2>V. ĐÁNH GIÁ CHO ĐIỂM CÁC BỘ PHẬN (1→10)</h2>
-<table><tr>${th('Tên đơn vị')}${th('Tuân thủ HDCV')}${th('Tuân thủ 5S')}${th('Ghi chép sản xuất')}${th('Nội quy - quy định')}${th('Hiệu suất công việc')}</tr>${diemHtml}</table>
-<h2>VI. LƯU Ý CẢI TIẾN TUẦN/THÁNG KẾ TIẾP</h2>
-<p style="white-space:pre-line;min-height:80px">${escapeHtml(caiTien) || '&nbsp;'}</p>
-<p>Ngày ${escapeHtml(ngayKy || '..')} tháng ${escapeHtml(thangKy || '..')} năm ${escapeHtml(namKy || '....')}</p>
-<p>Người thực hiện: Trưởng bộ phận — ${escapeHtml(nguoiKy)}</p>
-<script>window.onload=function(){window.print();};</script></body></html>`;
+    const html = buildBaoCaoTuanPrintHtml({
+      tuan, tuNgayVN, denNgayVN, thang, tenMayHienThi, maMay, nguoiThucHien,
+      tongVatTu, thanhPhamMang, thanhPhamKhongMang, chiTieuTb, munCua, soNgaySx, nxSanLuong,
+      pheBatBuoc, tiLePheBatBuoc, pheTrongSx, tiLePheTrongSx, haoHut, nxHangHong,
+      soCongNhan, tongNgayCong, gioTangCa, nxNhanSu,
+      mayRows, suCoRows, soCbDuocDaoTao, daoTaoRows, daoTaoTuHoc,
+      phoiHopRows, diemRows, caiTien, ngayKy, thangKy, namKy, nguoiKy
+    });
     const w = window.open('', '_blank', 'width=900,height=700');
     if (!w) return;
     w.document.write(html);
