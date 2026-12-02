@@ -113,7 +113,10 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
             </div>
             <div>
               <p>Người lập</p>
-              <span>{displayCell(order.staffName) || '(Ký, ghi rõ họ tên)'}</span>
+              <span>(Ký, ghi rõ họ tên)</span>
+              {displayCell(order.staffName) ? (
+                <strong className="order-print-cut-signer-name">{displayCell(order.staffName)}</strong>
+              ) : null}
             </div>
           </div>
         </div>

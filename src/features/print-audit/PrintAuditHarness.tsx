@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import OrderPrintSheet from '../../components/OrderPrintSheet';
 import { AcceptanceReportPrintSheet } from '../../components/AcceptanceReportPrintSheet';
 import { MachineDowntimePrintSheet } from '../../components/MachineDowntimePrintSheet';
@@ -9,21 +9,31 @@ import { MixingReportPrintSheet } from '../../components/MixingReportPrintSheet'
 import { WarehouseSlipPrintSheet } from '../../components/WarehouseSlipPrintModal';
 import { WeighingSlipPrintSheet } from '../../components/WeighingSlipPrintSheet';
 import ProductionPlanNvlPrintSheet from '../../components/ProductionPlanNvlPrintSheet';
+import { ProductQrCards, createQrDataUrl } from '../../components/ProductQrPrintModal';
+import { ControlBoardShiftSummaryPrintSheet } from '../../components/ControlBoardShiftSummaryPrintSheet';
+import ControlBoardBbMachineReportPrintBatch from '../../components/ControlBoardBbMachineReportPrintSheet';
 import { StaffAssignmentPrintSheet } from '../ke-hoach-san-xuat/StaffAssignmentPrintSheet';
 import { ProductionPlanMatrixPrintSheet } from '../ke-hoach-san-xuat/ProductionPlanMatrixPrintSheet';
-import { ProductionOrderPrintSheet } from '../ke-hoach-san-xuat';
+import { ProductionOrderPrintSheet, ProductionPlanQrPrintSheet } from '../ke-hoach-san-xuat';
 import { ChiPhiBaoDuongPrintSheet } from '../chi-phi-bao-duong/ChiPhiBaoDuongPrintSheet';
 import { DotSanXuatPrintSheet } from '../dot-san-xuat/PrintPreviewModal';
 import { BaoCaoThangPrintSheet } from '../bao-cao-thang/PrintPreviewModal';
+import { ChuyenKhoPrintSheet } from '../chuyen-kho';
+import { DinhGiaNhanCongPrintSheet } from '../chi-phi-nhan-cong/DinhGiaNhanCongModal';
 import { buildSoCheDoMaySlipsHtml } from '../so-che-do-may/print';
 import { buildSoGiaoCaMmtbSlipHtml } from '../so-giao-ca-mmtb/print';
 import { buildSoTestMauNhuaHtml } from '../so-test-mau-nhua/print';
 import { buildSoTronSlipHtml } from '../so-tron/print';
 import { buildPhieuGiaoCaHtml } from '../so-tron/printPhieuGiaoCa';
+import { buildLichLamViecPrintHtml } from '../sap-xep-lich-lam-viec/LichLamViecPrintModal';
+import { buildBaoCaoNgayPrintHtml, buildBaoCaoNgayHaoHutPrintHtml } from '../bao-cao-ngay';
+import { buildBaoCaoTuanPrintHtml } from '../bao-cao-tuan';
+import { buildVehicleExpensesPrintHtml, buildVehicleKmPrintHtml } from '../danh-sach-xe/VehicleOperations';
 
 import {
   mockStandardOrder,
   mockCutOrder,
+  mockProductCatalog,
   mockProductionOrder,
   mockProductionMaterials,
   mockPlanLines,
@@ -42,289 +52,444 @@ import {
   mockChiPhiBaoDuongRows,
   mockDotSanXuatData,
   mockBaoCaoThangData,
-  mockQrLabels
+  mockQrLabels,
+  mockPlanQrLabels,
+  mockChuyenKhoPhieu,
+  mockDinhGiaNhanCongProps,
+  mockShiftSummaryProps,
+  mockControlBoardBbMachineProps,
+  mockLichLamViecSchedule,
+  mockBaoCaoNgayData,
+  mockBaoCaoNgayHaoHutData,
+  mockBaoCaoTuanInput,
+  mockVehicleExpensesProps,
+  mockVehicleKmProps,
+  mockSoCheDoMaySheet,
+  mockSoGiaoCaMmtbRecord,
+  mockSoTestMauNhuaRows,
+  mockPhieuGiaoCaSoTronInput
 } from './mockData';
 
-export const PRINT_TEMPLATES = [
-  { id: 'order', name: '1. Đơn hàng chuẩn (bán lẻ/buôn)', orientation: 'portrait' },
-  { id: 'order-cut', name: '2. Đơn đặt cắt lẻ', orientation: 'portrait' },
-  { id: 'production-order', name: '3. Lệnh sản xuất', orientation: 'portrait' },
-  { id: 'production-plan-matrix', name: '4. Lịch làm việc các tổ (KHSX Ma trận)', orientation: 'landscape' },
-  { id: 'production-plan-general', name: '5. Kế hoạch sản xuất tổng hợp', orientation: 'portrait' },
-  { id: 'production-plan-nvl', name: '6. Phiếu NVL theo kế hoạch SX', orientation: 'portrait' },
-  { id: 'staff-assignment', name: '7. Phân công nhân sự theo ca', orientation: 'landscape' },
-  { id: 'mixing-norm-ratio', name: '8. Phiếu tỷ lệ trộn vật tư (PTĐM)', orientation: 'landscape' },
-  { id: 'mixing-report', name: '9. Nhật ký trộn nguyên liệu (Sổ trộn)', orientation: 'portrait' },
-  { id: 'warehouse-export', name: '10. Phiếu xuất kho', orientation: 'portrait' },
-  { id: 'warehouse-import', name: '11. Phiếu nhập kho', orientation: 'portrait' },
-  { id: 'weighing-slip', name: '12. Phiếu cân hàng / cân xe', orientation: 'portrait' },
-  { id: 'acceptance-report', name: '13. Báo cáo sản lượng / nghiệm thu', orientation: 'portrait' },
-  { id: 'machine-downtime', name: '14. Phiếu báo dừng máy sự cố', orientation: 'portrait' },
-  { id: 'machine-nvl', name: '15. Báo cáo NVL máy (Đầu/Cuối ca)', orientation: 'portrait' },
-  { id: 'machine-run-log', name: '16. Nhật ký chạy máy', orientation: 'portrait' },
-  { id: 'chi-phi-bao-duong', name: '17. Báo cáo chi phí bảo dưỡng máy', orientation: 'portrait' },
-  { id: 'dot-san-xuat', name: '18. Báo cáo định giá đợt sản xuất', orientation: 'portrait' },
-  { id: 'bao-cao-thang', name: '19. Báo cáo tổng hợp tháng', orientation: 'portrait' },
-  { id: 'so-che-do-may', name: '20. Sổ chế độ máy (HTML)', orientation: 'landscape' },
-  { id: 'so-giao-ca-mmtb', name: '21. Sổ giao ca MMTB (HTML)', orientation: 'landscape' },
-  { id: 'so-test-mau-nhua', name: '22. Sổ test mẫu nhựa (HTML)', orientation: 'portrait' },
-  { id: 'so-tron-slip', name: '23. Sổ trộn giấy A4 ngang (HTML)', orientation: 'landscape' },
-  { id: 'phieu-giao-ca-so-tron', name: '24. Phiếu giao ca sổ trộn 2 trang (HTML)', orientation: 'portrait' }
+export interface PrintAuditTemplateDef {
+  id: string;
+  name: string;
+  orientation: 'portrait' | 'landscape';
+  kind: 'react' | 'html';
+}
+
+export const PRINT_TEMPLATES: readonly PrintAuditTemplateDef[] = [
+  { id: 'order', name: '1. Đơn hàng chuẩn (bán lẻ/buôn)', orientation: 'portrait', kind: 'react' },
+  { id: 'order-cut', name: '2. Đơn đặt cắt lẻ', orientation: 'portrait', kind: 'react' },
+  { id: 'production-order', name: '3. Lệnh sản xuất', orientation: 'portrait', kind: 'react' },
+  { id: 'production-plan-matrix', name: '4. Lịch làm việc các tổ (KHSX Ma trận)', orientation: 'landscape', kind: 'react' },
+  { id: 'production-plan-nvl', name: '5. Phiếu NVL theo kế hoạch SX', orientation: 'portrait', kind: 'react' },
+  { id: 'staff-assignment', name: '6. Phân công nhân sự theo ca', orientation: 'landscape', kind: 'react' },
+  { id: 'mixing-norm-ratio', name: '7. Phiếu tỷ lệ trộn vật tư (PTĐM)', orientation: 'landscape', kind: 'react' },
+  { id: 'mixing-report', name: '8. Nhật ký trộn nguyên liệu (Sổ trộn)', orientation: 'portrait', kind: 'react' },
+  { id: 'warehouse-export', name: '9. Phiếu xuất kho', orientation: 'portrait', kind: 'react' },
+  { id: 'warehouse-import', name: '10. Phiếu nhập kho', orientation: 'portrait', kind: 'react' },
+  { id: 'weighing-slip', name: '11. Phiếu cân hàng / cân xe', orientation: 'portrait', kind: 'react' },
+  { id: 'acceptance-report', name: '12. Báo cáo sản lượng / nghiệm thu', orientation: 'portrait', kind: 'react' },
+  { id: 'machine-downtime', name: '13. Phiếu báo dừng máy sự cố', orientation: 'portrait', kind: 'react' },
+  { id: 'machine-nvl', name: '14. Báo cáo NVL máy (Đầu/Cuối ca)', orientation: 'portrait', kind: 'react' },
+  { id: 'machine-run-log', name: '15. Nhật ký chạy máy', orientation: 'portrait', kind: 'react' },
+  { id: 'chi-phi-bao-duong', name: '16. Báo cáo chi phí bảo dưỡng máy', orientation: 'portrait', kind: 'react' },
+  { id: 'dot-san-xuat', name: '17. Báo cáo định giá đợt sản xuất', orientation: 'portrait', kind: 'react' },
+  { id: 'bao-cao-thang', name: '18. Báo cáo tổng hợp tháng', orientation: 'portrait', kind: 'react' },
+  { id: 'product-qr', name: '19. Tem QR sản phẩm / NVL', orientation: 'portrait', kind: 'react' },
+  { id: 'production-plan-qr', name: '20. Tem QR kế hoạch sản xuất', orientation: 'portrait', kind: 'react' },
+  { id: 'chuyen-kho', name: '21. Phiếu chuyển kho nội bộ', orientation: 'portrait', kind: 'react' },
+  { id: 'dinh-gia-nhan-cong', name: '22. Báo cáo định giá nhân công', orientation: 'portrait', kind: 'react' },
+  { id: 'control-board-shift-summary', name: '23. Bảng tổng hợp theo ca (Bảng ĐK)', orientation: 'portrait', kind: 'react' },
+  { id: 'control-board-bb-machine', name: '24. Báo cáo máy Bao Bì theo ca', orientation: 'landscape', kind: 'react' },
+  { id: 'so-che-do-may', name: '25. Sổ chế độ máy (HTML)', orientation: 'landscape', kind: 'html' },
+  { id: 'so-giao-ca-mmtb', name: '26. Sổ giao ca MMTB (HTML)', orientation: 'landscape', kind: 'html' },
+  { id: 'so-test-mau-nhua', name: '27. Sổ test mẫu nhựa (HTML)', orientation: 'portrait', kind: 'html' },
+  { id: 'so-tron-slip', name: '28. Sổ trộn giấy A4 ngang (HTML)', orientation: 'landscape', kind: 'html' },
+  { id: 'phieu-giao-ca-so-tron', name: '29. Phiếu giao ca sổ trộn 2 trang (HTML)', orientation: 'portrait', kind: 'html' },
+  { id: 'lich-lam-viec-nhansu', name: '30. Lịch làm việc theo ngày các tổ (HTML)', orientation: 'landscape', kind: 'html' },
+  { id: 'bao-cao-ngay', name: '31. Báo cáo ngày (HTML)', orientation: 'landscape', kind: 'html' },
+  { id: 'bao-cao-ngay-hao-hut', name: '32. Báo cáo ngày - Hao hụt thống kê (HTML)', orientation: 'portrait', kind: 'html' },
+  { id: 'bao-cao-tuan', name: '33. Báo cáo tuần sản xuất (HTML)', orientation: 'portrait', kind: 'html' },
+  { id: 'vehicle-expenses', name: '34. Báo cáo chi phí lái xe (HTML)', orientation: 'portrait', kind: 'html' },
+  { id: 'vehicle-km', name: '35. Phiếu xác nhận KM lái xe (HTML)', orientation: 'portrait', kind: 'html' }
 ] as const;
 
-function HtmlEmbed({ html }: { html: string }) {
-  const parsed = useMemo(() => {
-    const styleMatch = html.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
-    const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-    const style = styleMatch ? styleMatch[1] : '';
-    const body = bodyMatch ? bodyMatch[1] : html;
-    return { style, body };
-  }, [html]);
+if (typeof window !== 'undefined') {
+  (window as unknown as { __PRINT_AUDIT_TEMPLATES__?: readonly PrintAuditTemplateDef[] }).__PRINT_AUDIT_TEMPLATES__ = PRINT_TEMPLATES;
+}
+
+function sanitizeHtmlForIframePreview(html: string): string {
+  const noopScript = '<script>window.print=function(){};window.close=function(){};window.alert=function(){};</script>';
+  if (/<head[^>]*>/i.test(html)) {
+    return html.replace(/<head[^>]*>/i, match => `${match}${noopScript}`);
+  }
+  return `${noopScript}${html}`;
+}
+
+function extractPageMarginFromDoc(doc: Document): string {
+  let matchedMargin = '';
+  const styles = Array.from(doc.querySelectorAll('style'));
+  for (const styleEl of styles) {
+    const cssText = styleEl.textContent || '';
+    const pageMatch = cssText.match(/@page[^{]*\{([^}]*)\}/i);
+    if (!pageMatch) continue;
+    const marginMatch = pageMatch[1].match(/margin\s*:\s*([^;]+)/i);
+    if (marginMatch && marginMatch[1]) {
+      matchedMargin = marginMatch[1].trim();
+      break;
+    }
+  }
+  return matchedMargin || '8mm';
+}
+
+function HtmlIframeEmbed({
+  templateId,
+  html,
+  onReady
+}: {
+  templateId: string;
+  html: string;
+  onReady: (id: string) => void;
+}) {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [iframeHeight, setIframeHeight] = useState<number>(600);
+
+  const safeHtml = useMemo(() => sanitizeHtmlForIframePreview(html), [html]);
+
+  const handleLoad = useCallback(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    const win = iframe.contentWindow as (Window & { layoutPhieuGiaoCa?: () => void }) | null;
+    const doc = iframe.contentDocument;
+    if (!win || !doc || !doc.body) {
+      onReady(templateId);
+      return;
+    }
+
+    const pageMargin = extractPageMarginFromDoc(doc);
+    const bodyStyle = win.getComputedStyle(doc.body);
+    const hasBodyPadding =
+      parseFloat(bodyStyle.paddingTop || '0') > 0 ||
+      parseFloat(bodyStyle.paddingLeft || '0') > 0;
+
+    let previewStyle = doc.getElementById('print-audit-iframe-preview-style') as HTMLStyleElement | null;
+    if (!previewStyle) {
+      previewStyle = doc.createElement('style');
+      previewStyle.id = 'print-audit-iframe-preview-style';
+      doc.head.appendChild(previewStyle);
+    }
+    previewStyle.textContent = `
+      html {
+        width: 100% !important;
+        min-width: 100% !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+      }
+      body {
+        width: 100% !important;
+        min-width: 100% !important;
+        height: auto !important;
+        margin: 0 !important;
+        box-sizing: border-box !important;
+        ${hasBodyPadding ? '' : `padding: ${pageMargin} !important;`}
+      }
+    `;
+
+    try {
+      if (typeof win.layoutPhieuGiaoCa === 'function') {
+        win.layoutPhieuGiaoCa();
+      }
+    } catch {
+      // ignore layout script error inside preview
+    }
+
+    const finalize = async () => {
+      try {
+        await doc.fonts?.ready;
+      } catch {
+        // ignore font wait errors
+      }
+      const imgs = Array.from(doc.images || []);
+      await Promise.all(
+        imgs.map(
+          img =>
+            img.complete
+              ? Promise.resolve()
+              : new Promise<void>(resolve => {
+                  img.addEventListener('load', () => resolve(), { once: true });
+                  img.addEventListener('error', () => resolve(), { once: true });
+                })
+        )
+      );
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const rectBottom = Array.from(doc.body.children).reduce((max, el) => {
+            const style = win.getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden') return max;
+            const r = el.getBoundingClientRect();
+            return r.height > 0 ? Math.max(max, r.bottom) : max;
+          }, 0);
+          const bodyPaddingBottom = parseFloat(win.getComputedStyle(doc.body).paddingBottom || '0') || 0;
+          const measured = Math.max(
+            doc.body?.scrollHeight || 0,
+            doc.documentElement?.scrollHeight || 0,
+            Math.ceil(rectBottom + bodyPaddingBottom),
+            400
+          );
+          const nextHeight = measured + 8;
+          iframe.style.height = `${nextHeight}px`;
+          setIframeHeight(nextHeight);
+          window.requestAnimationFrame(() => {
+            onReady(templateId);
+          });
+        });
+      });
+    };
+
+    void finalize();
+  }, [templateId, onReady]);
 
   return (
-    <div className="html-print-embed w-full">
-      {parsed.style && <style dangerouslySetInnerHTML={{ __html: parsed.style }} />}
-      <div dangerouslySetInnerHTML={{ __html: parsed.body }} />
-    </div>
+    <iframe
+      ref={iframeRef}
+      id="print-audit-iframe"
+      title={`print-preview-${templateId}`}
+      srcDoc={safeHtml}
+      onLoad={handleLoad}
+      scrolling="no"
+      style={{
+        display: 'block',
+        width: '100%',
+        height: `${iframeHeight}px`,
+        border: 'none',
+        overflow: 'hidden',
+        background: '#ffffff'
+      }}
+    />
   );
 }
 
 export function PrintAuditHarness() {
+  const searchParams = useMemo(
+    () => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams()),
+    []
+  );
+  const captureMode = searchParams.get('capture') === '1';
+
   const getInitialTemplate = () => {
-    if (typeof window !== 'undefined') {
-      const param = new URLSearchParams(window.location.search).get('template');
-      if (param && PRINT_TEMPLATES.some(t => t.id === param)) return param;
-    }
+    const param = searchParams.get('template');
+    if (param && PRINT_TEMPLATES.some(t => t.id === param)) return param;
     return 'order';
   };
 
   const [activeId, setActiveId] = useState<string>(getInitialTemplate);
   const current = PRINT_TEMPLATES.find(t => t.id === activeId) || PRINT_TEMPLATES[0];
 
+  const [productQrImages, setProductQrImages] = useState<Record<string, string>>({});
+  const [planQrImages, setPlanQrImages] = useState<Record<string, string>>({});
+  const [qrReadyForId, setQrReadyForId] = useState<string>('');
+  const [htmlReadyId, setHtmlReadyId] = useState<string>('');
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      url.searchParams.set('template', activeId);
-      window.history.replaceState({}, '', url.toString());
+      if (url.searchParams.get('template') !== activeId) {
+        url.searchParams.set('template', activeId);
+        window.history.replaceState({}, '', url.toString());
+      }
     }
   }, [activeId]);
 
-  // Sinh HTML cho các mẫu in độc lập
+  useEffect(() => {
+    let cancelled = false;
+    if (activeId === 'product-qr') {
+      void Promise.all(mockQrLabels.map(async label => [label.payload, await createQrDataUrl(label.payload)] as const))
+        .then(entries => {
+          if (cancelled) return;
+          setProductQrImages(Object.fromEntries(entries));
+          setQrReadyForId('product-qr');
+        });
+    } else if (activeId === 'production-plan-qr') {
+      void Promise.all(mockPlanQrLabels.map(async label => [label.qrPayload, await createQrDataUrl(label.qrPayload)] as const))
+        .then(entries => {
+          if (cancelled) return;
+          setPlanQrImages(Object.fromEntries(entries));
+          setQrReadyForId('production-plan-qr');
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId]);
+
+  const handleHtmlReady = useCallback((id: string) => {
+    setHtmlReadyId(id);
+  }, []);
+
   const renderHtmlTemplate = (id: string): string => {
     switch (id) {
       case 'so-che-do-may':
-        return buildSoCheDoMaySlipsHtml([
-          {
-            thang: 11,
-            nam: 2026,
-            mayLabel: 'Máy Đặc 1 (MAY01)',
-            days: 30,
-            cells: { '0-0-1': 'V', '0-1-1': 'V', '1-0-2': 'X' },
-            handover: { '1-1': { ban_giao: 'Nguyễn Văn Toàn', nhan: 'Lê Văn Hưng' } },
-            notes: [{ tu: '2026-11-05', den: '2026-11-06', mayText: 'Máy Đặc 1', noi_dung: 'Bảo dưỡng hộp số', span: { tu: 5, den: 6 } }],
-            areas: ['Khu vực phễu', 'Khu vực trục đùn', 'Khu vực làm nguội', 'Khu vực cắt tấm'],
-            cas: ['Ca 1', 'Ca 2', 'Ca 3']
-          }
-        ]);
+        return buildSoCheDoMaySlipsHtml([mockSoCheDoMaySheet]);
       case 'so-giao-ca-mmtb':
-        return buildSoGiaoCaMmtbSlipHtml({
-          id: 'sgc-01',
-          ngay: '2026-11-30',
-          ca: 'Ca 12C1',
-          ma_may: 'MAY01',
-          ten_may: 'Máy Đặc 1',
-          truong_ca: 'Nguyễn Văn Toàn',
-          cong_nhan: 'Lê Văn Hưng, Vũ Đức Thịnh',
-          bang_che_do_chay: [
-            {
-              stt: 1,
-              thoi_gian_kiem_tra: '07:30',
-              toc_do_bom: '45',
-              toc_do_lo: '15.2',
-              do_day: '2.5',
-              chieu_rong: '1220',
-              chieu_dai: '2440',
-              thay_mang_note: 'Đạt',
-              thay_mang: {},
-              khu_khuon: {},
-              lo_ep_quang: { tren: '85', giua: '90', duoi: '88' }
-            }
-          ],
-          bang_san_pham: [
-            { stt: 1, ma_sp: 'SP-PE-01', ten_sp: 'Tấm PE Trắng 2.5mm', don_vi: 'Tấm', so_luong: '320', ghi_chu: 'Màu đều, chuẩn bavia' }
-          ],
-          hang_loi: 'Không có lỗi nghiêm trọng',
-          su_co: 'Máy chạy êm, nhiệt độ ổn định',
-          ban_giao_ca_sau: 'Bàn giao ca 12C2 tiếp tục chạy lệnh LSX-0035'
-        } as any);
+        return buildSoGiaoCaMmtbSlipHtml(mockSoGiaoCaMmtbRecord);
       case 'so-test-mau-nhua':
-        return buildSoTestMauNhuaHtml('2026-11-30', [
-          {
-            material_id: 'm1',
-            ma_npl: 'HDPE-5502',
-            ten_npl: 'Hạt nhựa HDPE Yuzhou 5502',
-            may_ep_mau: 'Đạt (bóng, không bọt)',
-            may_va_dap: '18.5 kJ/m2',
-            chi_so_mi: '0.35 g/10min',
-            ket_luan: 'Đạt tiêu chuẩn nhập kho',
-            nguoi_thuc_hien: 'KTV Hoàng Lan'
-          }
-        ]);
+        return buildSoTestMauNhuaHtml('2026-11-30', mockSoTestMauNhuaRows);
       case 'so-tron-slip':
         return buildSoTronSlipHtml({
           ngay: '2026-11-30',
-          mayCa: 'Máy Đặc 1 - Ca 12C1',
+          mayCa: 'Máy Đặc 1 (MAY01) - Ca 12C1',
           nhanSu: 'Nguyễn Văn Toàn, Lê Văn Hưng',
           lenhSx: ['LSX-202611-0035'],
           numLan: 5,
           nvl: [
-            { ma_nvl: 'HDPE-5502', ten_nvl: 'Hạt nhựa HDPE', ten_nvl_sx: 'HDPE Yuzhou', dvt: 'kg', lan: ['187.5', '187.5', '187.5', '187.5', '187.5'], tong: 937.5 },
-            { ma_nvl: 'LLDPE-218W', ten_nvl: 'Hạt nhựa LLDPE', ten_nvl_sx: 'LLDPE Sabic', dvt: 'kg', lan: ['50', '50', '50', '50', '50'], tong: 250 }
+            { ma_nvl: 'HDPE-5502', ten_nvl: 'Hạt nhựa HDPE Yuzhou 5502', ten_nvl_sx: 'HDPE Yuzhou', dvt: 'kg', lan: ['187.5', '187.5', '187.5', '187.5', '187.5'], tong: 937.5 },
+            { ma_nvl: 'LLDPE-218W', ten_nvl: 'Hạt nhựa LLDPE Sabic 218W', ten_nvl_sx: 'LLDPE Sabic', dvt: 'kg', lan: ['50', '50', '50', '50', '50'], tong: 250 }
           ],
-          sp: [{ ma_lenh_sx: 'LSX-0035', ten_sp: 'Tấm PE Trắng 2.5mm', so_luong: '620', dinh_muc: '2.5kg', trong_luong: '1550kg', ghi_chu: 'Đạt chuẩn' }],
-          loi: [{ ten_loi: 'Bavia nhẹ mép', so_luong: '2 tấm' }],
-          banGiao: [{ ma_nvl: 'HDPE-5502', ten_nvl: 'HDPE', lay_trong_kho: '1000', ton_dau_ca: '200', tong_su_dung: 937.5, ton_cuoi_ca: 262.5 }]
+          sp: [{ ma_lenh_sx: 'LSX-202611-0035', ten_sp: 'Tấm PE Trắng sữa 2.5mm x 1220 x 2440', so_luong: '620', dinh_muc: '7.45 kg/tấm', trong_luong: '4619 kg', ghi_chu: 'Đạt chuẩn' }],
+          loi: [{ ten_loi: 'Bavia nhẹ mép', so_luong: '42.5 kg' }],
+          banGiao: [{ ma_nvl: 'HDPE-5502', ten_nvl: 'HDPE', ten_nvl_sx: 'HDPE Yuzhou 5502', lay_trong_kho: '1500', ton_dau_ca: '450', tong_su_dung: 937.5, ton_cuoi_ca: 1012.5 }],
+          ghiChu: 'Bàn giao đủ nguyên liệu cho ca 12C2.'
         });
       case 'phieu-giao-ca-so-tron':
-        return buildPhieuGiaoCaHtml({
-          header: {
-            tieuDeMay: 'NHẬT KÝ SẢN XUẤT KIÊM PHIẾU GIAO CA',
-            kyHieu: 'BM-SX-08',
-            lanBanHanh: '02',
-            ngayHieuLuc: '01/01/2026',
-            gioTu: '06:00',
-            gioDen: '18:00',
-            ngay: '2026-11-30',
-            soPhieu: 'PGC-202611-0088',
-            nguoiThucHien: 'Nguyễn Văn Toàn',
-            tenMay: 'Máy Đặc 1 (MAY01)'
-          },
-          vatTu: [
-            {
-              key: 'vt-1',
-              ma_nvl: 'HDPE-5502',
-              ten_nvl: 'Hạt nhựa HDPE Yuzhou 5502',
-              dvt: 'kg',
-              dinh_muc: '75%',
-              ton_dau_ca: 450,
-              lay_trong_kho: 1500,
-              lan: ['187.5', '187.5', '187.5', '187.5', '187.5', '', '', '', '', ''],
-              tong_su_dung: 937.5,
-              ton_cuoi_ca: 1012.5
-            }
-          ],
-          thanhPham: [
-            { key: 'tp-1', ma_sp: 'SP-PE-01', ten_sp: 'Tấm nhựa PE Trắng 2.5mm', dinh_muc: '2.40 kg/tấm', lan_1: '200', lan_2: '210', lan_3: '210', tong: 620, ghi_chu: 'Đạt chuẩn' }
-          ],
-          hangLoi: [
-            { key: 'hl-1', ten_loi: 'Bavia đầu tấm', so_luong: '5 kg' }
-          ],
-          suCo: 'Không phát sinh sự cố lớn, bảo dưỡng sensor nhiệt lúc 09:15-10:00',
-          kyTen: {
-            quanDoc: 'Phạm Minh Đức',
-            truongCaGiao: 'Nguyễn Văn Toàn',
-            truongCaNhan: 'Hoàng Văn Long',
-            qc: 'Đỗ Thị Hạnh'
-          },
-          chuKy: {
-            thuKhoVatTu: 'Trần Văn Cường',
-            truongCa: 'Nguyễn Văn Toàn',
-            thuKhoThanhPham: 'Lê Thị Mai',
-            keHoachSanXuat: 'Phạm Minh Đức'
-          }
-        } as any);
+        return buildPhieuGiaoCaHtml(mockPhieuGiaoCaSoTronInput);
+      case 'lich-lam-viec-nhansu':
+        return buildLichLamViecPrintHtml(mockLichLamViecSchedule as any);
+      case 'bao-cao-ngay':
+        return buildBaoCaoNgayPrintHtml(mockBaoCaoNgayData);
+      case 'bao-cao-ngay-hao-hut':
+        return buildBaoCaoNgayHaoHutPrintHtml(mockBaoCaoNgayHaoHutData);
+      case 'bao-cao-tuan':
+        return buildBaoCaoTuanPrintHtml(mockBaoCaoTuanInput);
+      case 'vehicle-expenses':
+        return buildVehicleExpensesPrintHtml(mockVehicleExpensesProps.rows, mockVehicleExpensesProps.filters);
+      case 'vehicle-km':
+        return buildVehicleKmPrintHtml(mockVehicleKmProps.rows, mockVehicleKmProps.filters);
       default:
-        return '<p>Chưa có HTML</p>';
+        return '<!doctype html><html><body><p>Chưa có HTML</p></body></html>';
     }
   };
 
-  const isHtml = ['so-che-do-may', 'so-giao-ca-mmtb', 'so-test-mau-nhua', 'so-tron-slip', 'phieu-giao-ca-so-tron'].includes(current.id);
+  const isHtml = current.kind === 'html';
+  const isReady = isHtml
+    ? htmlReadyId === current.id
+    : activeId === 'product-qr' || activeId === 'production-plan-qr'
+      ? qrReadyForId === activeId
+      : true;
+
+  const paperWidthMm = current.orientation === 'landscape' ? '297mm' : '210mm';
+  const paperMinHeightMm = current.orientation === 'landscape' ? '210mm' : '297mm';
 
   return (
     <div className="min-h-screen bg-zinc-800 text-zinc-900">
-      {/* Thanh công cụ xem trước */}
-      <header className="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-700 bg-zinc-900 px-4 py-2.5 text-white shadow-md">
-        <div className="flex items-center gap-3">
-          <span className="rounded bg-rose-600 px-2 py-0.5 text-xs font-black uppercase tracking-wider text-white">
-            Rà soát mẫu in
-          </span>
-          <h1 className="text-sm font-bold text-zinc-100">
-            Visual Print Audit Harness — {current.name}
-          </h1>
-        </div>
+      {!captureMode && (
+        <header className="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-700 bg-zinc-900 px-4 py-2.5 text-white shadow-md">
+          <div className="flex items-center gap-3">
+            <span className="rounded bg-rose-600 px-2 py-0.5 text-xs font-black uppercase tracking-wider text-white">
+              Rà soát mẫu in ({PRINT_TEMPLATES.length})
+            </span>
+            <h1 className="text-sm font-bold text-zinc-100">
+              Visual Print Audit Harness — {current.name}
+            </h1>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
-            <span>Chọn mẫu in:</span>
-            <select
-              value={activeId}
-              onChange={e => setActiveId(e.target.value)}
-              className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-bold text-white outline-none focus:border-rose-500"
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
+              <span>Chọn mẫu in:</span>
+              <select
+                value={activeId}
+                onChange={e => setActiveId(e.target.value)}
+                className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-bold text-white outline-none focus:border-rose-500"
+              >
+                {PRINT_TEMPLATES.map(t => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.orientation === 'landscape' ? 'A4 Ngang' : 'A4 Dọc'})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <span className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-mono text-zinc-300">
+              Khổ: {current.orientation.toUpperCase()}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700"
             >
-              {PRINT_TEMPLATES.map(t => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.orientation === 'landscape' ? 'A4 Ngang' : 'A4 Dọc'})
-                </option>
-              ))}
-            </select>
-          </label>
+              In thử (Print)
+            </button>
+          </div>
+        </header>
+      )}
 
-          <span className="rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-mono text-zinc-300">
-            Khổ: {current.orientation.toUpperCase()}
-          </span>
-
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700"
-          >
-            In thử (Print)
-          </button>
-        </div>
-      </header>
-
-      {/* Vùng hiển thị tờ in chuẩn A4 */}
-      <main className="p-4 sm:p-8 flex justify-center">
+      <main className={captureMode ? 'flex justify-center bg-zinc-700 p-4' : 'flex justify-center overflow-x-auto p-4 sm:p-8'}>
         <div
-          id="print-audit-paper-sheet"
-          className="bg-white p-6 sm:p-8 shadow-2xl rounded-sm transition-all print-audit-preview-sheet warehouse-slip-print-preview dot-san-xuat-print-preview bao-cao-thang-print-preview"
+          id="print-audit-paper"
+          data-template-id={current.id}
+          data-orientation={current.orientation}
+          data-kind={current.kind}
+          data-ready={isReady ? 'true' : 'false'}
+          className="shrink-0 bg-white shadow-2xl print-audit-preview-sheet warehouse-slip-print-preview dot-san-xuat-print-preview bao-cao-thang-print-preview"
           style={{
-            width: current.orientation === 'landscape' ? '297mm' : '210mm',
-            minHeight: current.orientation === 'landscape' ? '210mm' : '297mm',
+            width: paperWidthMm,
+            minHeight: paperMinHeightMm,
+            padding: isHtml ? '0' : '10mm',
             boxSizing: 'border-box'
           }}
         >
           <style>{`
-            #print-audit-paper-sheet .order-print-sheet,
-            #print-audit-paper-sheet .production-order-print-sheet,
-            #print-audit-paper-sheet .production-plan-print-sheet,
-            #print-audit-paper-sheet .production-plan-nvl-print-sheet,
-            #print-audit-paper-sheet .warehouse-slip-print-sheet,
-            #print-audit-paper-sheet .warehouse-slip-print-batch,
-            #print-audit-paper-sheet .mixing-norm-ratio-print-batch,
-            #print-audit-paper-sheet .mixing-norm-ratio-print-sheet,
-            #print-audit-paper-sheet .mixing-report-print-sheet,
-            #print-audit-paper-sheet .mixing-report-print-batch,
-            #print-audit-paper-sheet .weighing-slip-print-sheet,
-            #print-audit-paper-sheet .weighing-slip-print-batch,
-            #print-audit-paper-sheet .dot-san-xuat-print-sheet,
-            #print-audit-paper-sheet .dot-san-xuat-print-batch,
-            #print-audit-paper-sheet .bao-cao-thang-print-sheet,
-            #print-audit-paper-sheet .bao-cao-thang-print-batch,
-            #print-audit-paper-sheet .qr-print-sheet,
-            #print-audit-paper-sheet .production-plan-qr-print-sheet {
+            html, body, #root {
+              height: auto !important;
+              min-height: 100% !important;
+              overflow: visible !important;
+            }
+            #print-audit-paper .order-print-sheet,
+            #print-audit-paper .production-order-print-sheet,
+            #print-audit-paper .production-order-print-batch,
+            #print-audit-paper .production-plan-print-sheet,
+            #print-audit-paper .production-plan-nvl-print-sheet,
+            #print-audit-paper .warehouse-slip-print-sheet,
+            #print-audit-paper .warehouse-slip-print-batch,
+            #print-audit-paper .mixing-norm-ratio-print-batch,
+            #print-audit-paper .mixing-norm-ratio-print-sheet,
+            #print-audit-paper .mixing-report-print-sheet,
+            #print-audit-paper .mixing-report-print-batch,
+            #print-audit-paper .weighing-slip-print-sheet,
+            #print-audit-paper .weighing-slip-print-batch,
+            #print-audit-paper .dot-san-xuat-print-sheet,
+            #print-audit-paper .dot-san-xuat-print-batch,
+            #print-audit-paper .bao-cao-thang-print-sheet,
+            #print-audit-paper .bao-cao-thang-print-batch,
+            #print-audit-paper .shift-summary-print-batch,
+            #print-audit-paper .shift-summary-print-sheet,
+            #print-audit-paper .bb-machine-report-print-batch,
+            #print-audit-paper .bb-machine-report-print-sheet,
+            #print-audit-paper .qr-print-sheet,
+            #print-audit-paper .production-plan-qr-print-sheet {
               display: block !important;
               visibility: visible !important;
               position: static !important;
               opacity: 1 !important;
               width: 100% !important;
+              overflow: visible !important;
             }
-            #print-audit-paper-sheet * {
+            #print-audit-paper * {
               visibility: visible !important;
             }
           `}</style>
 
-          {isHtml && <HtmlEmbed html={renderHtmlTemplate(current.id)} />}
+          {isHtml && (
+            <HtmlIframeEmbed
+              key={current.id}
+              templateId={current.id}
+              html={renderHtmlTemplate(current.id)}
+              onReady={handleHtmlReady}
+            />
+          )}
 
           {!isHtml && (
             <>
@@ -332,9 +497,12 @@ export function PrintAuditHarness() {
               {activeId === 'order-cut' && <OrderPrintSheet order={mockCutOrder} />}
               {activeId === 'production-order' && (
                 <ProductionOrderPrintSheet
-                  order={mockProductionOrder as any}
-                  materials={mockProductionMaterials as any}
+                  order={mockProductionOrder}
+                  materials={mockProductionMaterials}
                   machineLabel="Máy Đặc 1 (MAY01)"
+                  productCatalog={mockProductCatalog}
+                  orders={[mockStandardOrder]}
+                  showActualQuantity
                 />
               )}
               {activeId === 'production-plan-matrix' && (
@@ -343,13 +511,6 @@ export function PrintAuditHarness() {
                   planDate="2026-11-30"
                   planCode="KHSX-202611-002"
                   planNote="Đảm bảo an toàn lao động, kiểm tra nhiệt độ đùn trước khi chạy máy."
-                />
-              )}
-              {activeId === 'production-plan-general' && (
-                <ProductionPlanMatrixPrintSheet
-                  lines={mockPlanLines}
-                  planDate="2026-11-30"
-                  planCode="KHSX-202611-002"
                 />
               )}
               {activeId === 'production-plan-nvl' && (
@@ -412,6 +573,28 @@ export function PrintAuditHarness() {
               {activeId === 'bao-cao-thang' && (
                 <BaoCaoThangPrintSheet data={mockBaoCaoThangData} />
               )}
+              {activeId === 'product-qr' && (
+                <div className="qr-print-sheet">
+                  <ProductQrCards labels={mockQrLabels} images={productQrImages} printLayout showPayload />
+                </div>
+              )}
+              {activeId === 'production-plan-qr' && (
+                <ProductionPlanQrPrintSheet labels={mockPlanQrLabels} qrImages={planQrImages} />
+              )}
+              {activeId === 'chuyen-kho' && (
+                <ChuyenKhoPrintSheet phieu={mockChuyenKhoPhieu} />
+              )}
+              {activeId === 'dinh-gia-nhan-cong' && (
+                <DinhGiaNhanCongPrintSheet {...mockDinhGiaNhanCongProps} />
+              )}
+              {activeId === 'control-board-shift-summary' && (
+                <div className="shift-summary-print-batch">
+                  <ControlBoardShiftSummaryPrintSheet {...mockShiftSummaryProps} />
+                </div>
+              )}
+              {activeId === 'control-board-bb-machine' && (
+                <ControlBoardBbMachineReportPrintBatch {...mockControlBoardBbMachineProps} />
+              )}
             </>
           )}
         </div>
@@ -419,3 +602,4 @@ export function PrintAuditHarness() {
     </div>
   );
 }
+export default PrintAuditHarness;

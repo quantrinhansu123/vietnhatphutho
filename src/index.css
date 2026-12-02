@@ -872,10 +872,12 @@ input[type="number"] {
 .order-print-products-table th,
 .order-print-products-table td {
   border: 1px solid #222222;
-  padding: 1.8mm 2mm;
+  padding: 1.8mm 1.6mm;
   vertical-align: middle;
   word-wrap: break-word;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
 }
 
 .order-print-meta-table th {
@@ -892,20 +894,22 @@ input[type="number"] {
 
 .order-print-products-table thead th {
   background: #f7f7f7;
-  font-size: 10pt;
+  font-size: 9.5pt;
   font-weight: 700;
   text-align: center;
+  line-height: 1.25;
 }
 
-.order-print-products-table th:nth-child(1) { width: 4%; }
-.order-print-products-table th:nth-child(2) { width: 11%; }
-.order-print-products-table th:nth-child(3) { width: 27%; }
-.order-print-products-table th:nth-child(4) { width: 9%; }
-.order-print-products-table th:nth-child(5) { width: 7%; }
-.order-print-products-table th:nth-child(6) { width: 9%; }
-.order-print-products-table th:nth-child(7) { width: 9%; }
-.order-print-products-table th:nth-child(8) { width: 13%; }
-.order-print-products-table th:nth-child(9) { width: 11%; }
+.order-print-products-table th:nth-child(1) { width: 5.5%; white-space: nowrap; }
+.order-print-products-table th:nth-child(2) { width: 11.5%; }
+.order-print-products-table th:nth-child(3) { width: 24%; }
+.order-print-products-table th:nth-child(4) { width: 11.5%; }
+.order-print-products-table th:nth-child(5) { width: 6.5%; }
+.order-print-products-table th:nth-child(6) { width: 8.5%; }
+.order-print-products-table th:nth-child(7),
+.order-print-products-table td:nth-child(7) { width: 11.5%; white-space: nowrap; }
+.order-print-products-table th:nth-child(8) { width: 12.5%; }
+.order-print-products-table th:nth-child(9) { width: 8.5%; }
 
 .order-print-center {
   text-align: center;
@@ -950,6 +954,8 @@ input[type="number"] {
   gap: 6mm;
   margin-top: 10mm;
   text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .order-print-signatures p {
@@ -959,7 +965,8 @@ input[type="number"] {
 
 .order-print-signatures span {
   display: block;
-  margin-top: 14mm;
+  margin-top: 2px;
+  margin-bottom: 16mm;
   font-size: 10pt;
   font-style: italic;
 }
@@ -1030,6 +1037,8 @@ input[type="number"] {
   display: flex;
   justify-content: space-between;
   margin-top: 8mm;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .order-print-cut-signs > div {
@@ -1044,12 +1053,290 @@ input[type="number"] {
 
 .order-print-cut-signs span {
   display: block;
-  margin-top: 12mm;
+  margin-top: 2px;
+  font-size: 10pt;
+  font-style: italic;
+  font-weight: 400;
+  color: #333333;
+}
+
+.order-print-cut-signer-name {
+  display: block;
+  margin-top: 14mm;
   font-weight: 700;
 }
 
 .production-plan-qr-print-sheet {
   display: none;
+}
+
+/* ===== Tem QR sản phẩm / NVL (chia sẻ cả xem trước & in) ===== */
+.qr-print-page {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 66mm;
+  gap: 4mm 5mm;
+  width: 190mm;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.qr-print-card {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  height: 66mm;
+  min-height: 66mm;
+  max-height: 66mm;
+  box-sizing: border-box;
+  border: 1.2px solid #111111;
+  border-radius: 3mm;
+  padding: 3.5mm;
+  display: grid;
+  grid-template-columns: 40mm minmax(0, 1fr);
+  gap: 3.5mm;
+  align-items: center;
+  background: #ffffff;
+}
+
+.qr-print-card:nth-child(8n) {
+  break-after: page;
+  page-break-after: always;
+}
+
+.qr-print-card:nth-child(8n):last-child {
+  break-after: auto;
+  page-break-after: auto;
+}
+
+.qr-print-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5mm;
+  min-width: 0;
+}
+
+.qr-print-code {
+  position: relative;
+  width: 38mm;
+  height: 38mm;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qr-print-code > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.qr-print-tag-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.8mm;
+  min-width: 0;
+  font-family: 'Times New Roman', Times, serif;
+}
+
+.qr-print-tag-label {
+  margin: 0;
+  font-size: 8pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #555555;
+}
+
+.qr-print-tag-name {
+  margin: 0;
+  font-size: 10.5pt;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #111111;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.qr-print-tag-quantity {
+  margin: 0;
+  font-size: 9.5pt;
+  font-weight: 700;
+  color: #222222;
+}
+
+.qr-print-tag-code {
+  margin: 1mm 0 0;
+  padding-top: 1.5mm;
+  border-top: 1px dashed #bbbbbb;
+  font-size: 7.6pt;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: #111111;
+  word-break: break-all;
+  line-height: 1.2;
+}
+
+.qr-print-payload {
+  margin: 0;
+  max-width: 42mm;
+  font-size: 7.5pt;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  line-height: 1.15;
+  text-align: center;
+  word-break: break-all;
+}
+
+.qr-print-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3mm;
+  min-width: 0;
+}
+
+.qr-print-product-code {
+  margin: 0;
+  font-size: 11pt;
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: left;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qr-print-footer {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.qr-print-footer th,
+.qr-print-footer td {
+  border: 1px solid #111111;
+  padding: 0;
+  vertical-align: middle;
+}
+
+.qr-print-footer th {
+  width: 30mm;
+  padding: 2.4mm 2.4mm;
+  font-size: 9pt;
+  font-weight: 900;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.qr-print-footer td {
+  height: 9mm;
+  padding: 2mm 2.4mm;
+}
+
+.qr-print-footer-field {
+  display: block;
+  min-height: 5mm;
+}
+
+/* ===== Tem QR kế hoạch sản xuất (chia sẻ cả xem trước & in) ===== */
+.production-plan-qr-print-page {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6mm;
+  width: 190mm;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.production-plan-qr-print-card {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  min-height: 78mm;
+  border: 1.2px solid #111111;
+  border-radius: 3mm;
+  padding: 3mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2mm;
+  text-align: center;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+
+.production-plan-qr-print-code {
+  margin: 0;
+  font-size: 10pt;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.production-plan-qr-print-name {
+  margin: 0;
+  font-size: 7.5pt;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.production-plan-qr-print-code-wrap {
+  width: 31mm;
+  height: 31mm;
+  margin-top: 0.5mm;
+}
+
+.production-plan-qr-print-code-wrap > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.production-plan-qr-print-payload {
+  margin: 0;
+  font-size: 6.5pt;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  line-height: 1.2;
+  word-break: break-all;
+}
+
+.production-plan-qr-print-footer {
+  width: 100%;
+  margin: 1mm 0 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.production-plan-qr-print-footer th,
+.production-plan-qr-print-footer td {
+  border: 1px solid #111111;
+  padding: 0;
+  vertical-align: middle;
+}
+
+.production-plan-qr-print-footer th {
+  width: 21mm;
+  padding: 1.5mm 2mm;
+  font-size: 6.8pt;
+  font-weight: 900;
+  text-align: left;
+  line-height: 1.3;
+}
+
+.production-plan-qr-print-footer-field {
+  display: block;
+  min-height: 5.5mm;
+  padding: 1.5mm 2mm;
+  font-size: 6.8pt;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: left;
 }
 
 @media print {
@@ -1064,8 +1351,8 @@ input[type="number"] {
   }
 
   @page bb-machine-report-page {
-    size: A4 portrait;
-    margin: 7mm;
+    size: A4 landscape;
+    margin: 6mm;
   }
 
   @page mixing-report-page {
@@ -1108,126 +1395,6 @@ input[type="number"] {
     padding: 0;
   }
 
-  /* Tem QR ngang: 2 cột × 4 dòng / tờ A4 — mã SP to */
-  .qr-print-page {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    grid-auto-rows: 66mm;
-    gap: 4mm 5mm;
-    width: 194mm;
-    margin: 0 auto;
-  }
-
-  .qr-print-card {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    height: 66mm;
-    min-height: 66mm;
-    max-height: 66mm;
-    box-sizing: border-box;
-    border: 1.2px solid #111111;
-    border-radius: 3mm;
-    padding: 3.5mm;
-    display: grid;
-    grid-template-columns: 42mm minmax(0, 1fr);
-    gap: 3.5mm;
-    align-items: center;
-  }
-
-  .qr-print-card:nth-child(8n) {
-    break-after: page;
-    page-break-after: always;
-  }
-
-  .qr-print-card:nth-child(8n):last-child {
-    break-after: auto;
-    page-break-after: auto;
-  }
-
-  .qr-print-left {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1.5mm;
-    min-width: 0;
-  }
-
-  .qr-print-code {
-    position: relative;
-    width: 38mm;
-    height: 38mm;
-    flex-shrink: 0;
-  }
-
-  .qr-print-code > img {
-    width: 100%;
-    height: 100%;
-  }
-
-  .qr-print-payload {
-    margin: 0;
-    max-width: 42mm;
-    font-size: 7.5pt;
-    font-weight: 700;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    line-height: 1.15;
-    text-align: center;
-    word-break: break-all;
-  }
-
-  .qr-print-right {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 3mm;
-    min-width: 0;
-  }
-
-  .qr-print-product-code {
-    margin: 0;
-    font-size: 11pt;
-    font-weight: 900;
-    line-height: 1.15;
-    text-align: left;
-    letter-spacing: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .qr-print-footer {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-  }
-
-  .qr-print-footer th,
-  .qr-print-footer td {
-    border: 1px solid #111111;
-    padding: 0;
-    vertical-align: middle;
-  }
-
-  .qr-print-footer th {
-    width: 30mm;
-    padding: 2.4mm 2.4mm;
-    font-size: 9pt;
-    font-weight: 900;
-    text-align: left;
-    white-space: nowrap;
-  }
-
-  .qr-print-footer td {
-    height: 9mm;
-    padding: 2mm 2.4mm;
-  }
-
-  .qr-print-footer-field {
-    display: block;
-    min-height: 5mm;
-  }
-
   .order-print-sheet,
   .order-print-sheet * {
     visibility: visible !important;
@@ -1266,96 +1433,6 @@ input[type="number"] {
     background: #ffffff;
     color: #111111;
     padding: 0;
-  }
-
-  .production-plan-qr-print-page {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8mm;
-    width: 190mm;
-    margin: 0 auto;
-  }
-
-  .production-plan-qr-print-card {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    min-height: 78mm;
-    border: 1px solid #111111;
-    border-radius: 4mm;
-    padding: 3mm;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 2mm;
-    text-align: center;
-  }
-
-  .production-plan-qr-print-code {
-    margin: 0;
-    font-size: 10pt;
-    font-weight: 900;
-    line-height: 1.2;
-  }
-
-  .production-plan-qr-print-name {
-    margin: 0;
-    font-size: 7.5pt;
-    font-weight: 700;
-    line-height: 1.25;
-  }
-
-  .production-plan-qr-print-code-wrap {
-    width: 31mm;
-    height: 31mm;
-    margin-top: 0.5mm;
-  }
-
-  .production-plan-qr-print-code-wrap > img {
-    width: 100%;
-    height: 100%;
-  }
-
-  .production-plan-qr-print-payload {
-    margin: 0;
-    font-size: 6.5pt;
-    font-weight: 700;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    line-height: 1.2;
-    word-break: break-all;
-  }
-
-  .production-plan-qr-print-footer {
-    width: 100%;
-    margin: 1mm 0 0;
-    border-collapse: collapse;
-    table-layout: fixed;
-  }
-
-  .production-plan-qr-print-footer th,
-  .production-plan-qr-print-footer td {
-    border: 1px solid #111111;
-    padding: 0;
-    vertical-align: middle;
-  }
-
-  .production-plan-qr-print-footer th {
-    width: 20mm;
-    padding: 1.8mm 2mm;
-    font-size: 6.8pt;
-    font-weight: 900;
-    text-align: left;
-    line-height: 1.3;
-  }
-
-  .production-plan-qr-print-footer-field {
-    display: block;
-    min-height: 6mm;
-    padding: 1.8mm 2mm;
-    font-size: 6.8pt;
-    font-weight: 700;
-    line-height: 1.35;
-    text-align: left;
   }
 
   .production-plan-print-sheet,
@@ -1951,10 +2028,13 @@ input[type="number"] {
 
   .shift-summary-print-signatures {
     margin-top: 3mm !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   .shift-summary-print-signatures span {
-    margin-top: 6mm !important;
+    margin-top: 2px !important;
+    margin-bottom: 10mm !important;
   }
 }
 
@@ -2248,7 +2328,9 @@ input[type="number"] {
   font-size: 10.5pt;
   vertical-align: middle;
   word-wrap: break-word;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
 }
 
 .production-plan-nvl-print-table th {
@@ -2257,11 +2339,11 @@ input[type="number"] {
   text-align: center;
 }
 
-.production-plan-nvl-print-col-stt { width: 8%; }
-.production-plan-nvl-print-col-code { width: 14%; }
-.production-plan-nvl-print-col-name { width: 46%; }
+.production-plan-nvl-print-col-stt { width: 7%; white-space: nowrap; }
+.production-plan-nvl-print-col-code { width: 18%; }
+.production-plan-nvl-print-col-name { width: 45%; }
 .production-plan-nvl-print-col-unit { width: 10%; }
-.production-plan-nvl-print-col-qty { width: 22%; }
+.production-plan-nvl-print-col-qty { width: 20%; }
 
 .production-plan-nvl-print-code {
   font-weight: 700;
@@ -2739,7 +2821,8 @@ input[type="number"] {
   body.production-plan-related-print-active .production-order-print-batch .machine-downtime-print-signatures span,
   body.production-plan-related-print-active .production-order-print-batch .machine-run-log-print-signatures span,
   body.production-plan-related-print-active .production-order-print-batch .warehouse-slip-print-signatures span {
-    margin-top: 8mm !important;
+    margin-top: 2px !important;
+    margin-bottom: 12mm !important;
   }
 }
 
@@ -2891,34 +2974,37 @@ input[type="number"] {
 }
 
 .weighing-slip-print-table td {
-  padding: 1.2mm 0.8mm;
+  padding: 1.3mm 1mm;
   font-size: 9pt;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .weighing-slip-print-table th {
   font-weight: 700;
   text-align: center;
   background: #f5f5f5;
-  font-size: 8pt;
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow-wrap: normal;
-  word-wrap: normal;
-  word-break: keep-all;
-  padding: 1.4mm 0.8mm;
+  font-size: 8.5pt;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
+  padding: 1.4mm 1mm;
 }
 
-.weighing-slip-print-col-lan { width: 10mm; }
-.weighing-slip-print-col-code { width: 16mm; }
-.weighing-slip-print-col-name { width: auto; }
-.weighing-slip-print-col-core { width: 10mm; }
-.weighing-slip-print-col-shell { width: 10mm; }
-.weighing-slip-print-col-weight { width: 10mm; }
-.weighing-slip-print-col-total { width: 22mm; }
-.weighing-slip-print-col-time { width: 9mm; }
-.weighing-slip-print-col-status { width: 10mm; }
-.weighing-slip-print-col-note { width: 18mm; }
-.weighing-slip-print-col-photo { width: 9mm; }
+.weighing-slip-print-col-lan { width: 5.5%; }
+.weighing-slip-print-col-code { width: 10.5%; }
+.weighing-slip-print-col-name { width: 21%; }
+.weighing-slip-print-col-core { width: 7%; }
+.weighing-slip-print-col-shell { width: 6.5%; }
+.weighing-slip-print-col-weight { width: 7.5%; }
+.weighing-slip-print-col-total { width: 10.5%; }
+.weighing-slip-print-col-time { width: 7%; }
+.weighing-slip-print-col-status { width: 6.5%; }
+.weighing-slip-print-col-note { width: 13%; }
+.weighing-slip-print-col-photo { width: 5%; }
 
 .weighing-slip-print-total-head {
   font-size: 7.5pt;
@@ -2967,6 +3053,8 @@ input[type="number"] {
   margin-top: 12mm;
   text-align: center;
   font-size: 11pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .weighing-slip-print-signatures p {
@@ -2976,7 +3064,8 @@ input[type="number"] {
 
 .weighing-slip-print-signatures span {
   display: block;
-  margin-top: 18mm;
+  margin-top: 2px;
+  margin-bottom: 16mm;
   font-style: italic;
   font-weight: 400;
   color: #444444;
@@ -3127,8 +3216,8 @@ input[type="number"] {
 .mixing-report-print-table th,
 .mixing-report-print-table td {
   padding: 1.8mm 1.5mm;
-  word-break: break-word;
-  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow-wrap: break-word;
   vertical-align: middle;
 }
 
@@ -3136,9 +3225,11 @@ input[type="number"] {
   text-align: center;
   font-size: 9.5pt;
   line-height: 1.2;
-  white-space: nowrap;
-  overflow-wrap: normal;
-  word-wrap: normal;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
   background: #f2f2f2;
 }
 
@@ -3162,14 +3253,14 @@ input[type="number"] {
   page-break-inside: avoid;
 }
 
-.mixing-report-print-col-lan { width: 5%; }
-.mixing-report-print-col-time { width: 8%; }
-.mixing-report-print-col-code { width: 9%; }
-.mixing-report-print-col-name { width: 38%; }
-.mixing-report-print-col-unit { width: 6%; }
-.mixing-report-print-col-weight { width: 8%; }
-.mixing-report-print-col-photo { width: 6%; }
-.mixing-report-print-col-note { width: 20%; }
+.mixing-report-print-col-lan { width: 6.5%; }
+.mixing-report-print-col-time { width: 9.5%; }
+.mixing-report-print-col-code { width: 15%; }
+.mixing-report-print-col-name { width: 30%; }
+.mixing-report-print-col-unit { width: 6.5%; }
+.mixing-report-print-col-weight { width: 9.5%; }
+.mixing-report-print-col-photo { width: 7.5%; }
+.mixing-report-print-col-note { width: 15.5%; }
 
 .mixing-report-print-lan,
 .mixing-report-print-time,
@@ -3245,7 +3336,8 @@ input[type="number"] {
 
 .mixing-report-print-signatures span {
   display: block;
-  margin-top: 18mm;
+  margin-top: 2px;
+  margin-bottom: 16mm;
   font-style: italic;
   font-weight: 400;
 }
@@ -3353,34 +3445,36 @@ input[type="number"] {
   text-align: left;
   vertical-align: middle;
   word-wrap: break-word;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
 }
 
 .production-order-print-grid-table th {
   font-weight: 700;
   background: #ffffff;
+  text-align: center;
 }
 
-.production-order-print-grid-table th:nth-child(1) { width: 14%; }
-.production-order-print-grid-table th:nth-child(2) { width: 38%; }
-.production-order-print-grid-table th:nth-child(3) { width: 8%; }
-.production-order-print-grid-table th:nth-child(4) { width: 12%; }
-.production-order-print-grid-table th:nth-child(5) { width: 28%; }
+.production-order-print-grid-table:not(.production-order-print-params-table):not(.production-order-print-product-table):not(.production-order-print-info-table):not(.shift-summary-print-filter-table):not(.acceptance-report-print-table):not(.machine-downtime-print-table):not(.machine-nvl-print-table):not(.machine-run-log-print-table) th:nth-child(1) { width: 14%; }
+.production-order-print-grid-table:not(.production-order-print-params-table):not(.production-order-print-product-table):not(.production-order-print-info-table):not(.shift-summary-print-filter-table):not(.acceptance-report-print-table):not(.machine-downtime-print-table):not(.machine-nvl-print-table):not(.machine-run-log-print-table) th:nth-child(2) { width: 38%; }
+.production-order-print-grid-table:not(.production-order-print-params-table):not(.production-order-print-product-table):not(.production-order-print-info-table):not(.shift-summary-print-filter-table):not(.acceptance-report-print-table):not(.machine-downtime-print-table):not(.machine-nvl-print-table):not(.machine-run-log-print-table) th:nth-child(3) { width: 8%; }
+.production-order-print-grid-table:not(.production-order-print-params-table):not(.production-order-print-product-table):not(.production-order-print-info-table):not(.shift-summary-print-filter-table):not(.acceptance-report-print-table):not(.machine-downtime-print-table):not(.machine-nvl-print-table):not(.machine-run-log-print-table) th:nth-child(4) { width: 12%; }
+.production-order-print-grid-table:not(.production-order-print-params-table):not(.production-order-print-product-table):not(.production-order-print-info-table):not(.shift-summary-print-filter-table):not(.acceptance-report-print-table):not(.machine-downtime-print-table):not(.machine-nvl-print-table):not(.machine-run-log-print-table) th:nth-child(5) { width: 28%; }
 
-.production-order-print-product-table th:nth-child(1) { width: 8%; }
-.production-order-print-product-table th:nth-child(2) { width: 18%; }
-.production-order-print-product-table th:nth-child(3) { width: 5%; }
-.production-order-print-product-table th:nth-child(4) { width: 7%; }
-.production-order-print-product-table th:nth-child(5) { width: 15%; }
-.production-order-print-product-table th:nth-child(6) { width: 16%; }
-.production-order-print-product-table th:nth-child(7) { width: 31%; }
+.production-order-print-product-table th:nth-child(1) { width: 12%; }
+.production-order-print-product-table th:nth-child(2) { width: 34%; }
+.production-order-print-product-table th:nth-child(3) { width: 8%; }
+.production-order-print-product-table th:nth-child(4) { width: 11%; }
+.production-order-print-product-table th:nth-child(5) { width: 17%; }
+.production-order-print-product-table th:nth-child(6) { width: 18%; }
 
 .production-order-print-product-table thead th {
   font-size: 9.5pt;
   text-align: center;
   padding: 1.6mm 1.2mm;
   line-height: 1.2;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .production-order-print-product-table td {
@@ -3451,7 +3545,8 @@ input[type="number"] {
 
 .production-order-print-signatures span {
   display: block;
-  margin-top: 18mm;
+  margin-top: 2px;
+  margin-bottom: 16mm;
   font-style: italic;
   font-weight: 400;
   color: #444444;
@@ -3466,6 +3561,7 @@ input[type="number"] {
   text-align: center;
 }
 
+.production-order-print-grid-table td.production-order-print-center,
 .production-order-print-center {
   text-align: center;
 }
@@ -3474,6 +3570,7 @@ input[type="number"] {
   white-space: nowrap;
 }
 
+.production-order-print-grid-table td.production-order-print-right,
 .production-order-print-right {
   text-align: right;
 }
@@ -3495,6 +3592,11 @@ input[type="number"] {
 .acceptance-report-print-table th:nth-child(3) { width: 34%; }
 .acceptance-report-print-table th:nth-child(4) { width: 12%; }
 .acceptance-report-print-table th:nth-child(5) { width: 18%; }
+
+.shift-summary-print-filter-table th:nth-child(1) { width: 20%; }
+.shift-summary-print-filter-table th:nth-child(2) { width: 12%; }
+.shift-summary-print-filter-table th:nth-child(3) { width: 32%; }
+.shift-summary-print-filter-table th:nth-child(4) { width: 36%; }
 
 .shift-summary-print-doc {
   width: 190mm;
@@ -3543,21 +3645,22 @@ input[type="number"] {
 
 .shift-summary-print-table-wide th,
 .shift-summary-print-table-wide td {
-  font-size: 7.5pt;
-  padding: 0.6mm 0.5mm;
+  font-size: 7pt;
+  padding: 0.65mm 0.5mm;
 }
 
 .shift-summary-print-table th,
 .shift-summary-print-table td {
   border: 1px solid #222222;
-  padding: 0.7mm 0.6mm;
+  padding: 0.75mm 0.6mm;
   font-family: 'Times New Roman', Times, serif;
   font-size: 8pt;
   line-height: 1.15;
   text-align: left;
   vertical-align: middle;
   word-wrap: break-word;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
   box-sizing: border-box;
 }
 
@@ -3570,13 +3673,14 @@ input[type="number"] {
   line-height: 1.2;
   text-align: center;
   vertical-align: middle;
-  hyphens: manual;
+  hyphens: none;
 }
 
-.shift-summary-print-col-date { width: 12%; }
-.shift-summary-print-col-shift { width: 9%; }
+.shift-summary-print-col-date { width: 11%; }
+.shift-summary-print-col-shift { width: 8%; }
 .shift-summary-print-col-num { width: 11%; }
 
+.shift-summary-print-table td.shift-summary-print-center,
 .shift-summary-print-center {
   text-align: center;
 }
@@ -3608,6 +3712,8 @@ input[type="number"] {
   margin-top: 4mm;
   text-align: center;
   font-size: 9pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .shift-summary-print-signatures p {
@@ -3617,7 +3723,8 @@ input[type="number"] {
 
 .shift-summary-print-signatures span {
   display: block;
-  margin-top: 8mm;
+  margin-top: 2px;
+  margin-bottom: 12mm;
   font-style: italic;
   font-weight: 400;
   color: #444444;
@@ -3704,7 +3811,9 @@ input[type="number"] {
   gap: 8mm;
   margin-top: 6mm;
   text-align: center;
-  font-size: 9pt;
+  font-size: 9.5pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .bb-machine-report-print-signatures p {
@@ -3714,7 +3823,8 @@ input[type="number"] {
 
 .bb-machine-report-print-signatures span {
   display: block;
-  margin-top: 12mm;
+  margin-top: 2px;
+  margin-bottom: 14mm;
   color: #444444;
   font-style: italic;
 }
@@ -3931,13 +4041,16 @@ input[type="number"] {
 
   .bb-machine-report-print-signatures {
     gap: 8mm !important;
-    margin-top: 2mm !important;
+    margin-top: 3mm !important;
     font-size: 9pt !important;
-    line-height: 1.1 !important;
+    line-height: 1.15 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   .bb-machine-report-print-signatures span {
-    margin-top: 5mm !important;
+    margin-top: 2px !important;
+    margin-bottom: 12mm !important;
   }
 }
 
@@ -3948,6 +4061,8 @@ input[type="number"] {
   margin-top: 12mm;
   text-align: center;
   font-size: 11pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .acceptance-report-print-signatures p {
@@ -3957,7 +4072,8 @@ input[type="number"] {
 
 .acceptance-report-print-signatures span {
   display: block;
-  margin-top: 18mm;
+  margin-top: 2px;
+  margin-bottom: 16mm;
   font-style: italic;
   font-weight: 400;
   color: #444444;
@@ -3965,28 +4081,31 @@ input[type="number"] {
 
 .machine-nvl-print-table th,
 .machine-nvl-print-table td {
-  padding-left: 1.5mm;
-  padding-right: 1.5mm;
+  padding-left: 1.3mm;
+  padding-right: 1.3mm;
 }
 
 .machine-nvl-print-table th {
-  font-size: 10pt;
-  line-height: 1.15;
-  overflow-wrap: normal;
-  word-wrap: normal;
+  font-size: 9.5pt;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
+  text-align: center;
 }
 
-.machine-nvl-print-table th:nth-child(1) { width: 4%; }
-.machine-nvl-print-table th:nth-child(2) { width: 9%; }
-.machine-nvl-print-table th:nth-child(3) { width: 16%; }
-.machine-nvl-print-table th:nth-child(4) { width: 5%; }
-.machine-nvl-print-table th:nth-child(5) { width: 10%; }
-.machine-nvl-print-table th:nth-child(6) { width: 9%; }
-.machine-nvl-print-table th:nth-child(7) { width: 9%; }
-.machine-nvl-print-table th:nth-child(8) { width: 8%; }
-.machine-nvl-print-table th:nth-child(9) { width: 10%; }
+.machine-nvl-print-table th:nth-child(1) { width: 5.5%; }
+.machine-nvl-print-table th:nth-child(2) { width: 11.5%; }
+.machine-nvl-print-table th:nth-child(3) { width: 17.5%; }
+.machine-nvl-print-table th:nth-child(4) { width: 6%; }
+.machine-nvl-print-table th:nth-child(5) { width: 9%; }
+.machine-nvl-print-table th:nth-child(6) { width: 8.5%; }
+.machine-nvl-print-table th:nth-child(7) { width: 8.5%; }
+.machine-nvl-print-table th:nth-child(8) { width: 7.5%; }
+.machine-nvl-print-table th:nth-child(9) { width: 9.5%; }
 .machine-nvl-print-table th:nth-child(10) { width: 8%; }
-.machine-nvl-print-table th:nth-child(11) { width: 8%; }
+.machine-nvl-print-table th:nth-child(11) { width: 8.5%; }
 
 .machine-nvl-print-note {
   margin: 6mm 0 0;
@@ -4000,6 +4119,8 @@ input[type="number"] {
   gap: 20mm;
   margin-top: 16mm;
   text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .machine-nvl-print-signatures p {
@@ -4009,18 +4130,19 @@ input[type="number"] {
 
 .machine-nvl-print-signatures span {
   display: block;
-  margin-top: 18mm;
+  margin-top: 2px;
+  margin-bottom: 16mm;
   font-style: italic;
 }
 
-.machine-downtime-print-table th:nth-child(1) { width: 5%; }
+.machine-downtime-print-table th:nth-child(1) { width: 7.2%; white-space: nowrap; }
 .machine-downtime-print-table th:nth-child(2),
-.machine-downtime-print-table th:nth-child(3) { width: 9%; }
-.machine-downtime-print-table th:nth-child(4) { width: 8%; }
-.machine-downtime-print-table th:nth-child(5) { width: 24%; }
-.machine-downtime-print-table th:nth-child(6) { width: 7%; }
-.machine-downtime-print-table th:nth-child(7) { width: 14%; }
-.machine-downtime-print-table th:nth-child(8) { width: 16%; }
+.machine-downtime-print-table th:nth-child(3) { width: 9.5%; }
+.machine-downtime-print-table th:nth-child(4) { width: 9%; }
+.machine-downtime-print-table th:nth-child(5) { width: 27.8%; }
+.machine-downtime-print-table th:nth-child(6) { width: 8%; }
+.machine-downtime-print-table th:nth-child(7) { width: 14.5%; }
+.machine-downtime-print-table th:nth-child(8) { width: 14.5%; }
 
 .machine-downtime-print-note {
   margin: 6mm 0 0;
@@ -4042,6 +4164,8 @@ input[type="number"] {
   margin-top: 12mm;
   text-align: center;
   font-size: 10pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .machine-downtime-print-signatures p {
@@ -4052,7 +4176,8 @@ input[type="number"] {
 
 .machine-downtime-print-signatures span {
   display: block;
-  margin-top: 18mm;
+  margin-top: 2px;
+  margin-bottom: 16mm;
   font-style: italic;
   font-weight: 400;
   color: #444444;
@@ -4094,15 +4219,24 @@ input[type="number"] {
   width: 32%;
 }
 
-.machine-run-log-print-table th:nth-child(1) { width: 4%; }
-.machine-run-log-print-table th:nth-child(2) { width: 10%; }
+.machine-run-log-print-table th:nth-child(1) { width: 7%; white-space: nowrap; }
+.machine-run-log-print-table th:nth-child(2) { width: 11.5%; }
 .machine-run-log-print-table th:nth-child(3) { width: 10%; }
 .machine-run-log-print-table th:nth-child(4),
-.machine-run-log-print-table th:nth-child(5) { width: 10%; }
-.machine-run-log-print-table th:nth-child(6) { width: 9%; }
+.machine-run-log-print-table th:nth-child(5) { width: 10.5%; }
+.machine-run-log-print-table th:nth-child(6) { width: 8.5%; }
 .machine-run-log-print-table th:nth-child(7) { width: 9%; }
-.machine-run-log-print-table th:nth-child(8) { width: 24%; }
-.machine-run-log-print-table th:nth-child(9) { width: 14%; }
+.machine-run-log-print-table th:nth-child(8) { width: 19.5%; }
+.machine-run-log-print-table th:nth-child(9) { width: 13.5%; }
+
+.machine-run-log-print-table th {
+  font-size: 9.5pt;
+  line-height: 1.2;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: none;
+}
 
 .machine-run-log-print-summary-table th {
   width: 32%;
@@ -4128,6 +4262,8 @@ input[type="number"] {
   margin-top: 10mm;
   text-align: center;
   font-size: 10pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .machine-run-log-print-signatures p {
@@ -4138,7 +4274,8 @@ input[type="number"] {
 
 .machine-run-log-print-signatures span {
   display: block;
-  margin-top: 18mm;
+  margin-top: 2px;
+  margin-bottom: 16mm;
   font-style: italic;
   font-weight: 400;
   color: #444444;
@@ -4267,6 +4404,8 @@ input[type="number"] {
   margin-top: 10mm;
   text-align: center;
   font-size: 10.5pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .warehouse-slip-print-signatures p {
@@ -4276,7 +4415,8 @@ input[type="number"] {
 
 .warehouse-slip-print-signatures span {
   display: block;
-  margin-top: 16mm;
+  margin-top: 2px;
+  margin-bottom: 16mm;
   font-style: italic;
   font-weight: 400;
 }
@@ -4454,6 +4594,10 @@ input[type="number"] {
   text-align: center;
   font-size: 9.5pt;
   line-height: 1.2;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: none;
 }
 
 .warehouse-nhap-kho-print-col-letters th {
@@ -4463,28 +4607,33 @@ input[type="number"] {
 }
 
 .warehouse-nhap-kho-col-stt {
-  width: 6%;
+  width: 6.8%;
+  white-space: nowrap;
 }
 
 .warehouse-nhap-kho-col-name {
-  width: 30%;
+  width: 26.7%;
 }
 
 .warehouse-nhap-kho-col-code {
-  width: 10%;
+  width: 13%;
 }
 
 .warehouse-nhap-kho-col-unit {
-  width: 8%;
+  width: 7.5%;
 }
 
 .warehouse-nhap-kho-col-qty {
   width: 9%;
 }
 
-.warehouse-nhap-kho-col-price,
+.warehouse-nhap-kho-col-price {
+  width: 12.5%;
+}
+
 .warehouse-nhap-kho-col-amount {
-  width: 10%;
+  width: 15.5%;
+  white-space: nowrap;
 }
 
 .warehouse-nhap-kho-total-label {
@@ -4702,7 +4851,7 @@ input[type="number"] {
 
 .mixing-norm-ratio-print-doc {
   width: 100%;
-  max-width: 198mm;
+  max-width: 100%;
   margin: 0 auto;
   padding: 4mm 6mm;
   font-family: "Times New Roman", Times, serif;
@@ -5015,15 +5164,20 @@ input[type="number"] {
   gap: 8px;
   margin-top: 6px;
   text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .mixing-norm-ratio-print-signatures .role {
-  margin: 0 0 11mm;
+  margin: 0;
   font-weight: 700;
   font-size: 9pt;
 }
 
 .mixing-norm-ratio-print-signatures span {
+  display: block;
+  margin-top: 2px;
+  margin-bottom: 12mm;
   font-size: 7.5pt;
   font-style: italic;
 }
@@ -5046,11 +5200,7 @@ input[type="number"] {
 }
 
 @media print {
-  /* PTĐM in A4 ngang (landscape) theo nghiệp vụ phiếu tỷ lệ trộn. */
-  @page {
-    size: A4 landscape;
-    margin: 4mm 6mm;
-  }
+  /* PTĐM in A4 ngang (landscape) qua named @page và style động khi kích hoạt. */
   @page mixing-norm-ratio-page {
     size: A4 landscape;
     margin: 4mm 6mm;
@@ -5261,6 +5411,8 @@ input[type="number"] {
   margin-top: 10mm;
   text-align: center;
   font-size: 10.5pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .dot-san-xuat-print-signatures p {
@@ -5269,8 +5421,14 @@ input[type="number"] {
 }
 
 .dot-san-xuat-print-signatures span {
+  display: block;
+  margin-top: 2px;
   font-style: italic;
   font-size: 9.5pt;
+}
+
+.dot-san-xuat-print-signatures > div {
+  min-height: 22mm;
 }
 
 @media print {

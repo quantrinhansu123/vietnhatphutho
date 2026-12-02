@@ -59,6 +59,7 @@ Gộp dòng tiến độ (`buildProductionProgressForOrder` trong `src/utils/pro
 
 ### Tự điền từ đơn hàng
 
+- Danh mục tra cứu trên trang và form lệnh SX tải cả `san_pham_mb` và `san_pham_mn` qua `/api/san-pham?format=table&mien=Tất cả`; dòng sản phẩm lập lệnh vẫn lấy từ đơn hàng.
 - Modal Tự điền **không lọc theo ngày**: luôn hiện mọi đơn **chưa sản xuất / còn SL chưa lập lệnh** (`modalOrdersWithRemaining = selectOrdersWithRemainingQty(orders)`); hết đơn thì báo "Không còn đơn nào chưa sản xuất".
 - Ô Mã đơn trong form cũng không lọc theo Ngày bắt đầu: chỉ đơn còn SL (`ordersWithProductionProducts`), mọi ngày.
 - Giữ riêng từng dòng trong JSON `don_hang.san_pham`, kể cả các dòng trùng mã hoặc `san_pham_id`; không gộp số lượng.
@@ -79,6 +80,7 @@ Gộp dòng tiến độ (`buildProductionProgressForOrder` trong `src/utils/pro
 - Form thêm/sửa Lệnh SX chọn ca bằng component select2 tìm kiếm (`SearchableMultiSelect`), vẫn cho phép chọn nhiều ca nhưng chỉ gọi `POST /api/lenh-sx` một lần và chỉ tạo một bản ghi `lenh_sx`.
 - Các ca được lưu chung trong cột `ca`, phân cách bằng dấu phẩy; ngày giờ bắt đầu/kết thúc bao trùm các ca đã chọn. Danh sách/in hiển thị nhãn từng ca và đối chiếu phiếu xuất kho khớp nếu có ít nhất một ca trùng nhau.
 - Thứ tự trường trong form: Ca * (chọn nhiều ca), Máy, Giờ bắt đầu, Giờ kết thúc, Trạng thái.
+- Form Thêm/Sửa tại `/lenh-san-xuat` (`src/features/ke-hoach-san-xuat/index.tsx`) đặt Ca, Máy, Giờ bắt đầu (Ngày giờ bắt đầu khi sửa) và Ngày giờ kết thúc trên cùng một hàng ở desktop. Form chia hai cột trên tablet và một cột trên mobile. Ca đã chọn hiển thị dưới ô tìm ca. Trạng thái và Ghi chú nằm ở hàng tiếp theo trên desktop. Ô Ghi chú hiển thị 2 dòng. Ngày giờ dùng `VnCalendarPicker` và `TimePickerInput` tiếng Việt (`DD/MM/YYYY`, `HH:mm`). «Chép vào ghi chú chung» (`mergeProductionOrderNotes`) nối các phần bằng `; `.
 
 ### Ghi chú chung đơn hàng → lệnh SX
 

@@ -27,9 +27,11 @@ export function buildSoTestMauNhuaHtml(ngay: string, rows: PlasticTestRow[]): st
   const dateText = formatPlasticTestDate(ngay) || esc(ngay);
   const bodyRows = padded
     .map(r => {
+      const hasData = [r.ma_npl, r.ten_npl, r.may_ep_mau, r.may_va_dap, r.chi_so_mi, r.ket_luan, r.nguoi_thuc_hien]
+        .some(v => String(v ?? '').trim() !== '');
       const loaiHang = [r.ma_npl, r.ten_npl].filter(v => String(v ?? '').trim() !== '').join(' - ');
       return `<tr>
-        <td class="c date">${dateText}</td>
+        <td class="c date">${hasData ? dateText : ''}</td>
         <td class="loai">${esc(loaiHang)}</td>
         <td class="c">${esc(r.may_ep_mau)}</td>
         <td class="c">${esc(r.may_va_dap)}</td>

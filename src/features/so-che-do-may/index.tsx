@@ -748,6 +748,7 @@ export function VnCalendarPicker({
   onChange,
   alignRight,
   compact = false,
+  portal,
   openUpward = false,
   disabled = false,
   triggerClassName = ''
@@ -757,11 +758,14 @@ export function VnCalendarPicker({
   alignRight?: boolean;
   /** Ô hẹp trong bảng: cao bằng input dòng, lịch nổi ra ngoài để không tràn cột. */
   compact?: boolean;
+  /** Render lịch qua React Portal (`fixed` trên `document.body`) để không bị cắt bởi modal/overflow. Mặc định = `compact`. */
+  portal?: boolean;
   openUpward?: boolean;
   disabled?: boolean;
   /** Class thêm vào nút trigger (vd `min-h-10` để cao bằng ô đa chọn). */
   triggerClassName?: string;
 }) {
+  const usePortal = portal ?? compact;
   const [open, setOpen] = useState(false);
   const parsed = parseDateStr(value);
   const today = new Date();
@@ -788,7 +792,7 @@ export function VnCalendarPicker({
   }, [open, value]);
 
   useLayoutEffect(() => {
-    if (!open || !compact) return;
+    if (!open || !usePortal) return;
     const place = () => {
       const anchor = boxRef.current;
       if (!anchor) return;
@@ -809,7 +813,7 @@ export function VnCalendarPicker({
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [open, compact, openUpward, alignRight, view.thang, view.nam]);
+  }, [open, usePortal, openUpward, alignRight, view.thang, view.nam]);
 
   const days = daysInMonthCheDo(view.thang, view.nam);
   const offset = weekdayMondayFirst(view.nam, view.thang, 1);
@@ -827,9 +831,9 @@ export function VnCalendarPicker({
   const popup = (
         <div
           ref={menuRef}
-          style={compact ? menuStyle : undefined}
+          style={usePortal ? menuStyle : undefined}
           className={
-            compact
+            usePortal
               ? 'w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl'
               : `absolute top-full z-50 mt-1 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl ${
                   alignRight ? 'right-0' : 'left-0'
@@ -957,7 +961,7 @@ export function VnCalendarPicker({
         <CalendarDays className={compact ? 'h-3.5 w-3.5 shrink-0 text-[#ef1b2d]' : 'h-4 w-4 shrink-0 text-slate-400'} />
         <span className={compact ? 'truncate' : undefined}>{parsed ? formatDateVN(value) : 'Chọn ngày'}</span>
       </button>
-      {open && !disabled ? (compact ? createPortal(popup, document.body) : popup) : null}
+      {open && !disabled ? (usePortal ? createPortal(popup, document.body) : popup) : null}
     </div>
   );
 }

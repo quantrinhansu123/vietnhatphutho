@@ -363,12 +363,15 @@ export function buildBaoCaoTuanPrintHtml(input: BaoCaoTuanPrintInput): string {
         `<tr>${td(r.donVi)}${td(r.hdcv, 'text-align:center;')}${td(r.tuanThu5S, 'text-align:center;')}${td(r.ghiChep, 'text-align:center;')}${td(r.noiQuy, 'text-align:center;')}${td(r.hieuSuat, 'text-align:center;')}</tr>`
     )
     .join('');
+  const thangSuffix = thang
+    ? ` — ${/^tháng/iu.test(thang.trim()) ? thang.trim() : `Tháng ${thang.trim()}`}`
+    : '';
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo tuần ${escapeHtml(tuan)} — ${escapeHtml(tenMayHienThi || maMay)}</title>
-<style>@page{size:A4 portrait;margin:12mm 10mm;}body{font-family:"Times New Roman",Times,serif;color:#111;font-size:14px;}h1{font-size:20px;text-align:center;margin:4px 0;}h2{font-size:15px;margin:14px 0 6px;}table{width:100%;border-collapse:collapse;font-size:14px;}p{font-size:14px;}</style></head><body>
-<p style="display:flex;justify-content:space-between"><strong>CÔNG TY TNHH VIỆT NHẬT PHÚ THỌ</strong><span style="font-size:13px">Mẫu số: BC01-V3 — Ngày cấp nhật: 27/3/2024</span></p>
+<style>@page{size:A4 portrait;margin:12mm 10mm;}*{box-sizing:border-box;}body{font-family:"Times New Roman",Times,serif;color:#111;font-size:14px;margin:0;}h1{font-size:20px;text-align:center;margin:4px 0;}h2{font-size:15px;margin:14px 0 6px;}table{width:100%;border-collapse:collapse;font-size:14px;}th,td{word-break:normal;overflow-wrap:break-word;}p{font-size:14px;}</style></head><body>
+<p style="display:flex;justify-content:space-between;margin-top:0;"><strong>CÔNG TY TNHH VIỆT NHẬT PHÚ THỌ</strong><span style="font-size:13px">Mẫu số: BC01-V3 — Ngày cập nhật: 27/03/2024</span></p>
 <h1>BÁO CÁO ĐÁNH GIÁ SẢN XUẤT TUẦN/THÁNG</h1>
-<p style="text-align:center">TUẦN ${escapeHtml(tuan || '...')} TỪ ${escapeHtml(tuNgayVN)} ĐẾN ${escapeHtml(denNgayVN)} ${escapeHtml(thang || '')}</p>
-<p>Máy: ${escapeHtml(tenMayHienThi || maMay)} &nbsp;&nbsp; Người thực hiện: ${escapeHtml(nguoiThucHien)}</p>
+<p style="text-align:center;font-weight:600;">TUẦN ${escapeHtml(tuan || '...')} — TỪ ${escapeHtml(tuNgayVN)} ĐẾN ${escapeHtml(denNgayVN)}${escapeHtml(thangSuffix)}</p>
+<p><strong>Máy:</strong> ${escapeHtml(tenMayHienThi || maMay)} &nbsp;&nbsp;&nbsp; <strong>Người thực hiện:</strong> ${escapeHtml(nguoiThucHien)}</p>
 <h2>I. SẢN LƯỢNG, TIẾN ĐỘ</h2>
 <table><tr>${th('TIÊU CHÍ', 'width:28%')}${th('KẾT QUẢ', 'width:44%')}${th('TỰ NHẬN XÉT HIỆU SUẤT - HIỆU QUẢ', 'width:28%')}</tr>
 <tr>${td('1. Tình hình sản xuất trong tháng')}${td(`1. Tổng vật tư sử dụng: ${tongVatTu}\n2. Tổng thành phẩm đạt màng: ${thanhPhamMang}\n3. Tổng thành phẩm không màng: ${thanhPhamKhongMang}${chiTieuTb ? `\n   Đạt: ${chiTieuTb} % chỉ tiêu` : ''}\n4. Mùn cưa sử dụng: ${munCua}\n5. Số ngày sản xuất: ${soNgaySx}`, 'white-space:pre-line;')}${td(nxSanLuong)}</tr>
@@ -386,9 +389,15 @@ export function buildBaoCaoTuanPrintHtml(input: BaoCaoTuanPrintInput): string {
 <h2>V. ĐÁNH GIÁ CHO ĐIỂM CÁC BỘ PHẬN (1→10)</h2>
 <table><tr>${th('Tên đơn vị')}${th('Tuân thủ HDCV')}${th('Tuân thủ 5S')}${th('Ghi chép sản xuất')}${th('Nội quy - quy định')}${th('Hiệu suất công việc')}</tr>${diemHtml}</table>
 <h2>VI. LƯU Ý CẢI TIẾN TUẦN/THÁNG KẾ TIẾP</h2>
-<p style="white-space:pre-line;min-height:80px">${escapeHtml(caiTien) || '&nbsp;'}</p>
-<p>Ngày ${escapeHtml(ngayKy || '..')} tháng ${escapeHtml(thangKy || '..')} năm ${escapeHtml(namKy || '....')}</p>
-<p>Người thực hiện: Trưởng bộ phận — ${escapeHtml(nguoiKy)}</p>
+<p style="white-space:pre-line;min-height:60px">${escapeHtml(caiTien) || '&nbsp;'}</p>
+<div style="margin-top:14px;display:flex;justify-content:flex-end;page-break-inside:avoid;break-inside:avoid;">
+  <div style="width:46%;text-align:center;">
+    <p style="margin:0 0 4px;font-style:italic;">Phú Thọ, ngày ${escapeHtml(ngayKy || '..')} tháng ${escapeHtml(thangKy || '..')} năm ${escapeHtml(namKy || '....')}</p>
+    <p style="margin:0;font-weight:bold;">Người thực hiện / Trưởng bộ phận</p>
+    <p style="margin:2px 0 48px;font-size:12.5px;font-style:italic;color:#333;">(Ký, ghi rõ họ tên)</p>
+    <p style="margin:0;font-weight:bold;">${escapeHtml(nguoiKy)}</p>
+  </div>
+</div>
 <script>window.onload=function(){window.print();};</script></body></html>`;
 }
 

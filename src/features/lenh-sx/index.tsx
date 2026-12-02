@@ -305,7 +305,7 @@ export function ProductionOrdersPanel({
     try {
       const [orderRes, productRes, machineRes] = await Promise.all([
         fetch('/api/don-hang'),
-        fetch('/api/san-pham?format=table'),
+        fetch('/api/san-pham?format=table&mien=T%E1%BA%A5t%20c%E1%BA%A3'),
         fetch('/api/danh-sach-may')
       ]);
       const [orderData, productData, machineData] = await Promise.all([

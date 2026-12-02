@@ -1044,6 +1044,7 @@ export function buildCatLePrintSlips(lenh: {
   ma_phieu_xuat?: string | null;
   ma_phieu_nhap_tp?: string | null;
   ma_phieu_nhap_thua?: string | null;
+  kho_actions?: Record<string, { ma_phieu: string; kho: string; nguoi_lap?: string | null }>;
 }, options?: { preview?: boolean }): CatLePrintSlip[] {
   const preview = Boolean(options?.preview);
   const slipCode = (real: string | null | undefined): string => {
@@ -1054,6 +1055,38 @@ export function buildCatLePrintSlips(lenh: {
   const lines = normalizeCatLeSanPhamList(lenh.san_pham);
   const ngay = String(lenh.ngay_cat || '').slice(0, 10);
   const nguoi = String(lenh.nguoi_lap || '').trim();
+  if (!preview && Object.keys(lenh.kho_actions || {}).length) {
+    const kindOrder: Record<string, number> = { nguon: 0, cat_1: 1, cat_du: 2, cat_2: 3, cat_3: 4 };
+    return Object.entries(lenh.kho_actions || {})
+      .sort(([keyA], [keyB]) => {
+        const [idxA, kindA] = keyA.split(':');
+        const [idxB, kindB] = keyB.split(':');
+        const indexDiff = (Number(idxA) || 0) - (Number(idxB) || 0);
+        if (indexDiff !== 0) return indexDiff;
+        return (kindOrder[kindA] ?? 99) - (kindOrder[kindB] ?? 99);
+      })
+      .flatMap(([key, action]) => {
+      const [index, kind] = key.split(':');
+      const line = lines[Number(index)];
+      if (!line) return [];
+      const piece = kind === 'nguon' ? line.san_pham_nguon :
+        kind === 'cat_1' || kind === 'cat_du' ? line.san_pham_cat_1 : kind === 'cat_2' ? line.san_pham_cat_2 : line.san_pham_cat_3;
+      if (!piece) return [];
+      return [{
+        slipCode: action.ma_phieu, slipType: kind === 'nguon' ? 'xuat' as const : 'nhap' as const,
+        slipDate: ngay, reason: `Cắt lẻ ${String(lenh.ma_lenh || '')}`,
+        note: `Dòng ${Number(index) + 1}/${kind}`, warehouseName: action.kho,
+        createdBy: action.nguoi_lap || nguoi,
+        lines: [slipLineFromProduct(
+          kind === 'nguon' ? line.san_pham_nguon.ma_sp : piece.ma_amis || line.san_pham_nguon.ma_sp,
+          piece.ten_sp, line.san_pham_nguon.don_vi,
+          kind === 'cat_1' ? (Number(line.sl_can) > 0 ? Math.min(Number(line.sl_can), catLeConQty(line)) : catLeConQty(line)) :
+            kind === 'cat_du' ? Math.max(0, catLeConQty(line) - Number(line.sl_can || catLeConQty(line))) :
+            line.san_pham_nguon.so_luong, piece.kg
+        )]
+      }];
+    });
+  }
   // Kho theo từng dòng, không lộn kho: lệnh cũ có kho chung thì giữ 1 kho;
   // lệnh mới để trống → suy từ nhóm VTHH dòng đó (Đặc/Sóng/Rỗng).
   // SP cắt nhập lại chính kho nguồn của dòng (không qua Kho thành phẩm).

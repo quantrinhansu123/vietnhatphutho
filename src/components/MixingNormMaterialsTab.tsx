@@ -1864,8 +1864,16 @@ export default function MixingNormMaterialsTab() {
   useEffect(() => {
     if (printDocs.length === 0) return;
     document.body.classList.add('mixing-norm-ratio-print-active');
+    const styleId = 'mixing-norm-ratio-print-page-style';
+    document.getElementById(styleId)?.remove();
+    const style = document.createElement('style');
+    style.id = styleId;
+    style.media = 'print';
+    style.textContent = '@page { size: A4 landscape; margin: 5mm 6mm; }';
+    document.head.appendChild(style);
     return () => {
       document.body.classList.remove('mixing-norm-ratio-print-active');
+      document.getElementById(styleId)?.remove();
     };
   }, [printDocs]);
 

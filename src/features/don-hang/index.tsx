@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, Archive, Eye, GripVertical, Loader2,
 import { useTabAccess } from '../../app/useTabAccess';
 import { formatNumber, formatMoney, formatPercent, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
 import { convertProductQuantity } from '../../utils/productUnitConversion';
+import { retailCutDestinationLead } from '../../utils/cutTarget';
 import { waitForPrintImagesReady } from '../../utils/printReady';
 import { BackButton } from '../../components/layout/NavButtons';
 import { RepeatableLineRow, RepeatableLinesBlock } from '../../components/RepeatableLinesBlock';
@@ -92,6 +93,33 @@ export {
 } from './southWeight';
 import { truncateTo4Decimals } from '../../utils/weightTruncate';
 import { resolveSheetKgPerUnit } from '../../utils/productConversionCalculation';
+import { northCutConversion } from '../../utils/northCutConversion';
+import { CUT_ORDER_TYPE_NEW } from '../../utils/orderScope';
+
+function northCutOrderConversions(data: { products?: Record<string, unknown>[]; sourceTables?: string[] }): OrderProductConversion[] {
+  if (data.sourceTables?.length !== 1 || data.sourceTables[0] !== 'san_pham_mb') {
+    throw new Error('Không thể tải quy đổi từ danh mục sản phẩm miền Bắc.');
+  }
+  return (data.products || []).map(product => {
+    const values = northCutConversion(product);
+    return {
+      id: 0,
+      sanPhamId: String(product.id),
+      maSp: String(product.ma_sp || ''),
+      maAmis: String(product.ma_amis || ''),
+      donViTinh: String(product.don_vi || ''),
+      khoTamRongM: values.kho_tam_rong_m,
+      khoTamDaiM: values.kho_tam_dai_m,
+      khoCuonRongM: values.kho_cuon_rong_m,
+      khoCuonDaiM: values.kho_cuon_dai_m,
+      dienTichM2: values.dien_tich_m2,
+      trongLuongKgMDai: values.trong_luong_kg_m_dai,
+      trongLuongKgM2: values.trong_luong_kg_m2,
+      trongLuongKgTam: values.trong_luong_kg_tam,
+      trongLuongKgCuon: values.trong_luong_kg_cuon
+    };
+  });
+}
 
 /** Tấm thiếu TL/tấm trong bảng quy đổi: suy ra từ kg/m² × khổ × dài (cùng quy tắc với server). */
 const withResolvedSheetKg = (item: OrderProductConversion): OrderProductConversion => {
@@ -617,6 +645,7 @@ function OrderProductLineShell({
   onDragOver,
   onDrop,
   onDragEnd,
+  lead,
   children
 }: {
   index: number;
@@ -642,6 +671,7 @@ function OrderProductLineShell({
   onDragOver: (event: React.DragEvent<HTMLDivElement>) => void;
   onDrop: () => void;
   onDragEnd: () => void;
+  lead?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const sttCell = (
@@ -743,6 +773,7 @@ function OrderProductLineShell({
         ? 'bg-amber-100 ring-2 ring-inset ring-amber-400 [&_input:not([type=checkbox])]:!bg-amber-50 [&_select]:!bg-amber-50 [&_textarea]:!bg-amber-50'
         : selected ? 'bg-red-50/70' : ''} ${dragging ? 'opacity-70' : ''}`}
     >
+      {lead ? <div className="px-2 pt-1.5 text-xs font-black text-emerald-800">{lead}</div> : null}
       {mismatched ? <div className="px-2 pt-1 text-[10px] font-black uppercase tracking-wider text-amber-800">Sản phẩm không thuộc miền đang chọn</div> : null}
       {secondRow || nameRow ? (
         <div className="space-y-1.5 py-2">
@@ -1020,8 +1051,16 @@ export function orderProductLinesToPayload(
       const catalogProductionName = String(
         selectedProduct?.productionName || ''
       ).trim();
-      const catalogMainLength = Number(String(selectedProduct?.doDaiM ?? '').replace(/m\s*$/iu, '').replace(',', '.'));
-      const catalogWidth = Number(String(selectedProduct?.doDayM ?? '').replace(/m\s*$/iu, '').replace(',', '.'));
+      const northCutDimensions = normalizeOrderType(orderType) === CUT_ORDER_TYPE_NEW
+        ? productConversions.find(item => item.sanPhamId === (selectedProduct?.id || line.productId))
+        : undefined;
+      const preferRoll = isCuonProduct(unit);
+      const catalogMainLength = (preferRoll ? northCutDimensions?.khoCuonDaiM : northCutDimensions?.khoTamDaiM)
+        ?? Number(String(selectedProduct?.doDaiM ?? '').replace(/m\s*$/iu, '').replace(',', '.'));
+      const catalogWidth = (preferRoll
+        ? northCutDimensions?.khoCuonRongM ?? northCutDimensions?.khoTamRongM
+        : northCutDimensions?.khoTamRongM ?? northCutDimensions?.khoCuonRongM)
+        ?? Number(String(selectedProduct?.doDayM ?? '').replace(/m\s*$/iu, '').replace(',', '.'));
       // Nhóm VTHH: Đặc / Sóng / Rỗng / khác.
       const pxGroup = classifyProductPxGroup(selectedProduct?.group || '');
       // Nhựa sóng: không cho sửa khổ trên đơn — luôn dùng khổ chuẩn danh mục,
@@ -1546,8 +1585,10 @@ export function OrdersPanel({
   const [productSyncMessage, setProductSyncMessage] = useState('');
   const [orderForm, setOrderForm] = useState<OrderFormState>(emptyOrderForm);
   const lookupRegion = resolveOrderRegion(orderForm.orderType, orderForm.khu_vuc);
-  const lookupRegionRef = useRef(lookupRegion);
-  lookupRegionRef.current = lookupRegion;
+  const useNorthCutCatalog = normalizeOrderType(orderForm.orderType) === CUT_ORDER_TYPE_NEW;
+  const lookupKey = `${lookupRegion}:${useNorthCutCatalog}`;
+  const lookupKeyRef = useRef(lookupKey);
+  lookupKeyRef.current = lookupKey;
   const [pendingOrderScopeChange, setPendingOrderScopeChange] = useState<{
     orderType: string;
     region: OrderRegion;
@@ -1631,13 +1672,13 @@ export function OrdersPanel({
           fetch('/api/nhan-su?format=groups&scope=all'),
           fetch('/api/khach-hang'),
           fetch(orderProductLookupUrl(lookupRegion)),
-          fetch(`/api/bang-quy-doi-san-pham?page=1&pageSize=${ORDER_CONVERSION_PAGE_SIZE}`)
+          useNorthCutCatalog ? null : fetch(`/api/bang-quy-doi-san-pham?page=1&pageSize=${ORDER_CONVERSION_PAGE_SIZE}`)
         ]);
 
         const staffData = await staffRes.json().catch(() => ({}));
         const customerData = await customerRes.json().catch(() => ({}));
         const productData = await productRes.json().catch(() => ({}));
-        const conversionData = await conversionRes.json().catch(() => ({}));
+        const conversionData = await conversionRes?.json().catch(() => ({})) ?? {};
 
         if (!staffRes.ok) {
           throw new Error(staffData.error || 'Không thể tải nhân sự.');
@@ -1648,12 +1689,13 @@ export function OrdersPanel({
         if (!productRes.ok) {
           throw new Error(productData.error || 'Không thể tải hàng hóa.');
         }
-        if (!conversionRes.ok) {
+        if (conversionRes && !conversionRes.ok) {
           throw new Error(conversionData.error || 'Không thể tải bảng quy đổi sản phẩm.');
         }
 
-        const conversions = Array.isArray(conversionData.items) ? conversionData.items as OrderProductConversion[] : [];
-        const conversionTotal = Number(conversionData.total) || conversions.length;
+        const conversions = useNorthCutCatalog ? northCutOrderConversions(productData)
+          : Array.isArray(conversionData.items) ? conversionData.items as OrderProductConversion[] : [];
+        const conversionTotal = useNorthCutCatalog ? conversions.length : Number(conversionData.total) || conversions.length;
         for (let page = 2; conversions.length < conversionTotal; page += 1) {
           const res = await fetch(`/api/bang-quy-doi-san-pham?page=${page}&pageSize=${ORDER_CONVERSION_PAGE_SIZE}`);
           const data = await res.json().catch(() => ({}));
@@ -1665,7 +1707,7 @@ export function OrdersPanel({
           setStaffOptions(normalizeDaNangBusinessStaffOptions(staffData));
           setCustomerOptions(normalizeCustomerOptions(customerData));
           setProductOptions(normalizeOrderProducts(productData));
-          setProductConversions(conversions.map(withResolvedSheetKg));
+          setProductConversions(useNorthCutCatalog ? conversions : conversions.map(withResolvedSheetKg));
         }
       } catch (error: any) {
         if (!cancelled) {
@@ -1687,7 +1729,7 @@ export function OrdersPanel({
     return () => {
       cancelled = true;
     };
-  }, [formMode, lookupRegion]);
+  }, [formMode, lookupRegion, useNorthCutCatalog]);
 
   /** Đồng bộ lại danh mục SP + bảng quy đổi ngay trong form thêm/sửa.
    * Chỉ setProductOptions/setProductConversions — KHÔNG đụng orderForm nên
@@ -1695,26 +1737,26 @@ export function OrdersPanel({
    * vẫn hiện số đã lưu). Chọn lại SP ở dòng đó sẽ tính theo quy đổi mới. */
   const reloadProductLookups = async () => {
     if (isSyncingProducts) return;
-    const requestedRegion = lookupRegion;
+    const requestedKey = lookupKey;
     setIsSyncingProducts(true);
     setProductSyncMessage('');
     try {
       const [productRes, conversionRes] = await Promise.all([
         fetch(orderProductLookupUrl(lookupRegion)),
-        fetch(`/api/bang-quy-doi-san-pham?page=1&pageSize=${ORDER_CONVERSION_PAGE_SIZE}`)
+        useNorthCutCatalog ? null : fetch(`/api/bang-quy-doi-san-pham?page=1&pageSize=${ORDER_CONVERSION_PAGE_SIZE}`)
       ]);
       const productData = await productRes.json().catch(() => ({}));
-      const conversionData = await conversionRes.json().catch(() => ({}));
+      const conversionData = await conversionRes?.json().catch(() => ({})) ?? {};
       if (!productRes.ok) {
         throw new Error((productData as any).error || 'Không thể tải hàng hóa.');
       }
-      if (!conversionRes.ok) {
+      if (conversionRes && !conversionRes.ok) {
         throw new Error((conversionData as any).error || 'Không thể tải bảng quy đổi sản phẩm.');
       }
-      const conversions = Array.isArray((conversionData as any).items)
+      const conversions = useNorthCutCatalog ? northCutOrderConversions(productData) : Array.isArray((conversionData as any).items)
         ? (conversionData as any).items as OrderProductConversion[]
         : [];
-      const conversionTotal = Number((conversionData as any).total) || conversions.length;
+      const conversionTotal = useNorthCutCatalog ? conversions.length : Number((conversionData as any).total) || conversions.length;
       for (let page = 2; conversions.length < conversionTotal; page += 1) {
         const res = await fetch(`/api/bang-quy-doi-san-pham?page=${page}&pageSize=${ORDER_CONVERSION_PAGE_SIZE}`);
         const data = await res.json().catch(() => ({}));
@@ -1722,9 +1764,9 @@ export function OrdersPanel({
         conversions.push(...(Array.isArray((data as any).items) ? (data as any).items as OrderProductConversion[] : []));
       }
       const nextOptions = normalizeOrderProducts(productData);
-      if (lookupRegionRef.current !== requestedRegion) return;
+      if (lookupKeyRef.current !== requestedKey) return;
       setProductOptions(nextOptions);
-      setProductConversions(conversions.map(withResolvedSheetKg));
+      setProductConversions(useNorthCutCatalog ? conversions : conversions.map(withResolvedSheetKg));
       setProductSyncMessage(`Đã đồng bộ ${nextOptions.length} sản phẩm.`);
     } catch (error: any) {
       setLookupError(error.message || 'Không thể đồng bộ sản phẩm.');
@@ -2299,7 +2341,7 @@ export function OrdersPanel({
         do_dai_m: source.product.doDaiM, kho_rong: source.product.doDayM, do_li_dm: source.product.doLiDm,
         do_li: source.product.doLi, mang: source.product.mang
       }]);
-      const projected = orderProductLinesToPayload([line], [...options, ...productOptions.filter(item => item.id !== match.id)], orderForm.orderType, source.conversions, orderForm.createdAt)[0] as Record<string, unknown> | undefined;
+      const projected = orderProductLinesToPayload([line], [...options, ...productOptions.filter(item => item.id !== match.id)], orderForm.orderType, useNorthCutCatalog ? productConversions : source.conversions, orderForm.createdAt)[0] as Record<string, unknown> | undefined;
       const fromVariantSource = source.product.code.startsWith('VAR-');
       const southProductAmis = isSouthOrderType(orderForm.orderType)
         ? buildSouthOrderProductAmis({
@@ -2847,7 +2889,8 @@ export function OrdersPanel({
     secondRow?: React.ReactNode,
     secondRowGridClass?: string,
     nameRow?: React.ReactNode,
-    mismatched = false
+    mismatched = false,
+    lead?: React.ReactNode
   ) => (
     <OrderProductLineShell
       key={line.key}
@@ -2873,6 +2916,7 @@ export function OrdersPanel({
       onDragOver={handleProductDragOver}
       onDrop={() => handleProductDrop(index)}
       onDragEnd={() => setDragProductIndex(null)}
+      lead={lead}
     >
       {children}
     </OrderProductLineShell>
@@ -3185,6 +3229,16 @@ export function OrdersPanel({
                               ? displayedCutWeight / cutRegionTotal
                               : autoDinhMucKg)
                         : autoDinhMucKg;
+                      const destinationLead = isRetailCutOrderType(orderForm.orderType)
+                        ? retailCutDestinationLead({
+                          daiM: line.daiM,
+                          kho: line.kho,
+                          doLiDm: line.doLiDm,
+                          doLi: line.doLi,
+                          quantity: cutRegionTotal !== null ? cutEffectiveQty : '',
+                          unit: cutEffectiveUnit
+                        })
+                        : '';
                       return renderProductLineShell(
                         line,
                         index,
@@ -3487,7 +3541,8 @@ export function OrdersPanel({
                           <span className={orderLineFieldLabelClass}>Tên sản xuất</span>
                           {renderProductionNameSelect(line)}
                         </div>,
-                        mismatched
+                        mismatched,
+                        destinationLead ? `Thông số đích: ${destinationLead}` : undefined
                       );
                     })
                   : orderForm.productLines.map((line, index) => {
@@ -3898,8 +3953,14 @@ export function OrdersPanel({
                     const isTam = isTamProduct(line.unit);
                     const showTlCuon = isCuon && Boolean(line.tlCuon);
                     const showTlTam = isTam && Boolean(line.tlTam);
+                    const destinationLead = isRetailCutOrderType(viewingOrder.orderType)
+                      ? retailCutDestinationLead(line)
+                      : '';
                     return (
                     <div key={`${line.productCode}-${line.quantity}-${index}`} className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm">
+                      {destinationLead ? (
+                        <p className="font-black text-emerald-800">Thông số đích: {destinationLead}</p>
+                      ) : null}
                       <p className="font-bold text-zinc-900">
                         <span className="mr-2 font-black tabular-nums text-zinc-400">{line.stt || index + 1}.</span>
                         {line.productCode || '-'} · {line.productName || '-'}
@@ -4139,6 +4200,9 @@ export function OrdersPanel({
                       ? `Dài ${line.daiM}m`
                       : [line?.doLi, sizeText].filter(Boolean).join(' · ');
                   const lineNote = line?.note?.trim() || '';
+                  const destinationLead = line && isRetailCutOrderType(order.orderType)
+                    ? retailCutDestinationLead(line)
+                    : '';
                   return (
                 <TableRow key={`${order.id}-line-${index}`}>
                   {index === 0 ? (
@@ -4179,6 +4243,11 @@ export function OrdersPanel({
                   <td className="px-3 py-2.5 align-middle">
                     {line ? (
                       <div className="min-w-0 space-y-0.5">
+                        {destinationLead ? (
+                          <div className="truncate text-[11px] font-black text-emerald-800" title={destinationLead}>
+                            {destinationLead}
+                          </div>
+                        ) : null}
                         <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-2 text-xs font-semibold text-zinc-700">
                           <span className="pt-0.5 font-black tabular-nums leading-snug text-zinc-500">{line.stt || index + 1}</span>
                           <div className="grid min-w-0 grid-cols-[minmax(5.5rem,0.55fr)_minmax(0,1fr)] items-start gap-2">

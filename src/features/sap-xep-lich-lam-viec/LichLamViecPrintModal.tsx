@@ -256,14 +256,15 @@ function escHtml(value: unknown): string {
 
 export const LICH_LAM_VIEC_PRINT_STYLE = `
   @page { size: A4 landscape; margin: 10mm; }
+  * { box-sizing: border-box; }
   body { font-family: Arial, sans-serif; margin: 0; padding: 8mm; color: #111; }
   h1 { font-size: 16px; text-align: center; margin: 4px 0; }
-  h2 { font-size: 13px; font-weight: normal; text-align: center; margin: 2px 0 10px; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
-  th, td { border: 1px solid #333; padding: 3px 4px; text-align: left; vertical-align: top; word-wrap: break-word; }
-  th { background: #f0f0f0; font-weight: bold; }
-  .schedule-time-col { width: 11%; font-size: 11px; white-space: nowrap; }
-  .schedule-shift-col { width: 10%; font-size: 11px; white-space: nowrap; }
+  h2 { font-size: 13px; font-weight: 600; text-align: center; margin: 2px 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
+  th, td { border: 1px solid #333; padding: 5px 6px; text-align: left; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; word-break: normal; }
+  th { background: #f0f0f0; font-weight: bold; text-align: center; vertical-align: middle; }
+  .schedule-time-col { width: 11%; font-size: 12px; font-weight: 600; text-align: center; vertical-align: middle; white-space: nowrap; }
+  .schedule-shift-col { width: 9%; font-size: 12px; font-weight: 600; text-align: center; vertical-align: middle; white-space: nowrap; }
   .note-cell { white-space: pre-line; font-style: normal; color: inherit; }
   .footer-note { background: #ffeb3b; font-size: 13px; padding: 6px 8px; font-weight: bold; text-align: center; vertical-align: middle; line-height: 1.35; }
   .schedule-note-item { white-space: pre-line; font-size: 14px; line-height: 1.25; margin-top: 2px; }

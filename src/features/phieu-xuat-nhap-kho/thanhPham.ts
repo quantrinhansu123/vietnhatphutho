@@ -82,6 +82,8 @@ export type TonKhoThanhPhamPeriodRow = {
   mang?: string;
   hang_phe?: string;
   ma_amis?: string;
+  /** Mã gốc của biến thể đang tồn, để gợi ý cắt khớp đơn. */
+  ma_sp_cu?: string;
   /** Mô tả tem đơn miền nam. */
   mo_ta_tem?: string;
   /** Tên sản xuất của dòng hàng (NVL: tên NVL sản xuất; TP: để trống). */
@@ -743,6 +745,7 @@ export function mergeNhapKhoCatalogWithPeriodBalances(
         mang: seed.mang || balance.mang || '',
         hang_phe: seed.hang_phe || balance.hang_phe || '',
         ma_amis: seed.ma_amis || balance.ma_amis || '',
+        ...(seed.ma_sp_cu ? { ma_sp_cu: seed.ma_sp_cu } : {}),
         mo_ta_tem: seed.mo_ta_tem || balance.mo_ta_tem || '',
         ten_san_xuat: seed.ten_san_xuat || (balance as TonKhoThanhPhamPeriodRow).ten_san_xuat || '',
         id: seed.id || ''
@@ -772,6 +775,7 @@ export function mergeNhapKhoCatalogWithPeriodBalances(
       mang: seed.mang || '',
       hang_phe: seed.hang_phe || '',
       ma_amis: seed.ma_amis || '',
+      ...(seed.ma_sp_cu ? { ma_sp_cu: seed.ma_sp_cu } : {}),
       mo_ta_tem: seed.mo_ta_tem || '',
         ten_san_xuat: seed.ten_san_xuat || '',
         id: seed.id || ''

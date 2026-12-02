@@ -4,8 +4,15 @@ import { useTabAccess } from '../../app/useTabAccess';
 import { FilterCombobox } from '../../components/shared/table';
 import { MaterialsInventoryPanel } from '../kho-nvl';
 import { getCatalogCache } from './catalogCache';
+import { MienKhoHangPanel } from './MienKhoHangPanel';
 import { ThanhPhamStockPanel } from './ThanhPhamStockPanel';
 import { TpOpeningStockImportModal } from './TpOpeningStockImportModal';
+
+/**
+ * Tạm thời /kho-hang chỉ hiện 2 tab Miền Bắc (san_pham_mb) / Miền Nam (san_pham_mn).
+ * Đặt `false` để trả lại màn chọn kho đầy đủ (không xóa kho/dữ liệu nào).
+ */
+export const KHO_HANG_TAM_THOI_CHI_HAI_MIEN = true;
 
 export type InventoryCatalogKind = 'materials' | 'products';
 export {
@@ -111,6 +118,15 @@ export function matchesWarehouseFilter(
  * (danh sách + thêm/sửa/xóa). Danh sách liệt kê đầy đủ tất cả các kho.
  */
 export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
+  const productsAccess = useTabAccess('products');
+  if (KHO_HANG_TAM_THOI_CHI_HAI_MIEN) {
+    // Chỉ đổi giao diện: kho/dữ liệu khác vẫn nguyên, màn đầy đủ nằm ở FullInventoryCatalogPanel.
+    return productsAccess.canView ? <MienKhoHangPanel /> : null;
+  }
+  return <FullInventoryCatalogPanel onBack={onBack} />;
+}
+
+function FullInventoryCatalogPanel({ onBack }: { onBack: () => void }) {
   const materialsAccess = useTabAccess('materials');
   const productsAccess = useTabAccess('products');
   const [warehouses, setWarehouses] = useState<string[]>([]);

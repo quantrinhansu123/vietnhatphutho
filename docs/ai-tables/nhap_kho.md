@@ -19,10 +19,21 @@ Cột: `ma_sp`, `ten_sp`, `don_vi`, `trong_luong_kg_mot_sp`, `so_m2_mot_sp`, `so
 
 SL và tổng kg / m² / mét dài của dòng phiếu nằm ở `phieu_xuat_nhap_kho`. `nhap_kho` không lưu `so_luong`, `trong_luong_kg`, `so_m2`, `so_m_dai`.
 
+## `/kho-hang` tạm thời: chỉ 2 tab Miền Bắc / Miền Nam
+
+`KHO_HANG_TAM_THOI_CHI_HAI_MIEN = true` (`src/features/kho-hang/index.tsx`) → `/kho-hang` chỉ render `MienKhoHangPanel`. Đặt `false` để trả lại màn chọn kho đầy đủ (`FullInventoryCatalogPanel`); không xóa kho/dữ liệu nào, `nhap_kho` + `/api/nhap-kho` giữ nguyên.
+
+- **Danh mục:** `GET /api/san-pham?format=table&mien=Miền Bắc|Miền Nam` → đúng một bảng `san_pham_mb` / `san_pham_mn` (`sourceTables` trong response; UI từ chối nếu khác). Không fallback `san_pham`.
+- **Phiếu:** `GET /api/kho-hang/phieu-san-pham?to=YYYY-MM-DD` (`server.ts`, ngay trước `/api/nhap-kho`) — chỉ đọc `phieu_nhap_kho` / `phieu_xuat_kho` (+ bảng cũ), phân trang 1000, lọc `loai_kho` thành phẩm. Không đọc `nhap_kho`/`san_pham`.
+- **Ghép tồn** (`src/features/kho-hang/mienStock.ts`, test `tests/unit/khoHangMienStock.test.ts`): (1) `id_danh_muc` + `loai_danh_muc` ∈ `san_pham|san_pham_mb|san_pham_mn` = `id` danh mục; (2) `ma_sp + ten_sp + ten_san_xuat` (chuẩn hóa hoa/thường, khoảng trắng). **Không** dùng `ma_sp` đơn lẻ (DB 02/12/2026: MB 884 dòng/277 mã, MN 1716 dòng/612 mã; 4 mã trùng giữa hai miền). Phiếu thiếu `ten_san_xuat` chỉ ghép khi `ma_sp + ten_sp` ra đúng 1 sản phẩm trên cả hai miền. Khớp 0 hoặc >1 sản phẩm → không tính vào tồn, UI báo số dòng (`unmatched` / `ambiguous`).
+- **Hiện trạng dữ liệu:** 67 dòng phiếu thành phẩm (Kho Sóng/Rỗng/Nẹp) đều là mã cũ không khớp danh mục MB/MN → tồn hiện 0 cho mọi SP, 67 dòng `unmatched`. Phiếu mới cần ghi `id_danh_muc` (id dòng `san_pham_mb|mn`, `loai_danh_muc='san_pham_mb|mn'`) hoặc đủ `ma_sp/ten_sp/ten_san_xuat` đúng danh mục.
+- **Xác nhận 2 nguồn DB:** `node scratch/inspect-kho-mien.mjs` (đếm dòng, trùng `ma_sp`, trùng định danh, giao nhau giữa hai miền).
+
 ## API (`server.ts`)
 
 | Method | Path | Ghi chú |
 |--------|------|---------|
+| GET | `/api/kho-hang/phieu-san-pham` | Dòng phiếu thành phẩm thô đến `to` cho 2 tab miền (xem mục trên) |
 | GET | `/api/nhap-kho` | Không `from`/`to`: raw records. Có `from`+`to`: rows tồn kỳ (catalog `nhap_kho` + số liệu phiếu NX). `strictKho=1` + `ten_kho`: chỉ hàng đúng kho (lọc catalog theo `ten_kho` hoặc `loai_kho`, phiếu qua `ten_kho`) — `/kho-hang`, Lệnh cắt, Chuyển kho dùng |
 | GET | `/api/ton-kho-thanh-pham` | Alias cũ → cùng `loadNhapKhoThanhPhamPeriodRows` (không đọc/ghi `ton_kho_thanh_pham`) |
 | (ghi) | Sau `POST`/`PUT` phiếu nhập TP | `insertNhapKhoThanhPhamRows` — nếu payload có `maLenhSx`, đọc `lenh_sx.ma_don_hang` rồi JSON `don_hang.san_pham` để ghi `ten_goc`, `do_li`, `do_li_dm`, `do_day_m`, `do_dai_m`, `mang`, `hang_phe`, `ma_amis`, `mo_ta_tem` |
@@ -32,5 +43,7 @@ SL và tổng kg / m² / mét dài của dòng phiếu nằm ở `phieu_xuat_nha
 | File | Nội dung |
 |------|----------|
 | `src/features/kho-hang/ThanhPhamStockPanel.tsx` | Gọi `/api/nhap-kho?from=&to=` |
-| `src/features/kho-hang/index.tsx` | Một màn TP |
+| `src/features/kho-hang/index.tsx` | Cờ tạm thời 2 tab miền; màn TP đầy đủ ở `FullInventoryCatalogPanel` |
+| `src/features/kho-hang/MienKhoHangPanel.tsx` | Tab Miền Bắc / Miền Nam (danh mục `san_pham_mb`/`mn` + tồn từ phiếu) |
+| `src/features/kho-hang/mienStock.ts` | `computeMienStock`, `matchMienMovement` (ghép tồn theo định danh ổn định) |
 | `src/features/phieu-xuat-nhap-kho/thanhPham.ts` | `aggregateNhapKhoProducts`, `mergeNhapKhoCatalogWithPeriodBalances` |

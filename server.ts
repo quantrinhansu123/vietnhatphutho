@@ -28,7 +28,9 @@ import { normalizeAssignablePositions } from './src/features/cai-dat-thoi-gian/s
 import { isExternalStaffCode, resolveScheduleStaffName } from './src/utils/externalStaff';
 import { calculateProductConversionFormulas, resolveSheetKgPerUnit, roundImportedConversionWeight } from './src/utils/productConversionCalculation';
 import { truncateTo4Decimals } from './src/utils/weightTruncate';
+import { northCutConversion } from './src/utils/northCutConversion';
 import {
+  CUT_ORDER_TYPE_NEW,
   isCutOrderType as isCutOrderTypeServer,
   isRetailCutOrderType as isRetailCutOrderTypeServer,
   isCutLikeOrderType as isCutLikeOrderTypeServer,
@@ -60,6 +62,7 @@ import {
 } from './src/utils/mixingNormAuxiliary';
 import { buildCutAmisCodeFull, doLiDmWeightScale, buildMaAmisMoi, buildOrderProductionName, calculateDoLiDm, classifyProductPxGroup, extractSoSong, extractZemToken, isDiscontinuedWhiteSuProduct, normalizeDinhMucKg, parseProductionNameParts, stripTrailingDuplicateCutAfterTem } from './src/utils/productProductionName';
 import { buildCatLeSanPhamLine, KHO_CAT_LE, KHO_THANH_PHAM, inferKhoChinhTuNhom, normalizeCatLeSanPhamList, resolveCatLeNhomVthh, type CatLeSanPhamLine } from './src/features/lenh-cat-le/logic';
+import { pendingCatLeStock, pendingCatLeExports, resolveImportWarehouseMap, catLeStockQty, type CatLeStockKind, type CatLeStockActions } from './src/features/lenh-cat-le/stockActions';
 
 dotenv.config();
 
@@ -7165,7 +7168,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
 
   // Danh sách hàng: mọi dòng nhap_kho (không lọc ngày, không bắt buộc khớp ten_kho).
   const nhapKhoSelectFull =
-    'id, ma_sp, ten_sp, don_vi, ten_kho, loai_kho, ma_may, trong_luong_kg_mot_sp, so_m2_mot_sp, so_m_dai_mot_sp, ten_goc, do_li, do_li_dm, do_day_m, do_dai_m, mang, hang_phe, ma_amis, mo_ta_tem, ten_san_xuat, created_at';
+    'id, ma_sp, ten_sp, don_vi, ten_kho, loai_kho, ma_may, trong_luong_kg_mot_sp, so_m2_mot_sp, so_m_dai_mot_sp, ten_goc, do_li, do_li_dm, do_day_m, do_dai_m, mang, hang_phe, ma_amis, ma_sp_cu, mo_ta_tem, ten_san_xuat, created_at';
   const nhapKhoSelectCoeff =
     'ma_sp, ten_sp, don_vi, ten_kho, loai_kho, trong_luong_kg_mot_sp, so_m2_mot_sp, so_m_dai_mot_sp, created_at';
   const fetchNhapKhoCatalog = async (selectCols: string) =>
@@ -7180,7 +7183,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
   ({ data: nhapKhoRows, error: nhapKhoError } = await fetchNhapKhoCatalog(nhapKhoSelectFull));
   // DB chưa migrate cột mới (mo_ta_tem / ten_san_xuat) — bỏ đúng cột thiếu rồi đọc lại.
   let catalogSelectTried = nhapKhoSelectFull;
-  for (const optionalCol of ['mo_ta_tem', 'ten_san_xuat']) {
+  for (const optionalCol of ['mo_ta_tem', 'ten_san_xuat', 'ma_sp_cu']) {
     if (nhapKhoError && isMissingColumnError(nhapKhoError) && String(nhapKhoError.message || '').includes(optionalCol)) {
       catalogSelectTried = catalogSelectTried.replace(`, ${optionalCol}`, '');
       ({ data: nhapKhoRows, error: nhapKhoError } = await fetchNhapKhoCatalog(catalogSelectTried));
@@ -7257,6 +7260,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
       mang: String(row.mang ?? '').trim(),
       hang_phe: String(row.hang_phe ?? '').trim(),
       ma_amis: String(row.ma_amis ?? '').trim(),
+      ma_sp_cu: String(row.ma_sp_cu ?? '').trim(),
       mo_ta_tem: String(row.mo_ta_tem ?? '').trim(),
       created_at: String(row.created_at ?? ''),
       id: String(row.id ?? '').trim()
@@ -7703,7 +7707,8 @@ function calculateCutOrderWeightServer(
   productCode = '',
   productName = '',
   enteredWidth: number | null = null,
-  kgPerM2Scale: number | null = null
+  kgPerM2Scale: number | null = null,
+  preferSheetWeight = false
 ) {
   if (!conversion || length === null || length <= 0 || quantity === null || quantity <= 0) return null;
 
@@ -7718,6 +7723,13 @@ function calculateCutOrderWeightServer(
       ? enteredWidth / catalogWidth
       : 1;
   const liScale = kgPerM2Scale && kgPerM2Scale > 0 ? kgPerM2Scale : 1;
+
+  const normalizedUnit = unit.trim().toLocaleLowerCase('vi');
+  const isSheet = normalizedUnit === 'tấm' || normalizedUnit === 'tam';
+  if (preferSheetWeight && isSheet && conversion.trong_luong_kg_tam && conversion.kho_tam_dai_m) {
+    const kg1Sp = round(conversion.trong_luong_kg_tam * (length / conversion.kho_tam_dai_m) * widthScale * liScale);
+    return { kg1Sp, tongKg: round(kg1Sp * quantity), source: 'trong_luong_kg_tam' };
+  }
 
   // kg/1 m dài: nhân thêm hệ số khổ + độ li (đồng bộ FE).
   const kgPerMeter = conversion.trong_luong_kg_m_dai;
@@ -7737,7 +7749,6 @@ function calculateCutOrderWeightServer(
     return { kg1Sp, tongKg: round(kg1Sp * quantity), source: 'trong_luong_kg_m2' };
   }
 
-  const normalizedUnit = unit.trim().toLocaleLowerCase('vi');
   const perUnit = normalizedUnit === 'tấm' || normalizedUnit === 'tam'
     ? conversion.trong_luong_kg_tam
     : normalizedUnit === 'cuộn' || normalizedUnit === 'cuon'
@@ -8153,13 +8164,14 @@ async function enrichOrderProductsWithConversionData(
   orderType = ''
 ): Promise<OrderProductRecord[]> {
   if (!supabase || products.length === 0) return products;
+  const useNorthCutCatalog = normalizeOrderType(orderType) === CUT_ORDER_TYPE_NEW;
 
   try {
     const sanPhamIds = products
       .map(p => String(p.san_pham_id || '').trim())
       .filter(Boolean);
 
-    const conversionMap = sanPhamIds.length > 0
+    const conversionMap = !useNorthCutCatalog && sanPhamIds.length > 0
       ? await fetchConversionMapBySanPhamIds(sanPhamIds)
       : new Map<string, OrderProductConversionRecord>();
 
@@ -8167,7 +8179,17 @@ async function enrichOrderProductsWithConversionData(
     // `dinh_muc_kg` là nhánh `(đm n kg)` tách khỏi `do_li_dm` (migration tcmb-zem-so-song);
     // fallback select cũ để chạy được khi DB chưa migrate cột mới.
     const catalogDoLiDmById = new Map<string, string>();
-    if (sanPhamIds.length > 0 && isCutLikeOrderTypeServer(orderType)) {
+    if (sanPhamIds.length > 0 && useNorthCutCatalog) {
+      const { data, error } = await supabase
+        .from('san_pham_mb')
+        .select('id, do_li_dm, kho_tam_rong, kho_tam_dai, kho_cuon_rong, kho_cuon_dai, kho_rong_m, kho_dien_tich, trong_luong_kg_1_m_dai, trong_luong_kg_m2, trong_luong_kg_tam, trong_luong_kg_cuon')
+        .in('id', [...new Set(sanPhamIds)]);
+      if (error) throw new Error('Không thể tải quy đổi sản phẩm từ san_pham_mb.');
+      for (const row of data || []) {
+        conversionMap.set(String(row.id), northCutConversion(row));
+        catalogDoLiDmById.set(String(row.id), String(row.do_li_dm || ''));
+      }
+    } else if (sanPhamIds.length > 0 && isCutLikeOrderTypeServer(orderType)) {
       const { data: dmRows, error: dmError } = await supabase
         .from(SUPABASE_PRODUCTS_TABLE)
         .select('id, do_li_dm, dinh_muc_kg, do_li, ten_san_xuat, nhom_vthh, ma_amis')
@@ -8219,11 +8241,12 @@ async function enrichOrderProductsWithConversionData(
         // Đm kg hoặc thiếu số: hệ số = 1.
         const scaleCatalogLi = catalogDoLiDmById.get(spId);
         const scaleLineLi = product.do_li_dm;
-        const cutWeight = calculateCutOrderWeightServer(product.dai_m ?? null, product.so_luong, product.don_vi, conversion || null, product.ma_sp, product.ten_sp, Number(product.kho) || null, doLiDmWeightScale(scaleLineLi, scaleCatalogLi));
+        const cutWeight = calculateCutOrderWeightServer(product.dai_m ?? null, product.so_luong, product.don_vi, conversion || null, product.ma_sp, product.ten_sp, Number(product.kho) || null, doLiDmWeightScale(scaleLineLi, scaleCatalogLi), useNorthCutCatalog);
         const kg1Sp = manualKgPerUnit ?? cutWeight?.kg1Sp ?? product.kg_1_sp ?? null;
         const tongKg = isCustomerEnteredKg ? product.tong_kg ?? null : cutWeight?.tongKg ?? product.tong_kg ?? null;
 
-        const width = extractProductWidthServer(product.ma_sp, product.ten_sp, conversion);
+        const width = (useNorthCutCatalog && Number(product.kho) > 0 ? Number(product.kho) : null)
+          ?? extractProductWidthServer(product.ma_sp, product.ten_sp, conversion);
         const daiM = product.dai_m ?? null;
         const qty = product.so_luong ?? null;
         const m2 = width && width > 0 && daiM && qty && daiM > 0 && qty > 0 ? round(daiM * width * qty) : (product.m2 ?? null);
@@ -8286,6 +8309,7 @@ async function enrichOrderProductsWithConversionData(
     });
   } catch (err) {
     console.error('Error enriching products with conversion data:', err);
+    if (useNorthCutCatalog) throw err;
     return products;
   }
 }
@@ -18432,6 +18456,77 @@ async function loadKiemKhoLiveTongHopForDot(
   });
 
   /**
+   * /kho-hang (tạm thời 2 tab Miền Bắc / Miền Nam): dòng phiếu kho thành phẩm thô (đến ngày `to`)
+   * để client ghép với `san_pham_mb` / `san_pham_mn` theo định danh ổn định (`mienStock.ts`).
+   * Chỉ đọc — không ghi, không đọc `san_pham` / `nhap_kho`.
+   */
+  app.get('/api/kho-hang/phieu-san-pham', async (req, res) => {
+    if (!supabase) return res.json({ movements: [], total: 0, source: 'local' });
+    try {
+      const rawTo = String(req.query.to ?? req.query.den_ngay ?? '').trim();
+      const denNgay = rawTo ? parseWarehouseSlipDate(rawTo) : null;
+      if (rawTo && !denNgay) return res.status(400).json({ error: 'Đến ngày không hợp lệ.', movements: [], total: 0 });
+
+      const { san_pham: spLoaiKhos } = await loaiKhoLists();
+      const fullCols =
+        'id, ma_sp, ten_sp, ten_san_xuat, id_danh_muc, loai_danh_muc, loai_phieu, ngay_phieu, ten_kho, so_luong, trong_luong_kg, so_m2, so_m_dai, thanh_tien, don_gia';
+      const compatCols = 'id, ma_sp, ten_sp, loai_phieu, ngay_phieu, ten_kho, so_luong, trong_luong_kg, thanh_tien, don_gia';
+      const PAGE_SIZE = 1000;
+      const lists: any[][] = [];
+      for (const slipTable of await resolveWarehouseReadTables(null)) {
+        const rows: any[] = [];
+        let cols = fullCols;
+        for (let from = 0; ; from += PAGE_SIZE) {
+          let query = supabase
+            .from(slipTable)
+            .select(cols)
+            .in('loai_kho', spLoaiKhos)
+            .not('ma_sp', 'is', null)
+            .order('ngay_phieu', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, from + PAGE_SIZE - 1);
+          if (denNgay) query = query.lte('ngay_phieu', denNgay);
+          const { data, error } = await query;
+          if (error) {
+            if (isMissingTableError(error)) break;
+            if (isMissingColumnError(error) && cols === fullCols) {
+              // DB chưa có id_danh_muc / ten_san_xuat / so_m2 trên phiếu: đọc lại cột tối thiểu.
+              cols = compatCols;
+              rows.length = 0;
+              from = -PAGE_SIZE;
+              continue;
+            }
+            return res.status(500).json({ error: `Không thể tải phiếu kho ${slipTable}. ${error.message}`, movements: [], total: 0 });
+          }
+          rows.push(...(data || []));
+          if (!data || data.length < PAGE_SIZE) break;
+        }
+        lists.push(rows);
+      }
+      const movements = mergeWarehouseMovementRows(...lists).map((row: any, index: number) => ({
+        id: String(row.id ?? `row-${index}`),
+        ma_sp: String(row.ma_sp ?? '').trim(),
+        ten_sp: String(row.ten_sp ?? '').trim(),
+        ten_san_xuat: String(row.ten_san_xuat ?? '').trim(),
+        id_danh_muc: row.id_danh_muc ? String(row.id_danh_muc) : null,
+        loai_danh_muc: row.loai_danh_muc ? String(row.loai_danh_muc) : null,
+        loai_phieu: String(row.loai_phieu ?? '').trim().toLowerCase() === 'xuat' ? 'xuat' : 'nhap',
+        ngay_phieu: String(row.ngay_phieu ?? '').slice(0, 10),
+        ten_kho: String(row.ten_kho ?? '').trim(),
+        so_luong: Number(row.so_luong) || 0,
+        trong_luong_kg: Number(row.trong_luong_kg) || 0,
+        so_m2: Number(row.so_m2) || 0,
+        so_m_dai: Number(row.so_m_dai) || 0,
+        thanh_tien: Number(row.thanh_tien) || 0,
+        don_gia: Number(row.don_gia) || 0
+      })).filter(row => row.ma_sp && row.ngay_phieu);
+      return res.json({ movements, total: movements.length, den_ngay: denNgay, source: 'supabase' });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Lỗi khi tải phiếu kho thành phẩm.', movements: [], total: 0 });
+    }
+  });
+
+  /**
    * Sổ SP nhập kho (nhap_kho). Mặc định mọi nhóm TP (thanh_pham/cat_le/tai_che).
    * Có from+to → trả rows tồn kỳ (danh sách từ nhap_kho, số liệu từ phiếu NX). Không dùng ton_kho_thanh_pham.
    */
@@ -18592,8 +18687,9 @@ async function loadKiemKhoLiveTongHopForDot(
    * Tạo mới: xuất Kho cắt lẻ, nhập Kho thành phẩm, nhập phần còn lại lại Kho cắt lẻ.
    * Phần còn lại nhập lại kho cắt lẻ (không nhập kho tái chế).
    */
-  const LENH_CAT_LE_SELECT =
-    'id, ma_lenh, ngay_cat, trang_thai, kho_nguon, kho_dich, san_pham, ma_phieu_xuat, ma_phieu_nhap_tp, ma_phieu_nhap_thua, nguoi_thuc_hien, nguoi_lap, ghi_chu, created_at, updated_at';
+  // Keep viewing/saving drafts available before the stock-actions migration.
+  // SELECT * includes kho_actions once migrated without breaking older schemas.
+  const LENH_CAT_LE_SELECT = '*';
 
   async function listLenhCatLe(trangThai: string | null): Promise<any> {
     let query = supabase
@@ -19198,7 +19294,14 @@ async function loadKiemKhoLiveTongHopForDot(
 
   async function executeLenhCatLe(
     lenh: any,
-    nguoiLapBody: string | null
+    nguoiLapBody: string | null,
+    selected?: { index: number; kind: CatLeStockKind; kho: string },
+    options?: {
+      phase?: 'xuat' | 'all';
+      khoByKey?: Record<string, string>;
+      requireKhoDich?: boolean;
+      requireExportedFirst?: boolean;
+    }
   ): Promise<
     | { ok: true; body: Record<string, unknown> }
     | { ok: false; status: number; error: string; extra?: Record<string, unknown> }
@@ -19208,11 +19311,89 @@ async function loadKiemKhoLiveTongHopForDot(
     }
     const lines = normalizeCatLeSanPhamList(lenh.san_pham);
     if (lines.length === 0) return { ok: false, status: 400, error: 'Lệnh không có sản phẩm.' };
-    // Chốt mã cũ về mã gốc đã lưu trước khi ghi biến thể / kho.
-    await applyCatLeOriginCu(lines);
-    // Tạo lại SP biến thể trong san_pham (mỗi mã mới một dòng, truy vết qua ma_amis_cu).
+    const actions: CatLeStockActions = lenh.kho_actions || {};
+    if (!Object.keys(actions).length && (lenh.ma_phieu_xuat || lenh.ma_phieu_nhap_tp || lenh.ma_phieu_nhap_thua)) {
+      return { ok: false, status: 409, error: 'Lệnh cũ đã có mã phiếu nhưng chưa có dấu vết từng dòng. Cần đối soát phiếu trước khi ghi kho.' };
+    }
+    const phase = options?.phase || 'all';
+    let pending: ReturnType<typeof pendingCatLeStock>;
+    try {
+      pending = selected
+        ? pendingCatLeStock(lines, actions, selected)
+        : phase === 'xuat'
+          ? pendingCatLeExports(lines, actions)
+          : pendingCatLeStock(lines, actions);
+    } catch (err: any) {
+      return { ok: false, status: 400, error: err.message };
+    }
+    if (!selected && options?.requireExportedFirst && pending.some(p => p.kind === 'nguon')) {
+      return { ok: false, status: 400, error: 'Phải duyệt lệnh xuất kho sản phẩm nguồn trước khi duyệt tạo phiếu nhập kho.' };
+    }
+    const codesFrom = (map: CatLeStockActions, kinds: string[]) =>
+      Object.entries(map)
+        .filter(([key]) => kinds.includes(key.split(':')[1]))
+        .map(([, action]) => action.ma_phieu)
+        .join(',') || null;
+    if ((selected || phase === 'xuat') && pending.length === 0) {
+      return {
+        ok: true,
+        body: {
+          success: true,
+          record: lenh,
+          alreadyDone: true,
+          ma_phieu_xuat: codesFrom(actions, ['nguon']),
+          ma_phieu_nhap_tp: codesFrom(actions, ['cat_1']),
+          ma_phieu_nhap_thua: codesFrom(actions, ['cat_du', 'cat_2', 'cat_3'])
+        }
+      };
+    }
+    const lenhKhoChon = String(lenh.kho_nguon || '').trim();
+    const khoDichChon = String(lenh.kho_dich || '').trim();
+    const khoNguonCuaDong = (line: CatLeSanPhamLine) =>
+      lenhKhoChon ||
+      inferKhoChinhTuNhom(resolveCatLeNhomVthh(
+        line.san_pham_nguon?.nhom_vthh,
+        line.san_pham_nguon?.ten_sp,
+        line.san_pham_nguon?.ma_sp || line.san_pham_nguon?.ma_amis
+      )) ||
+      KHO_CAT_LE;
+    const khoDichCuaDong = (khoNguon: string) => khoDichChon || khoNguon;
+    let resolvedImportKhoByKey: Record<string, string> = {};
+    if (selected && selected.kind !== 'nguon') {
+      const { data: warehouses, error } = await supabase.from(SUPABASE_QUAN_LY_KHO_TABLE).select('ten_kho').eq('ten_kho', selected.kho).limit(1);
+      if (error || !warehouses?.length) return { ok: false, status: 400, error: 'Hãy chọn kho nhập hợp lệ trong danh mục kho.' };
+    } else if (!selected && phase !== 'xuat') {
+      let resolved: ReturnType<typeof resolveImportWarehouseMap>;
+      try {
+        resolved = resolveImportWarehouseMap(
+          pending,
+          options?.khoByKey,
+          item => (item.kind === 'cat_1' ? khoDichCuaDong(khoNguonCuaDong(item.line)) : khoNguonCuaDong(item.line)),
+          Boolean(options?.requireKhoDich)
+        );
+      } catch (err: any) {
+        return { ok: false, status: 400, error: err?.message || 'Hãy chọn kho đích cho sản phẩm nhập kho.' };
+      }
+      resolvedImportKhoByKey = resolved.resolvedByKey;
+      if (resolved.explicitWarehouses.length > 0) {
+        const { data: warehouses, error } = await supabase
+          .from(SUPABASE_QUAN_LY_KHO_TABLE)
+          .select('ten_kho')
+          .in('ten_kho', resolved.explicitWarehouses);
+        if (error) return { ok: false, status: 500, error: `Không kiểm tra được danh mục kho. ${error.message}` };
+        const validSet = new Set((warehouses || []).map((w: { ten_kho?: string }) => String(w.ten_kho || '').trim()));
+        const invalid = resolved.explicitWarehouses.filter(name => !validSet.has(name));
+        if (invalid.length > 0) {
+          return { ok: false, status: 400, error: `Kho đích không hợp lệ trong danh mục kho: ${invalid.join(', ')}.` };
+        }
+      }
+    }
     const variantWarnings: string[] = [];
-    for (const line of lines) {
+    if (pending.some(p => p.kind !== 'nguon')) {
+      // Chốt mã cũ về mã gốc đã lưu trước khi ghi biến thể / kho.
+      await applyCatLeOriginCu(lines);
+      // Tạo lại SP biến thể trong san_pham (mỗi mã mới một dòng, truy vết qua ma_amis_cu).
+      for (const line of lines) {
       const nguon = line.san_pham_nguon;
       const baseAmis = String(nguon.ma_amis || nguon.ma_sp || '').trim();
       const variants: Array<{ piece: typeof line.san_pham_cat_1 }> = [{ piece: line.san_pham_cat_1 }];
@@ -19282,14 +19463,14 @@ async function loadKiemKhoLiveTongHopForDot(
             hang_phe: String(nguon.hang_phe || '')
           }
         });
-        if (ensured.warning) variantWarnings.push(ensured.warning);
+          if (ensured.warning) variantWarnings.push(ensured.warning);
+        }
       }
     }
     // Kho đã chọn trên lệnh thắng; thiếu thì mỗi dòng suy kho từ nhóm VTHH của nó
     // (Đặc → Kho Đặc; Sóng/Rỗng → Kho Sóng), cuối cùng về Kho cắt lẻ.
-    const lenhKhoChon = String(lenh.kho_nguon || '').trim();
     const need = new Map<string, { ma: string; ten: string; qty: number; kho: string }>();
-    for (const line of lines) {
+    for (const { line } of pending.filter(p => p.kind === 'nguon')) {
       const ma = String(line.san_pham_nguon.ma_sp || '').trim();
       const ten = String(line.san_pham_nguon.ten_sp || '').trim();
       const qty = Number(line.san_pham_nguon.so_luong) || 0;
@@ -19307,7 +19488,8 @@ async function loadKiemKhoLiveTongHopForDot(
     }
     for (const item of need.values()) {
       const ton = await getSanPhamTonSlTheoKhoVaTen(item.ma, item.ten, item.kho);
-      if (ton !== null && ton < item.qty - 1e-9) {
+      if (ton === null) return { ok: false, status: 503, error: 'Không kiểm tra được tồn kho. Chưa ghi phiếu.' };
+      if (ton < item.qty - 1e-9) {
         return {
           ok: false,
           status: 400,
@@ -19321,16 +19503,7 @@ async function loadKiemKhoLiveTongHopForDot(
     const lyDo = `Cắt lẻ ${maLenh}`.trim();
     // Kho theo từng dòng, không lộn kho: Đặc → Kho Đặc, Sóng → Kho Sóng, Rỗng → Kho Rỗng.
     // SP cắt nhập lại chính kho nguồn của dòng đó (không qua Kho thành phẩm).
-    const khoDichChon = String(lenh.kho_dich || '').trim();
-    const khoNguonCuaDong = (line: CatLeSanPhamLine) =>
-      lenhKhoChon ||
-      inferKhoChinhTuNhom(resolveCatLeNhomVthh(
-        line.san_pham_nguon?.nhom_vthh,
-        line.san_pham_nguon?.ten_sp,
-        line.san_pham_nguon?.ma_sp || line.san_pham_nguon?.ma_amis
-      )) ||
-      KHO_CAT_LE;
-    const khoDichCuaDong = (khoNguon: string) => khoDichChon || khoNguon;
+    // khoNguonCuaDong và khoDichCuaDong đã khai báo phía trên
     const maKhoCache = new Map<string, string>();
     const maKhoCua = async (kho: string) => {
       const hit = maKhoCache.get(kho);
@@ -19339,13 +19512,10 @@ async function loadKiemKhoLiveTongHopForDot(
       maKhoCache.set(kho, ma);
       return ma;
     };
-    const usedCodes = new Set<string>();
-    const conLaiOLai = lines.filter(line => line.san_pham_cat_2 || line.san_pham_cat_3);
-    const sanPhamVeKhoCatLe = lines;
-    const written: string[] = [];
-    const rollback = async () => {
-      for (const code of written) await deleteWarehouseSlipEverywhere(code);
-    };
+    const slips: Array<{ table: string; records: Record<string, unknown>[] }> = [];
+    const catalogRows: Array<Record<string, unknown>> = [];
+    const bangCatLeRows: Array<Record<string, unknown>> = [];
+    const newActions: CatLeStockActions = { ...actions };
     const header = {
       ngayPhieu,
       nguoiLap,
@@ -19359,169 +19529,62 @@ async function loadKiemKhoLiveTongHopForDot(
     };
     const tableXuat = await resolveWarehouseWriteTable('xuat');
     const tableNhap = await resolveWarehouseWriteTable('nhap');
-    const groupLines = (pick: (line: CatLeSanPhamLine) => string, source: CatLeSanPhamLine[]) => {
-      const groups = new Map<string, CatLeSanPhamLine[]>();
-      for (const line of source) {
-        const kho = pick(line);
-        const list = groups.get(kho) || [];
-        list.push(line);
-        groups.set(kho, list);
-      }
-      return groups;
-    };
-    const maXuatList: string[] = [];
-    for (const [kho, groupLinesOfKho] of groupLines(line => khoNguonCuaDong(line), lines)) {
-      const maXuat = takeSlipCode('xuat', usedCodes);
-      const xuatRecords = buildWarehouseSlipInsertRecords(
-        {
-          ...header,
-          loaiPhieu: 'xuat',
-          loaiKho: 'san_pham',
-          maKho: await maKhoCua(kho),
-          lyDo,
-          ghiChu: `Lệnh cắt ${maLenh} — sản phẩm nguồn (${kho})`,
-          tenKho: kho,
-          loaiNhapKho: null,
-          items: groupLinesOfKho.map(line => catLeSlipItem(line, 'nguon'))
-        },
-        maXuat
-      );
-      const r = await insertWarehouseSlipRecordsResilient(tableXuat, xuatRecords);
-      if (r.error) {
-        await rollback();
-        return { ok: false, status: 500, error: `Không ghi được phiếu xuất cắt lẻ (${kho}). ${r.error.message}` };
-      }
-      written.push(maXuat);
-      maXuatList.push(maXuat);
-    }
-    const maNhapTpList: string[] = [];
-    for (const [kho, groupLinesOfKho] of groupLines(line => khoDichCuaDong(khoNguonCuaDong(line)), lines)) {
-      const maNhapTp = takeSlipCode('nhap', usedCodes);
-      const nhapTpRecords = buildWarehouseSlipInsertRecords(
-        {
-          ...header,
-          loaiPhieu: 'nhap',
-          loaiKho: 'san_pham',
-          maKho: await maKhoCua(kho),
-          lyDo,
-          ghiChu: `Lệnh cắt ${maLenh} — sản phẩm cắt 1 (${kho})`,
-          tenKho: kho,
-          loaiNhapKho: 'Cắt lẻ',
-          items: groupLinesOfKho.map(line => catLeSlipItem(line, 'cat_1'))
-        },
-        maNhapTp
-      );
-      const r = await insertWarehouseSlipRecordsResilient(tableNhap, nhapTpRecords);
-      if (r.error) {
-        await rollback();
-        return { ok: false, status: 500, error: `Không ghi được phiếu nhập thành phẩm (${kho}). ${r.error.message}` };
-      }
-      written.push(maNhapTp);
-      maNhapTpList.push(maNhapTp);
-    }
-    const maNhapThuaList: string[] = [];
-    for (const [kho, groupLinesOfKho] of groupLines(line => khoNguonCuaDong(line), conLaiOLai)) {
-      const maNhapThua = takeSlipCode('nhap', usedCodes);
-      const nhapThuaRecords = buildWarehouseSlipInsertRecords(
-        {
-          ...header,
-          loaiPhieu: 'nhap',
-          loaiKho: 'san_pham',
-          maKho: await maKhoCua(kho),
-          lyDo,
-          ghiChu: `Lệnh cắt ${maLenh} — sản phẩm còn lại (${kho})`,
-          tenKho: kho,
-          loaiNhapKho: 'Cắt lẻ',
-          items: groupLinesOfKho.flatMap(line => {
-            const items = [];
-            if (line.san_pham_cat_2) items.push(catLeSlipItem(line, 'cat_2'));
-            if (line.san_pham_cat_3) items.push(catLeSlipItem(line, 'cat_3'));
-            return items;
-          })
-        },
-        maNhapThua
-      );
-      const r = await insertWarehouseSlipRecordsResilient(tableNhap, nhapThuaRecords);
-      if (r.error) {
-        await rollback();
-        return { ok: false, status: 500, error: `Không ghi được phiếu nhập phần còn lại (${kho}). ${r.error.message}` };
-      }
-      written.push(maNhapThua);
-      maNhapThuaList.push(maNhapThua);
-    }
-    const catalogRows: Array<Record<string, unknown>> = [];
-    for (const line of lines) {
+    for (const { line, index, kind, key } of pending) {
+      const loai = kind === 'nguon' ? 'xuat' : 'nhap';
       const khoNguon = khoNguonCuaDong(line);
-      const khoDich = khoDichCuaDong(khoNguon);
-      catalogRows.push(catLeCatalogRow(line, 'cat_1', khoDich, await maKhoCua(khoDich)));
-      if (line.san_pham_cat_2) catalogRows.push(catLeCatalogRow(line, 'cat_2', khoNguon, await maKhoCua(khoNguon)));
-      if (line.san_pham_cat_3) catalogRows.push(catLeCatalogRow(line, 'cat_3', khoNguon, await maKhoCua(khoNguon)));
-    }
-    const catResult = await insertNhapKhoCatalogRows(catalogRows);
-    // Bảng cắt lẻ: nguồn + cắt 1 + phần thừa (Báo cáo / Theo dõi đọc từ đây).
-    const bangCatLeRows = lines.flatMap(line => {
-      const rows = [];
-      const khoNguon = khoNguonCuaDong(line);
-      const khoDich = khoDichCuaDong(khoNguon);
-      const kinds: Array<'nguon' | 'cat_1' | 'cat_2' | 'cat_3'> = ['nguon', 'cat_1', 'cat_2', 'cat_3'];
-      for (const kind of kinds) {
-        const row = catLeBangRow(line, kind, kind === 'cat_1' ? khoDich : khoNguon, maLenh, ngayPhieu);
-        if (row) rows.push(row);
+      const kho = kind === 'nguon'
+        ? khoNguon
+        : selected?.kho || resolvedImportKhoByKey[key] || (kind === 'cat_1' ? khoDichCuaDong(khoNguon) : khoNguon);
+      // Stable per order + result row, not a timestamp shared by concurrent requests.
+      const code = `${loai === 'xuat' ? 'PX' : 'PN'}-CL-${lenh.id}-${index + 1}-${kind}`;
+      const pieceKind = kind === 'cat_du' ? 'cat_1' : kind;
+      const item = catLeSlipItem(line, pieceKind);
+      const quantity = catLeStockQty(line, kind);
+      const factor = quantity / item.quantity;
+      const records: Record<string, unknown>[] = buildWarehouseSlipInsertRecords({
+        ...header, loaiPhieu: loai, loaiKho: 'san_pham', maKho: await maKhoCua(kho),
+        lyDo, ghiChu: `Lệnh cắt ${maLenh} — dòng ${index + 1}/${kind}`,
+        tenKho: kho, loaiNhapKho: loai === 'nhap' ? 'Cắt lẻ' : null,
+        items: [{ ...item, quantity, weightKg: Math.round(item.weightKg * factor * 1000) / 1000,
+          areaM2: Math.round(item.areaM2 * factor * 1000) / 1000, lengthM: Math.round(item.lengthM * factor * 1000) / 1000 }]
+      }, code);
+      if (records.some(r => !r.ma_sp || !Number.isFinite(Number(r.so_luong)) || Number(r.so_luong) <= 0)) {
+        return { ok: false, status: 400, error: `Dòng ${index + 1}/${kind} thiếu mã hoặc số lượng hợp lệ.` };
       }
-      return rows;
+      slips.push({ table: loai === 'xuat' ? tableXuat : tableNhap, records });
+      if (pieceKind !== 'nguon') catalogRows.push(catLeCatalogRow(line, pieceKind, kho, await maKhoCua(kho)));
+      newActions[key] = { ma_phieu: code, kho, nguoi_lap: nguoiLap, at: new Date().toISOString() };
+    }
+    for (const [key, action] of Object.entries(newActions)) {
+      const [indexText, kind] = key.split(':');
+      const index = Number(indexText);
+      const stockKind = kind as CatLeStockKind;
+      const row = catLeBangRow(lines[index], stockKind === 'cat_du' ? 'cat_1' : stockKind, action.kho, maLenh, ngayPhieu);
+      if (row) bangCatLeRows.push({ ...row, loai: kind, so_luong: catLeStockQty(lines[index], stockKind), dong_index: index });
+    }
+    const { data: updated, error: updateError } = await supabase.rpc('commit_lenh_cat_le_stock', {
+      p_id: lenh.id, p_expected: { san_pham: lenh.san_pham, updated_at: lenh.updated_at }, p_expected_actions: actions,
+      p_lines: lines, p_actions: newActions, p_complete: !selected && phase !== 'xuat',
+      p_slips: slips, p_catalog: catalogRows, p_bang: bangCatLeRows,
+      p_read_tables: await resolveWarehouseReadTables(null),
+      p_stock_kinds: (await loaiKhoLists()).san_pham
     });
-    if (bangCatLeRows.length > 0) {
-      const { error: bangError } = await supabase
-        .from(SUPABASE_BANG_CAT_LE_TABLE)
-        .upsert(bangCatLeRows, { onConflict: 'ma_lenh,loai,ma_amis' });
-      if (bangError) {
-        await rollback();
-        return {
-          ok: false,
-          status: 500,
-          error: `Không ghi được bảng cắt lẻ. ${bangError.message} (chạy supabase-bang-cat-le.sql trên Supabase rồi duyệt lại)`
-        };
-      }
-    }
-    // Nhiều kho → nhiều phiếu: lưu các mã cách nhau bằng dấu phẩy (cột chỉ để hiển thị).
-    const maXuatSaved = maXuatList.join(',') || null;
-    const maNhapTpSaved = maNhapTpList.join(',') || null;
-    const maNhapThuaSaved = maNhapThuaList.join(',') || null;
-    const { data: updated, error: updateError } = await saveLenhCatLe(
-      'update',
-      {
-        trang_thai: 'hoan_thanh',
-        san_pham: sanPhamVeKhoCatLe,
-        ma_phieu_xuat: maXuatSaved,
-        ma_phieu_nhap_tp: maNhapTpSaved,
-        ma_phieu_nhap_thua: maNhapThuaSaved
-      },
-      String(lenh.id || '')
-    );
-    if (updateError) {
-      return {
-        ok: false,
-        status: 500,
-        error: `Đã ghi phiếu nhưng không cập nhật được lệnh. ${updateError.message}`,
-        extra: {
-          ma_phieu_xuat: maXuatSaved,
-          ma_phieu_nhap_tp: maNhapTpSaved,
-          ma_phieu_nhap_thua: maNhapThuaSaved
-        }
-      };
-    }
+    if (updateError) return {
+      ok: false, status: updateError.code === '40001' ? 409 : 500,
+      error: `Chưa ghi kho. ${updateError.message} (Cần migration supabase-lenh-cat-le-stock-actions.sql).`
+    };
     return {
       ok: true,
       body: {
         success: true,
-        record: (updated || [])[0] || null,
-        ma_phieu_xuat: maXuatSaved,
-        ma_phieu_nhap_tp: maNhapTpSaved,
-        ma_phieu_nhap_thua: maNhapThuaSaved,
-        ...(catResult.saved && variantWarnings.length === 0
+        record: updated,
+        ma_phieu_xuat: codesFrom(newActions, ['nguon']),
+        ma_phieu_nhap_tp: codesFrom(newActions, ['cat_1']),
+        ma_phieu_nhap_thua: codesFrom(newActions, ['cat_du', 'cat_2', 'cat_3']),
+        ...(variantWarnings.length === 0
           ? {}
           : {
-              warning: [catResult.saved ? '' : catResult.error || 'Không ghi được catalog nhap_kho.', ...variantWarnings]
+              warning: variantWarnings
                 .filter(Boolean)
                 .join(' ')
             })
@@ -19607,6 +19670,7 @@ async function loadKiemKhoLiveTongHopForDot(
       if (String(current.trang_thai) !== 'moi') {
         return res.status(400).json({ error: 'Lệnh đã duyệt — không sửa được.' });
       }
+      if (Object.keys(current.kho_actions || {}).length) return res.status(400).json({ error: 'Lệnh đã ghi kho từng dòng — không sửa được.' });
       const parsed = buildMultiCatLeFromBody({ ...(req.body as object), ngayCat: (req.body as any)?.ngayCat ?? current.ngay_cat });
       if ('error' in parsed) return res.status(400).json({ error: parsed.error });
       await applyCatLeOriginCu((parsed.draft.san_pham || []) as CatLeSanPhamLine[]);
@@ -19624,7 +19688,7 @@ async function loadKiemKhoLiveTongHopForDot(
       const id = String(req.params.id || '').trim();
       const { data: existing } = await supabase
         .from(SUPABASE_LENH_CAT_LE_TABLE)
-        .select('id, trang_thai')
+        .select(LENH_CAT_LE_SELECT)
         .eq('id', id)
         .limit(1);
       const current = (existing || [])[0] as any;
@@ -19632,11 +19696,57 @@ async function loadKiemKhoLiveTongHopForDot(
       if (String(current.trang_thai) !== 'moi') {
         return res.status(400).json({ error: 'Chỉ xóa được lệnh ở trạng thái Mới.' });
       }
+      if (Object.keys(current.kho_actions || {}).length) return res.status(400).json({ error: 'Lệnh đã ghi kho — không xóa được.' });
       const { error } = await supabase.from(SUPABASE_LENH_CAT_LE_TABLE).delete().eq('id', id);
       if (error) return res.status(500).json({ error: `Không thể xóa lệnh cắt. ${error.message}` });
       return res.json({ success: true });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi xóa lệnh cắt.' });
+    }
+  });
+
+  app.post('/api/lenh-cat-le/:id/ghi-kho', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    try {
+      const { data, error } = await getLenhCatLeById(String(req.params.id));
+      if (error) return res.status(500).json({ error: error.message });
+      const lenh = data?.[0];
+      if (!lenh) return res.status(404).json({ error: 'Không tìm thấy lệnh cắt.' });
+      const { index, kind, kho } = req.body || {};
+      const done = await executeLenhCatLe(lenh, String(req.body?.nguoiLap || '').trim() || null, {
+        index, kind, kho: String(kho || '').trim()
+      });
+      if (done.ok === false) return res.status(done.status).json({ error: done.error });
+      return res.json(done.body);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Không ghi được kho.' });
+    }
+  });
+
+  app.post('/api/lenh-cat-le/:id/duyet-xuat', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    try {
+      const id = String(req.params.id || '').trim();
+      const { data: existing, error: loadError } = await getLenhCatLeById(id);
+      if (loadError) return res.status(500).json({ error: `Không thể tải lệnh cắt. ${loadError.message}` });
+      const lenh = (existing || [])[0] as any;
+      if (!lenh) return res.status(404).json({ error: 'Không tìm thấy lệnh cắt.' });
+      if (String(lenh.trang_thai) !== 'moi') {
+        return res.status(400).json({ error: 'Lệnh đã duyệt hoặc đã hủy — không duyệt lại.' });
+      }
+      if (!Array.isArray(lenh.san_pham) || lenh.san_pham.length === 0) {
+        return res.status(400).json({ error: 'Lệnh không có sản phẩm.' });
+      }
+      const done = await executeLenhCatLe(
+        lenh,
+        String((req.body as any)?.nguoiLap ?? '').trim() || null,
+        undefined,
+        { phase: 'xuat' }
+      );
+      if (done.ok === false) return res.status(done.status).json({ error: done.error, ...(done.extra || {}) });
+      return res.json(done.body);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Lỗi khi duyệt xuất kho lệnh cắt.' });
     }
   });
 
@@ -19652,8 +19762,29 @@ async function loadKiemKhoLiveTongHopForDot(
         return res.status(400).json({ error: 'Lệnh đã duyệt hoặc đã hủy — không duyệt lại.' });
       }
       if (Array.isArray(lenh.san_pham) && lenh.san_pham.length > 0) {
-        const done = await executeLenhCatLe(lenh, String((req.body as any)?.nguoiLap ?? '').trim() || null);
-        if (!done.ok) return res.status(done.status).json({ error: done.error, ...(done.extra || {}) });
+        const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+        const rawKhoByKey = body.khoByKey;
+        let khoByKey: Record<string, string> | undefined =
+          rawKhoByKey && typeof rawKhoByKey === 'object' && !Array.isArray(rawKhoByKey)
+            ? Object.fromEntries(
+                Object.entries(rawKhoByKey as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '').trim()])
+              )
+            : undefined;
+        const fallbackKhoDich = String(body.khoDich ?? body.kho_dich ?? '').trim();
+        if (!khoByKey && fallbackKhoDich) {
+          khoByKey = Object.fromEntries(
+            pendingCatLeStock(normalizeCatLeSanPhamList(lenh.san_pham), lenh.kho_actions || {})
+              .filter(item => item.kind !== 'nguon')
+              .map(item => [item.key, fallbackKhoDich])
+          );
+        }
+        const done = await executeLenhCatLe(lenh, String(body.nguoiLap ?? '').trim() || null, undefined, {
+          phase: 'all',
+          khoByKey,
+          requireKhoDich: Boolean(body.requireKhoDich),
+          requireExportedFirst: Boolean(body.requireExportedFirst)
+        });
+        if (done.ok === false) return res.status(done.status).json({ error: done.error, ...(done.extra || {}) });
         return res.json(done.body);
       }
       return res.status(400).json({ error: 'Lệnh không có sản phẩm.' });
@@ -19668,7 +19799,7 @@ async function loadKiemKhoLiveTongHopForDot(
       const id = String(req.params.id || '').trim();
       const { data: existing } = await supabase
         .from(SUPABASE_LENH_CAT_LE_TABLE)
-        .select('id, trang_thai')
+        .select(LENH_CAT_LE_SELECT)
         .eq('id', id)
         .limit(1);
       const current = (existing || [])[0] as any;
@@ -19676,6 +19807,7 @@ async function loadKiemKhoLiveTongHopForDot(
       if (String(current.trang_thai) !== 'moi') {
         return res.status(400).json({ error: 'Chỉ hủy được lệnh ở trạng thái Mới.' });
       }
+      if (Object.keys(current.kho_actions || {}).length) return res.status(400).json({ error: 'Lệnh đã ghi kho — không hủy được.' });
       const { data, error } = await saveLenhCatLe('update', { trang_thai: 'huy' }, id);
       if (error) return res.status(500).json({ error: `Không thể hủy lệnh cắt. ${error.message}` });
       return res.json({ success: true, record: (data || [])[0] || null });

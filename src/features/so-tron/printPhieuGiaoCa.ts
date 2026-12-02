@@ -151,11 +151,11 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
   );
   const vatTuCells = 8 + usedLan.length;
   const vatTuColWidths = (() => {
-    const ma = 5;
-    const dvt = 4;
+    const ma = 9.5;
+    const dvt = 5;
     const numCols = 5 + usedLan.length;
-    const minTen = 10;
-    let num = 6.5;
+    const minTen = 12;
+    let num = 6.2;
     let ten = 100 - ma - dvt - num * numCols;
     if (ten < minTen) {
       ten = minTen;
@@ -204,9 +204,9 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
     .map(row => {
       return `
       <tr class="grid-row">
-        <td class="c font-mono">&nbsp;</td>
+        <td class="c font-mono">${esc(row?.ma_sp ?? '') || '&nbsp;'}</td>
         <td class="l ten" title="${esc(row?.ten_sp ?? '')}">${esc(row?.ten_sp ?? '') || '&nbsp;'}</td>
-        ${numCell(row?.dinh_muc ?? '', 13)}
+        <td class="c" style="font-size:12px;">${esc(row?.dinh_muc ?? '') || '&nbsp;'}</td>
         ${numCell(row?.lan_1 ?? '', 8)}
         ${numCell(row?.lan_2 ?? '', 8)}
         ${numCell(row?.lan_3 ?? '', 8)}
@@ -447,12 +447,12 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
     }
     table.data-table td.font-mono {
       font-family: "Times New Roman", Times, serif;
-      font-size: 12px;
+      font-size: 11.5px;
       color: #000;
       text-align: center;
       white-space: normal;
-      word-break: break-all;
-      overflow-wrap: anywhere;
+      word-break: normal;
+      overflow-wrap: break-word;
       overflow: hidden;
       line-height: 1.15;
     }
@@ -660,13 +660,13 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
         <div class="sec-title">II. THÀNH PHẨM</div>
         <table class="data-table" data-fill="page" data-cells="8">
           <colgroup>
-            <col style="width:10%" />
-            <col style="width:24%" />
+            <col style="width:13%" />
+            <col style="width:22%" />
             <col style="width:12%" />
             <col style="width:10%" />
             <col style="width:10%" />
             <col style="width:10%" />
-            <col style="width:12%" />
+            <col style="width:11%" />
             <col style="width:12%" />
           </colgroup>
           <thead>

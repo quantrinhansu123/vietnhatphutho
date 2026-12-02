@@ -65,7 +65,9 @@ function esc(value: unknown) {
 }
 
 function num(value: unknown) {
-  const parsed = Number(String(value ?? '').trim().replace(',', '.'));
+  const cleaned = String(value ?? '').trim().replace(/[^\d.,-]/g, '').replace(',', '.');
+  if (!cleaned) return 0;
+  const parsed = Number(cleaned);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 

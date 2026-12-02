@@ -228,8 +228,12 @@ export function buildVehicleExpensesPrintHtml(
   const total = rows.reduce((sum, row) => sum + row.so_luong * row.so_tien, 0);
   const driver = filters.staff || [...new Set(rows.map(row => row.nhan_vien_phu_trach).filter(Boolean))].join(', ');
   const vehicle = filters.vehicle || [...new Set(rows.map(row => row.bien_so_xe).filter(Boolean))].join(', ');
+  const fmtIsoVN = (iso: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '').trim());
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+  };
   const period = filters.fromDate || filters.toDate
-    ? `${filters.fromDate || '...'} đến ${filters.toDate || '...'}`
+    ? `${fmtIsoVN(filters.fromDate) || '...'} đến ${fmtIsoVN(filters.toDate) || '...'}`
     : 'Tất cả thời gian';
   const expenseRows = rows.length > 0
     ? rows.map((row, index) => `
@@ -625,7 +629,13 @@ function formatDateTime(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value || '—'
-    : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(date);
+    : new Intl.DateTimeFormat('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(date);
 }
 
 function formatMoney(value: number) {

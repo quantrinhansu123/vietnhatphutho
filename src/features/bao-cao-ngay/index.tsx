@@ -1693,20 +1693,20 @@ export function buildBaoCaoNgayPrintHtml(input: {
   const tongTon = fmtVN(vtRows.reduce((s, r) => s + parseNum(r.ton_trong_ngay), 0));
   const tongHao = fmtVN(vtRows.reduce((s, r) => s + parseNum(r.hao_hut), 0));
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo ngày ${esc(formatNgayVN(ngay))}</title>` +
-    `<style>@page{size:A4 landscape;margin:10mm;}body{font-family:Arial,Helvetica,sans-serif;color:#111;}h1{font-size:16px;text-align:center;margin:0 0 8px;}table{width:100%;border-collapse:collapse;}p{font-size:12px;}</style></head><body>` +
+    `<style>@page{size:A4 landscape;margin:10mm;}*{box-sizing:border-box;}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;}h1{font-size:16px;text-align:center;margin:0 0 8px;}table{width:100%;border-collapse:collapse;}th,td{word-break:normal;overflow-wrap:break-word;}p{font-size:12px;}</style></head><body>` +
     `<h1>BÁO CÁO NGÀY — ${esc(formatNgayDai(ngay))}</h1>` +
     `<table><tr><td colspan="12" style="${cell}font-weight:bold;">${esc(formatNgayDai(ngay))}</td></tr>` +
     `<tr style="background:#FFFF00;font-weight:bold;text-align:center;"><td rowspan="2" style="${cell}">Ngày</td>` +
     `<td colspan="3" style="${cell}">Nhập Thành Phẩm</td>` +
-    `<td colspan="2" style="${cell}">Phế Hồng trong ca</td>` +
-    `<td rowspan="2" style="${cell}">V4ND/kg Đợt -T</td>` +
+    `<td colspan="2" style="${cell}">Phế Hỏng trong ca</td>` +
+    `<td rowspan="2" style="${cell}">Đợt</td>` +
     `<td colspan="4" style="${cell}">Vật Tư</td>` +
-    `<td rowspan="2" style="${cell}">Hao Hụt ( kg )</td></tr>` +
+    `<td rowspan="2" style="${cell}">Hao Hụt (kg)</td></tr>` +
     `<tr style="background:#FFFF00;font-weight:bold;text-align:center;"><td style="${cell}">Mã Hàng</td>` +
     `<td style="${cell}">Số Lượng</td><td style="${cell}">Trọng lượng</td>` +
     `<td style="${cell}">Loại Phế</td><td style="${cell}">Số Lượng</td>` +
     `<td style="${cell}">Tên NVL</td><td style="${cell}">Tồn đầu ngày</td>` +
-    `<td style="${cell}">Nhập VT ( kg )</td><td style="${cell}">Tồn trong ngày ( kg )</td></tr>` +
+    `<td style="${cell}">Nhập VT (kg)</td><td style="${cell}">Tồn trong ngày (kg)</td></tr>` +
     rowsHtml +
     `<tr style="background:#00B050;font-weight:bold;"><td colspan="2" style="${cell}text-align:center;">Tổng</td>` +
     `<td style="${num}">${esc(tongSl)}</td><td style="${num}">${esc(tongTl)}</td><td style="${cell}"></td>` +
@@ -1725,7 +1725,7 @@ export function buildBaoCaoNgayHaoHutPrintHtml(input: {
   const { ngay, groups, haoHutGhiChu = '' } = input;
   const esc = (v: unknown) =>
     String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const cell = 'border:1px solid #111;padding:4px 6px;font-size:13px;';
+  const cell = 'border:1px solid #111;padding:5px 7px;font-size:13px;';
   const tables = groups.map(g => {
     const mayLabel = esc(
       g.ten_may && g.ma_may && g.ten_may.toLowerCase() !== g.ma_may.toLowerCase()
@@ -1744,18 +1744,19 @@ export function buildBaoCaoNgayHaoHutPrintHtml(input: {
           return `<tr><td style="${cell}text-align:center;font-weight:bold;">${esc(r.ca || '')}</td>`
             + `<td style="${cell}text-align:center;font-weight:bold;">${esc(r.truong_ca || '')}</td>`
             + `<td style="${cell}">${lines}</td>`
-            + `<td style="${cell}text-align:center;color:#1d4ed8;">${esc(r.danh_gia || '')}</td></tr>`;
+            + `<td style="${cell}text-align:center;color:#1d4ed8;font-weight:bold;">${esc(r.danh_gia || '')}</td></tr>`;
         }).join('');
-    return `<table style="margin-bottom:12px;"><tr><td colspan="4" style="${cell}font-weight:bold;font-size:17px;text-align:center;">Hao Hụt Thống Kê Ngày ${esc(formatNgayGachCheo(ngay))}</td></tr>`
-      + `<tr style="font-weight:bold;"><td style="${cell}width:60px;"></td><td style="${cell}font-weight:bold;">${mayLabel}</td>`
-      + `<td style="${cell}color:#e11d48;font-weight:bold;width:150px;">SL Mục Tiêu</td>`
-      + `<td style="${cell}color:#e11d48;font-weight:bold;width:220px;">${esc(g.muc_tieu || '')}</td></tr>`
-      + `<tr style="font-weight:bold;text-align:center;"><td style="${cell}">Ca SX</td><td style="${cell}">Trưởng Ca</td>`
+    return `<table style="margin-bottom:12px;table-layout:fixed;"><colgroup><col style="width:12%"><col style="width:24%"><col style="width:42%"><col style="width:22%"></colgroup>`
+      + `<tr><td colspan="4" style="${cell}font-weight:bold;font-size:17px;text-align:center;">Hao Hụt Thống Kê Ngày ${esc(formatNgayGachCheo(ngay))}</td></tr>`
+      + `<tr style="font-weight:bold;"><td style="${cell}text-align:center;">Máy</td><td style="${cell}font-weight:bold;">${mayLabel}</td>`
+      + `<td style="${cell}color:#e11d48;font-weight:bold;">SL Mục Tiêu</td>`
+      + `<td style="${cell}color:#e11d48;font-weight:bold;text-align:center;">${esc(g.muc_tieu || '')}</td></tr>`
+      + `<tr style="font-weight:bold;text-align:center;background:#f8fafc;"><td style="${cell}">Ca SX</td><td style="${cell}">Trưởng Ca</td>`
       + `<td style="${cell}">Ghi Chép Trong Ca SX</td><td style="${cell}">Đánh Giá Sản Lượng</td></tr>`
       + rowsHtml + `</table>`;
   }).join('');
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Hao hụt thống kê ${esc(formatNgayVN(ngay))}</title>` +
-    `<style>@page{size:A4 portrait;margin:10mm;}body{font-family:Arial,Helvetica,sans-serif;color:#111;}table{width:100%;border-collapse:collapse;}p{font-size:13px;}</style></head><body>` +
+    `<style>@page{size:A4 portrait;margin:10mm;}*{box-sizing:border-box;}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;}table{width:100%;border-collapse:collapse;}p{font-size:13px;}</style></head><body>` +
     (tables || '<p>Chưa có dữ liệu hao hụt.</p>') +
     (str(haoHutGhiChu) ? `<p><b>Ghi chú chung:</b> ${esc(str(haoHutGhiChu))}</p>` : '') +
     `<script>window.onload=function(){window.print();};</script></body></html>`;
@@ -2214,59 +2215,7 @@ export function BaoCaoNgayPanel({
   };
 
   const handlePrint = () => {
-    const esc = (v: string) =>
-      String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const cell = 'border:1px solid #111;padding:4px 6px;font-size:12px;';
-    const num = `${cell}text-align:right;`;
-    const n = Math.max(tpRows.length, pheRows.length, vtRows.length, 1);
-    let rowsHtml = '';
-    for (let i = 0; i < n; i += 1) {
-      const tp = tpRows[i];
-      const phe = pheRows[i];
-      const vt = vtRows[i];
-      rowsHtml += `<tr><td style="${cell}text-align:center;">${esc(ngay ? formatNgayNgan(ngay) : '')}</td>`
-        + `<td style="${cell}">${esc(tp?.ma_hang ?? '')}</td>`
-        + `<td style="${num}">${esc(tp?.so_luong ?? '')}</td>`
-        + `<td style="${num}">${esc(tp?.trong_luong ?? '')}</td>`
-        + `<td style="${cell}">${esc(phe?.loai_phe ?? '')}</td>`
-        + `<td style="${num}">${esc(phe?.so_luong ?? '')}</td>`
-        + `<td style="${cell}">${esc(phe?.dot ?? '')}</td>`
-        + `<td style="${cell}">${esc(vt?.ten_nvl ?? '')}</td>`
-        + `<td style="${num}">${esc(vt?.ton_dau_ngay ?? '')}</td>`
-        + `<td style="${num}">${esc(vt?.nhap_vt ?? '')}</td>`
-        + `<td style="${num}">${esc(vt?.ton_trong_ngay ?? '')}</td>`
-        + `<td style="${num}">${esc(vt?.hao_hut ?? '')}</td></tr>`;
-    }
-    const tongSl = fmtVN(tpRows.reduce((s, r) => s + parseNum(r.so_luong), 0));
-    const tongTl = fmtVN(tpRows.reduce((s, r) => s + parseNum(r.trong_luong), 0));
-    const tongPhe = fmtVN(pheRows.reduce((s, r) => s + parseNum(r.so_luong), 0));
-    const tongTonDau = fmtVN(vtRows.reduce((s, r) => s + parseNum(r.ton_dau_ngay), 0));
-    const tongNhap = fmtVN(vtRows.reduce((s, r) => s + parseNum(r.nhap_vt), 0));
-    const tongTon = fmtVN(vtRows.reduce((s, r) => s + parseNum(r.ton_trong_ngay), 0));
-    const tongHao = fmtVN(vtRows.reduce((s, r) => s + parseNum(r.hao_hut), 0));
-    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo ngày ${esc(formatNgayVN(ngay))}</title>` +
-      `<style>@page{size:A4 landscape;margin:10mm;}body{font-family:Arial,Helvetica,sans-serif;color:#111;}h1{font-size:16px;text-align:center;margin:0 0 8px;}table{width:100%;border-collapse:collapse;}p{font-size:12px;}</style></head><body>` +
-      `<h1>BÁO CÁO NGÀY — ${esc(formatNgayDai(ngay))}</h1>` +
-      `<table><tr><td colspan="12" style="${cell}font-weight:bold;">${esc(formatNgayDai(ngay))}</td></tr>` +
-      `<tr style="background:#FFFF00;font-weight:bold;text-align:center;"><td rowspan="2" style="${cell}">Ngày</td>` +
-      `<td colspan="3" style="${cell}">Nhập Thành Phẩm</td>` +
-      `<td colspan="2" style="${cell}">Phế Hồng trong ca</td>` +
-      `<td rowspan="2" style="${cell}">V4ND/kg Đợt -T</td>` +
-      `<td colspan="4" style="${cell}">Vật Tư</td>` +
-      `<td rowspan="2" style="${cell}">Hao Hụt ( kg )</td></tr>` +
-      `<tr style="background:#FFFF00;font-weight:bold;text-align:center;"><td style="${cell}">Mã Hàng</td>` +
-      `<td style="${cell}">Số Lượng</td><td style="${cell}">Trọng lượng</td>` +
-      `<td style="${cell}">Loại Phế</td><td style="${cell}">Số Lượng</td>` +
-      `<td style="${cell}">Tên NVL</td><td style="${cell}">Tồn đầu ngày</td>` +
-      `<td style="${cell}">Nhập VT ( kg )</td><td style="${cell}">Tồn trong ngày ( kg )</td></tr>` +
-      rowsHtml +
-      `<tr style="background:#00B050;font-weight:bold;"><td colspan="2" style="${cell}text-align:center;">Tổng</td>` +
-      `<td style="${num}">${esc(tongSl)}</td><td style="${num}">${esc(tongTl)}</td><td style="${cell}"></td>` +
-      `<td style="${num}">${esc(tongPhe)}</td><td style="${cell}"></td><td style="${cell}"></td>` +
-      `<td style="${num}">${esc(tongTonDau)}</td><td style="${num}">${esc(tongNhap)}</td>` +
-      `<td style="${num}">${esc(tongTon)}</td><td style="${num}">${esc(tongHao)}</td></tr></table>` +
-      (ghiChu ? `<p><b>Ghi chú:</b> ${esc(ghiChu)}</p>` : '') +
-      `<script>window.onload=function(){window.print();};</script></body></html>`;
+    const html = buildBaoCaoNgayPrintHtml({ ngay, tpRows, pheRows, vtRows, ghiChu });
     const w = window.open('', '_blank', 'width=1100,height=700');
     if (!w) return;
     w.document.write(html);
@@ -2276,44 +2225,12 @@ export function BaoCaoNgayPanel({
   const haoHutPreviewGroups: BaoCaoNgayHaoHutMayGroup[] = useMemo(() => fromEditHaoHut(haoHutGroups), [haoHutGroups]);
 
   const handlePrintHaoHut = () => {
-    const esc = (v: string) =>
-      String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const cell = 'border:1px solid #111;padding:4px 6px;font-size:13px;';
-    const groups = fromEditHaoHut(haoHutGroups);
-    const tables = groups.map(g => {
-      const mayLabel = esc(
-        g.ten_may && g.ma_may && g.ten_may.toLowerCase() !== g.ma_may.toLowerCase()
-          ? `${g.ten_may} (${g.ma_may})`
-          : (g.ten_may || g.ma_may || '')
-      );
-      const rowsHtml = g.rows.length === 0
-        ? `<tr><td colspan="4" style="${cell}text-align:center;color:#64748b;">Chưa có ca nào.</td></tr>`
-        : g.rows.map(r => {
-            const extra = r.ghi_chep.length === 0
-              ? ''
-              : r.ghi_chep.map(line => `<div style="padding:1px 0;">- ${esc(line)}</div>`).join('');
-            const lines = `<div style="padding:1px 0;">- Hao hụt âm ${esc(r.hao_hut_am || '0')}kg</div>`
-              + `<div style="padding:1px 0;">- TP đạt ${esc(r.tp_dat || '0')}kg. Phế ${esc(r.phe_kg || '0')}kg</div>`
-              + extra;
-            return `<tr><td style="${cell}text-align:center;font-weight:bold;">${esc(r.ca || '')}</td>`
-              + `<td style="${cell}text-align:center;font-weight:bold;">${esc(r.truong_ca || '')}</td>`
-              + `<td style="${cell}">${lines}</td>`
-              + `<td style="${cell}text-align:center;color:#1d4ed8;">${esc(r.danh_gia || '')}</td></tr>`;
-          }).join('');
-      return `<table style="margin-bottom:12px;"><tr><td colspan="4" style="${cell}font-weight:bold;font-size:17px;text-align:center;">Hao Hụt Thống Kê Ngày ${esc(formatNgayGachCheo(ngay))}</td></tr>`
-        + `<tr style="font-weight:bold;"><td style="${cell}width:60px;"></td><td style="${cell}font-weight:bold;">${mayLabel}</td>`
-        + `<td style="${cell}color:#e11d48;font-weight:bold;width:150px;">SL Mục Tiêu</td>`
-        + `<td style="${cell}color:#e11d48;font-weight:bold;width:220px;">${esc(g.muc_tieu || '')}</td></tr>`
-        + `<tr style="font-weight:bold;text-align:center;"><td style="${cell}">Ca SX</td><td style="${cell}">Trưởng Ca</td>`
-        + `<td style="${cell}">Ghi Chép Trong Ca SX</td><td style="${cell}">Đánh Giá Sản Lượng</td></tr>`
-        + rowsHtml + `</table>`;
-    }).join('');
-    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Hao hụt thống kê ${esc(formatNgayVN(ngay))}</title>` +
-      `<style>@page{size:A4 portrait;margin:10mm;}body{font-family:Arial,Helvetica,sans-serif;color:#111;}table{width:100%;border-collapse:collapse;}p{font-size:13px;}</style></head><body>` +
-      (tables || '<p>Chưa có dữ liệu hao hụt.</p>') +
-      (str(haoHutGhiChu) ? `<p><b>Ghi chú chung:</b> ${esc(str(haoHutGhiChu))}</p>` : '') +
-      `<script>window.onload=function(){window.print();};</script></body></html>`;
-    const w = window.open('', '_blank', 'width:900,height=700');
+    const html = buildBaoCaoNgayHaoHutPrintHtml({
+      ngay,
+      groups: fromEditHaoHut(haoHutGroups),
+      haoHutGhiChu
+    });
+    const w = window.open('', '_blank', 'width=900,height=700');
     if (!w) return;
     w.document.write(html);
     w.document.close();

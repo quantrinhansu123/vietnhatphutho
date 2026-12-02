@@ -1159,6 +1159,13 @@ export default function ControlBoardBbMachineReportTable({
     let cancelled = false;
     document.body.classList.add('shift-summary-print-active');
     document.body.classList.add('bb-machine-report-print-active');
+    const styleId = 'bb-machine-report-print-page-style';
+    document.getElementById(styleId)?.remove();
+    const style = document.createElement('style');
+    style.id = styleId;
+    style.media = 'print';
+    style.textContent = '@page { size: A4 landscape; margin: 6mm; }';
+    document.head.appendChild(style);
     const timer = window.setTimeout(() => {
       waitForPrintImagesReady().then(() => {
         if (cancelled) return;
@@ -1171,6 +1178,7 @@ export default function ControlBoardBbMachineReportTable({
       window.clearTimeout(timer);
       document.body.classList.remove('shift-summary-print-active');
       document.body.classList.remove('bb-machine-report-print-active');
+      document.getElementById(styleId)?.remove();
     };
   }, [pendingPrint, showPrintSheet]);
 
@@ -1178,6 +1186,7 @@ export default function ControlBoardBbMachineReportTable({
     const handleAfterPrint = () => {
       document.body.classList.remove('shift-summary-print-active');
       document.body.classList.remove('bb-machine-report-print-active');
+      document.getElementById('bb-machine-report-print-page-style')?.remove();
       setPendingPrint(false);
       setShowPrintSheet(false);
       setPrintOrderGroups([]);

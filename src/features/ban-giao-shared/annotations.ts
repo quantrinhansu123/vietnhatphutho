@@ -16,6 +16,8 @@ export type RegionAnnotation = {
   w: number;
   h: number;
   title: string;
+  /** View đang xem khi khoanh vùng (vd list / create / edit / autofill / detail / print-preview). */
+  view?: string;
   /**
    * Legacy: một chuỗi ghi chú (bản cũ).
    * Bản mới ưu tiên `notes[]`; `note` được đồng bộ khi lưu để đọc cũ vẫn thấy nội dung.
@@ -94,6 +96,7 @@ export function normalizeRegion(raw: unknown): RegionAnnotation | null {
   if (![x, y, w, h].every(Number.isFinite)) return null;
 
   const title = String(row.title || 'Vùng');
+  const view = typeof row.view === 'string' && row.view.trim() ? row.view.trim() : undefined;
   const legacyNote = String(row.note ?? '');
   let notes = Array.isArray(row.notes)
     ? row.notes.map((item, index) => normalizeRegionNote(item, index)).filter((item): item is RegionNote => Boolean(item))
@@ -116,6 +119,7 @@ export function normalizeRegion(raw: unknown): RegionAnnotation | null {
     w,
     h,
     title,
+    ...(view ? { view } : {}),
     notes,
     note: syncRegionLegacyNote(notes) || legacyNote
   };

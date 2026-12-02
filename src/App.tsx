@@ -837,7 +837,7 @@ export default function App() {
         }`} id="applet-viewport">
           <div
             className={
-              activeTab === 'machine-nvl-report' || activeTab === 'orders' || activeTab === 'ban-giao-dh'
+              activeTab === 'machine-nvl-report' || activeTab === 'orders' || activeTab === 'ban-giao-dh' || activeTab === 'ban-giao-lenh-sx'
                 ? 'w-full'
                 : 'mx-auto w-full min-w-0 max-w-none'
             }
@@ -1046,7 +1046,10 @@ export default function App() {
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.15 }}
               >
-                <BanGiaoLenhSxPanel onBack={() => goBack('ban-giao')} />
+                <BanGiaoLenhSxPanel
+                  onBack={() => goBack('ban-giao')}
+                  onOpenReal={() => navigateToTab('production-orders')}
+                />
               </motion.div>
             ) : activeTab === 'ban-giao-ke-hoach-cv' ? (
               <motion.div

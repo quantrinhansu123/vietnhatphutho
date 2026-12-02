@@ -88,16 +88,16 @@ export function ChiPhiBaoDuongPrintSheet({
         <table className="dot-san-xuat-print-table">
           <thead>
             <tr>
-              <th rowSpan={2} style={{ width: '13%' }}>
+              <th rowSpan={2} style={{ width: '17%' }}>
                 Máy
               </th>
               <th colSpan={2}>Chi phí sửa chữa</th>
               <th colSpan={2}>Vật tư sử dụng</th>
             </tr>
             <tr>
-              <th style={{ width: '13%' }}>Chi phí</th>
+              <th style={{ width: '12%' }}>Chi phí</th>
               <th>Ghi chú</th>
-              <th style={{ width: '13%' }}>Chi phí</th>
+              <th style={{ width: '12%' }}>Chi phí</th>
               <th>Ghi chú</th>
             </tr>
           </thead>

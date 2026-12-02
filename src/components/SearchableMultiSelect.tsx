@@ -9,6 +9,7 @@ export type SearchableMultiSelectProps<T> = {
   placeholder?: string;
   disabled?: boolean;
   inputClassName?: string;
+  chipsBelowInput?: boolean;
   /** Khoá nhận diện duy nhất cho mỗi item — mặc định coi T là string (identity). */
   getValue?: (item: T) => string;
   /** Nhãn hiển thị — mặc định giống getValue. */
@@ -16,7 +17,7 @@ export type SearchableMultiSelectProps<T> = {
   getSearchText?: (item: T) => string;
   /** Cho phép gõ tự do rồi thêm giá trị mới chưa có trong options (mặc định: true, dùng cho tag tự do). */
   allowCustomValues?: boolean;
-  /** Ẩn giá trị đã chọn khỏi danh sách dropdown — chip phía trên vẫn giữ để bỏ chọn. */
+  /** Ẩn giá trị đã chọn khỏi danh sách dropdown — vẫn giữ chip để bỏ chọn. */
   hideSelectedFromList?: boolean;
   /** Giữ nguyên thứ tự options từ cha (mặc định: sort A→Z theo nhãn). */
   keepOptionsOrder?: boolean;
@@ -37,6 +38,7 @@ export default function SearchableMultiSelect<T = string>({
   placeholder = 'Gõ để tìm hoặc chọn...',
   disabled,
   inputClassName,
+  chipsBelowInput = false,
   getValue = defaultGetValue,
   getLabel,
   getSearchText,
@@ -108,7 +110,7 @@ export default function SearchableMultiSelect<T = string>({
     !allKeys.some(key => resolvedGetLabel(itemsByKey.get(key) as T).toLowerCase() === trimmedQuery.toLowerCase());
 
   const updateMenuPosition = () => {
-    const element = containerRef.current;
+    const element = chipsBelowInput ? inputRef.current : containerRef.current;
     if (!element) return;
     const rect = element.getBoundingClientRect();
     const viewportHeight = document.documentElement.clientHeight;
@@ -228,6 +230,47 @@ export default function SearchableMultiSelect<T = string>({
     );
   };
 
+  const selectedChips = values.length > 0 ? (
+    <div
+      className="flex flex-wrap gap-1.5"
+      onClick={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        inputRef.current?.focus();
+      }}
+    >
+      {values.map(item => {
+        const key = getValue(item);
+        return (
+          <span
+            key={key}
+            onClick={event => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-[#ef1b2d]"
+          >
+            <span className="truncate">{resolvedGetLabel(item)}</span>
+            {!disabled ? (
+              <button
+                type="button"
+                onClick={event => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  removeValue(key);
+                }}
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[#ef1b2d] transition hover:bg-red-100"
+                title="Bỏ chọn"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            ) : null}
+          </span>
+        );
+      })}
+    </div>
+  ) : null;
+
   return (
     <div
       ref={containerRef}
@@ -237,46 +280,7 @@ export default function SearchableMultiSelect<T = string>({
         event.stopPropagation();
       }}
     >
-      {values.length > 0 ? (
-        <div
-          className="flex flex-wrap gap-1.5"
-          onClick={event => {
-            event.preventDefault();
-            event.stopPropagation();
-            inputRef.current?.focus();
-          }}
-        >
-          {values.map(item => {
-            const key = getValue(item);
-            return (
-              <span
-                key={key}
-                onClick={event => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                }}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-[#ef1b2d]"
-              >
-                <span className="truncate">{resolvedGetLabel(item)}</span>
-                {!disabled ? (
-                  <button
-                    type="button"
-                    onClick={event => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      removeValue(key);
-                    }}
-                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[#ef1b2d] transition hover:bg-red-100"
-                    title="Bỏ chọn"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                ) : null}
-              </span>
-            );
-          })}
-        </div>
-      ) : null}
+      {!chipsBelowInput && selectedChips}
       <input
         ref={inputRef}
         value={query}
@@ -297,6 +301,7 @@ export default function SearchableMultiSelect<T = string>({
         placeholder={values.length > 0 ? (allowCustomValues ? 'Gõ thêm...' : placeholder) : placeholder}
         className={fieldClass}
       />
+      {chipsBelowInput && selectedChips}
       {renderDropdown()}
     </div>
   );

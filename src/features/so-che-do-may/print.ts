@@ -76,10 +76,14 @@ export function buildSoCheDoMaySlipsHtml(sheets: SoCheDoMayPrintSheet[]): string
         return `<tr><td colspan="3" class="hlabel">${row.label}</td>${cells}</tr>`;
       })
       .join('');
+    const fmtDateVn = (v: string) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '').trim());
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : v;
+    };
     const notesHtml =
       sheet.notes.length > 0
         ? `<div class="notes"><b>Ghi chú:</b><ul>${sheet.notes
-            .map(n => `<li>Từ ${esc(n.tu)} đến ${esc(n.den)} (${esc(n.mayText)}): ${esc(n.noi_dung)}</li>`)
+            .map(n => `<li>Từ ${esc(fmtDateVn(n.tu))} đến ${esc(fmtDateVn(n.den))} (${esc(n.mayText)}): ${esc(n.noi_dung)}</li>`)
             .join('')}</ul></div>`
         : '';
     const headDays = dayList.map(d => `<th>${d}</th>`).join('');
@@ -121,8 +125,8 @@ export function buildSoCheDoMaySlipsHtml(sheets: SoCheDoMayPrintSheet[]): string
     td.day .x { color: #b91c1c; font-style: italic; font-weight: bold; }
     td.day.noted { background: #fef3c7; }
     td.hlabel { font-size: 8pt; font-weight: bold; background: #f0f0f0; }
-    td.handover { height: 30px; }
-    .vname { writing-mode: vertical-rl; font-size: 8pt; font-weight: bold; color: #1e3a8a; margin: 0 auto; }
+    td.handover { height: 78px; padding: 3px 1px; vertical-align: middle; }
+    .vname { writing-mode: vertical-rl; font-size: 7.5pt; line-height: 1.1; font-weight: bold; color: #1e3a8a; margin: 0 auto; white-space: nowrap; display: inline-block; }
     .notes { margin-top: 4px; font-size: 9pt; }
     .notes ul { margin: 2px 0 0; padding-left: 18px; }
   </style>

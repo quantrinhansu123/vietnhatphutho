@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Clock, X } from 'lucide-react';
 
 type Props = {
@@ -155,126 +156,128 @@ export function TimePickerInput({
         <Clock className="h-4 w-4" />
       </button>
 
-      {open && (
-        <div
-          ref={menuRef}
-          style={menuStyle}
-          className="rounded-xl border border-zinc-200 bg-white p-3 shadow-2xl"
-          role="dialog"
-          aria-label="Bộ chọn giờ"
-        >
-          {/* Header */}
-          <div className="mb-2 flex items-center justify-between border-b border-zinc-100 pb-2">
-            <div className="flex items-center gap-1.5">
-              <Clock className="h-4 w-4 text-sky-600" />
-              <span className="text-xs font-bold text-zinc-700">Chọn giờ</span>
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={menuStyle}
+            className="rounded-xl border border-zinc-200 bg-white p-3 shadow-2xl"
+            role="dialog"
+            aria-label="Bộ chọn giờ"
+          >
+            {/* Header */}
+            <div className="mb-2 flex items-center justify-between border-b border-zinc-100 pb-2">
+              <div className="flex items-center gap-1.5">
+                <Clock className="h-4 w-4 text-sky-600" />
+                <span className="text-xs font-bold text-zinc-700">Chọn giờ</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-xs font-bold text-sky-700">
+                  {selectedH}:{selectedM}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600"
+                  aria-label="Đóng"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-xs font-bold text-sky-700">
-                {selectedH}:{selectedM}
-              </span>
+
+            {/* Presets */}
+            <div className="mb-2.5">
+              <div className="mb-1 text-[11px] font-semibold text-zinc-500">Giờ ca phổ biến</div>
+              <div className="flex flex-wrap gap-1">
+                {COMMON_PRESETS.map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => handlePickPreset(preset)}
+                    className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                      value === preset
+                        ? 'bg-sky-600 font-bold text-white'
+                        : 'border border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Hours Grid */}
+            <div className="mb-2.5">
+              <div className="mb-1 text-[11px] font-semibold text-zinc-500">Giờ (00 - 23)</div>
+              <div className="grid grid-cols-6 gap-1">
+                {HOURS.map(h => (
+                  <button
+                    key={h}
+                    type="button"
+                    onClick={() => handlePickHour(h)}
+                    className={`rounded py-1 text-center font-mono text-xs transition-colors ${
+                      selectedH === h
+                        ? 'bg-sky-600 font-bold text-white shadow-sm'
+                        : 'text-zinc-700 hover:bg-zinc-100'
+                    }`}
+                  >
+                    {h}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Minutes Grid */}
+            <div className="mb-3">
+              <div className="mb-1 text-[11px] font-semibold text-zinc-500">Phút (bước 5 phút)</div>
+              <div className="grid grid-cols-6 gap-1">
+                {MINUTES.map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => handlePickMinute(m)}
+                    className={`rounded py-1 text-center font-mono text-xs transition-colors ${
+                      selectedM === m
+                        ? 'bg-sky-600 font-bold text-white shadow-sm'
+                        : 'text-zinc-700 hover:bg-zinc-100'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Footer Actions */}
+            <div className="flex items-center justify-between border-t border-zinc-100 pt-2 text-xs">
               <button
                 type="button"
-                onClick={() => setOpen(false)}
-                className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600"
-                aria-label="Đóng"
+                onClick={handleClear}
+                className="rounded px-2 py-1 font-medium text-rose-600 hover:bg-rose-50"
               >
-                <X className="h-3.5 w-3.5" />
+                Xóa
               </button>
-            </div>
-          </div>
-
-          {/* Presets */}
-          <div className="mb-2.5">
-            <div className="mb-1 text-[11px] font-semibold text-zinc-500">Giờ ca phổ biến</div>
-            <div className="flex flex-wrap gap-1">
-              {COMMON_PRESETS.map(preset => (
+              <div className="flex gap-1.5">
                 <button
-                  key={preset}
                   type="button"
-                  onClick={() => handlePickPreset(preset)}
-                  className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
-                    value === preset
-                      ? 'bg-sky-600 font-bold text-white'
-                      : 'border border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700'
-                  }`}
+                  onClick={handleSetNow}
+                  className="rounded border border-zinc-200 bg-white px-2 py-1 font-medium text-zinc-700 hover:bg-zinc-50"
                 >
-                  {preset}
+                  Hiện tại
                 </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Hours Grid */}
-          <div className="mb-2.5">
-            <div className="mb-1 text-[11px] font-semibold text-zinc-500">Giờ (00 - 23)</div>
-            <div className="grid grid-cols-6 gap-1">
-              {HOURS.map(h => (
                 <button
-                  key={h}
                   type="button"
-                  onClick={() => handlePickHour(h)}
-                  className={`rounded py-1 text-center font-mono text-xs transition-colors ${
-                    selectedH === h
-                      ? 'bg-sky-600 font-bold text-white shadow-sm'
-                      : 'text-zinc-700 hover:bg-zinc-100'
-                  }`}
+                  onClick={() => setOpen(false)}
+                  className="rounded bg-sky-600 px-3 py-1 font-bold text-white hover:bg-sky-700"
                 >
-                  {h}
+                  Xong
                 </button>
-              ))}
+              </div>
             </div>
-          </div>
-
-          {/* Minutes Grid */}
-          <div className="mb-3">
-            <div className="mb-1 text-[11px] font-semibold text-zinc-500">Phút (bước 5 phút)</div>
-            <div className="grid grid-cols-6 gap-1">
-              {MINUTES.map(m => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => handlePickMinute(m)}
-                  className={`rounded py-1 text-center font-mono text-xs transition-colors ${
-                    selectedM === m
-                      ? 'bg-sky-600 font-bold text-white shadow-sm'
-                      : 'text-zinc-700 hover:bg-zinc-100'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Footer Actions */}
-          <div className="flex items-center justify-between border-t border-zinc-100 pt-2 text-xs">
-            <button
-              type="button"
-              onClick={handleClear}
-              className="rounded px-2 py-1 font-medium text-rose-600 hover:bg-rose-50"
-            >
-              Xóa
-            </button>
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                onClick={handleSetNow}
-                className="rounded border border-zinc-200 bg-white px-2 py-1 font-medium text-zinc-700 hover:bg-zinc-50"
-              >
-                Hiện tại
-              </button>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="rounded bg-sky-600 px-3 py-1 font-bold text-white hover:bg-sky-700"
-              >
-                Xong
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

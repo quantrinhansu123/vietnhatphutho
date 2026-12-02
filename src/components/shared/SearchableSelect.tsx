@@ -604,7 +604,7 @@ export function SearchableSelect({
 
     if (filteredOptions.length > 0 || (allowCustomValue && queryTrimmed && !hasExactQueryMatch)) {
       return createPortal(
-        <div ref={menuRef} className={dropdownPanelClass} style={menuStyle} onMouseDown={event => event.preventDefault()}>
+        <div ref={menuRef} className={dropdownPanelClass} style={menuStyle}>
           {allowEmpty && !query.trim() && (
             <button
               type="button"

@@ -1519,13 +1519,16 @@ export function DinhGiaNhanCongPrintSheet({
           {rows.map(r => {
             const higher = r.diff > 0;
             const lower = r.diff < 0;
+            const machineLabel = /^máy\s+/iu.test(String(r.name || '').trim())
+              ? String(r.name).trim()
+              : `Máy ${r.name}`;
             return (
               <p key={r.code} style={{ margin: '0 0 2mm' }}>
-                - Định mức nhân công Máy {r.name} {scopeCur}{' '}
+                - Định mức nhân công {machineLabel} {scopeCur}{' '}
                 {higher
                   ? <>cao hơn {Math.abs(r.diff).toLocaleString('vi-VN')}đ so với {scopePrev} =&gt; {r.impact.toLocaleString('vi-VN')}đ</>
                   : lower
-                    ? <>thấp hơn {Math.abs(r.diff).toLocaleString('vi-VN')} đồng so với {scopePrev} =&gt; {r.impact.toLocaleString('vi-VN')}đ</>
+                    ? <>thấp hơn {Math.abs(r.diff).toLocaleString('vi-VN')}đ so với {scopePrev} =&gt; {r.impact.toLocaleString('vi-VN')}đ</>
                     : <>bằng so với {scopePrev} =&gt; 0đ</>}
               </p>
             );

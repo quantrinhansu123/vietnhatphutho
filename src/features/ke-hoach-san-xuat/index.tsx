@@ -61,6 +61,7 @@ export { ProductionPlanMatrixPrintSheet, type ProductionPlanMatrixLine };
 import { ProductionPlanNoteCell } from './planNoteHelpers';
 import { ProductionPlanNotesTab } from './ProductionPlanNotesTab';
 import { VnCalendarPicker, parseDateStr } from '../so-che-do-may';
+import { TimePickerInput } from './TimePickerInput';
 import { waitForPrintImagesReady } from '../../utils/printReady';
 import {
   normalizeProducts,
@@ -6403,7 +6404,11 @@ export function newProductionOrderEntryLine(): ProductionOrderEntryLine {
 }
 
 export const productionOrderLineGridClass =
-  'grid-cols-[2.75rem_8.5rem_11rem_minmax(10rem,1fr)_5rem_4rem_4rem_4rem_4.5rem_4.5rem_4.5rem_4.5rem_2.5rem]';
+  'grid-cols-[2.75rem_8.5rem_22rem_minmax(10rem,1fr)_5rem_4rem_4rem_4rem_4.5rem_4.5rem_4.5rem_4.5rem_2.5rem]';
+
+const productionOrderLinesWidthClass = 'min-w-[96rem]';
+const productionOrderModalClass =
+  'flex h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl sm:h-[calc(100dvh-2rem)]';
 
 export function emptyProductionOrderForm(): ProductionOrderFormState {
   return {
@@ -6512,21 +6517,77 @@ export function productionOrderFormToPayload(
   return productionOrderFormToCreatePayload(form, [line]);
 }
 
-/** Chép ghi chú đơn hàng vào ghi chú chung: chỉ thêm dòng chưa có (bấm nhiều lần không trùng). */
+/** Chép ghi chú đơn hàng vào ô Ghi chú 1 dòng: chỉ thêm phần chưa có, nối bằng `; `. */
 export function mergeProductionOrderNotes(currentNote: string, addition: string): string {
-  const base = String(currentNote || '').trim();
-  const existing = new Set(
-    base
-      .split('\n')
+  const parts = (value: string) =>
+    String(value || '')
+      .split(/\n|;/)
       .map(line => line.trim())
-      .filter(Boolean)
+      .filter(Boolean);
+  const existingList = parts(currentNote);
+  const existing = new Set(existingList);
+  const missing = parts(addition).filter(line => !existing.has(line));
+  return [...existingList, ...missing].join('; ');
+}
+
+const productionOrderDateTriggerClass =
+  'h-12 !border-zinc-200 !bg-white px-2.5 !text-zinc-800 hover:!border-zinc-300 focus:outline-none focus:!border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
+const productionOrderTimeInputClass =
+  'h-12 w-full rounded-lg border border-zinc-200 bg-white pl-2.5 pr-8 text-sm leading-6 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
+/** Ô Ghi chú lệnh SX: đúng 2 dòng nhìn thấy (2×leading-5, py-0), không resize / không tự nở. */
+const productionOrderNoteClass =
+  'box-border h-10 w-full resize-none overflow-y-auto rounded-lg border border-zinc-200 bg-white px-3 py-0 text-sm leading-5 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
+
+/** Kiểm tra chuỗi ngày giờ ISO local `YYYY-MM-DDTHH:mm` có ngày và giờ hợp lệ. */
+function isValidProductionOrderDateTime(value: string): boolean {
+  const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
+  if (!match) return false;
+  return Boolean(parseDateStr(match[1]));
+}
+
+/** Bộ chọn ngày giờ tiếng Việt (`DD/MM/YYYY` + `HH:mm`), lưu chuỗi ISO `YYYY-MM-DDTHH:mm`. */
+function VnDateTimePicker({
+  value,
+  onChange,
+  fallbackDate,
+  defaultTime = '08:00',
+  timeLabel,
+  alignRight
+}: {
+  value: string;
+  onChange: (nextValue: string) => void;
+  fallbackDate?: string;
+  defaultTime?: string;
+  timeLabel: string;
+  alignRight?: boolean;
+}) {
+  const datePart = /^(\d{4}-\d{2}-\d{2})/.exec(value)?.[1] ?? '';
+  const timePart = value.includes('T') ? value.split('T')[1]?.slice(0, 5) ?? '' : '';
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_98px] gap-1.5">
+      <VnCalendarPicker
+        value={datePart}
+        onChange={nextDate => onChange(nextDate ? `${nextDate}T${timePart || defaultTime}` : '')}
+        portal
+        alignRight={alignRight}
+        triggerClassName={productionOrderDateTriggerClass}
+      />
+      <TimePickerInput
+        value={timePart}
+        onChange={nextTime => {
+          if (!nextTime) {
+            onChange(datePart ? `${datePart}T` : '');
+            return;
+          }
+          const baseDate = datePart || fallbackDate || todayIsoDate();
+          onChange(`${baseDate}T${nextTime}`);
+        }}
+        ariaLabel={timeLabel}
+        className={productionOrderTimeInputClass}
+      />
+    </div>
   );
-  const missing = String(addition || '')
-    .split('\n')
-    .map(line => line.trim())
-    .filter(line => line && !existing.has(line));
-  if (missing.length === 0) return currentNote;
-  return base ? `${base}\n${missing.join('\n')}` : missing.join('\n');
 }
 
 export function AddProductionOrderModal({
@@ -6596,7 +6657,7 @@ export function AddProductionOrderModal({
           fetch('/api/lenh-sx'),
           fetch('/api/danh-sach-may'),
           fetch('/api/cai-dat'),
-          fetch('/api/san-pham?format=table')
+          fetch('/api/san-pham?format=table&mien=T%E1%BA%A5t%20c%E1%BA%A3')
         ]);
 
         const orderData = await orderRes.json().catch(() => ({}));
@@ -7271,8 +7332,20 @@ export function AddProductionOrderModal({
       setFormError('Vui lòng chọn ngày.');
       return;
     }
+    if (!parseDateStr(form.startDate.trim())) {
+      setFormError('Ngày bắt đầu không hợp lệ.');
+      return;
+    }
     if (!form.endDateTime.trim()) {
       setFormError('Vui lòng chọn ngày giờ kết thúc.');
+      return;
+    }
+    if (!isValidProductionOrderDateTime(form.endDateTime)) {
+      setFormError('Ngày giờ kết thúc không hợp lệ (định dạng DD/MM/YYYY và HH:mm).');
+      return;
+    }
+    if (form.startDateTime.trim() && !isValidProductionOrderDateTime(form.startDateTime)) {
+      setFormError('Giờ bắt đầu không hợp lệ (định dạng HH:mm).');
       return;
     }
     if (form.startDateTime.trim() && form.endDateTime.trim()) {
@@ -7323,7 +7396,7 @@ export function AddProductionOrderModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-2 sm:p-4 backdrop-blur-sm">
-      <div className="flex h-[90dvh] max-h-[90dvh] w-[90vw] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
+      <div className={productionOrderModalClass}>
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3">
           <div>
             <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">Thêm lệnh sản xuất mới</h3>
@@ -7352,8 +7425,8 @@ export function AddProductionOrderModal({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 p-4">
-            <div className="col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+          <div className="space-y-3 p-4">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-black uppercase tracking-wider text-amber-800">
                   Ghi chú chung từ đơn hàng (tự động)
@@ -7383,46 +7456,49 @@ export function AddProductionOrderModal({
                 </p>
               )}
             </div>
-            <label className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã lệnh</span>
-              <input
-                value={form.code}
-                onChange={e => setForm(prev => ({ ...prev, code: e.target.value }))}
-                className={orderFieldClass}
-                placeholder="Để trống = tự sinh"
-              />
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày bắt đầu *</span>
-              <input
-                type="date"
-                value={form.startDate}
-                onChange={e => {
-                  const startDate = e.target.value;
-                  setForm(prev => {
-                    const startDateTime = startDate
-                      ? (selectedShifts.length > 0
-                          ? computeEarliestShiftStartDateTime(startDate, selectedShifts, settings)
-                          : mergeProductionOrderDateTime(startDate, prev.startDateTime))
-                      : '';
-                    const endDateTime = startDate
-                      ? (selectedShifts.length > 0
-                          ? computeLatestShiftEndDateTime(startDate, selectedShifts, settings)
-                          : mergeProductionOrderDateTime(startDate, prev.endDateTime || `${startDate}T18:00`))
-                      : '';
-                    return {
-                      ...prev,
-                      startDate,
-                      startDateTime,
-                      endDateTime
-                    };
-                  });
-                }}
-                className={orderFieldClass}
-              />
-            </label>
-            <div className="col-span-2 overflow-x-auto">
-              <div className="min-w-[1380px]">
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Mã lệnh</span>
+                <input
+                  value={form.code}
+                  onChange={e => setForm(prev => ({ ...prev, code: e.target.value }))}
+                  className={orderFieldClass}
+                  placeholder="Để trống = tự sinh"
+                />
+              </label>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Ngày bắt đầu *</span>
+                <VnCalendarPicker
+                  value={form.startDate}
+                  onChange={startDate => {
+                    setForm(prev => {
+                      const startDateTime = startDate
+                        ? (selectedShifts.length > 0
+                            ? computeEarliestShiftStartDateTime(startDate, selectedShifts, settings)
+                            : mergeProductionOrderDateTime(startDate, prev.startDateTime))
+                        : '';
+                      const endDateTime = startDate
+                        ? (selectedShifts.length > 0
+                            ? computeLatestShiftEndDateTime(startDate, selectedShifts, settings)
+                            : mergeProductionOrderDateTime(startDate, prev.endDateTime || `${startDate}T18:00`))
+                        : '';
+                      return {
+                        ...prev,
+                        startDate,
+                        startDateTime,
+                        endDateTime
+                      };
+                    });
+                  }}
+                  portal
+                  triggerClassName={productionOrderDateTriggerClass}
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <div className={productionOrderLinesWidthClass}>
                 <RepeatableLinesBlock
                   className="w-full"
                   linesClassName="space-y-3 pt-1"
@@ -7602,6 +7678,7 @@ export function AddProductionOrderModal({
                           <div className="w-full min-w-0">
                             <SearchableSelect
                               value={selectedProduct?.optionKey || resolvedLineProductCode}
+                              title={selectedProduct?.code || resolvedLineProductCode}
                               onSelectOption={item => item && handleEntryProductChange(line.key, line.orderRef, item as (typeof productOptions)[number])}
                               onChange={optionKey => handleEntryProductChange(line.key, line.orderRef, optionKey)}
                               options={productOptions}
@@ -7778,100 +7855,108 @@ export function AddProductionOrderModal({
               </div>
             </div>
 
-            <label className="col-span-2 space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">
-                Ca * <span className="text-zinc-400">(chọn nhiều ca cho cùng ngày)</span>
-              </span>
-              {shiftOptions.length === 0 ? (
-                <p className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-400">
-                  {isLoadingLookups ? 'Đang tải ca...' : 'Chưa có ca nào được khai báo.'}
-                </p>
-              ) : (
-                <SearchableMultiSelect
-                  values={selectedShifts}
-                  onChange={applyShifts}
-                  options={shiftOptions}
-                  getValue={shift => String(shift)}
-                  getLabel={shift => formatProductionOrderShiftLabel(String(shift), settings)}
-                  getSearchText={shift => formatProductionOrderShiftLabel(String(shift), settings)}
-                  allowCustomValues={false}
-                  hideSelectedFromList
-                  placeholder="Gõ để tìm ca..."
-                  inputClassName={orderFieldClass}
+            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">
+                  Ca * <span className="text-zinc-400">(chọn nhiều ca)</span>
+                </span>
+                {shiftOptions.length === 0 ? (
+                  <p className="flex h-12 items-center rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-xs font-semibold text-zinc-400">
+                    {isLoadingLookups ? 'Đang tải ca...' : 'Chưa có ca nào được khai báo.'}
+                  </p>
+                ) : (
+                  <SearchableMultiSelect
+                    values={selectedShifts}
+                    onChange={applyShifts}
+                    options={shiftOptions}
+                    getValue={shift => String(shift)}
+                    getLabel={shift => formatProductionOrderShiftLabel(String(shift), settings)}
+                    getSearchText={shift => formatProductionOrderShiftLabel(String(shift), settings)}
+                    allowCustomValues={false}
+                    hideSelectedFromList
+                    chipsBelowInput
+                    placeholder="Gõ để tìm ca..."
+                    inputClassName={orderFieldClass}
+                  />
+                )}
+                {selectedShifts.length > 1 && (
+                  <p className="text-[11px] font-semibold text-emerald-700">
+                    Sẽ tạo 1 lệnh SX áp dụng cho {selectedShifts.length} ca đã chọn.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Máy *</span>
+                {renderMachineSelect(
+                  form.machine,
+                  machine => setForm(prev => ({ ...prev, machine })),
+                  availableMachines,
+                  {
+                    disabled: selectedShifts.length === 0,
+                    placeholder: selectedShifts.length > 0 ? 'Gõ để tìm máy' : 'Chọn ca trước',
+                    inputClassName: orderFieldClass
+                  }
+                )}
+                {selectedShifts.length > 0 && availableMachines.length === 0 && (
+                  <p className="text-[11px] font-semibold leading-4 text-amber-700">
+                    Không còn máy trống cho ca đã chọn (các máy đã khai báo trong Ca máy).
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Giờ bắt đầu</span>
+                <TimePickerInput
+                  value={form.startDateTime.includes('T') ? form.startDateTime.split('T')[1]?.slice(0, 5) || '' : ''}
+                  onChange={time =>
+                    setForm(prev => ({
+                      ...prev,
+                      startDateTime: time ? `${prev.startDate || todayIsoDate()}T${time}` : ''
+                    }))
+                  }
+                  ariaLabel="Giờ bắt đầu"
+                  className={productionOrderTimeInputClass}
                 />
-              )}
-              {selectedShifts.length > 1 && (
-                <p className="text-[11px] font-semibold text-emerald-700">
-                  Sẽ tạo 1 lệnh SX áp dụng cho {selectedShifts.length} ca đã chọn.
-                </p>
-              )}
-            </label>
+              </div>
 
-            <label className="col-span-2 space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Máy *</span>
-              {renderMachineSelect(
-                form.machine,
-                machine => setForm(prev => ({ ...prev, machine })),
-                availableMachines,
-                {
-                  disabled: selectedShifts.length === 0,
-                  placeholder: selectedShifts.length > 0 ? 'Gõ để tìm máy' : 'Chọn ca trước'
-                }
-              )}
-              {selectedShifts.length > 0 && availableMachines.length === 0 && (
-                <p className="text-[11px] font-semibold text-amber-700">
-                  Không còn máy trống cho ca đã chọn (các máy đã khai báo trong Ca máy).
-                </p>
-              )}
-            </label>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Ngày giờ kết thúc</span>
+                <VnDateTimePicker
+                  value={form.endDateTime}
+                  onChange={endDateTime => setForm(prev => ({ ...prev, endDateTime }))}
+                  fallbackDate={form.startDate}
+                  defaultTime="18:00"
+                  alignRight
+                  timeLabel="Giờ kết thúc"
+                />
+              </div>
 
-            <label className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Giờ bắt đầu</span>
-              <input
-                type="time"
-                value={form.startDateTime.includes('T') ? form.startDateTime.split('T')[1]?.slice(0, 5) || '' : ''}
-                onChange={e => {
-                  const time = e.target.value;
-                  setForm(prev => ({
-                    ...prev,
-                    startDateTime: mergeProductionOrderDateTime(prev.startDate, `${prev.startDate}T${time}`)
-                  }));
-                }}
-                className={orderFieldClass}
-              />
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày giờ kết thúc</span>
-              <input
-                type="datetime-local"
-                value={form.endDateTime}
-                onChange={e => setForm(prev => ({ ...prev, endDateTime: e.target.value }))}
-                className={orderFieldClass}
-              />
-            </label>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Trạng thái</span>
+                <SearchableSelect
+                  value={form.status}
+                  onChange={status => setForm(prev => ({ ...prev, status }))}
+                  options={[...PRODUCTION_ORDER_STATUS_OPTIONS]}
+                  placeholder="Gõ để tìm trạng thái"
+                  inputClassName={orderFieldClass}
+                  getLabel={item => String(item)}
+                  getValue={item => String(item)}
+                  allowEmpty={false}
+                />
+              </div>
 
-            <label className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Trạng thái</span>
-              <SearchableSelect
-                value={form.status}
-                onChange={status => setForm(prev => ({ ...prev, status }))}
-                options={[...PRODUCTION_ORDER_STATUS_OPTIONS]}
-                placeholder="Gõ để tìm trạng thái"
-                getLabel={item => String(item)}
-                getValue={item => String(item)}
-                allowEmpty={false}
-              />
-            </label>
-
-            <label className="col-span-2 space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
-              <textarea
-                value={form.note}
-                onChange={e => setForm(prev => ({ ...prev, note: e.target.value }))}
-                rows={2}
-                className={`${orderFieldClass} min-h-[72px] resize-y`}
-              />
-            </label>
+              <label className="block space-y-1.5 lg:col-span-3">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
+                <textarea
+                  value={form.note}
+                  onChange={e => setForm(prev => ({ ...prev, note: e.target.value }))}
+                  rows={2}
+                  placeholder="Nhập ghi chú cho lệnh sản xuất..."
+                  className={productionOrderNoteClass}
+                />
+              </label>
+            </div>
           </div>
         </div>
 
@@ -9147,8 +9232,20 @@ export function EditProductionOrderModal({
       setFormError('Vui lòng chọn ca.');
       return;
     }
+    if (form.startDate.trim() && !parseDateStr(form.startDate.trim())) {
+      setFormError('Ngày bắt đầu không hợp lệ.');
+      return;
+    }
+    if (form.startDateTime.trim() && !isValidProductionOrderDateTime(form.startDateTime)) {
+      setFormError('Ngày giờ bắt đầu không hợp lệ (định dạng DD/MM/YYYY và HH:mm).');
+      return;
+    }
     if (!form.endDateTime.trim()) {
       setFormError('Vui lòng chọn ngày giờ kết thúc.');
+      return;
+    }
+    if (!isValidProductionOrderDateTime(form.endDateTime)) {
+      setFormError('Ngày giờ kết thúc không hợp lệ (định dạng DD/MM/YYYY và HH:mm).');
       return;
     }
     if (form.startDateTime.trim() && form.endDateTime.trim()) {
@@ -9193,7 +9290,7 @@ export function EditProductionOrderModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-2 sm:p-4 backdrop-blur-sm">
-      <div className="flex h-[90dvh] max-h-[90dvh] w-[90vw] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
+      <div className={productionOrderModalClass}>
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3">
           <div>
             <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">Sửa lệnh sản xuất</h3>
@@ -9216,8 +9313,8 @@ export function EditProductionOrderModal({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 p-4">
-            <div className="col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+          <div className="space-y-3 p-4">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-black uppercase tracking-wider text-amber-800">
                   Ghi chú chung từ đơn hàng (tự động)
@@ -9247,42 +9344,45 @@ export function EditProductionOrderModal({
                 </p>
               )}
             </div>
-            <label className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã lệnh</span>
-              <input value={form.code} onChange={e => setForm(prev => ({ ...prev, code: e.target.value }))} className={orderFieldClass} />
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày bắt đầu *</span>
-              <input
-                type="date"
-                value={form.startDate}
-                onChange={e => {
-                  const startDate = e.target.value;
-                  setForm(prev => {
-                    const startDateTime = startDate
-                      ? (prev.shift
-                          ? computeEarliestShiftStartDateTime(startDate, [prev.shift], settings)
-                          : mergeProductionOrderDateTime(startDate, prev.startDateTime))
-                      : '';
-                    const endDateTime = startDate
-                      ? (prev.shift
-                          ? computeLatestShiftEndDateTime(startDate, [prev.shift], settings)
-                          : mergeProductionOrderDateTime(startDate, prev.endDateTime || `${startDate}T18:00`))
-                      : '';
-                    return {
-                      ...prev,
-                      startDate,
-                      startDateTime,
-                      endDateTime
-                    };
-                  });
-                }}
-                className={orderFieldClass}
-              />
-            </label>
 
-            <div className="col-span-2 overflow-x-auto">
-              <div className="min-w-[1380px]">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Mã lệnh</span>
+                <input value={form.code} onChange={e => setForm(prev => ({ ...prev, code: e.target.value }))} className={orderFieldClass} />
+              </label>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Ngày bắt đầu *</span>
+                <VnCalendarPicker
+                  value={form.startDate}
+                  onChange={startDate => {
+                    setForm(prev => {
+                      const shifts = prev.shift.split(',').map(item => item.trim()).filter(Boolean);
+                      const startDateTime = startDate
+                        ? (shifts.length > 0
+                            ? computeEarliestShiftStartDateTime(startDate, shifts, settings)
+                            : mergeProductionOrderDateTime(startDate, prev.startDateTime))
+                        : '';
+                      const endDateTime = startDate
+                        ? (shifts.length > 0
+                            ? computeLatestShiftEndDateTime(startDate, shifts, settings)
+                            : mergeProductionOrderDateTime(startDate, prev.endDateTime || `${startDate}T18:00`))
+                        : '';
+                      return {
+                        ...prev,
+                        startDate,
+                        startDateTime,
+                        endDateTime
+                      };
+                    });
+                  }}
+                  portal
+                  triggerClassName={productionOrderDateTriggerClass}
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <div className={productionOrderLinesWidthClass}>
                 <RepeatableLinesBlock
                   className="w-full"
                   linesClassName="space-y-3 pt-1"
@@ -9455,6 +9555,7 @@ export function EditProductionOrderModal({
                               options={productOptions}
                               placeholder={line.orderRef ? 'Gõ để tìm mã hàng' : 'Chọn đơn trước'}
                               disabled={!line.orderRef}
+                              title={selectedProduct?.code || resolvedLineProductCode}
                               inputClassName={orderFieldClass}
                               getLabel={item => {
                                 const product = item as (typeof productOptions)[number];
@@ -9619,9 +9720,9 @@ export function EditProductionOrderModal({
               </div>
             </div>
 
-            <div className="col-span-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">
+            <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">
                   Ca * <span className="text-zinc-400">(chọn nhiều ca)</span>
                 </span>
                 <SearchableMultiSelect
@@ -9642,49 +9743,53 @@ export function EditProductionOrderModal({
                   getSearchText={item => formatProductionOrderShiftLabel(String(item), settings)}
                   allowCustomValues={false}
                   hideSelectedFromList
+                  chipsBelowInput
                   placeholder="Gõ để tìm ca..."
                   inputClassName={orderFieldClass}
                 />
-              </label>
+              </div>
 
-              <label className="space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Máy</span>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Máy</span>
                 {renderMachineSelect(
                   form.machine,
                   machine => setForm(prev => ({ ...prev, machine })),
                   scopedEditMachines,
-                  { placeholder: 'Gõ để tìm máy' }
+                  { placeholder: 'Gõ để tìm máy', inputClassName: orderFieldClass }
                 )}
-              </label>
+              </div>
 
-              <label className="space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày giờ bắt đầu</span>
-                <input
-                  type="datetime-local"
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Ngày giờ bắt đầu</span>
+                <VnDateTimePicker
                   value={form.startDateTime}
-                  onChange={e => {
-                    const startDateTime = e.target.value;
+                  onChange={startDateTime =>
                     setForm(prev => ({
                       ...prev,
                       startDateTime,
                       startDate: extractProductionOrderDate(startDateTime) || prev.startDate
-                    }));
-                  }}
-                  className={orderFieldClass}
+                    }))
+                  }
+                  fallbackDate={form.startDate}
+                  defaultTime="06:00"
+                  timeLabel="Giờ bắt đầu"
                 />
-              </label>
-              <label className="space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày giờ kết thúc</span>
-                <input
-                  type="datetime-local"
-                  value={form.endDateTime}
-                  onChange={e => setForm(prev => ({ ...prev, endDateTime: e.target.value }))}
-                  className={orderFieldClass}
-                />
-              </label>
+              </div>
 
-              <label className="space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Trạng thái</span>
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Ngày giờ kết thúc</span>
+                <VnDateTimePicker
+                  value={form.endDateTime}
+                  onChange={endDateTime => setForm(prev => ({ ...prev, endDateTime }))}
+                  fallbackDate={form.startDate}
+                  defaultTime="18:00"
+                  alignRight
+                  timeLabel="Giờ kết thúc"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Trạng thái</span>
                 <SearchableSelect
                   value={form.status}
                   onChange={status => setForm(prev => ({ ...prev, status }))}
@@ -9695,16 +9800,16 @@ export function EditProductionOrderModal({
                   getValue={item => String(item)}
                   allowEmpty={false}
                 />
-              </label>
+              </div>
 
-              <label className="space-y-1.5 sm:col-span-2">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
+              <label className="block space-y-1.5 lg:col-span-3">
+                <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
                 <textarea
                   value={form.note}
                   onChange={e => setForm(prev => ({ ...prev, note: e.target.value }))}
-                  rows={3}
+                  rows={2}
                   placeholder="Nhập ghi chú cho lệnh sản xuất..."
-                  className={`${orderFieldClass} min-h-[80px] resize-y`}
+                  className={productionOrderNoteClass}
                 />
               </label>
             </div>

@@ -256,7 +256,9 @@ export function ChuyenKhoPrintSheet({ phieu }: { phieu: ChuyenKhoPhieu }) {
             <span>(Ký, ghi rõ họ tên)</span>
           </div>
         </div>
-        <p className="dot-san-xuat-print-note">Ngày in: {printDate}</p>
+        <p className="dot-san-xuat-print-muted" style={{ marginTop: '5mm', textAlign: 'right' }}>
+          Ngày in: {printDate}
+        </p>
       </div>
     </div>
   );

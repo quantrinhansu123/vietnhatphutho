@@ -129,7 +129,10 @@ export function DotSanXuatPrintSheet({ data }: { data: DotSanXuatPrintData }) {
             <div>
               <p className="dot-san-xuat-print-company-name">{PRINT_COMPANY_NAME}</p>
               <p className="dot-san-xuat-print-project-name">
-                Máy {data.ten_may || data.ma_may} · Từ {formatPrintDate(data.tu_ngay)} đến {formatPrintDate(data.den_ngay)}
+                {(() => {
+                  const label = String(data.ten_may || data.ma_may || '').trim();
+                  return /^máy\s+/iu.test(label) ? label : `Máy ${label}`;
+                })()} · Từ {formatPrintDate(data.tu_ngay)} đến {formatPrintDate(data.den_ngay)}
               </p>
             </div>
           </div>

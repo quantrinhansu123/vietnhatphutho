@@ -86,11 +86,12 @@ export default function ProductionPlanNvlPrintSheet({
         ) : (
           shiftGroups.map(group => {
             const shiftTotal = group.lines.reduce((sum, line) => sum + line.totalQuantity, 0);
+            const shiftCode = String(group.shift || '').trim().replace(/^ca\s+/iu, '').trim();
 
             return (
               <section key={group.shift} className="production-plan-nvl-print-shift-block">
                 <h2 className="production-plan-nvl-print-shift-title">
-                  Ca {group.shift}
+                  Ca {shiftCode || group.shift}
                   <span>
                     · {group.orderCount} lệnh SX
                     {group.orderCodes.length > 0 ? ` · ${group.orderCodes.join(', ')}` : ''}
@@ -135,7 +136,7 @@ export default function ProductionPlanNvlPrintSheet({
                     {group.lines.length > 0 ? (
                       <tr className="production-plan-nvl-print-total-row">
                         <td colSpan={4} className="production-plan-print-center font-bold">
-                          Tổng cộng ca {group.shift}
+                          Tổng cộng ca {shiftCode || group.shift}
                         </td>
                         <td className="production-plan-nvl-print-qty">{formatPrintQuantity(shiftTotal)}</td>
                       </tr>

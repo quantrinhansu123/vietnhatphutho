@@ -90,7 +90,10 @@ export function BaoCaoThangPrintSheet({ data }: { data: BaoCaoThangPrintData }) 
             <div>
               <p className="dot-san-xuat-print-company-name">{PRINT_COMPANY_NAME}</p>
               <p className="dot-san-xuat-print-project-name">
-                Máy {data.ten_may || data.ma_may} · Tháng {data.thang}/{data.nam}
+                {(() => {
+                  const label = String(data.ten_may || data.ma_may || '').trim();
+                  return /^máy\s+/iu.test(label) ? label : `Máy ${label}`;
+                })()} · Tháng {data.thang}/{data.nam}
               </p>
             </div>
           </div>
@@ -220,18 +223,18 @@ export function BaoCaoThangPrintSheet({ data }: { data: BaoCaoThangPrintData }) 
         <table className="dot-san-xuat-print-table">
           <thead>
             <tr>
-              <th style={{ width: '14%' }}>Kỳ</th>
-              <th style={{ width: '16%' }}>Bộ phận</th>
-              <th style={{ width: '12%' }}>Số công</th>
+              <th style={{ width: '16%' }}>Kỳ</th>
+              <th style={{ width: '15%' }}>Bộ phận</th>
+              <th style={{ width: '11%' }}>Số công</th>
               <th style={{ width: '15%' }}>Tổng chi phí nhân công</th>
               <th style={{ width: '15%' }}>Đơn giá nhân công/kg tháng này</th>
-              <th style={{ width: '14%' }}>Đơn giá nhân công/kg tháng trước</th>
-              <th style={{ width: '14%' }}>Chênh lệch</th>
+              <th style={{ width: '15%' }}>Đơn giá nhân công/kg tháng trước</th>
+              <th style={{ width: '13%' }}>Chênh lệch</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td rowSpan={4}>Tháng {data.thang}/{data.nam}</td>
+              <td rowSpan={4} style={{ whiteSpace: 'nowrap' }}>Tháng {data.thang}/{data.nam}</td>
               <td>Trực</td>
               <td className="dot-san-xuat-print-right">{formatKg(num(data.so_cong_truc))}</td>
               <td className="dot-san-xuat-print-right" rowSpan={4}>{formatInt(d.tongPhiNhanCong)}</td>
@@ -305,7 +308,7 @@ export function BaoCaoThangPrintSheet({ data }: { data: BaoCaoThangPrintData }) 
           <div>
             <p>Người lập</p>
             <span>(Ký, ghi rõ họ tên)</span>
-            <div className="mt-8 font-semibold text-slate-800">{data.nguoi_lap || ''}</div>
+            <div style={{ marginTop: '12mm', fontWeight: 700 }}>{data.nguoi_lap || ''}</div>
           </div>
           <div>
             <p>Quản đốc</p>

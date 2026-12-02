@@ -25,6 +25,7 @@
   },
   "exclude": [
     "scripts/**/*.mjs",
+    "tools/so-do-quy-trinh/**",
     "src/App.monolith.backup.tsx"
   ]
 }

@@ -141,19 +141,22 @@ export function buildSoGiaoCaMmtbSlipHtml(data: SoGiaoCaMmtbRecord): string {
     table.data-table th,
     table.data-table td {
       border: 1px solid #000;
-      padding: 1.5px 1px;
-      font-size: 13px;
-      line-height: 1.1;
+      padding: 2px 1.5px;
+      font-size: 10.5px;
+      line-height: 1.2;
       height: 17px;
       text-align: center;
       vertical-align: middle;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
+      word-break: normal;
+      overflow-wrap: break-word;
+      hyphens: none;
     }
     table.data-table th {
       background-color: #f7f7f7;
       font-weight: bold;
-      font-size: 13px;
+      font-size: 9.5px;
+      padding: 2.5px 1px;
     }
     table.data-table td.l { text-align: left; padding-left: 3px; }
     table.data-table td.r { text-align: right; padding-right: 3px; }
@@ -192,8 +195,15 @@ export function buildSoGiaoCaMmtbSlipHtml(data: SoGiaoCaMmtbRecord): string {
     }
     .sig-title {
       font-weight: bold;
-      font-size: 14px;
-      margin-bottom: 30px;
+      font-size: 13.5px;
+      margin-bottom: 0;
+    }
+    .sig-hint {
+      font-size: 11.5px;
+      font-style: italic;
+      font-weight: 400;
+      color: #333;
+      margin: 2px 0 30px;
     }
     .sig-name {
       font-weight: bold;
@@ -225,25 +235,25 @@ export function buildSoGiaoCaMmtbSlipHtml(data: SoGiaoCaMmtbRecord): string {
   <table class="data-table">
     <thead>
       <tr>
-        <th rowspan="2" style="width: 2.2%;">Stt</th>
-        <th rowspan="2" style="width: 4.2%;">Thời gian kiểm tra</th>
-        <th rowspan="2" style="width: 4%;">Tốc Độ Bơm Định Lượng</th>
-        <th rowspan="2" style="width: 4%;">Tốc Độ Lô Ép Quang</th>
-        <th colspan="3" style="width: 9%;">Kích Thước SP</th>
-        <th colspan="9" style="width: 25.2%;">Đồng Hồ Báo Nhiệt Khu Vực Thay Màng</th>
-        <th colspan="15" style="width: 40.5%;">Đồng Hồ Báo Nhiệt Khu Khuôn</th>
-        <th colspan="3" style="width: 8.1%;">Đồng Hồ Báo Nhiệt Lô Ép Quang</th>
-        <th rowspan="2" style="width: 2.8%;">Ghi chú</th>
+        <th rowspan="2" style="width: 2.4%;">Stt</th>
+        <th rowspan="2" style="width: 4.5%;">Thời gian KT</th>
+        <th rowspan="2" style="width: 4.2%;">Tốc Độ Bơm ĐL</th>
+        <th rowspan="2" style="width: 4.2%;">Tốc Độ Lô Ép Quang</th>
+        <th colspan="3" style="width: 11.1%;">Kích Thước SP</th>
+        <th colspan="9" style="width: 21.6%;">Đồng Hồ Báo Nhiệt Khu Vực Thay Màng</th>
+        <th colspan="15" style="width: 36%;">Đồng Hồ Báo Nhiệt Khu Khuôn</th>
+        <th colspan="3" style="width: 10.5%;">Đồng Hồ Nhiệt Lô Ép Quang</th>
+        <th rowspan="2" style="width: 5.5%;">Ghi chú</th>
       </tr>
       <tr>
-        <th style="width: 3%;">Độ Dày</th>
-        <th style="width: 3%;">Chiều Rộng</th>
-        <th style="width: 3%;">Chiều Dài</th>
-        ${COT_THAY_MANG.map(c => `<th style="width: 2.8%;">${c}</th>`).join('')}
-        ${COT_KHU_KHUON.map(c => `<th style="width: 2.7%;">${c}</th>`).join('')}
-        <th style="width: 2.7%;">Trên</th>
-        <th style="width: 2.7%;">Giữa</th>
-        <th style="width: 2.7%;">Dưới</th>
+        <th style="width: 3.4%;">Độ Dày</th>
+        <th style="width: 3.9%;">Chiều Rộng</th>
+        <th style="width: 3.8%;">Chiều Dài</th>
+        ${COT_THAY_MANG.map(c => `<th style="width: 2.4%;">${c}</th>`).join('')}
+        ${COT_KHU_KHUON.map(c => `<th style="width: 2.4%;">${c}</th>`).join('')}
+        <th style="width: 3.5%;">Trên</th>
+        <th style="width: 3.5%;">Giữa</th>
+        <th style="width: 3.5%;">Dưới</th>
       </tr>
       <!-- DÒNG TIÊU CHUẨN (DO NGƯỜI DÙNG NHẬP) -->
       <tr class="tc-row">
@@ -328,10 +338,12 @@ export function buildSoGiaoCaMmtbSlipHtml(data: SoGiaoCaMmtbRecord): string {
     <div class="signatures-box">
       <div class="sig-col">
         <div class="sig-title">Trưởng ca</div>
+        <div class="sig-hint">(Ký, ghi rõ họ tên)</div>
         <div class="sig-name">${esc(data.truong_ca || '')}</div>
       </div>
       <div class="sig-col">
         <div class="sig-title">Công nhân / Người KT</div>
+        <div class="sig-hint">(Ký, ghi rõ họ tên)</div>
         <div class="sig-name">${esc(data.nguoi_kiem_tra || '')}</div>
       </div>
     </div>

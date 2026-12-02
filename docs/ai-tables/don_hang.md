@@ -21,7 +21,9 @@
 - `POST /api/lenh-sx/from-don-hang/:id` từ chối đơn đã xóa mềm.
 
 Helper parse/lưu JSON `san_pham` (kèm `stt`): ~4986–5550.
-Helper bổ sung quy đổi theo cờ thay đổi từ form sửa: ~5376–5455.
+Helper bổ sung quy đổi: `enrichOrderProductsWithConversionData` trong `server.ts`.
+
+Đơn cắt lẻ miền Bắc (kể cả nhãn cũ `Đơn cắt lẻ`) lấy kích thước và tỷ lệ trọng lượng trực tiếp từ `san_pham_mb` theo `san_pham_id`. Form và API dùng chung ánh xạ `src/utils/northCutConversion.ts`: khổ/dài tấm hoặc cuộn, diện tích, kg/m dài (`trong_luong_kg_1_m_dai`), kg/m², kg/tấm và kg/cuộn. Dòng dùng ĐVT Tấm ưu tiên kg/tấm theo tỷ lệ chiều dài khi có đủ số liệu.
 Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 ## Frontend

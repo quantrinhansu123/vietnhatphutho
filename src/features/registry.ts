@@ -500,11 +500,11 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
     label: 'Sổ tồn chung mọi loại hàng (SP, NVL...) + tồn kỳ /kho-hang',
     sql: ['supabase-nhap-kho.sql', 'supabase-nhap-kho-mo-ta-tem.sql', 'supabase-nhap-kho-ten-san-xuat.sql', 'supabase-nhap-kho-backfill-nvl.sql', 'supabase-kho-cat-le-seed.sql'],
     apiPrefix: '/api/nhap-kho',
-    serverLines: 'GET /api/nhap-kho (+ from/to) + insertNhapKhoThanhPhamRows',
+    serverLines: 'GET /api/nhap-kho (+ from/to) + insertNhapKhoThanhPhamRows + GET /api/kho-hang/phieu-san-pham (2 tab miền)',
     appTab: 'inventory-catalog | warehouse-slip',
-    appLines: 'src/features/kho-hang/ThanhPhamStockPanel.tsx, src/features/kho-hang/index.tsx',
+    appLines: 'src/features/kho-hang/ThanhPhamStockPanel.tsx, src/features/kho-hang/index.tsx, src/features/kho-hang/MienKhoHangPanel.tsx',
     components: [],
-    utils: ['src/features/phieu-xuat-nhap-kho/thanhPham.ts']
+    utils: ['src/features/phieu-xuat-nhap-kho/thanhPham.ts', 'src/features/kho-hang/mienStock.ts']
   },
   bao_cao_ngay: {
     table: 'bao_cao_ngay',
