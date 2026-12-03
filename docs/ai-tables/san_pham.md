@@ -43,6 +43,8 @@
 
 `ma_sp`, `ten_sp`, `ten_san_xuat`, `don_vi` (`m`, `m2`, `Tấm`), `nhom_vthh`, `ton_dau_ky`, `npl_phan_tram` (JSON NPL, mỗi dòng lưu thêm `ten_nvl_sx` tương ứng từ Kho NVL).
 
+Danh sách `/san-pham` lọc bằng **Nhóm** (`nhom_vthh`), **Màu** (`mau`), **Màng** (`mang`) và **ĐM** (`do_li_dm` hoặc `dinh_muc_kg`). Không còn lọc Tính chất.
+
 Trên `san_pham_mb` và `san_pham_mn`: `ton_dau_ky` giữ số tồn đầu đã lưu. `nhap_trong_ky` và `xuat_trong_ky` là tổng số lượng từ `phieu_nhap_kho` / `phieu_xuat_kho` (ghép cùng luật `/kho-hang`, không cộng theo `ma_sp` đơn lẻ). `ton_cuoi_ky` = tồn đầu + nhập − xuất. `refreshSanPhamMienTonKy` ghi lại sau khi lưu hoặc xóa phiếu thành phẩm.
 
 **Thứ tự danh sách hiển thị:** tăng dần theo **kg** (`tong_trong_luong` / `dinh_muc_kg`) rồi **số m** (`do_dai_m`) — `sortProductsByKgThenMeters` (`src/utils/productProductionName.ts`). Cùng luật trên dropdown Mã AMIS form đơn hàng (`normalizeOrderProducts` / `filterOrderProductsByRegion`).
@@ -104,4 +106,4 @@ Các file feature ở trên — không mở `App.monolith.backup.tsx` trừ khi 
 
 ### Danh mục theo miền
 
-`/san-pham` có hai tab SP Miền Bắc và SP Miền Nam. Đọc dùng `?format=table&mien=Miền Bắc|Miền Nam`; ghi CRUD/import dùng `?scope=mb|mn` tương ứng `san_pham_mb|san_pham_mn`. Không có `scope` giữ API danh mục cũ. Quy đổi và nhật ký theo miền dùng bảng riêng; chạy `supabase-san-pham-mien-quy-doi-audit.sql` trước khi ghi (API từ chối ghi nếu thiếu bảng). Migration tạo bảng rỗng, không tự sao chép quy đổi hoặc nhật ký cũ. Lịch sử phiếu miền dùng `matchMienMovement` ghép duy nhất theo ID hoặc định danh trên cả hai miền, không ghép theo mã đơn lẻ. QR, đồng bộ kiểm kho và import định mức chưa hỗ trợ miền; không ghi vào danh mục cũ từ các chức năng đó.
+`/san-pham` có hai tab SP Miền Bắc và SP Miền Nam. Đọc dùng `?format=table&mien=Miền Bắc|Miền Nam`; ghi CRUD/import dùng `?scope=mb|mn` tương ứng `san_pham_mb|san_pham_mn`. Không có `scope` giữ API danh mục cũ. Quy đổi và nhật ký theo miền dùng bảng riêng; chạy `supabase-san-pham-mien-quy-doi-audit.sql` trước khi ghi (API từ chối ghi nếu thiếu bảng). Migration tạo bảng rỗng, không tự sao chép quy đổi hoặc nhật ký cũ. Màn sản phẩm ưu tiên quy đổi theo miền, nếu không có thì đọc quy đổi cũ theo đúng ID sản phẩm; khi lưu vẫn ghi vào bảng miền. Lịch sử phiếu miền dùng `matchMienMovement` ghép duy nhất theo ID hoặc định danh trên cả hai miền, không ghép theo mã đơn lẻ. QR, đồng bộ kiểm kho và import định mức chưa hỗ trợ miền; không ghi vào danh mục cũ từ các chức năng đó.

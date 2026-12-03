@@ -2015,10 +2015,6 @@ export function WarehouseSlipPanel({
     }
     return options;
   }, [machine, machineOptions]);
-  const ownedScanningDrafts = useMemo(
-    () => scanningDrafts.filter(draft => String(draft.owner || '').trim() === loginName),
-    [scanningDrafts, loginName]
-  );
   const selectedWarehouseName = warehouseName.trim();
   // Ca/Máy hiện khi đã chọn tên kho vật tư (NVL hoặc tái chế) — giống luồng xuất NVL trên main.
   // Thành phẩm: phiếu TP cũng hiện Ca (multi) để lọc sổ trộn / gắn ca phiếu.
@@ -2968,28 +2964,6 @@ export function WarehouseSlipPanel({
     setLines(emptyLines);
     setActionMessage('Đã xóa phiếu lưu tạm.');
   };
-
-  useEffect(() => {
-    if (slipType !== 'nhap' || editSlipCode || !lines.some(line => line.code.trim())) return;
-    const timer = window.setTimeout(() => persistScanningDraft(), 300);
-    return () => window.clearTimeout(timer);
-  }, [
-    warehouseKind,
-    warehouseName,
-    slipType,
-    slipDate,
-    reason,
-    note,
-    createdBy,
-    productionOrderCodes,
-    machine,
-    selectedShifts,
-    recipient,
-    deliverer,
-    warehouseLocation,
-    lines,
-    editSlipCode
-  ]);
 
   /**
    * Quét/nhận một mã: 1 mã = tiền tố (trước "_") + hậu tố lô/serial (nếu có).
@@ -4867,51 +4841,6 @@ export function WarehouseSlipPanel({
       )}
 
       <section data-warehouse-slip-form className="rounded-xl border border-zinc-200 bg-white p-3 shadow-sm">
-        {slipType === 'nhap' && !editSlipCode ? (
-          <div className="mb-3 flex flex-wrap items-end gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
-            <label className="min-w-[16rem] flex-1 space-y-1">
-              <span className="text-xs font-black uppercase tracking-wide text-amber-900">Phiếu đang quét</span>
-              <SearchableSelect
-                value={activeScanningDraftId || ''}
-                onChange={draftId => loadScanningDraft(draftId)}
-                options={ownedScanningDrafts}
-                placeholder="-- Chọn phiếu lưu tạm để quét tiếp --"
-                searchPlaceholder="Tìm theo kho, mã hàng, người lập..."
-                getLabel={item => warehouseScanningDraftLabel(item as WarehouseScanningDraft)}
-                getValue={item => (item as WarehouseScanningDraft).id}
-                getSearchText={item => warehouseScanningDraftSearchText(item as WarehouseScanningDraft)}
-                inputClassName={warehouseFieldClass}
-                allowEmpty={false}
-                comboboxMode
-                comboboxSearchable
-                desktopAutoFlip
-              />
-            </label>
-            <button
-              type="button"
-              onClick={handleSaveScanningDraft}
-              className="flex h-10 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-extrabold text-amber-900 transition hover:bg-amber-100"
-            >
-              <Save className="h-4 w-4" /> Lưu tạm phiếu
-            </button>
-            {activeScanningDraftId ? (
-              <button
-                type="button"
-                onClick={deleteActiveScanningDraft}
-                className="flex h-10 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-extrabold text-rose-700 transition hover:bg-rose-50"
-              >
-                <Trash2 className="h-4 w-4" /> Xóa phiếu tạm
-              </button>
-            ) : null}
-            <p className="w-full text-[11px] font-semibold text-amber-800">
-              {lastDraftSavedAt
-                ? `Đã tự lưu tạm lúc ${formatWarehouseDraftUpdatedAt(lastDraftSavedAt)}. Có thể đóng trang và mở lại để quét tiếp.`
-                : ownedScanningDrafts.length > 0
-                  ? `Có ${ownedScanningDrafts.length} phiếu đang quét. Chọn một phiếu để tiếp tục.`
-                  : 'Phiếu sẽ tự lưu tạm sau khi quét hoặc nhập mã đầu tiên.'}
-            </p>
-          </div>
-        ) : null}
         <div className="grid gap-3 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <div className="space-y-2">
             <div>
