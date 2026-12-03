@@ -5753,7 +5753,7 @@ function ProductsPanelContent({
                             {value == null || String(value).trim() === ''
                               ? '—'
                               : (index === 1 || index === 2 || index === 3 || index === 5 || index === 6 || index === 7 || index === 8) && Number.isFinite(Number(value))
-                                ? Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 4 })
+                                ? Number(value).toLocaleString('vi-VN', { maximumFractionDigits: index <= 3 ? 2 : 4 })
                                 : String(value)}
                           </td>
                         ))}
