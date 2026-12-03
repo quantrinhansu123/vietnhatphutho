@@ -3670,10 +3670,10 @@ export function SoTronPanel({
                   Nhân sự trong ca {isLoadingStaff ? '(đang fill...)' : '(tự động từ lịch phân công)'}
                 </label>
                 <a
-                  href={pathFromTab('sap-xep-lich-lam-viec')}
+                  href={`${pathFromTab('production-plan-history')}?tab=lich-lam-viec${ngay ? `&ngay=${encodeURIComponent(ngay)}` : ''}`}
                   target="_blank"
                   rel="noreferrer"
-                  title="Mở trang sắp xếp lịch làm việc trong tab mới"
+                  title="Mở Kế hoạch sản xuất (tab Sắp xếp lịch làm việc) trong tab mới"
                   className="inline-flex items-center gap-0.5 text-[11px] font-bold text-brand-600 hover:text-brand-700 hover:underline"
                 >
                   Sắp xếp lịch

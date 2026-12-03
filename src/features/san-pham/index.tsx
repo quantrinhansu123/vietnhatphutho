@@ -4985,6 +4985,10 @@ function ProductsPanelContent({
   }, [displayProducts]);
   const filteredProducts = useMemo(() => {
     const query = normalizedSearch ? parseSearchQuery(normalizedSearch) : null;
+    // Tên sản xuất đầy đủ có thể chứa cùng một số mét ở định mức và ở quy cách.
+    // So khớp cả cụm để không lấy nhầm số mét trong phần định mức.
+    const isFullProductionName = /\([^)]*\)/.test(normalizedSearch) && normalizedSearch.includes('-');
+    const nameQuery = isFullProductionName ? buildSearchIndex(normalizedSearch).text.replace(/\s+/g, '') : '';
     const run = (searchMode: SearchMatchMode) =>
       displayProducts.filter(product => {
         const matchesWarehouse = matchesWarehouseFilter(product.warehouse, warehouseFilter, {
@@ -4999,6 +5003,9 @@ function ProductsPanelContent({
           [row.doLiDm, row.dinhMucKg].some(value => String(value || '').trim() === selectedNorm);
         if (!(matchesWarehouse && matchesGroup && matchesColor && matchesFilm && matchesNorm)) return false;
         if (!query || query.tokens.length === 0) return true;
+        if (nameQuery) {
+          return buildSearchIndex(row.productionName || '').text.replace(/\s+/g, '').includes(nameQuery);
+        }
         const index = productSearchIndexes.get(product.id);
         return index ? matchSearchIndex(index, query, searchMode) : false;
       });
@@ -5745,7 +5752,7 @@ function ProductsPanelContent({
                           <td key={index} rowSpan={rowSpan} className="whitespace-nowrap px-3 py-3.5 text-center align-middle font-mono text-xs font-semibold text-zinc-700">
                             {value == null || String(value).trim() === ''
                               ? '—'
-                              : (index === 5 || index === 6 || index === 7) && Number.isFinite(Number(value))
+                              : (index === 1 || index === 2 || index === 3 || index === 5 || index === 6 || index === 7 || index === 8) && Number.isFinite(Number(value))
                                 ? Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 4 })
                                 : String(value)}
                           </td>

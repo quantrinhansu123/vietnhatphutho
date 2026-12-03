@@ -1,7 +1,10 @@
 import { parseMeterLabel } from './logic';
 import { cutStockKey, type CutStockRow } from './stockSuggestions';
+import { buildMienCatalogIndex, computeMienStock, matchMienMovement, type KhoHangRegion, type MienCatalogProduct, type MienMovement } from '../kho-hang/mienStock';
 
 export interface SourceStockItem {
+  region?: KhoHangRegion;
+  productionName?: string;
   key: string;
   id: string;
   tenKho: string;
@@ -31,6 +34,67 @@ export interface SourceStockItem {
   totalMetersSource: 'ledger' | 'computed' | 'missing';
   missingConversion: boolean;
   raw: CutStockRow;
+}
+
+/** Đọc hai danh mục miền và ghép phiếu theo định danh duy nhất trên cả hai miền. */
+export async function fetchRegionalSourceStockPeriod(
+  params: { from: string; to: string; tenKho?: string }, request: typeof fetch = fetch
+): Promise<{ rows: SourceStockItem[]; unmatched: number; ambiguous: number }> {
+  if (!params.from || !params.to || params.from > params.to) throw new Error('Vui lòng chọn khoảng ngày hợp lệ.');
+  const loadCatalog = async (region: KhoHangRegion, table: string) => {
+    const response = await request(`/api/san-pham?format=table&mien=${encodeURIComponent(region)}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Không tải được danh mục ${region}.`);
+    if (!Array.isArray(data.sourceTables) || data.sourceTables.length !== 1 || data.sourceTables[0] !== table) throw new Error(`Sai nguồn danh mục ${region}.`);
+    return (Array.isArray(data.products) ? data.products : []) as Array<MienCatalogProduct & Record<string, unknown>>;
+  };
+  const [north, south, response] = await Promise.all([
+    loadCatalog('Miền Bắc', 'san_pham_mb'), loadCatalog('Miền Nam', 'san_pham_mn'),
+    request(`/api/kho-hang/phieu-san-pham?to=${encodeURIComponent(params.to)}`)
+  ]);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Không tải được phiếu kho.');
+  const catalogs = { 'Miền Bắc': north, 'Miền Nam': south };
+  const movements = (Array.isArray(data.movements) ? data.movements : []) as MienMovement[];
+  const index = buildMienCatalogIndex(catalogs);
+  let unmatched = 0, ambiguous = 0;
+  const warehouses = new Set<string>();
+  for (const movement of movements) {
+    const match = matchMienMovement(index, movement);
+    if (match.kind === 'none') unmatched++;
+    else if (match.kind === 'ambiguous') ambiguous++;
+    else if (String(movement.ten_kho || '').trim()) warehouses.add(String(movement.ten_kho).trim());
+  }
+  const selected = String(params.tenKho || '').trim();
+  const scopes = selected ? [selected] : [...warehouses, ''];
+  const rows: SourceStockItem[] = [];
+  for (const kho of scopes) {
+    const relevant = movements.filter(movement => String(movement.ten_kho || '').trim().toLocaleLowerCase('vi') === kho.toLocaleLowerCase('vi'));
+    const stock = computeMienStock(catalogs, relevant, { from: params.from, to: params.to });
+    for (const region of ['Miền Bắc', 'Miền Nam'] as const) {
+      const byId = new Map(catalogs[region].map(product => [String(product.id), product]));
+      for (const balance of stock.rows[region]) {
+        const product = byId.get(balance.id)!;
+        if (kho && !balance.kho.length) continue;
+        const unit = String(product.don_vi || '').toLocaleLowerCase('vi');
+        const weight = unit === 'cuộn' ? product.trong_luong_kg_cuon : product.trong_luong_kg_tam;
+        const raw = {
+          ...product, id: balance.id, ten_kho: kho, loai_kho: 'san_pham',
+          do_day_m: product.kho_rong_m ?? product.kho_tam_rong ?? product.kho_cuon_rong,
+          do_dai_m: product.do_dai_m ?? product.met_dai ?? product.kho_tam_dai ?? product.kho_cuon_dai,
+          trong_luong_kg_mot_sp: weight, so_m2_mot_sp: product.kho_dien_tich,
+          so_m_dai_mot_sp: product.kho_tam_dai ?? product.kho_cuon_dai,
+          ton_dau: balance.ton_dau, nhap: balance.nhap, xuat: balance.xuat, ton_cuoi: balance.ton_cuoi
+        } as unknown as CutStockRow;
+        const item = normalizeSourceStockRows([raw])[0];
+        item.key = `${region}::${balance.id}::${kho}`;
+        item.region = region;
+        item.productionName = String(product.ten_san_xuat || '');
+        rows.push(item);
+      }
+    }
+  }
+  return { rows, unmatched, ambiguous };
 }
 
 export interface SourceStockSummary {
@@ -195,6 +259,8 @@ export function filterSourceStockRows(
       item.maSpCu,
       item.maAmis,
       item.tenSp,
+      item.productionName,
+      item.region,
       item.tenGoc,
       item.tenKho,
       item.nhomVthh,

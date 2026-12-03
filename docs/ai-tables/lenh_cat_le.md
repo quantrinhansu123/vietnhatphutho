@@ -13,9 +13,9 @@ Mỗi phần tử JSON: `san_pham_nguon`, `san_pham_cat_1` (nhập thành phẩm
 Không có cột nguồn/cắt, `kho_tp`, hay `di_tai_che` trên bảng — `CREATE TABLE` trong `supabase-lenh-cat-le.sql` đã là schema cuối (chưa chạy trên Supabase, không có `ALTER`).
 
 **Tạo mới / Sửa** chỉ lưu lệnh trạng thái `moi` (chờ duyệt), không ghi kho.
-**Xem → Hành động từng dòng:** nguồn **Xuất kho**; Cắt/Còn lại/Thừa 1/Thừa 2 **Nhập kho** sau khi chọn kho trong danh mục và đã xuất nguồn. Cắt dư tách riêng `cat_du` (SL = tổng cắt − SL cần), không cộng trùng vào `cat_1`. Dòng không có SP/SL không có hành động.
+**Xem → cột Hành động:** chỉ hiển thị trạng thái (Chờ duyệt / Đã xuất·nhập + mã phiếu); **không còn nút Xuất/Nhập từng dòng**. Xuất nguồn và nhập kho thành phẩm làm một lần ở **Duyệt** (`duyet-xuat` + `hoan-thanh`). Cắt dư tách riêng `cat_du` (SL = tổng cắt − SL cần), không cộng trùng vào `cat_1`. Dòng không có SP/SL không có hành động.
 **Migration bắt buộc:** `supabase-lenh-cat-le-stock-actions.sql` (sau các migration cắt lẻ/kho hiện có); backend cần `SUPABASE_SERVICE_KEY` role `service_role`. Thêm `lenh_cat_le.kho_actions` (key `index:kind`, lưu mã phiếu/kho/người lập/thời gian), `bang_cat_le.dong_index` để cùng mã ở hai dòng không ghi đè. RPC khóa và kiểm tra lại tồn, ghi phiếu + catalog + bảng cắt + dấu vết trong **một transaction**; lỗi rollback toàn bộ phần kho. Bấm lại bỏ qua dòng đã ghi; request đồng thời nhận 409 để tải lại. Lệnh đã ghi một phần không được sửa/xóa/hủy; phiếu liên kết không được sửa/xóa riêng. Lệnh cũ `moi` có mã phiếu nhưng thiếu ledger phải đối soát thủ công, không tự ghi lại.
-Trong form, khi đủ thông tin sản phẩm có nút **Xác nhận**: xem sản phẩm nguồn cắt thành cắt 1 / cắt 2 / cắt 3 (mã, tên, số lượng, kg/m²/m dài và thông số sẽ ghi `nhap_kho`).
+Trong form chọn **SP đích trước** (mã SP, số lượng, m dài, m² của đơn), danh sách mã SP đích lấy đủ `san_pham_mb` + `san_pham_mn` (đã bỏ ô Miền trên dòng), rồi chọn **nhiều tấm nguồn** để cắt đủ đơn đó. Nút **Xem** hiện sản phẩm nguồn cắt thành cắt 1 / cắt 2 / cắt 3.
 Bấm **Duyệt** trên danh sách mở modal 2 bước (`CatLeApproveModal`): **Bước 1 — Duyệt lệnh xuất kho** (`POST /:id/duyet-xuat`) trừ tồn và tạo phiếu xuất sản phẩm nguồn (giữ trạng thái `moi`); **Bước 2 — Chọn kho đích cho sản phẩm cuối** (Cắt, Cắt dư, Còn lại / Thừa) từ `quan_ly_kho` và bấm **Duyệt & tạo phiếu nhập kho** (`POST /:id/hoan-thanh` kèm `khoByKey`) để tạo các phiếu nhập kho liên quan trong một transaction nguyên tử, ghi `bang_cat_le` (`ma_lenh,dong_index,loai`) và chuyển `hoan_thanh`. Gọi trực tiếp `POST /:id/hoan-thanh` không truyền `khoByKey` vẫn hỗ trợ bù các dòng chưa ghi kho theo kho mặc định để tương thích ngược. Bản in `buildCatLePrintSlips` sắp xếp theo thứ tự `nguon → cat_1 → cat_du → cat_2 → cat_3` và dùng đúng mã phiếu, kho, SL và mã biến thể từ ledger; lệnh cũ chưa có ledger vẫn in kiểu cũ.
 
 - Được hạ một chiều (xẻ khổ giữ dài / cắt ngắn giữ rộng) hoặc hạ cả khổ lẫn m dài (`kieu_cat = ca_hai`). Khi hạ cả 2 chiều (`ca_hai`), tự động sinh đủ 2 phần thừa: phần thừa 1 (`san_pham_cat_2`, dải dọc: khổ = khổ nguồn − khổ cắt, dài = dài nguồn) và phần thừa 2 (`san_pham_cat_3`, đuôi dài: khổ = khổ cắt, dài = dài nguồn − dài cắt), bảo toàn 100% diện tích và trọng lượng tấm nguồn. Độ li đích đổi riêng được: khi đổi, `do_day_m` của sản phẩm cắt ghép lại theo số li (vd `1` → `1m`) rồi ghi `nhap_kho`; phần còn lại giữ `do_day_m` nguồn. Tên SP cắt và phần còn lại nối thêm `mo_ta_tem` của nguồn.
@@ -39,7 +39,7 @@ Bấm **Duyệt** trên danh sách mở modal 2 bước (`CatLeApproveModal`): *
 | DELETE | `/api/lenh-cat-le/:id` | Xóa lệnh `moi` |
 | POST | `/api/lenh-cat-le/:id/duyet-xuat` | **Bước 1 Duyệt**: duyệt xuất kho toàn bộ sản phẩm nguồn (giữ `moi`) |
 | POST | `/api/lenh-cat-le/:id/hoan-thanh` | **Bước 2 Duyệt / Hoàn thành**: nhận `khoByKey` cho kho đích SP cuối, tạo phiếu nhập + `bang_cat_le` → `hoan_thanh` |
-| POST | `/api/lenh-cat-le/:id/ghi-kho` | `{index, kind: nguon/cat_1/cat_du/cat_2/cat_3, kho}`; kho nhập bắt buộc, nguồn suy theo rule hiện có |
+| POST | `/api/lenh-cat-le/:id/ghi-kho` | API cũ (UI không còn gọi); `{index, kind: nguon/cat_1/cat_du/cat_2/cat_3, kho}` |
 | POST | `/api/lenh-cat-le/:id/huy` | Hủy nháp (chỉ `moi`) |
 
 `nhap_kho` raw + tồn kỳ đã kèm specs (`ten_goc/do_li/do_li_dm/do_day_m/do_dai_m/mang/hang_phe/ma_amis`,
@@ -47,9 +47,11 @@ resilient khi DB chưa migrate) — xem [nhap_kho.md](./nhap_kho.md).
 
 ## Frontend
 
+**Tìm SP nguồn & Tồn cuối:** đọc cả `san_pham_mb` và `san_pham_mn`, tính theo phiếu thành phẩm `/api/kho-hang/phieu-san-pham` bằng `matchMienMovement`/`computeMienStock`; tách từng kho, chỉ ghép ID hoặc định danh duy nhất trên cả hai miền và báo số phiếu không ghép được. SP không có tồn dương ở kho vẫn hiển thị nhưng không thể chọn làm nguồn. Không cộng dữ liệu sổ cũ theo mã đơn lẻ.
+
 | File | Nội dung |
 |------|----------|
-| `src/features/lenh-cat-le/index.tsx` | Modal lớn (bố cục sản phẩm 2 hàng cân đối, nút Xem số liệu + Xem demo) + danh sách (lọc Từ ngày/Đến ngày/Tìm SP/**Trạng thái**, cột Người TH + **Người lập**). Danh mục kho đích bỏ **Kho cắt lẻ**. Xác nhận và Xem trước phiếu (bản tạm): 1 phiếu xuất kho nguồn sản phẩm nguồn, nhập SP cắt + mọi phần còn lại về kho nguồn. Duyệt mới ghi kho |
+| `src/features/lenh-cat-le/index.tsx` | Modal lớn (bố cục sản phẩm 2 hàng cân đối, nút Xem số liệu + Xem demo) + danh sách (lọc Từ ngày/Đến ngày/Tìm SP/**Trạng thái**; không hiện cột Mã lệnh, Người TH, Người lập). Danh mục kho đích bỏ **Kho cắt lẻ**. Xác nhận và Xem trước phiếu (bản tạm): 1 phiếu xuất kho nguồn sản phẩm nguồn, nhập SP cắt + mọi phần còn lại về kho nguồn. Duyệt mới ghi kho |
 | `src/features/lenh-cat-le/CatLeApproveModal.tsx` | Modal **Duyệt** 2 bước: duyệt xuất kho nguồn → chọn kho đích cho từng sản phẩm cuối & duyệt tạo phiếu nhập kho |
 | `src/features/lenh-cat-le/CatLeDemoModal.tsx` | Modal hoạt ảnh SVG mô phỏng tấm nguồn, đường cắt, các miếng thành phẩm / cắt dư / phần còn lại và hướng dẫn thiếu đầu vào |
 | `src/features/lenh-cat-le/demoModel.ts` | Pure: `buildCatLeDemoModel` dựng hình học 2D, đường cắt và bảng đối chiếu từ kết quả `computeCatLe` |
@@ -63,7 +65,9 @@ resilient khi DB chưa migrate) — xem [nhap_kho.md](./nhap_kho.md).
 | `src/features/lenh-cat-le/meterSummary.ts` | Pure: `computeRollMeterSummary`, `summarizeCatLeLineMeters` tổng hợp số mét cắt (gồm cắt dư), mét còn lại cuộn gốc và ghi chú xuất cắt lẻ theo từng dòng |
 | `src/features/lenh-cat-le/CatLeMeterSummaryBar.tsx` | Thanh hiển thị tổng hợp số mét cắt / còn lại cuộn gốc và đối soát m²/kg (phân biệt Dự kiến vs Thực tế) |
 | `src/features/lenh-cat-le/sourceStock.ts` | Pure: chuẩn hóa/lọc tồn cuối `/api/nhap-kho` theo định danh kho + mã + tên + hệ số 1 SP, tính tổng mét tồn |
-| `src/features/lenh-cat-le/SourceStockLookupPanel.tsx` | View tìm sản phẩm nguồn và tồn cuối kỳ (lọc ngày VN, kho, từ khóa, làm mới sau khi ghi kho) |
+| `src/features/lenh-cat-le/sourcePlan.ts` | Pure: `planCutSources` tự gợi ý nhiều tấm nguồn cho tấm đích (cùng mã gốc/đơn vị/màng/hàng phế/miền, không vượt tồn − phần giữ, tối thiểu tổng diện tích xuất ⇒ tấm đúng quy cách trước, hết mới thay tấm lớn, báo thừa m²/TP dư/thiếu) |
+| `tests/unit/cutSourcePlan.test.ts` | Đủ tồn, hết tồn, thay tấm lớn, nhiều nguồn, trùng mã, thiếu thông số, khác mã/miền/màng |
+| `src/features/lenh-cat-le/SourceStockLookupPanel.tsx` | View tìm sản phẩm nguồn và tồn cuối kỳ; chế độ picker có thẻ **Gợi ý tấm nguồn tự động** (prop `suggestion`, nút Dùng phương án gợi ý điền SL xuất từng nguồn) (lọc ngày VN, kho, từ khóa, làm mới sau khi ghi kho) |
 | `src/features/lenh-cat-le/catLeSlipPrint.ts` | Pure: `buildCatLeSlipPrintModel` dựng dữ liệu mẫu ĐƠN ĐẶT CẮT LẺ & dòng tổng hợp xuất cắt lẻ (Dự kiến vs Thực tế) |
 | `src/features/lenh-cat-le/CatLeSlipPrintModal.tsx` | Modal xem trước từng phiếu & in A4 mẫu ĐƠN ĐẶT CẮT LẺ (riêng biệt với `WarehouseSlipPrintModal`) |
 | `tests/unit/lenhCatLeMeterSummary.test.ts` | Unit test tổng hợp mét cắt, cắt dư, nhiều cuộn, thập phân, vượt nguồn, xẻ khổ/hai chiều, thiếu chiều dài |

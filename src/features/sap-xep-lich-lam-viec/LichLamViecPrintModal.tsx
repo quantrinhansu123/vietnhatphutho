@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, Pencil, Plus, Printer, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Loader2, Printer, Trash2, X } from 'lucide-react';
 
 interface MachineCell {
   maMay: string;
@@ -56,6 +57,8 @@ interface Props {
 
 interface NoteDraft {
   key: string;
+  /** Có khi dòng đã được lưu trên hệ thống (sửa tiếp thì cập nhật dòng đó). */
+  noteId?: string;
   maMay: string;
   caLamViec: string;
   ghiChu: string;
@@ -372,20 +375,25 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
   const [generalNoteId, setGeneralNoteId] = useState('');
   const [generalNoteSaving, setGeneralNoteSaving] = useState(false);
   const [generalNoteMessage, setGeneralNoteMessage] = useState('');
-  const [showNoteForm, setShowNoteForm] = useState(false);
   const [noteDrafts, setNoteDrafts] = useState<NoteDraft[]>([emptyNoteDraft()]);
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteError, setNoteError] = useState('');
+  const [scheduleLoadVersion, setScheduleLoadVersion] = useState(0);
 
-  // State cho modal sửa ghi chú máy và ca
-  const [editingModalNote, setEditingModalNote] = useState<ScheduleNote | null>(null);
-  const [editModalDraft, setEditModalDraft] = useState<{ maMay: string; caLamViec: string; ghiChu: string }>({
-    maMay: '',
-    caLamViec: '',
-    ghiChu: ''
-  });
-  const [editModalSaving, setEditModalSaving] = useState(false);
-  const [editModalError, setEditModalError] = useState('');
+  // Tự lưu: gõ xong ~0,8s tự ghi lên hệ thống (dùng ref để timer luôn đọc dữ liệu mới nhất).
+  const noteDraftsRef = useRef<NoteDraft[]>(noteDrafts);
+  noteDraftsRef.current = noteDrafts;
+  const draftSavedRef = useRef<Map<string, string>>(new Map());
+  const draftTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const draftInFlightRef = useRef<Set<string>>(new Set());
+  const generalNoteRef = useRef(generalNote);
+  generalNoteRef.current = generalNote;
+  const generalNoteIdRef = useRef(generalNoteId);
+  generalNoteIdRef.current = generalNoteId;
+  const generalSavedRef = useRef('');
+  const generalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const generalInFlightRef = useRef(false);
+  const generalPendingRef = useRef(false);
 
   const fetchSchedule = useCallback(async (): Promise<ScheduleData> => {
     const res = await fetch(`/api/lich-lam-viec?ngay=${encodeURIComponent(ngay)}`);
@@ -409,11 +417,15 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
       setGeneralNote('');
       setGeneralNoteId('');
       setGeneralNoteMessage('');
-      setShowNoteForm(false);
+      draftTimersRef.current.forEach(timer => clearTimeout(timer));
+      draftTimersRef.current.clear();
+      draftSavedRef.current.clear();
+      if (generalTimerRef.current) {
+        clearTimeout(generalTimerRef.current);
+        generalTimerRef.current = null;
+      }
+      generalSavedRef.current = '';
       setNoteDrafts([emptyNoteDraft()]);
-      setEditingModalNote(null);
-      setEditModalDraft({ maMay: '', caLamViec: '', ghiChu: '' });
-      setEditModalError('');
       return;
     }
 
@@ -427,6 +439,8 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
           setData(result);
           setGeneralNote(result.ghi_chu_chung?.ghi_chu || '');
           setGeneralNoteId(result.ghi_chu_chung?.id || '');
+          generalSavedRef.current = String(result.ghi_chu_chung?.ghi_chu || '').trim();
+          setScheduleLoadVersion(v => v + 1);
         }
       } catch (err: any) {
         if (!cancelled) setError(err?.message || 'Lỗi khi tải dữ liệu lịch làm việc.');
@@ -510,199 +524,237 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
     return map;
   }, [canonicalShift, notes]);
 
+  // ── Ghi chú máy / ca: bảng nhập, gõ xong tự lưu (không còn nút Lưu) ───────────
+  const draftSignature = (draft: NoteDraft) => `${draft.maMay}|${draft.caLamViec}|${draft.ghiChu.trim()}`;
+
+  const newBlankDraft = useCallback((last?: NoteDraft): NoteDraft => ({
+    ...emptyNoteDraft(),
+    maMay: last?.maMay || machineOptions[0]?.value || '',
+    caLamViec: last?.caLamViec || shiftOptions[0]?.value || ''
+  }), [machineOptions, shiftOptions]);
+
+  // Mỗi lần tải lịch: dựng bảng từ ghi chú đã lưu + 1 dòng trống cuối để thêm mới.
   useEffect(() => {
-    if (!isOpen || !showNoteForm || !data) return;
-    setNoteDrafts(prev => prev.map(draft => ({
-      ...draft,
-      maMay: draft.maMay && machineOptions.some(option => option.value === draft.maMay)
-        ? draft.maMay
-        : machineOptions[0]?.value || '',
-      caLamViec: draft.caLamViec && shiftOptions.some(shift => shift.value === draft.caLamViec)
-        ? draft.caLamViec
-        : shiftOptions[0]?.value || ''
-    })));
-  }, [data, isOpen, machineOptions, shiftOptions, showNoteForm]);
+    if (!data) return;
+    draftTimersRef.current.forEach(timer => clearTimeout(timer));
+    draftTimersRef.current.clear();
+    draftSavedRef.current.clear();
+    const saved: NoteDraft[] = (data.ghi_chu_chi_tiet ?? []).map(note => ({
+      key: `saved-${note.id}`,
+      noteId: note.id,
+      maMay: note.ma_may,
+      caLamViec: canonicalShift(note.ca_lam_viec) || note.ca_lam_viec,
+      ghiChu: note.ghi_chu || ''
+    }));
+    saved.forEach(draft => draftSavedRef.current.set(draft.key, draftSignature(draft)));
+    setNoteDrafts([...saved, newBlankDraft(saved[saved.length - 1])]);
+  }, [scheduleLoadVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateNoteDraft = (key: string, patch: Partial<NoteDraft>) => {
     setNoteDrafts(prev => prev.map(draft => (draft.key === key ? { ...draft, ...patch } : draft)));
   };
 
-  const handleAddNote = async (draft: NoteDraft) => {
+  const saveDraft = useCallback(async (key: string) => {
+    const draft = noteDraftsRef.current.find(item => item.key === key);
+    if (!draft) return;
+    const content = draft.ghiChu.trim();
+    if (!content) return;
+    const signature = draftSignature(draft);
+    if (draftSavedRef.current.get(key) === signature) return;
+    if (draftInFlightRef.current.has(key)) {
+      draftTimersRef.current.set(key, setTimeout(() => {
+        draftTimersRef.current.delete(key);
+        void saveDraft(key);
+      }, 400));
+      return;
+    }
     const selectedShift = canonicalShift(draft.caLamViec).trim();
-    if (!data?.ngay && !ngay) return;
-    if (!draft.maMay) {
-      setNoteError('Vui lòng chọn máy.');
-      return;
-    }
-    if (!selectedShift) {
-      setNoteError('Vui lòng chọn ca.');
-      return;
-    }
-    if (!draft.ghiChu.trim()) {
-      setNoteError('Vui lòng nhập nội dung ghi chú.');
-      return;
-    }
-
     const selectedMachine = machineList.find(machine => String(machine.ma_may ?? '').trim() === draft.maMay);
-    if (!selectedMachine) {
-      setNoteError('Máy được chọn không còn tồn tại trong dữ liệu hiện tại.');
+    if (!draft.maMay || !selectedShift || !selectedMachine) {
+      setNoteError('Chọn máy và ca để ghi chú được tự lưu.');
       return;
     }
 
+    draftInFlightRef.current.add(key);
     setNoteSaving(true);
     setNoteError('');
     try {
-      const res = await fetch('/api/phan-cong-nhan-su/ghi-chu', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ngay_lam_viec: data?.ngay || ngay,
-          ma_may: draft.maMay,
-          may: machineLabel(selectedMachine),
-          ca_lam_viec: selectedShift,
-          ghi_chu: draft.ghiChu.trim()
-        })
-      });
+      const res = await fetch(
+        draft.noteId
+          ? `/api/phan-cong-nhan-su/ghi-chu/${encodeURIComponent(draft.noteId)}`
+          : '/api/phan-cong-nhan-su/ghi-chu',
+        {
+          method: draft.noteId ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ngay_lam_viec: data?.ngay || ngay,
+            ma_may: draft.maMay,
+            may: machineLabel(selectedMachine),
+            ca_lam_viec: selectedShift,
+            ghi_chu: content
+          })
+        }
+      );
       const result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.error || 'Không lưu được ghi chú.');
       const saved = normalizeScheduleNote(result.note) || {
-        id: `local-${Date.now()}`,
+        id: draft.noteId || `local-${Date.now()}`,
         ngay_lam_viec: data?.ngay || ngay,
         ma_may: draft.maMay,
         may: machineLabel(selectedMachine),
         ca_lam_viec: selectedShift,
-        ghi_chu: draft.ghiChu.trim()
+        ghi_chu: content
       };
+      draftSavedRef.current.set(key, signature);
       setData(prev => {
         if (!prev) return prev;
         const current = prev.ghi_chu_chi_tiet ?? [];
+        const exists = current.some(item => item.id === saved.id);
         return {
           ...prev,
-          ghi_chu_chi_tiet: [...current, saved]
+          ghi_chu_chi_tiet: exists
+            ? current.map(item => (item.id === saved.id ? saved : item))
+            : [...current, saved]
         };
       });
-      setNoteDrafts(prev => prev.map(item => (item.key === draft.key ? { ...item, ghiChu: '' } : item)));
-      setShowNoteForm(true);
+      if (!draft.noteId) {
+        setNoteDrafts(prev => {
+          const next = prev.map(item => (item.key === key ? { ...item, noteId: saved.id } : item));
+          return next.some(item => !item.noteId) ? next : [...next, newBlankDraft(next[next.length - 1])];
+        });
+      }
     } catch (err: any) {
       setNoteError(err?.message || 'Không lưu được ghi chú.');
     } finally {
-      setNoteSaving(false);
+      draftInFlightRef.current.delete(key);
+      setNoteSaving(draftInFlightRef.current.size > 0);
     }
-  };
+  }, [canonicalShift, data?.ngay, machineList, ngay, newBlankDraft]);
 
-  const handleEditNote = (note: ScheduleNote) => {
-    const shift = canonicalShift(note.ca_lam_viec);
-    const validShift = shiftOptions.some(s => s.value === shift)
-      ? shift
-      : shiftOptions[0]?.value || shift;
-    const validMachine = machineOptions.some(m => m.value === note.ma_may)
-      ? note.ma_may
-      : machineOptions[0]?.value || note.ma_may;
-
-    setEditingModalNote(note);
-    setEditModalDraft({
-      maMay: validMachine,
-      caLamViec: validShift,
-      ghiChu: note.ghi_chu || ''
+  // Gõ xong ~0,8s thì tự lưu từng dòng đã đổi.
+  useEffect(() => {
+    noteDrafts.forEach(draft => {
+      if (!draft.ghiChu.trim()) return;
+      if (draftSavedRef.current.get(draft.key) === draftSignature(draft)) return;
+      const existing = draftTimersRef.current.get(draft.key);
+      if (existing) clearTimeout(existing);
+      draftTimersRef.current.set(draft.key, setTimeout(() => {
+        draftTimersRef.current.delete(draft.key);
+        void saveDraft(draft.key);
+      }, 800));
     });
-    setEditModalError('');
+  }, [noteDrafts, saveDraft]);
+
+  const handleDeleteDraft = async (draft: NoteDraft) => {
+    if (draft.noteId) {
+      if (!window.confirm('Xóa ghi chú này?')) return;
+      try {
+        const res = await fetch(`/api/phan-cong-nhan-su/ghi-chu/${encodeURIComponent(draft.noteId)}`, {
+          method: 'DELETE'
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error || 'Không xóa được ghi chú.');
+        setData(prev =>
+          prev
+            ? {
+                ...prev,
+                ghi_chu_chi_tiet: (prev.ghi_chu_chi_tiet ?? []).filter(item => item.id !== draft.noteId)
+              }
+            : prev
+        );
+      } catch (err: any) {
+        setNoteError(err?.message || 'Không xóa được ghi chú.');
+        return;
+      }
+    }
+    const timer = draftTimersRef.current.get(draft.key);
+    if (timer) {
+      clearTimeout(timer);
+      draftTimersRef.current.delete(draft.key);
+    }
+    draftSavedRef.current.delete(draft.key);
+    setNoteDrafts(prev => {
+      const next = prev.filter(item => item.key !== draft.key);
+      return next.some(item => !item.noteId) ? next : [...next, newBlankDraft(next[next.length - 1])];
+    });
   };
 
-  const handleSaveEditModal = async () => {
-    if (!editingModalNote) return;
-    const selectedShift = canonicalShift(editModalDraft.caLamViec).trim();
-    if (!data?.ngay && !ngay) return;
-    if (!editModalDraft.maMay) {
-      setEditModalError('Vui lòng chọn máy.');
+  // ── Ghi chú chung: gõ xong tự lưu; xóa hết chữ thì tự xóa ghi chú ─────────────
+  const saveGeneralNote = useCallback(async () => {
+    if (generalInFlightRef.current) {
+      generalPendingRef.current = true;
       return;
     }
-    if (!selectedShift) {
-      setEditModalError('Vui lòng chọn ca.');
+    const value = generalNoteRef.current.trim();
+    if (value === generalSavedRef.current) return;
+    const currentId = generalNoteIdRef.current;
+    if (!value && !currentId) {
+      generalSavedRef.current = '';
       return;
     }
-    if (!editModalDraft.ghiChu.trim()) {
-      setEditModalError('Vui lòng nhập nội dung ghi chú.');
-      return;
-    }
-
-    const selectedMachine = machineList.find(machine => String(machine.ma_may ?? '').trim() === editModalDraft.maMay);
-    if (!selectedMachine) {
-      setEditModalError('Máy được chọn không còn tồn tại trong dữ liệu hiện tại.');
-      return;
-    }
-
-    setEditModalSaving(true);
-    setEditModalError('');
-    try {
-      const res = await fetch(`/api/phan-cong-nhan-su/ghi-chu/${encodeURIComponent(editingModalNote.id)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ngay_lam_viec: data?.ngay || ngay,
-          ma_may: editModalDraft.maMay,
-          may: machineLabel(selectedMachine),
-          ca_lam_viec: selectedShift,
-          ghi_chu: editModalDraft.ghiChu.trim()
-        })
-      });
-      const result = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(result.error || 'Không cập nhật được ghi chú.');
-      const saved = normalizeScheduleNote(result.note) || {
-        id: editingModalNote.id,
-        ngay_lam_viec: data?.ngay || ngay,
-        ma_may: editModalDraft.maMay,
-        may: machineLabel(selectedMachine),
-        ca_lam_viec: selectedShift,
-        ghi_chu: editModalDraft.ghiChu.trim()
-      };
-      setData(prev => {
-        if (!prev) return prev;
-        const current = prev.ghi_chu_chi_tiet ?? [];
-        return {
-          ...prev,
-          ghi_chu_chi_tiet: current.map(item => (item.id === editingModalNote.id ? saved : item))
-        };
-      });
-      setEditingModalNote(null);
-    } catch (err: any) {
-      setEditModalError(err?.message || 'Không cập nhật được ghi chú.');
-    } finally {
-      setEditModalSaving(false);
-    }
-  };
-
-  const handleSaveGeneralNote = async () => {
-    const value = generalNote.trim();
-    if (!value) {
-      setGeneralNoteMessage('Vui lòng nhập nội dung ghi chú chung.');
-      return;
-    }
+    generalInFlightRef.current = true;
     setGeneralNoteSaving(true);
     setGeneralNoteMessage('');
     try {
-      const res = await fetch('/api/phan-cong-nhan-su/ghi-chu-chung', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ngay_lam_viec: data?.ngay || ngay, ghi_chu: value })
-      });
-      const result = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(result.error || 'Không lưu được ghi chú chung.');
-      setGeneralNoteId(String(result.note?.id || ''));
-      setGeneralNote(value);
-      setGeneralNoteMessage('Đã lưu ghi chú chung.');
+      if (!value) {
+        const res = await fetch(`/api/phan-cong-nhan-su/ghi-chu-chung/${encodeURIComponent(currentId)}`, {
+          method: 'DELETE'
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error || 'Không lưu được ghi chú chung.');
+        generalNoteIdRef.current = '';
+        setGeneralNoteId('');
+      } else {
+        const res = await fetch('/api/phan-cong-nhan-su/ghi-chu-chung', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ngay_lam_viec: data?.ngay || ngay, ghi_chu: value })
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error || 'Không lưu được ghi chú chung.');
+        const newId = String(result.note?.id || '');
+        generalNoteIdRef.current = newId;
+        setGeneralNoteId(newId);
+      }
+      generalSavedRef.current = value;
+      setGeneralNoteMessage('Đã tự lưu.');
     } catch (err: any) {
       setGeneralNoteMessage(err?.message || 'Không lưu được ghi chú chung.');
     } finally {
+      generalInFlightRef.current = false;
       setGeneralNoteSaving(false);
+      if (generalPendingRef.current) {
+        generalPendingRef.current = false;
+        void saveGeneralNote();
+      }
     }
-  };
+  }, [data?.ngay, ngay]);
+
+  useEffect(() => {
+    if (!isOpen || !data) return;
+    if (generalNote.trim() === generalSavedRef.current) return;
+    if (generalTimerRef.current) clearTimeout(generalTimerRef.current);
+    generalTimerRef.current = setTimeout(() => {
+      generalTimerRef.current = null;
+      void saveGeneralNote();
+    }, 800);
+  }, [generalNote]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleDeleteGeneralNote = async () => {
     if (!generalNoteId) {
+      if (generalTimerRef.current) {
+        clearTimeout(generalTimerRef.current);
+        generalTimerRef.current = null;
+      }
+      generalSavedRef.current = '';
       setGeneralNote('');
       return;
     }
     if (!window.confirm('Xóa ghi chú chung của ngày này?')) return;
+    if (generalTimerRef.current) {
+      clearTimeout(generalTimerRef.current);
+      generalTimerRef.current = null;
+    }
     setGeneralNoteSaving(true);
     setGeneralNoteMessage('');
     try {
@@ -711,6 +763,8 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
       });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.error || 'Không xóa được ghi chú chung.');
+      generalSavedRef.current = '';
+      generalNoteIdRef.current = '';
       setGeneralNote('');
       setGeneralNoteId('');
       setGeneralNoteMessage('Đã xóa ghi chú chung.');
@@ -721,28 +775,19 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
     }
   };
 
-  const handleDeleteNote = async (note: ScheduleNote) => {
-    if (!window.confirm('Xóa ghi chú này?')) return;
-    try {
-      const res = await fetch(`/api/phan-cong-nhan-su/ghi-chu/${encodeURIComponent(note.id)}`, {
-        method: 'DELETE'
-      });
-      const result = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(result.error || 'Không xóa được ghi chú.');
-      setData(prev =>
-        prev
-          ? {
-              ...prev,
-              ghi_chu_chi_tiet: (prev.ghi_chu_chi_tiet ?? []).filter(item => item.id !== note.id)
-            }
-          : prev
-      );
-      if (editingModalNote?.id === note.id) {
-        setEditingModalNote(null);
-      }
-    } catch (err: any) {
-      setNoteError(err?.message || 'Không xóa được ghi chú.');
+  // Đóng cửa sổ: ghi ngay những chỗ đang chờ tự lưu để không mất chữ vừa gõ.
+  const handleClose = () => {
+    Array.from(draftTimersRef.current.entries()).forEach(([key, timer]) => {
+      clearTimeout(timer);
+      void saveDraft(key);
+    });
+    draftTimersRef.current.clear();
+    if (generalTimerRef.current) {
+      clearTimeout(generalTimerRef.current);
+      generalTimerRef.current = null;
+      void saveGeneralNote();
     }
+    onClose();
   };
 
   const handlePrint = () => {
@@ -760,8 +805,8 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+  const modalContent = (
+    <div className="fixed inset-0 z-[75] flex items-end justify-center bg-zinc-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4">
       <div className="flex max-h-[94vh] w-full max-w-[96vw] flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
           <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
@@ -769,7 +814,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-zinc-50"
           >
             <X className="h-4 w-4" />
@@ -792,15 +837,6 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => void handleSaveGeneralNote()}
-                  disabled={generalNoteSaving}
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#ef1b2d] px-3 text-xs font-extrabold text-white hover:bg-[#b30d1c] disabled:opacity-50"
-                >
-                  {generalNoteSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Lưu ghi chú chung
-                </button>
-                <button
-                  type="button"
                   onClick={() => void handleDeleteGeneralNote()}
                   disabled={generalNoteSaving || (!generalNoteId && !generalNote)}
                   className="inline-flex h-9 items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
@@ -809,7 +845,12 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                   Xóa
                 </button>
               </div>
-              {generalNoteMessage ? (
+              {generalNoteSaving ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Đang tự lưu…
+                </span>
+              ) : generalNoteMessage ? (
                 <span className="text-xs font-bold text-zinc-600">{generalNoteMessage}</span>
               ) : null}
             </div>
@@ -820,178 +861,94 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
               <div>
                 <p className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Ghi chú theo máy / ca</p>
                 <p className="text-xs font-semibold text-zinc-500">
-                  Bấm Thêm mới, chọn máy và ca, rồi lưu vào hệ thống. Có thể thêm nhiều ghi chú.
+                  Chọn máy và ca rồi gõ nội dung — hệ thống tự lưu. Dòng trống cuối bảng dùng để thêm ghi chú mới.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setNoteError('');
-                  setShowNoteForm(prev => !prev);
-                }}
-                className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-extrabold text-zinc-700 hover:bg-zinc-50"
-              >
-                <Plus className="h-4 w-4" />
-                {showNoteForm ? 'Ẩn form' : 'Thêm mới ghi chú'}
-              </button>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-500">
+                {noteSaving ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Đang tự lưu…
+                  </>
+                ) : (
+                  `${notes.length} ghi chú đã lưu`
+                )}
+              </span>
             </div>
 
-            {showNoteForm ? (
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="flex justify-end sm:col-span-2">
-                  <button
-                    type="button"
-                    onClick={() => setNoteDrafts(prev => {
-                      const last = prev[prev.length - 1];
-                      const next = emptyNoteDraft();
-                      return [...prev, {
-                        ...next,
-                        maMay: last?.maMay || machineOptions[0]?.value || '',
-                        caLamViec: last?.caLamViec || shiftOptions[0]?.value || ''
-                      }];
-                    })}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-xs font-extrabold text-violet-700 hover:bg-violet-100"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Thêm mới
-                  </button>
-                </div>
-                {noteDrafts.map(draft => (
-                  <div key={draft.key} className="grid grid-cols-1 gap-3 rounded-xl border border-zinc-200 bg-white p-3 sm:col-span-2 sm:grid-cols-2">
-                    <div className="flex items-center justify-between sm:col-span-2">
-                      <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Ghi chú mới</span>
-                      <button
-                        type="button"
-                        onClick={() => setNoteDrafts(prev => {
-                          const next = prev.filter(item => item.key !== draft.key);
-                          return next.length > 0 ? next : [emptyNoteDraft()];
-                        })}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
-                        title="Xóa khung ghi chú này"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                <label className="space-y-1.5">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Máy</span>
-                  <select
-                    value={draft.maMay}
-                    onChange={e => updateNoteDraft(draft.key, { maMay: e.target.value })}
-                    className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10"
-                  >
-                    {machineOptions.length === 0 ? (
-                      <option value="">Không có máy</option>
-                    ) : (
-                      machineOptions.map(option => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </label>
-
-                <label className="space-y-1.5">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Ca</span>
-                  <select
-                    value={draft.caLamViec}
-                    onChange={e => updateNoteDraft(draft.key, { caLamViec: e.target.value })}
-                    className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10"
-                  >
-                    {shiftOptions.length === 0 ? (
-                      <option value="">Không có ca</option>
-                    ) : (
-                      shiftOptions.map(option => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </label>
-
-                <label className="space-y-1.5 sm:col-span-2">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Nội dung ghi chú</span>
-                  <textarea
-                    value={draft.ghiChu}
-                    onChange={e => updateNoteDraft(draft.key, { ghiChu: e.target.value })}
-                    rows={3}
-                    className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10"
-                    placeholder="Ví dụ: kiểm tra dầu, đổi người hỗ trợ, ưu tiên lô X"
-                  />
-                </label>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleAddNote(draft)}
-                      disabled={noteSaving || machineOptions.length === 0 || shiftOptions.length === 0}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#ef1b2d] px-4 text-xs font-extrabold text-white hover:bg-[#b30d1c] disabled:opacity-50"
-                    >
-                      {noteSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                      Lưu ghi chú
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateNoteDraft(draft.key, { ghiChu: '' })}
-                      className="h-10 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-600 hover:bg-zinc-50"
-                    >
-                      Xóa nội dung
-                    </button>
-                  </div>
-                  {noteError ? <p className="text-xs font-bold text-rose-600">{noteError}</p> : null}
-                </div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            <div className="mt-3 rounded-xl border border-zinc-200 bg-white p-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h4 className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Danh sách ghi chú đã lưu</h4>
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-black text-zinc-500">{notes.length}</span>
-              </div>
-              {notes.length === 0 ? (
-                <p className="text-sm font-semibold text-zinc-500">Chưa có ghi chú chi tiết cho ngày này.</p>
-              ) : (
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {notes.map(note => (
-                    <div key={note.id} className="rounded-xl border border-amber-100 bg-amber-50/70 p-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-1">
-                          <p className="text-[11px] font-black uppercase tracking-wider text-amber-700">
-                            {machineNameByCode.get(note.ma_may) || note.may || note.ma_may}
-                            <span className="text-amber-500">
-                              {' '}
-                              · {shiftNameByValue.get(note.ca_lam_viec) || note.ca_lam_viec}
-                            </span>
-                          </p>
-                          <p className="whitespace-pre-line text-sm font-semibold text-zinc-800">{note.ghi_chu}</p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
+            <div className="mt-3 overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                <thead className="bg-zinc-950 text-[11px] uppercase tracking-wider text-white">
+                  <tr>
+                    <th className="w-[22%] px-3 py-2.5">Máy</th>
+                    <th className="w-[18%] px-3 py-2.5">Ca</th>
+                    <th className="px-3 py-2.5">Nội dung ghi chú</th>
+                    <th className="w-[1%] px-3 py-2.5" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {noteDrafts.map(draft => (
+                    <tr key={draft.key} className="border-t border-zinc-100 align-top">
+                      <td className="px-3 py-2">
+                        <select
+                          value={draft.maMay}
+                          onChange={e => updateNoteDraft(draft.key, { maMay: e.target.value })}
+                          className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10"
+                        >
+                          {machineOptions.length === 0 ? (
+                            <option value="">Không có máy</option>
+                          ) : (
+                            machineOptions.map(option => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </td>
+                      <td className="px-3 py-2">
+                        <select
+                          value={draft.caLamViec}
+                          onChange={e => updateNoteDraft(draft.key, { caLamViec: e.target.value })}
+                          className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10"
+                        >
+                          {shiftOptions.length === 0 ? (
+                            <option value="">Không có ca</option>
+                          ) : (
+                            shiftOptions.map(option => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </td>
+                      <td className="px-3 py-2">
+                        <textarea
+                          value={draft.ghiChu}
+                          onChange={e => updateNoteDraft(draft.key, { ghiChu: e.target.value })}
+                          rows={2}
+                          className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10"
+                          placeholder="Ví dụ: kiểm tra dầu, đổi người hỗ trợ, ưu tiên lô X"
+                        />
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right">
+                        {draft.noteId || draft.ghiChu.trim() ? (
                           <button
                             type="button"
-                            onClick={() => handleEditNote(note)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200 bg-white text-amber-700 hover:bg-amber-100"
-                            title="Sửa ghi chú"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteNote(note)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50"
-                            title="Xóa ghi chú"
+                            onClick={() => void handleDeleteDraft(draft)}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
+                            title="Xóa ghi chú này"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
-                        </div>
-                      </div>
-                    </div>
+                        ) : null}
+                      </td>
+                    </tr>
                   ))}
-                </div>
-              )}
+                </tbody>
+              </table>
+              {noteError ? <p className="border-t border-zinc-100 px-3 py-2 text-xs font-bold text-rose-600">{noteError}</p> : null}
             </div>
           </div>
 
@@ -1143,7 +1100,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
         <div className="flex items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="h-10 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-600 hover:bg-zinc-50"
           >
             Đóng
@@ -1159,131 +1116,8 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
           </button>
         </div>
       </div>
-
-      {/* Modal Sửa ghi chú theo máy và ca */}
-      {editingModalNote ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-zinc-950/50 p-4 backdrop-blur-sm animate-in fade-in duration-150"
-          onClick={() => setEditingModalNote(null)}
-        >
-          <div
-            className="w-full max-w-lg overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl animate-in zoom-in-95 duration-150"
-            onClick={e => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50/75 px-5 py-3.5">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-                  <Pencil className="h-4 w-4" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-black uppercase tracking-wider text-zinc-900">
-                    Sửa ghi chú máy &amp; ca
-                  </h4>
-                  <p className="text-[11px] font-semibold text-zinc-500">
-                    Ngày làm việc: {formatDate(data?.ngay || ngay)}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingModalNote(null)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 transition"
-                title="Đóng modal"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="space-y-4 p-5">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <label className="space-y-1.5">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                    Máy <span className="text-rose-500">*</span>
-                  </span>
-                  <select
-                    value={editModalDraft.maMay}
-                    onChange={e => setEditModalDraft(prev => ({ ...prev, maMay: e.target.value }))}
-                    className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10"
-                  >
-                    {machineOptions.length === 0 ? (
-                      <option value="">Không có máy</option>
-                    ) : (
-                      machineOptions.map(option => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </label>
-
-                <label className="space-y-1.5">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                    Ca <span className="text-rose-500">*</span>
-                  </span>
-                  <select
-                    value={editModalDraft.caLamViec}
-                    onChange={e => setEditModalDraft(prev => ({ ...prev, caLamViec: e.target.value }))}
-                    className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10"
-                  >
-                    {shiftOptions.length === 0 ? (
-                      <option value="">Không có ca</option>
-                    ) : (
-                      shiftOptions.map(option => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </label>
-              </div>
-
-              <label className="block space-y-1.5">
-                <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                  Nội dung ghi chú <span className="text-rose-500">*</span>
-                </span>
-                <textarea
-                  value={editModalDraft.ghiChu}
-                  onChange={e => setEditModalDraft(prev => ({ ...prev, ghiChu: e.target.value }))}
-                  rows={4}
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10"
-                  placeholder="Ví dụ: kiểm tra dầu, đổi người hỗ trợ, ưu tiên lô X"
-                />
-              </label>
-
-              {editModalError ? (
-                <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-700">
-                  {editModalError}
-                </div>
-              ) : null}
-            </div>
-
-            {/* Footer */}
-            <div className="flex items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-5 py-3">
-              <button
-                type="button"
-                onClick={() => setEditingModalNote(null)}
-                disabled={editModalSaving}
-                className="h-9 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 transition"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSaveEditModal()}
-                disabled={editModalSaving || machineOptions.length === 0 || shiftOptions.length === 0}
-                className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#ef1b2d] px-4 text-xs font-extrabold text-white hover:bg-[#b30d1c] disabled:opacity-50 transition shadow-sm"
-              >
-                {editModalSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Cập nhật ghi chú
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

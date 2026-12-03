@@ -20,7 +20,6 @@ import {
   Recycle,
   RefreshCw,
   Save,
-  ScanBarcode,
   Search,
   Scale,
   TriangleAlert,
@@ -33,6 +32,7 @@ import { useTabAccess } from '../../app/useTabAccess';
 import type { AuthUser } from '../../app/authUser';
 import { BackButton } from '../../components/layout/NavButtons';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
+import { convertProductQuantity, type ProductConversionFactors } from '../../utils/productUnitConversion';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import ProductQrScanner from '../../components/ProductQrScanner';
 import {
@@ -764,6 +764,50 @@ function parseCatalogMeasure(value: unknown): number {
   if (!match) return 0;
   const parsed = Number(match[0]);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function foldWarehouseToken(value: string) {
+  return normalizeWarehouseNameKey(value).replace(/đ/g, 'd');
+}
+
+/** Kho Đặc / Sóng / Rỗng / Nẹp chỉ lấy nhóm SP tương ứng. Kho thành phẩm lấy mọi nhóm TP. */
+function finishedGoodsGroupOfWarehouse(warehouseName: string): 'dac' | 'song' | 'rong' | 'nep' | 'all' {
+  const key = foldWarehouseToken(warehouseName);
+  if (key.includes('dac')) return 'dac';
+  if (key.includes('song')) return 'song';
+  if (key.includes('rong')) return 'rong';
+  if (key.includes('nep')) return 'nep';
+  return 'all';
+}
+
+function productGroupMatchesWarehouse(group: string, warehouseName: string): boolean {
+  const text = foldWarehouseToken(group);
+  const kind = finishedGoodsGroupOfWarehouse(warehouseName);
+  if (kind === 'dac') return text.includes('dac');
+  if (kind === 'song') return text.includes('song');
+  if (kind === 'rong') return text.includes('rong');
+  if (kind === 'nep') return text.includes('nep');
+  return text.startsWith('tp') || text.includes('thanh pham') || text.includes('dac') || text.includes('song') || text.includes('rong') || text.includes('nep');
+}
+
+function conversionNumber(value: unknown): number | null {
+  const parsed = typeof value === 'number' ? value : parseCatalogMeasure(value);
+  return parsed > 0 ? parsed : null;
+}
+
+function asConversionFactors(raw: Record<string, unknown>): ProductConversionFactors {
+  return {
+    sanPhamId: String(raw.sanPhamId ?? ''),
+    khoTamRongM: conversionNumber(raw.khoTamRongM),
+    khoTamDaiM: conversionNumber(raw.khoTamDaiM),
+    khoCuonRongM: conversionNumber(raw.khoCuonRongM),
+    khoCuonDaiM: conversionNumber(raw.khoCuonDaiM),
+    dienTichM2: conversionNumber(raw.dienTichM2),
+    trongLuongKgMDai: conversionNumber(raw.trongLuongKgMDai),
+    trongLuongKgM2: conversionNumber(raw.trongLuongKgM2),
+    trongLuongKgTam: conversionNumber(raw.trongLuongKgTam),
+    trongLuongKgCuon: conversionNumber(raw.trongLuongKgCuon)
+  };
 }
 
 export function isFinishedGoodsWarehouseName(value?: string | null) {
@@ -2363,47 +2407,78 @@ export function WarehouseSlipPanel({
         // Kho hàng hóa cũng dùng danh mục sản phẩm làm mã chuẩn để QR sinh ra
         // luôn giữ đúng `san_pham.ma_sp` (không lấy mã biến thể từ kho NVL).
         if (warehouseKind === 'san_pham' || warehouseKind === 'hang_hoa') {
-          const res = await fetch('/api/san-pham?format=table');
+          const catalogUrl = warehouseKind === 'hang_hoa'
+            ? '/api/san-pham?format=table'
+            : '/api/san-pham?format=table&mien=Tất%20cả';
+          const res = await fetch(catalogUrl);
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || 'Không thể tải danh sách sản phẩm.');
           const products = normalizeProducts(data);
-          // Chỉ hiển thị sản phẩm đúng nhóm của kho đang chọn.
+          const rawProducts = Array.isArray(data.products) ? data.products : [];
+          const conversionByProductId = new Map<string, ProductConversionFactors>();
+          for (const raw of rawProducts) {
+            if (!raw || typeof raw !== 'object') continue;
+            const record = raw as Record<string, unknown>;
+            const id = String(record.id ?? '').trim();
+            if (!id) continue;
+            conversionByProductId.set(id, asConversionFactors({
+              sanPhamId: id,
+              khoTamRongM: record.kho_tam_rong ?? record.kho_rong,
+              khoTamDaiM: record.kho_tam_dai,
+              khoCuonRongM: record.kho_cuon_rong ?? record.kho_rong,
+              khoCuonDaiM: record.kho_cuon_dai ?? record.do_dai_m,
+              dienTichM2: record.kho_dien_tich,
+              trongLuongKgMDai: record.trong_luong_kg_1_m_dai,
+              trongLuongKgM2: record.trong_luong_kg_m2,
+              trongLuongKgTam: record.trong_luong_kg_tam,
+              trongLuongKgCuon: record.trong_luong_kg_cuon
+            }));
+          }
+          // Chỉ hiển thị sản phẩm đúng nhóm của kho đang chọn, nguồn là san_pham_mb + san_pham_mn.
           const selectableProducts =
             warehouseKind === 'hang_hoa'
               ? products.filter(
                   product => isGoodsWarehouseName(product.warehouse) || isGoodsWarehouseName(product.nature)
                 )
-              : products.filter(product => {
-                  if (isGoodsWarehouseName(product.warehouse)) return false;
-                  if (
-                    isFinishedGoodsWarehouseName(product.nature) ||
-                    isFinishedGoodsWarehouseName(product.warehouse)
-                  ) {
-                    return true;
-                  }
-                  const group = String(product.group || '').trim().toLocaleLowerCase('vi');
-                  return group.startsWith('tp') || group.includes('thành phẩm') || group.includes('thanh pham');
-                });
-          setItemOptions(
-            selectableProducts.map(product => {
-              const lengthM = parseCatalogMeasure(product.doDaiM);
-              const widthM = parseCatalogMeasure(product.doDayM);
-              const kgPerUnit = parseCatalogMeasure(product.dinhMucKg);
-              const m2PerUnit = widthM > 0 && lengthM > 0 ? Math.round(widthM * lengthM * 1000) / 1000 : 0;
-              return {
-                id: product.id,
-                code: product.code,
-                name: product.name,
-                productionName: product.productionName || undefined,
-                amisCode: product.amisCode || undefined,
-                unit: product.unit && product.unit !== '-' ? product.unit : '',
-                nhomVthh: product.group && product.group !== 'Chưa nhóm' ? product.group : '',
-                kgPerUnit: kgPerUnit || undefined,
-                m2PerUnit: m2PerUnit || undefined,
-                mDaiPerUnit: lengthM || undefined
-              };
-            })
-          );
+              : products.filter(product => productGroupMatchesWarehouse(product.group, warehouseName));
+          const options = selectableProducts.map(product => {
+            const lengthM = parseCatalogMeasure(product.doDaiM);
+            const widthM = parseCatalogMeasure(product.doDayM);
+            const conversion = conversionByProductId.get(product.id);
+            const unit = product.unit && product.unit !== '-' ? product.unit : '';
+            const convertedKg = conversion && unit ? convertProductQuantity(1, unit, 'kg', conversion) : null;
+            const kgPerUnit = (convertedKg && convertedKg > 0 ? convertedKg : 0) || parseCatalogMeasure(product.dinhMucKg);
+            const m2PerUnit = widthM > 0 && lengthM > 0 ? Math.round(widthM * lengthM * 1000) / 1000 : 0;
+            return {
+              id: product.id,
+              code: product.code,
+              name: product.name,
+              productionName: product.productionName || undefined,
+              amisCode: product.amisCode || undefined,
+              unit,
+              nhomVthh: product.group && product.group !== 'Chưa nhóm' ? product.group : '',
+              kgPerUnit: kgPerUnit || undefined,
+              m2PerUnit: m2PerUnit || undefined,
+              mDaiPerUnit: lengthM || undefined
+            };
+          });
+          setItemOptions(options);
+          setLines(current => current.map(line => {
+            if (String(line.weightKg || '').trim()) return line;
+            const codeKey = normalizeMaterialCodeKey(line.code);
+            if (!codeKey) return line;
+            const matches = options.filter(option => normalizeMaterialCodeKey(option.code) === codeKey);
+            const match = matches.find(option => Number(option.kgPerUnit) > 0) || matches[0];
+            const kgPerUnit = Number(match?.kgPerUnit) || 0;
+            if (!kgPerUnit) return line;
+            const metrics = tpLineMetricsFromQuantity(
+              line.quantity,
+              kgPerUnit,
+              Number(line.m2PerUnit) || Number(match?.m2PerUnit) || 0,
+              Number(line.mDaiPerUnit) || Number(match?.mDaiPerUnit) || 0
+            );
+            return { ...line, kgPerUnit, weightKg: metrics.weightKg };
+          }));
           setWeightCatalog(selectableProducts.map(mapProductToWeightCatalogItem));
         } else {
           const [khoRes, spRes] = await Promise.all([
@@ -5312,20 +5387,6 @@ export function WarehouseSlipPanel({
                 }`}
               />
             </button>
-            {(editSlipCode ? canEdit : canCreate) ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setScannerMode('hardware');
-                  setQrScannerOpen(true);
-                }}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#ef1b2d] bg-[#ef1b2d] px-5 text-sm font-black uppercase tracking-wide text-white shadow-sm transition hover:bg-[#b30d1c] sm:h-14 sm:text-base"
-                title="Quét máy: mã chỉ tiền tố quét lại vẫn cộng SL; tem có hậu tố trùng đúng mã thì báo lỗi"
-              >
-                <ScanBarcode className="h-5 w-5 sm:h-6 sm:w-6" />
-                Quét máy
-              </button>
-            ) : null}
             {productionOrderPickerOpen && productionOrderMenuStyle
               ? createPortal(
                   <div
@@ -5408,21 +5469,6 @@ export function WarehouseSlipPanel({
                 )
               : null}
             </div>
-          ) : (editSlipCode ? canEdit : canCreate) ? (
-            <div className="relative col-span-2 block min-w-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setScannerMode('hardware');
-                  setQrScannerOpen(true);
-                }}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#ef1b2d] bg-[#ef1b2d] px-5 text-sm font-black uppercase tracking-wide text-white shadow-sm transition hover:bg-[#b30d1c] sm:h-14 sm:text-base"
-                title="Quét máy: mã chỉ tiền tố quét lại vẫn cộng SL; tem có hậu tố trùng đúng mã thì báo lỗi"
-              >
-                <ScanBarcode className="h-5 w-5 sm:h-6 sm:w-6" />
-                Quét máy
-              </button>
-            </div>
           ) : null}
         </div>
       </section>
@@ -5442,18 +5488,6 @@ export function WarehouseSlipPanel({
             </div>
             {(editSlipCode ? canEdit : canCreate) ? (
               <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScannerMode('camera');
-                    setQrScannerOpen(true);
-                  }}
-                  className="flex h-8 items-center gap-1 rounded-lg border border-[#ef1b2d] bg-[#ef1b2d] px-2.5 text-[11px] font-extrabold text-white transition hover:bg-[#b30d1c]"
-                  title="Quét ĐT: mã chỉ tiền tố quét lại vẫn cộng SL; tem có hậu tố trùng đúng mã thì báo lỗi"
-                >
-                  <ScanBarcode className="h-3.5 w-3.5" />
-                  Quét ĐT
-                </button>
                 {warehouseKind === 'nvl' || warehouseKind === 'tai_che' ? (
                   <>
                     <button
@@ -6433,6 +6467,10 @@ export function WarehouseHistoryPanel({
       ? initialWarehouseTab
       : accessibleWarehouseTabs[0]?.[0] ?? initialWarehouseTab
   );
+  const [historyWarehouses, setHistoryWarehouses] = useState<string[]>([]);
+  const [selectedWarehouse, setSelectedWarehouse] = useState('');
+  const [warehouseListError, setWarehouseListError] = useState('');
+  const movementRequest = useRef(0);
   const { canView, canCreate, canEdit, canDelete } = pickWarehouseSlipAccess(warehouseAccess, warehouseTab);
   const [movements, setMovements] = useState<WarehouseMovementRow[]>([]);
   const [searchText, setSearchText] = useState('');
@@ -6501,12 +6539,49 @@ export function WarehouseHistoryPanel({
   }, []);
 
   useEffect(() => {
+    if (isStandalone) return;
+    let cancelled = false;
+    fetch('/api/quan-ly-kho')
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Không thể tải danh sách kho.');
+        const records: Array<{ ten_kho?: string }> = Array.isArray(data.records) ? data.records : [];
+        const names = Array.from(new Set(records.map(row => String(row.ten_kho ?? '').trim()).filter(Boolean)))
+          .sort((a, b) => a.localeCompare(b, 'vi'));
+        if (!cancelled) setHistoryWarehouses(names);
+      })
+      .catch(err => { if (!cancelled) setWarehouseListError(err.message || 'Không thể tải danh sách kho.'); });
+    return () => { cancelled = true; };
+  }, [isStandalone]);
+
+  const accessibleWarehouses = historyWarehouses.filter(name =>
+    pickWarehouseSlipAccess(warehouseAccess, inferWarehouseKindFromName(name)).canView
+  );
+  useEffect(() => {
+    if (isStandalone) return;
+    if (!accessibleWarehouses.length) {
+      if (selectedWarehouse) setSelectedWarehouse('');
+      return;
+    }
+    if (accessibleWarehouses.includes(selectedWarehouse)) return;
+    const next = accessibleWarehouses.find(name => inferWarehouseKindFromName(name) === initialWarehouseTab) || accessibleWarehouses[0];
+    setSelectedWarehouse(next);
+    setWarehouseTab(inferWarehouseKindFromName(next));
+  }, [historyWarehouses, selectedWarehouse, isStandalone, initialWarehouseTab, warehouseAccess.vatTu.canView, warehouseAccess.thanhPham.canView]);
+
+  useEffect(() => {
     if (canView) return;
     const firstAllowed = accessibleWarehouseTabs[0]?.[0];
     if (firstAllowed && firstAllowed !== warehouseTab) setWarehouseTab(firstAllowed);
   }, [canView, warehouseTab, warehouseAccess.vatTu.canView, warehouseAccess.thanhPham.canView]);
 
   const loadMovements = async () => {
+    const requestId = ++movementRequest.current;
+    if (!isStandalone && !selectedWarehouse) {
+      setMovements([]);
+      setIsLoading(false);
+      return;
+    }
     if (!canView) {
       setMovements([]);
       setIsLoading(false);
@@ -6522,7 +6597,7 @@ export function WarehouseHistoryPanel({
         params.set('ma_phieu', standaloneSlipCode);
         params.set('treo', 'all');
       } else {
-        params.set('loai_kho', warehouseTab);
+        params.set('ten_kho', selectedWarehouse);
         params.set('loai', selectedType);
         if (fromDate) params.set('from', fromDate);
         if (toDate) params.set('to', toDate);
@@ -6546,7 +6621,7 @@ export function WarehouseHistoryPanel({
           .map(order => [order.orderCode.trim().toUpperCase(), order.machine] as const)
       );
       const rows = normalizeWarehouseMovements(data)
-        .filter(row => (standaloneSlipCode ? row.slipCode === standaloneSlipCode : row.warehouseKind === warehouseTab))
+        .filter(row => (standaloneSlipCode ? row.slipCode === standaloneSlipCode : row.warehouseName === selectedWarehouse))
         .map(row => {
           if (row.machine) return row;
           const linkedCodes = extractLinkedProductionOrderCodes(row.reason, row.note);
@@ -6555,6 +6630,7 @@ export function WarehouseHistoryPanel({
           )];
           return machines.length > 0 ? { ...row, machine: machines.join(', ') } : row;
         });
+      if (requestId !== movementRequest.current) return;
       setMovements(rows);
       if (standaloneSlipCode && rows[0]) {
         setViewingSlipCode(standaloneSlipCode);
@@ -6562,10 +6638,11 @@ export function WarehouseHistoryPanel({
         if (rows[0].slipType !== selectedType) setSelectedType(rows[0].slipType);
       }
     } catch (loadError: any) {
+      if (requestId !== movementRequest.current) return;
       setMovements([]);
       setError(loadError.message || 'Không thể tải lịch sử xuất nhập kho.');
     } finally {
-      setIsLoading(false);
+      if (requestId === movementRequest.current) setIsLoading(false);
     }
   };
 
@@ -6573,7 +6650,7 @@ export function WarehouseHistoryPanel({
     setViewingSlipCode(null);
     setSelectedSlipCodes(new Set());
     loadMovements();
-  }, [warehouseTab, selectedType, fromDate, toDate]);
+  }, [warehouseTab, selectedWarehouse, selectedType, fromDate, toDate]);
 
   const hasActiveFilters = Boolean(fromDate) || Boolean(toDate) || Boolean(filterShift) || Boolean(searchText);
 
@@ -7040,15 +7117,17 @@ export function WarehouseHistoryPanel({
         <div className="min-w-0">
           <FilterCombobox
             label="Chọn kho"
-            options={accessibleWarehouseTabs.map(([kind]) => kind)}
-            value={warehouseTab}
-            onChange={value => setWarehouseTab(value as WarehouseKind)}
-            formatOption={value =>
-              WAREHOUSE_HISTORY_TABS.find(([kind]) => kind === value)?.[1] || warehouseKindLabel(value as WarehouseKind)
-            }
+            options={accessibleWarehouses}
+            value={selectedWarehouse}
+            onChange={value => {
+              setMovements([]);
+              setSelectedWarehouse(value);
+              setWarehouseTab(inferWarehouseKindFromName(value));
+            }}
             searchPlaceholder="Tìm kho..."
             includeAll={false}
           />
+          {warehouseListError && <p className="mt-1 text-xs text-red-600">{warehouseListError}</p>}
         </div>
         {canCreate ? (
           <button
@@ -7352,108 +7431,6 @@ export function WarehouseHistoryPanel({
         </div>
       )}
 
-      <div className="hidden space-y-2 md:block">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3">
-          <div>
-            <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">Chi tiết từng dòng</h3>
-            <p className="mt-0.5 text-xs font-semibold text-zinc-500">
-              {warehouseSlipTypeLabel(selectedType)} · cuộn để xem{' '}
-              {warehouseTab === 'san_pham'
-                ? 'từng dòng SP'
-                : warehouseTab === 'hang_hong'
-                  ? 'từng dòng hàng hỏng'
-                : warehouseTab === 'hang_hoa'
-                  ? 'từng dòng hàng hóa'
-                : warehouseTab === 'cong_cu_dung_cu'
-                  ? 'từng dòng công cụ dụng cụ'
-                : warehouseTab === 'gia_cong'
-                  ? 'từng dòng hàng gia công'
-                : warehouseTab === 'tai_che'
-                  ? 'từng dòng NVL tái chế'
-                  : 'từng dòng NVL'}{' '}
-              · {sortedMovementLines.length} dòng
-            </p>
-          </div>
-        </div>
-
-        <TableShell minWidthClassName="min-w-[1080px]" maxHeightClassName="max-h-[min(70vh,720px)]">
-          <TableHead>
-            <TableHeadCell>Mã phiếu</TableHeadCell>
-            <TableHeadCell>Ngày</TableHeadCell>
-            <TableHeadCell>Ca</TableHeadCell>
-            <TableHeadCell>Máy</TableHeadCell>
-            <TableHeadCell>{warehouseItemCodeLabel(warehouseTab)}</TableHeadCell>
-            <TableHeadCell>
-              {selectedType === 'nhap' && (warehouseTab === 'nvl' || warehouseTab === 'tai_che')
-                ? 'Tên sản xuất'
-                : warehouseItemNameLabel(warehouseTab)}
-            </TableHeadCell>
-            <TableHeadCell className="text-right">SL</TableHeadCell>
-            <TableHeadCell>ĐVT</TableHeadCell>
-            <TableHeadCell className="text-right">Trọng lượng</TableHeadCell>
-            <TableHeadCell className="text-right">Thành tiền</TableHeadCell>
-          </TableHead>
-          <TableBody>
-            {isLoading ? (
-              <TableEmptyRow colSpan={10}>Đang tải dữ liệu...</TableEmptyRow>
-            ) : sortedMovementLines.length === 0 ? (
-              <TableEmptyRow colSpan={10}>
-                Chưa có dòng {warehouseSlipTypeLabel(selectedType).toLowerCase()}{' '}
-                {warehouseTab === 'san_pham'
-                  ? 'sản phẩm'
-                  : warehouseTab === 'hang_hong'
-                    ? 'hàng hỏng'
-                  : warehouseTab === 'hang_hoa'
-                    ? 'hàng hóa'
-                  : warehouseTab === 'cong_cu_dung_cu'
-                    ? 'công cụ dụng cụ'
-                  : warehouseTab === 'gia_cong'
-                    ? 'hàng gia công'
-                  : warehouseTab === 'tai_che'
-                    ? 'NVL tái chế'
-                    : 'NVL'}
-                .
-              </TableEmptyRow>
-            ) : (
-              sortedMovementLines.map((row, index) => (
-                <React.Fragment key={row.id || `${row.slipCode}-${row.itemCode}-${index}`}>
-                  <TableRow>
-                    <td className="px-3 py-2.5">
-                      <button
-                        type="button"
-                        onClick={() => openSlipDetail(row.slipCode)}
-                        className="font-black text-[#ef1b2d] transition hover:text-[#b30d1c]"
-                        title="Xem phiếu"
-                      >
-                        {row.slipCode || '—'}
-                      </button>
-                    </td>
-                    <td className="px-3 py-2.5 font-mono text-xs font-semibold text-zinc-700">
-                      {row.slipDate || '—'}
-                    </td>
-                    <td className="px-3 py-2.5 font-semibold text-zinc-600">{row.shift || '—'}</td>
-                    <td className="px-3 py-2.5 font-semibold text-zinc-600">{row.machine || '—'}</td>
-                    <td className="px-3 py-2.5 font-bold text-zinc-900">{row.itemCode || '—'}</td>
-                    <td className="max-w-[200px] truncate px-3 py-2.5 font-semibold text-zinc-700" title={(selectedType === 'nhap' && (warehouseTab === 'nvl' || warehouseTab === 'tai_che') ? row.itemProductionName || row.itemName : row.itemName) || undefined}>
-                      {(selectedType === 'nhap' && (warehouseTab === 'nvl' || warehouseTab === 'tai_che') ? row.itemProductionName || row.itemName : row.itemName) || '—'}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-bold text-zinc-800">
-{formatQtyVN(row.quantity)}
-                    </td>
-                    <td className="px-3 py-2.5 font-semibold text-zinc-600">{row.unit || '—'}</td>
-                    <td className="px-3 py-2.5 text-right font-mono font-bold text-emerald-800">
-                      {formatWarehouseWeightKg(resolveWarehouseRowWeightKg(row))}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-bold text-zinc-900">
-                      {formatWarehouseMoney(row.lineAmount)} đ
-                    </td>
-                  </TableRow>
-                </React.Fragment>
-              ))
-            )}
-          </TableBody>
-        </TableShell>
-      </div>
       </>
       )}
 

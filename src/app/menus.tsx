@@ -581,32 +581,11 @@ export const FACTORY_QUAN_DOC_MENU_ITEMS: MenuCardConfig[] = [
     tab: 'production-orders'
   },
   {
-    title: 'Theo dõi sản xuất',
-    desc: 'Nhân sự, đơn hàng, sản phẩm và danh sách máy trên một màn hình.',
-    icon: LayoutDashboard,
-    icon3d: controlKnobs3d,
-    tab: 'control-board'
-  },
-  {
     title: 'Báo cáo sản xuất',
     desc: 'Phiếu cân ca, phối trộn, sản lượng và các báo cáo theo ca.',
     icon: BarChart3,
     icon3d: spiralNotepad3d,
     tab: 'production-reports'
-  },
-  {
-    title: 'Điều động nhân sự',
-    desc: 'Điều động nhân sự giữa các máy trong lệnh sản xuất theo ca.',
-    icon: UsersRound,
-    icon3d: people3d,
-    tab: 'dieu-dong-nhan-su'
-  },
-  {
-    title: 'Sắp xếp lịch làm việc',
-    desc: 'Gom, tạo và cập nhật lịch làm việc nhân viên theo máy, ngày và ca.',
-    icon: UsersRound,
-    icon3d: people3d,
-    tab: 'sap-xep-lich-lam-viec'
   },
 ];
 
@@ -768,6 +747,13 @@ export const FACTORY_CONG_NHAN_MENU_ITEMS: MenuCardConfig[] = [
 ];
 
 export const CAT_LE_MENU_ITEMS: MenuCardConfig[] = [
+  {
+    title: 'Danh sách đơn cắt lẻ',
+    desc: 'Xem các đơn cắt lẻ miền Bắc và miền Nam từ danh sách đơn hàng.',
+    icon: ClipboardCheck,
+    icon3d: reportList3d,
+    tab: 'danh-sach-don-cat-le'
+  },
   {
     title: 'Lệnh cắt lẻ',
     desc: 'Cắt cuộn/tấm ở kho chính: SP cắt về kho thành phẩm, phần thừa nhập lại kho nguồn.',
@@ -1103,10 +1089,7 @@ export const PRIMARY_NAV_GROUPS: {
       { label: 'Kế hoạch sản xuất', tab: 'production-plan-history' },
       { label: 'Đợt sản xuất', tab: 'dot-san-xuat' },
       { label: 'Lệnh sản xuất', tab: 'production-orders' },
-      { label: 'Theo dõi sản xuất', tab: 'control-board' },
-      { label: 'Báo cáo sản xuất', tab: 'production-reports' },
-      { label: 'Điều động nhân sự', tab: 'dieu-dong-nhan-su' },
-      { label: 'Sắp xếp lịch làm việc', tab: 'sap-xep-lich-lam-viec' }
+      { label: 'Báo cáo sản xuất', tab: 'production-reports' }
     ]
   },
   {
@@ -1255,8 +1238,6 @@ export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {
   'suppliers': { group: 'Kho', sub: 'Nhà cung cấp' },
   'shipping-orders': { group: 'Kinh doanh', sub: 'Lệnh giao / xuất hàng' },
   'production-orders': { group: 'Quản Đốc', sub: 'Lệnh sản xuất' },
-  'dieu-dong-nhan-su': { group: 'Quản Đốc', sub: 'Điều động nhân sự' },
-  'sap-xep-lich-lam-viec': { group: 'Quản Đốc', sub: 'Sắp xếp lịch làm việc' },
   'factory-quan-doc': { group: 'Trang chủ', sub: 'Quản Đốc' },
   'factory-qc': { group: 'Trang chủ', sub: 'QC' },
   'factory-cong-nhan': { group: 'Trang chủ', sub: 'Sản xuất' },

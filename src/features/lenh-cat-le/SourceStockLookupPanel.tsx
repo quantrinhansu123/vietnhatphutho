@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Loader2, RefreshCw, Search, ShieldCheck, Warehouse } from 'lucide-react';
+import { AlertCircle, Loader2, RefreshCw, Search, Warehouse } from 'lucide-react';
 import { formatDateVN, VnCalendarPicker } from '../so-che-do-may';
 import { isRetiredCatLeKho } from './logic';
 import { formatMeterNumber } from './meterSummary';
+import type { CutTarget } from '../../utils/cutTarget';
+import { planCutSources, type CutSourcePlanOptions } from './sourcePlan';
 import {
-  fetchSourceStockPeriod,
+  fetchRegionalSourceStockPeriod,
   filterSourceStockRows,
   summarizeSourceStock,
   type SourceStockItem
@@ -30,23 +32,30 @@ export function SourceStockLookupPanel({
   refreshNonce,
   mode = 'view',
   onPickStockRow,
-  onCreateDraftFromStock
+  onPickStockRows,
+  onCreateDraftFromStock,
+  suggestion
 }: {
   warehouses: string[];
   refreshNonce: number;
   mode?: 'view' | 'picker';
   onPickStockRow?: (item: SourceStockItem) => void;
+  onPickStockRows?: (items: SourceStockItem[], qtyByKey?: Record<string, number>) => void;
   onCreateDraftFromStock?: (item: SourceStockItem) => void;
+  /** Thông số tấm đích để tự gợi ý tấm nguồn (chỉ chế độ picker). */
+  suggestion?: { target: CutTarget; options?: CutSourcePlanOptions; reservedByCode?: Record<string, number> };
 }) {
   const [fromDate, setFromDate] = useState(firstDayOfMonthLocalISO);
   const [toDate, setToDate] = useState(todayLocalISO);
   const [selectedKho, setSelectedKho] = useState('');
   const [query, setQuery] = useState('');
-  const [onlyPositive, setOnlyPositive] = useState(true);
+  const [onlyPositive, setOnlyPositive] = useState(false);
   const [items, setItems] = useState<SourceStockItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [manualTick, setManualTick] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(200);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
 
   const reload = useCallback(() => {
     setManualTick(n => n + 1);
@@ -56,7 +65,7 @@ export function SourceStockLookupPanel({
     let cancelled = false;
     setLoading(true);
     setError('');
-    void fetchSourceStockPeriod({
+    void fetchRegionalSourceStockPeriod({
       from: fromDate,
       to: toDate,
       tenKho: selectedKho
@@ -64,6 +73,7 @@ export function SourceStockLookupPanel({
       .then(result => {
         if (cancelled) return;
         setItems(result.rows);
+        setSelectedKeys(new Set());
       })
       .catch(err => {
         if (cancelled) return;
@@ -104,20 +114,35 @@ export function SourceStockLookupPanel({
   );
 
   const summary = useMemo(() => summarizeSourceStock(filteredItems), [filteredItems]);
+  const plan = useMemo(() => {
+    if (!suggestion || mode !== 'picker' || loading || error) return null;
+    const byCode = suggestion.reservedByCode || {};
+    const reserved = new Map<string, number>();
+    for (const item of items) {
+      const qty = byCode[item.maSp.trim().toLocaleLowerCase('vi')];
+      if (qty > 0) reserved.set(item.key, qty);
+    }
+    return planCutSources(
+      suggestion.target,
+      items.map(item => ({ key: item.key, row: item.raw, region: item.region })),
+      { ...suggestion.options, reserved }
+    );
+  }, [suggestion, mode, items, loading, error]);
+  const applyPlan = () => {
+    if (!plan || !onPickStockRows || !plan.allocations.length) return;
+    const byKey = new Map(items.map(item => [item.key, item]));
+    const picked = plan.allocations.map(a => byKey.get(a.key)).filter((item): item is SourceStockItem => Boolean(item));
+    onPickStockRows(picked, Object.fromEntries(plan.allocations.map(a => [a.key, a.sheets])));
+  };
+  useEffect(() => setVisibleCount(200), [query, selectedKho, onlyPositive, items]);
+  const shownItems = filteredItems.slice(0, visibleCount);
+  const selectedItems = items.filter(item => selectedKeys.has(item.key));
   const hasActionCol = Boolean(
-    (mode === 'picker' && onPickStockRow) || (mode === 'view' && onCreateDraftFromStock)
+    (mode === 'picker' && onPickStockRow && !onPickStockRows) || (mode === 'view' && onCreateDraftFromStock)
   );
 
   return (
     <div className="space-y-3" data-source-stock-lookup={mode}>
-      <div className="flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50/75 px-3.5 py-2.5 text-xs font-semibold text-sky-950">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
-        <p>
-          Tồn cuối đọc từ sổ nhập/xuất thành phẩm (<code>/api/nhap-kho</code>), không lấy từ danh mục{' '}
-          <code>san_pham_mb/mn</code>. Khi duyệt xuất, hệ thống khóa và kiểm tra tồn nguyên tử trên server/RPC.
-        </p>
-      </div>
-
       <div className="rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-sm">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[auto_auto_minmax(12rem,1fr)_minmax(14rem,1.4fr)_auto_auto] xl:items-end">
           <div className="space-y-1">
@@ -193,6 +218,7 @@ export function SourceStockLookupPanel({
           <span className="rounded-md bg-zinc-100 px-2.5 py-1 font-bold text-zinc-800">
             {summary.rowCount} dòng khớp
           </span>
+          {mode === 'picker' && onPickStockRows && <button type="button" disabled={selectedItems.length === 0} onClick={() => onPickStockRows(selectedItems)} className="rounded-lg bg-[#ef1b2d] px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50">Chọn {selectedItems.length} nguồn</button>}
           <span className="rounded-md bg-emerald-50 px-2.5 py-1 font-black text-emerald-900">
             Tổng tồn SL: {fmtNum(summary.totalSl)}
           </span>
@@ -205,6 +231,43 @@ export function SourceStockLookupPanel({
           </span>
         </div>
       </div>
+
+      {plan ? (
+        <div
+          data-cut-source-plan={plan.status}
+          className={`rounded-2xl border p-3.5 shadow-sm ${plan.status === 'short' ? 'border-amber-300 bg-amber-50' : plan.allocations.length ? 'border-emerald-200 bg-emerald-50/60' : 'border-zinc-200 bg-white'}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-wider text-zinc-600">Gợi ý tấm nguồn tự động</p>
+              <p className="mt-0.5 text-xs font-bold text-zinc-900">{plan.summary}</p>
+            </div>
+            <button
+              type="button"
+              disabled={!plan.allocations.length}
+              onClick={applyPlan}
+              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Dùng phương án gợi ý ({plan.allocations.length} nguồn)
+            </button>
+          </div>
+          {plan.allocations.length ? (
+            <ul className="mt-2 space-y-1">
+              {plan.allocations.map(a => (
+                <li key={a.key} className="rounded-md border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-800">
+                  <span className="font-mono font-black">{String(a.row.ma_sp)}</span> · {String(a.row.ten_kho)}{a.region ? ` · ${a.region}` : ''} · tồn {a.available} — {a.note}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {plan.warnings.map(w => <p key={w} className="mt-1 text-[11px] font-semibold text-amber-900">{w}</p>)}
+          {Object.keys(plan.skipped).length ? (
+            <p className="mt-1 text-[10px] font-semibold text-zinc-500">
+              Đã loại: {Object.entries(plan.skipped).map(([k, n]) => `${n} dòng ${k}`).join(', ')}.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {error ? (
         <div
@@ -242,6 +305,7 @@ export function SourceStockLookupPanel({
             <table className="w-full min-w-[1040px] text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50 text-[10px] font-black uppercase tracking-wider text-zinc-500">
                 <tr>
+                  {mode === 'picker' && onPickStockRows && <th className="px-3 py-2.5"><input type="checkbox" aria-label="Chọn các nguồn đang hiển thị" checked={shownItems.length > 0 && shownItems.every(item => selectedKeys.has(item.key))} onChange={event => setSelectedKeys(prev => { const next = new Set(prev); shownItems.forEach(item => event.target.checked ? next.add(item.key) : next.delete(item.key)); return next; })} /></th>}
                   <th className="px-3 py-2.5">Kho</th>
                   <th className="px-3 py-2.5">Mã hàng</th>
                   <th className="px-3 py-2.5">Tên sản phẩm &amp; quy cách</th>
@@ -256,9 +320,10 @@ export function SourceStockLookupPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
-                {filteredItems.map((item, idx) => (
+                {filteredItems.slice(0, visibleCount).map((item, idx) => (
                   <tr key={`${item.key}::${idx}`} className="hover:bg-zinc-50/70">
-                    <td className="px-3 py-2 font-bold text-zinc-800">{item.tenKho || '—'}</td>
+                    {mode === 'picker' && onPickStockRows && <td className="px-3 py-2"><input type="checkbox" aria-label={`Chọn nguồn ${item.maSp} ${item.productionName || item.tenSp} ${item.tenKho || item.region || ''}`} checked={selectedKeys.has(item.key)} onChange={event => setSelectedKeys(prev => { const next = new Set(prev); if (event.target.checked) next.add(item.key); else next.delete(item.key); return next; })} /></td>}
+                    <td className="px-3 py-2 font-bold text-zinc-800">{item.tenKho || '—'}<div className="text-[10px] text-zinc-500">{item.region}</div></td>
                     <td className="px-3 py-2">
                       <div className="font-mono font-bold text-zinc-950">{item.maSp || '—'}</div>
                       {item.isVariant ? (
@@ -269,6 +334,7 @@ export function SourceStockLookupPanel({
                     </td>
                     <td className="px-3 py-2">
                       <div className="font-semibold text-zinc-900">{item.tenSp || '—'}</div>
+                      {item.productionName && <div className="text-[11px] text-zinc-600">{item.productionName}</div>}
                       <div className="mt-0.5 text-[11px] font-semibold text-zinc-500">
                         {[item.nhomVthh, item.doLi, item.doDayM, item.doDaiM]
                           .filter(Boolean)
@@ -327,10 +393,12 @@ export function SourceStockLookupPanel({
                     </td>
                     {hasActionCol ? (
                       <td className="px-3 py-2 text-right">
-                        {mode === 'picker' && onPickStockRow ? (
+                        {mode === 'picker' && onPickStockRow && !onPickStockRows ? (
                           <button
                             type="button"
                             onClick={() => onPickStockRow(item)}
+                            disabled={!item.tenKho || item.tonCuoiSl <= 0}
+                            title={!item.tenKho || item.tonCuoiSl <= 0 ? 'Cần có tồn dương tại kho để chọn nguồn.' : undefined}
                             className="rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-[11px] font-black text-sky-900 hover:bg-sky-100"
                           >
                             Chọn làm nguồn
@@ -339,6 +407,8 @@ export function SourceStockLookupPanel({
                           <button
                             type="button"
                             onClick={() => onCreateDraftFromStock(item)}
+                            disabled={!item.tenKho || item.tonCuoiSl <= 0}
+                            title={!item.tenKho || item.tonCuoiSl <= 0 ? 'Cần có tồn dương tại kho để tạo lệnh.' : undefined}
                             className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-black text-emerald-900 hover:bg-emerald-100"
                           >
                             Lập lệnh nháp
@@ -352,6 +422,7 @@ export function SourceStockLookupPanel({
             </table>
           </div>
         )}
+        {filteredItems.length > visibleCount && <button type="button" onClick={() => setVisibleCount(value => value + 200)} className="w-full border-t border-zinc-200 p-3 text-xs font-bold text-sky-700">Xem thêm ({filteredItems.length - visibleCount} dòng)</button>}
       </section>
     </div>
   );

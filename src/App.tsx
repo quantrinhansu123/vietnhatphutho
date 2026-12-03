@@ -93,8 +93,6 @@ import { OrdersPanel } from './features/don-hang';
 import { ProductionOrdersPanel } from './features/lenh-sx';
 import { ProductionPlanHistoryPanel } from './features/ke-hoach-san-xuat';
 import { DotSanXuatPanel } from './features/dot-san-xuat';
-import { DieuDongNhanSuPanel } from './features/dieu-dong-nhan-su';
-import SapXepLichLamViecPanel from './features/sap-xep-lich-lam-viec';
 import { SettingsPanel } from './features/cai-dat-thoi-gian';
 import { DataAdminPanel } from './features/data';
 import { DashboardWindow } from './features/dashboard';
@@ -1929,16 +1927,16 @@ export default function App() {
               >
                 <SoNvlPanel onBack={() => goBack('factory-kho')} />
               </motion.div>
-            ) : activeTab === 'orders' ? (
+            ) : activeTab === 'orders' || activeTab === 'danh-sach-don-cat-le' ? (
               <motion.div
-                key="orders"
+                key={activeTab}
                 className="flex h-full min-h-0 flex-col"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.15 }}
               >
-                <OrdersPanel onBack={() => goBack('menu')} />
+                <OrdersPanel cutOrdersOnly={activeTab === 'danh-sach-don-cat-le'} onBack={() => goBack(activeTab === 'danh-sach-don-cat-le' ? 'cat-le' : 'menu')} />
               </motion.div>
             ) : activeTab === 'customers' ? (
               <motion.div
@@ -2004,31 +2002,6 @@ export default function App() {
                 transition={{ duration: 0.15 }}
               >
                 <DotSanXuatPanel onBack={() => goBack('factory-quan-doc')} />
-              </motion.div>
-            ) : activeTab === 'dieu-dong-nhan-su' ? (
-              <motion.div
-                key="dieu-dong-nhan-su"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.15 }}
-              >
-                <DieuDongNhanSuPanel
-                  onBack={() => goBack('factory-quan-doc')}
-                  currentUser={authUser}
-                  canEdit={menuFullAccess || editableMenuTabs.has('dieu-dong-nhan-su')}
-                  canDelete={menuFullAccess || deletableMenuTabs.has('dieu-dong-nhan-su')}
-                />
-              </motion.div>
-            ) : activeTab === 'sap-xep-lich-lam-viec' ? (
-              <motion.div
-                key="sap-xep-lich-lam-viec"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.15 }}
-              >
-                <SapXepLichLamViecPanel onBack={() => goBack('factory-quan-doc')} />
               </motion.div>
             ) : activeTab === 'canh-bao-ton-kho' ? (
               <motion.div

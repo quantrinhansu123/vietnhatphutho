@@ -1595,9 +1595,11 @@ export function orderToForm(order: OrderRow): OrderFormState {
 }
 
 export function OrdersPanel({
-  onBack
+  onBack,
+  cutOrdersOnly = false
 }: {
   onBack: () => void;
+  cutOrdersOnly?: boolean;
 }) {
   const { canCreate, canEdit, canDelete } = useTabAccess('orders');
   const { canCreate: canCreateProduct } = useTabAccess('products');
@@ -1615,8 +1617,8 @@ export function OrdersPanel({
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [searchText, setSearchText] = useState('');
   const [selectedType, setSelectedType] = useState('all');
-  const [dateFrom, setDateFrom] = useState(() => defaultOrderListDateRange().from);
-  const [dateTo, setDateTo] = useState(() => defaultOrderListDateRange().to);
+  const [dateFrom, setDateFrom] = useState(() => cutOrdersOnly ? '' : defaultOrderListDateRange().from);
+  const [dateTo, setDateTo] = useState(() => cutOrdersOnly ? '' : defaultOrderListDateRange().to);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState('');
   const [formMode, setFormMode] = useState<'add' | 'edit' | null>(null);
@@ -1674,7 +1676,10 @@ export function OrdersPanel({
     setOrdersError('');
 
     try {
-      const res = await fetch(`/api/don-hang${includeDeleted ? '?includeDeleted=1' : ''}`);
+      const params = new URLSearchParams();
+      if (includeDeleted) params.set('includeDeleted', '1');
+      if (cutOrdersOnly) params.set('all', '1');
+      const res = await fetch(`/api/don-hang${params.size ? `?${params}` : ''}`);
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -1700,8 +1705,8 @@ export function OrdersPanel({
 
   /** Danh sách theo chế độ xem: mặc định ẩn đơn đã xóa mềm; thùng rác chỉ hiện đơn đã xóa. */
   const visibleOrders = useMemo(
-    () => (showDeleted ? orders.filter(order => order.isDeleted) : orders.filter(order => !order.isDeleted)),
-    [orders, showDeleted]
+    () => orders.filter(order => (showDeleted ? order.isDeleted : !order.isDeleted) && (!cutOrdersOnly || isRetailCutOrderType(order.orderType))),
+    [orders, showDeleted, cutOrdersOnly]
   );
 
   useEffect(() => {
@@ -2884,7 +2889,7 @@ export function OrdersPanel({
     });
   }, [visibleOrders, normalizedSearch, selectedType, dateFrom, dateTo]);
 
-  const defaultDates = defaultOrderListDateRange();
+  const defaultDates = cutOrdersOnly ? { from: '', to: '' } : defaultOrderListDateRange();
   const hasActiveFilters =
     selectedType !== 'all' ||
     Boolean(searchText) ||
@@ -2892,7 +2897,7 @@ export function OrdersPanel({
     dateTo !== defaultDates.to;
 
   const resetFilters = () => {
-    const next = defaultOrderListDateRange();
+    const next = cutOrdersOnly ? { from: '', to: '' } : defaultOrderListDateRange();
     setSelectedType('all');
     setSearchText('');
     setDateFrom(next.from);
@@ -4041,93 +4046,118 @@ export function OrdersPanel({
               </button>
             </div>
             <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto p-5 text-sm sm:grid-cols-3">
-              {[
-                ['Mã đơn', viewingOrder.orderCode],
-                ['Ngày tạo', formatOrderCreatedAt(viewingOrder.createdAt)],
-                ['Ngày giao hàng', viewingOrder.deliveryDate ? formatOrderCreatedAt(viewingOrder.deliveryDate) : '-'],
-                ['Miền', resolveOrderRegion(viewingOrder.orderType, viewingOrder.khu_vuc)],
-                ['Loại đơn', viewingOrder.orderType],
-                ['Trạng thái', viewingOrder.status],
-                ['Nhân viên', viewingOrder.staffName],
-                ['Khách hàng', viewingOrder.customer],
-                ['Ghi chú', viewingOrder.note || '-']
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2.5">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-zinc-400">{label}</p>
-                  <p className="mt-1 font-bold text-zinc-900">{value || '-'}</p>
-                </div>
-              ))}
+              {(() => {
+                const fields: Array<[string, string | undefined | null]> = [
+                  ['Mã đơn', viewingOrder.orderCode],
+                  ['Ngày tạo', formatOrderCreatedAt(viewingOrder.createdAt)],
+                  ['Ngày giao hàng', viewingOrder.deliveryDate ? formatOrderCreatedAt(viewingOrder.deliveryDate) : '-'],
+                  ['Miền', resolveOrderRegion(viewingOrder.orderType, viewingOrder.khu_vuc)],
+                  ['Loại đơn', viewingOrder.orderType],
+                  ['Trạng thái', viewingOrder.status],
+                  ['Nhân viên', viewingOrder.staffName],
+                  ['Khách hàng', viewingOrder.customer],
+                  ['Ghi chú', viewingOrder.note || '-']
+                ];
+                const rows: Array<Array<[string, string | undefined | null]>> = [];
+                for (let i = 0; i < fields.length; i += 3) rows.push(fields.slice(i, i + 3));
+                return (
+                  <div className="col-span-2 overflow-x-auto rounded-lg border border-zinc-200 sm:col-span-3">
+                    <table className="w-full text-left text-sm">
+                      <tbody className="divide-y divide-zinc-100">
+                        {rows.map((row, rowIndex) => (
+                          <tr key={rowIndex}>
+                            {row.flatMap(([label, value]) => [
+                              <th key={`${label}-h`} className="w-[11%] bg-zinc-50 px-3 py-2 align-top text-[10px] font-black uppercase tracking-wider text-zinc-400">{label}</th>,
+                              <td key={`${label}-v`} className="px-3 py-2 align-top font-bold text-zinc-900">{value || '-'}</td>
+                            ])}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
               <div className="col-span-2 rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2.5 sm:col-span-3">
                 <p className="text-[10px] font-black uppercase tracking-wider text-zinc-400">Sản phẩm</p>
-                <div className="mt-2 space-y-2">
-                  {getOrderProductLines(viewingOrder).map((line, index) => {
-                    const isCuon = isCuonProduct(line.unit);
-                    const isTam = isTamProduct(line.unit);
-                    const showTlCuon = isCuon && Boolean(line.tlCuon);
-                    const showTlTam = isTam && Boolean(line.tlTam);
-                    const destinationLead = isRetailCutOrderType(viewingOrder.orderType)
-                      ? retailCutDestinationLead(line)
-                      : '';
-                    return (
-                    <div key={`${line.productCode}-${line.quantity}-${index}`} className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm">
-                      {destinationLead ? (
-                        <p className="font-black text-emerald-800">Thông số đích: {destinationLead}</p>
-                      ) : null}
-                      <p className="font-bold text-zinc-900">
-                        <span className="mr-2 font-black tabular-nums text-zinc-400">{line.stt || index + 1}.</span>
-                        {line.productCode || '-'} · {line.productName || '-'}
-                      </p>
-                      <p className="mt-0.5 text-xs font-semibold text-zinc-500">Tên sản xuất: {line.productionName || line.productName || '-'}</p>
-                      {isRetailCutOrderType(viewingOrder.orderType) && <p className="mt-0.5 text-xs font-bold text-zinc-700">Khách hàng: {line.customer || '-'}</p>}
-                      {line.mang ? (
-                        <p className="mt-0.5 text-xs font-semibold text-zinc-500">Màng: {line.mang}</p>
-                      ) : null}
-                      <p className="mt-0.5 text-xs font-semibold text-zinc-500">Ghi chú: {line.note || '-'}</p>
-                      <p className="mt-0.5 text-xs font-bold text-amber-700">
-                        SL lệnh SX: {formatNumber(getAllocatedQtyFromMap(allocatedQtyMap, viewingOrder.orderCode, {
+                <div className="mt-2 overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+                  <table className="w-full min-w-[980px] text-left text-xs">
+                    <thead className="bg-zinc-100 text-[10px] font-black uppercase tracking-wider text-zinc-500">
+                      <tr>
+                        <th className="px-2 py-2">STT</th>
+                        <th className="px-2 py-2">Thông số đích</th>
+                        <th className="px-2 py-2">Mã SP · Tên SP</th>
+                        <th className="px-2 py-2">Tên sản xuất</th>
+                        <th className="px-2 py-2">Khách hàng</th>
+                        <th className="px-2 py-2">Màng · Ghi chú</th>
+                        <th className="px-2 py-2 text-right">SL</th>
+                        <th className="px-2 py-2 text-right">SL lệnh SX</th>
+                        <th className="px-2 py-2">Quy cách</th>
+                        <th className="px-2 py-2">Quy đổi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100">
+                      {getOrderProductLines(viewingOrder).map((line, index) => {
+                        const isCuon = isCuonProduct(line.unit);
+                        const isTam = isTamProduct(line.unit);
+                        const showTlCuon = isCuon && Boolean(line.tlCuon);
+                        const showTlTam = isTam && Boolean(line.tlTam);
+                        const isRetail = isRetailCutOrderType(viewingOrder.orderType);
+                        const destinationLead = isRetail ? retailCutDestinationLead(line) : '';
+                        const slLenhSx = formatNumber(getAllocatedQtyFromMap(allocatedQtyMap, viewingOrder.orderCode, {
                           productId: line.productId,
                           productCode: line.productCode,
                           productionName: line.productionName,
-
                           stt: duplicateLineStt(getOrderProductLines(viewingOrder), index)
-                        }), 3)}
-                      </p>
-                      <p className="mt-0.5 text-zinc-600">
-                        SL: {line.quantity || '-'}
-                        {line.unit && line.unit !== '-' ? ` ${line.unit}` : ''}
-                        {positiveRegionTotal(line.soLuongBac, line.soLuongTrung, line.soLuongNam) !== null ? (
-                          <span className="ml-2 text-xs font-bold text-sky-700">
-                            (Bắc {line.soLuongBac || 0} · Trung {line.soLuongTrung || 0} · Nam {line.soLuongNam || 0})
-                          </span>
-                        ) : null}
-                      </p>
-                      {line.quyCach || line.daiM || line.doLi || line.kho ? (
-                        <p className="mt-0.5 text-xs font-semibold text-zinc-500">
-                          Quy cách: {line.quyCach || (line.daiM ? `Dài ${line.daiM}m` : [line.doLi, line.kho ? `Khổ ${line.kho}` : ''].filter(Boolean).join(' · '))}
-                        </p>
-                      ) : null}
-                      {(line.conversionResults?.some(result => result.unit !== 'kg/1 SP') || showTlCuon || showTlTam) ? (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {line.conversionResults?.filter(result => result.unit !== 'kg/1 SP').map(result => (
-                            <span key={result.unit} className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800">
-                              {formatNumber(result.value, result.unit.toLowerCase() === 'kg' ? 4 : 3)} {result.unit}
-                            </span>
-                          ))}
-                          {showTlCuon ? (
-                            <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-bold text-blue-800">
-                              TL/cuộn: {line.tlCuon} kg
-                            </span>
-                          ) : null}
-                          {showTlTam ? (
-                            <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-bold text-blue-800">
-                              TL/tấm: {line.tlTam} kg
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
-                    );
-                  })}
+                        }), 3);
+                        const regionTotal = positiveRegionTotal(line.soLuongBac, line.soLuongTrung, line.soLuongNam);
+                        return (
+                          <tr key={`${line.productCode}-${line.quantity}-${index}`} className="align-top text-zinc-800">
+                            <td className="px-2 py-2 font-black tabular-nums text-zinc-400">{line.stt || index + 1}</td>
+                            <td className="px-2 py-2 font-black text-emerald-800">{destinationLead || '-'}</td>
+                            <td className="px-2 py-2 font-bold text-zinc-900">{line.productCode || '-'} · {line.productName || '-'}</td>
+                            <td className="px-2 py-2 text-zinc-600">{line.productionName || line.productName || '-'}</td>
+                            <td className="px-2 py-2 font-bold text-zinc-700">{isRetail ? (line.customer || '-') : '-'}</td>
+                            <td className="px-2 py-2 text-zinc-600">
+                              {line.mang ? <p>Màng: {line.mang}</p> : null}
+                              <p>Ghi chú: {line.note || '-'}</p>
+                            </td>
+                            <td className="px-2 py-2 text-right font-bold tabular-nums text-zinc-700">
+                              {line.quantity || '-'}
+                              {line.unit && line.unit !== '-' ? ` ${line.unit}` : ''}
+                              {regionTotal !== null ? (
+                                <p className="text-[10px] font-bold text-sky-700">
+                                  Bắc {line.soLuongBac || 0} · Trung {line.soLuongTrung || 0} · Nam {line.soLuongNam || 0}
+                                </p>
+                              ) : null}
+                            </td>
+                            <td className="px-2 py-2 text-right font-bold tabular-nums text-amber-700">{slLenhSx}</td>
+                            <td className="px-2 py-2 text-zinc-600">
+                              {line.quyCach || (line.daiM ? `Dài ${line.daiM}m` : [line.doLi, line.kho ? `Khổ ${line.kho}` : ''].filter(Boolean).join(' · ')) || '-'}
+                            </td>
+                            <td className="px-2 py-2">
+                              <div className="flex flex-wrap gap-1">
+                                {line.conversionResults?.filter(result => result.unit !== 'kg/1 SP').map(result => (
+                                  <span key={result.unit} className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-800">
+                                    {formatNumber(result.value, result.unit.toLowerCase() === 'kg' ? 4 : 3)} {result.unit}
+                                  </span>
+                                ))}
+                                {showTlCuon ? (
+                                  <span className="rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-bold text-blue-800">
+                                    TL/cuộn: {line.tlCuon} kg
+                                  </span>
+                                ) : null}
+                                {showTlTam ? (
+                                  <span className="rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 font-bold text-blue-800">
+                                    TL/tấm: {line.tlTam} kg
+                                  </span>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>
@@ -4178,6 +4208,7 @@ export function OrdersPanel({
         : null}
 
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
+        {cutOrdersOnly && <h2 className="text-base font-black text-zinc-900">Danh sách đơn cắt lẻ</h2>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3 text-[11px] font-bold text-zinc-500">
             <span>{filteredOrders.length} đơn{showDeleted ? ' đã xóa' : ''}</span>
@@ -4195,7 +4226,7 @@ export function OrdersPanel({
             <Archive className="h-4 w-4" />
             {showDeleted ? 'Về danh sách' : 'Đơn đã xóa'}
           </button>
-          {canCreate && !showDeleted ? (
+          {canCreate && !showDeleted && !cutOrdersOnly ? (
             <button
               type="button"
               onClick={openAddForm}

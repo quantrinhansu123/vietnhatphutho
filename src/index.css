@@ -981,9 +981,9 @@ input[type="number"] {
 }
 
 .order-print-cut-logo {
-  width: 24mm;
+  width: 40mm;
   height: auto;
-  max-height: 16mm;
+  max-height: 24mm;
   object-fit: contain;
   flex-shrink: 0;
 }

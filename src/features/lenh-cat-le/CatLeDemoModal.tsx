@@ -13,7 +13,6 @@ import {
   X
 } from 'lucide-react';
 import { formatDateVN } from '../so-che-do-may';
-import { CatLeMeterSummaryBar } from './CatLeMeterSummaryBar';
 import {
   buildCatLeDemoModel,
   type CatLeDemoLineInput,
@@ -395,7 +394,6 @@ export function CatLeDemoModal({
   line,
   preview,
   built,
-  meterSummary = null,
   slipContext = null,
   onClose
 }: CatLeDemoModalProps) {
@@ -514,7 +512,7 @@ export function CatLeDemoModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-zinc-950/55 p-3 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-zinc-950/55 p-1 sm:p-2 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={`Xem demo cắt lẻ dòng ${lineIndex + 1}`}
@@ -553,7 +551,7 @@ export function CatLeDemoModal({
         }
       `}</style>
 
-      <div className="flex max-h-[92dvh] w-[96vw] max-w-6xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
+      <div className="flex h-[98dvh] w-[99vw] max-w-none flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-zinc-200 bg-white px-4 py-3">
           <div className="min-w-0">
@@ -675,53 +673,6 @@ export function CatLeDemoModal({
             </div>
           ) : null}
 
-          {meterSummary ? <CatLeMeterSummaryBar summary={meterSummary} /> : null}
-
-          {slipContext ? (
-            <div className="rounded-xl border border-zinc-200 bg-white p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] font-black uppercase tracking-wider text-zinc-700">
-                  Dự kiến (mô phỏng từ lệnh) vs Thực tế (sổ kho)
-                </p>
-                <span className="text-[11px] font-semibold text-zinc-500">
-                  {slipContext.ledger.dataMode === 'planned'
-                    ? 'Chưa ghi sổ kho — chỉ mô phỏng dự kiến, không tự ghi kho'
-                    : slipContext.ledger.label}
-                </span>
-              </div>
-              <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
-                {slipContext.ledger.items.map(item => (
-                  <div
-                    key={item.kind}
-                    className={`rounded-lg border px-2.5 py-2 text-xs ${
-                      item.posted
-                        ? 'border-emerald-200 bg-emerald-50/50'
-                        : 'border-sky-200 bg-sky-50/40'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-black text-zinc-900">{item.label}</span>
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
-                          item.posted
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-sky-100 text-sky-900'
-                        }`}
-                      >
-                        {item.posted ? 'Thực tế' : 'Dự kiến'}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 font-mono text-[11px] font-bold text-zinc-700">
-                      {item.code || '—'} · SL {fmtQty(item.qty)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] font-semibold text-zinc-600">
-                      {item.posted ? `Phiếu ${item.maPhieu} · ${item.kho}` : 'Chưa phát sinh phiếu kho'}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
           {notReadyModel || !readyModel ? (
             <div className="space-y-4">
               {/* Khung hình minh họa trạng thái thiếu dữ liệu */}
@@ -1428,52 +1379,77 @@ export function CatLeDemoModal({
               {/* Chi tiết từng nhóm sản phẩm */}
               <div className="space-y-1.5">
                 <p className="text-[11px] font-black uppercase tracking-wider text-zinc-600">
-                  Chi tiết quy cách & trọng lượng (di chuột vào thẻ hoặc hình để đối chiếu)
+                  Chi tiết quy cách & trọng lượng (di chuột vào dòng hoặc hình để đối chiếu)
                 </p>
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {readyModel.groups.map(group => {
-                    const isSource = group.kind === 'source';
-                    const active = hoveredKind === group.kind;
-                    const badgeClass = isSource
-                      ? 'border-blue-300 bg-blue-50 text-blue-900'
-                      : PIECE_STYLE[group.kind as DemoPieceKind].badgeBg;
-                    return (
-                      <div
-                        key={group.kind}
-                        onMouseEnter={() => setHoveredKind(group.kind)}
-                        onMouseLeave={() => setHoveredKind(null)}
-                        className={`rounded-xl border p-3 transition ${
-                          active
-                            ? 'border-zinc-900 bg-white ring-2 ring-zinc-900/15'
-                            : 'border-zinc-200 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${badgeClass}`}
+                <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+                  <table className="w-full min-w-[760px] text-left text-xs">
+                    <thead className="bg-zinc-50 text-[10px] font-black uppercase tracking-wide text-zinc-500">
+                      <tr>
+                        <th className="px-3 py-2">Phần</th>
+                        <th className="px-3 py-2">Mã SP</th>
+                        <th className="px-3 py-2">Tên sản xuất</th>
+                        <th className="px-3 py-2">Quy cách</th>
+                        <th className="px-3 py-2 text-right">SL</th>
+                        <th className="px-3 py-2 text-right">1 {readyModel.unit}</th>
+                        <th className="px-3 py-2 text-right">Tổng kg</th>
+                        <th className="px-3 py-2 text-right">Tổng m²</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {readyModel.groups.map(group => {
+                        const isSource = group.kind === 'source';
+                        const active = hoveredKind === group.kind;
+                        const badgeClass = isSource
+                          ? 'border-blue-300 bg-blue-50 text-blue-900'
+                          : PIECE_STYLE[group.kind as DemoPieceKind].badgeBg;
+                        return (
+                          <tr
+                            key={group.kind}
+                            onMouseEnter={() => setHoveredKind(group.kind)}
+                            onMouseLeave={() => setHoveredKind(null)}
+                            className={`border-t border-zinc-100 transition ${
+                              active ? 'bg-zinc-100' : 'hover:bg-zinc-50'
+                            }`}
                           >
-                            {group.label}
-                          </span>
-                          <span className="text-xs font-black text-zinc-900">
-                            {fmtQty(group.qty)} {group.unit} · {fmtQty(group.totalKg)} kg ·{' '}
-                            {fmtQty(group.totalM2)} m²
-                          </span>
-                        </div>
-                        <p className="mt-1.5 text-xs font-black text-zinc-800">{group.code || '—'}</p>
-                        <p className="mt-0.5 text-xs font-semibold text-zinc-600">
-                          {group.productionName || '—'}
-                        </p>
-                        <p className="mt-1 text-[11px] font-bold text-zinc-500">
-                          {group.specText} · 1 {group.unit}: {fmtQty(group.kgPerUnit)} kg ·{' '}
-                          {fmtQty(group.m2PerUnit)} m²
-                        </p>
-                      </div>
-                    );
-                  })}
+                            <td className="px-3 py-2">
+                              <span className={`inline-block whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${badgeClass}`}>
+                                {group.label}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 font-black text-zinc-800">{group.code || '—'}</td>
+                            <td className="px-3 py-2 font-semibold text-zinc-600">{group.productionName || '—'}</td>
+                            <td className="px-3 py-2 font-bold text-zinc-500">{group.specText || '—'}</td>
+                            <td className="px-3 py-2 text-right font-black text-zinc-900">
+                              {fmtQty(group.qty)} {group.unit}
+                            </td>
+                            <td className="px-3 py-2 text-right font-semibold text-zinc-700">
+                              {fmtQty(group.kgPerUnit)} kg · {fmtQty(group.m2PerUnit)} m²
+                            </td>
+                            <td className="px-3 py-2 text-right font-black text-zinc-900">{fmtQty(group.totalKg)} kg</td>
+                            <td className="px-3 py-2 text-right font-black text-zinc-900">{fmtQty(group.totalM2)} m²</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>
           )}
+          {slipContext ? (
+            <section className="rounded-xl border border-zinc-200 bg-white p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-black uppercase tracking-wider text-zinc-700">Dự kiến (mô phỏng từ lệnh) và thực tế (sổ kho)</p>
+                <span className="text-[11px] font-semibold text-zinc-500">{slipContext.ledger.dataMode === 'planned' ? 'Chưa ghi sổ kho — chỉ mô phỏng dự kiến' : slipContext.ledger.label}</span>
+              </div>
+              <div className="mt-2 overflow-x-auto rounded-lg border border-zinc-200">
+                <table className="w-full min-w-[700px] text-left text-xs">
+                  <thead className="bg-zinc-50 text-[10px] font-black uppercase text-zinc-500"><tr><th className="px-3 py-2">Hành động</th><th className="px-3 py-2">Mã sản phẩm</th><th className="px-3 py-2 text-right">Số lượng</th><th className="px-3 py-2">Trạng thái</th><th className="px-3 py-2">Phiếu / Kho</th></tr></thead>
+                  <tbody className="divide-y divide-zinc-100">{slipContext.ledger.items.map(item => <tr key={item.kind} className="text-zinc-700"><td className="px-3 py-2 font-bold">{item.label}</td><td className="px-3 py-2 font-mono font-semibold">{item.code || '—'}</td><td className="px-3 py-2 text-right font-bold tabular-nums">{fmtQty(item.qty)}</td><td className="px-3 py-2"><span className={`rounded px-1.5 py-0.5 text-[10px] font-black ${item.posted ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-900'}`}>{item.posted ? 'Thực tế' : 'Dự kiến'}</span></td><td className="px-3 py-2">{item.posted ? `Phiếu ${item.maPhieu} · ${item.kho}` : 'Chưa phát sinh phiếu kho'}</td></tr>)}</tbody>
+                </table>
+              </div>
+            </section>
+          ) : null}
         </div>
 
         {/* Footer */}

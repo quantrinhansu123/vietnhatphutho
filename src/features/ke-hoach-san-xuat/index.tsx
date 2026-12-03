@@ -47,13 +47,15 @@ import { buildControlBoardShiftSummary, type ControlBoardShiftSummaryRow } from 
 import { ProductionPlanPrintPreviewModal, splitProductNameAndNote } from './PrintPreviewModal';
 import { PtdmDetailModal } from './PtdmDetailModal';
 import { WorkAllocationView } from './WorkAllocationView';
+import SapXepLichLamViecPanel from '../sap-xep-lich-lam-viec';
+import type { WorkerAssignment } from './AssignWorkerModal';
+import type { MachineWorkEdit } from './EditMachineWorkModal';
 import { MaterialsView } from './MaterialsView';
 import { getNewWorkLineShift } from './workLineDefaults';
 import { sortMachineOptionsByCode } from './machineOptions';
 import { getAvailablePlanStaffIds, loadSavedPlanStaffAssignments, type StaffAssignmentLine } from './staffOptions';
 import { normalizeWorkTasks, workTasksForLine, workTaskSummary, validateWorkTasks, expandWorkTaskLines, type PlanWorkTask } from './workTasks';
 import { WorkPlanEditor } from './WorkPlanEditor';
-import { WorkTaskDetails } from './WorkTaskDetails';
 import { StaffAssignmentPrintSheet, type StaffAssignmentRow } from './StaffAssignmentPrintSheet';
 export { StaffAssignmentPrintSheet, type StaffAssignmentRow };
 import { ProductionPlanMatrixPrintSheet, type ProductionPlanMatrixLine } from './ProductionPlanMatrixPrintSheet';
@@ -1869,18 +1871,36 @@ function ProductionPlanPrintPreviewTableSheet({
 
 export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
   const { canCreate, canEdit, canDelete } = useTabAccess('production-plan-history');
-  const [filterDate, setFilterDate] = useState('');
+  const initialQuery = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return { validNgay: '', openSchedule: false, isLegacySchedulePath: false };
+    }
+    const params = new URLSearchParams(window.location.search);
+    const pathname = window.location.pathname.replace(/\/+$/, '');
+    const rawNgay = String(params.get('ngay') ?? '').trim().slice(0, 10);
+    const validNgay = /^\d{4}-\d{2}-\d{2}$/.test(rawNgay) ? rawNgay : '';
+    const tabParam = String(params.get('tab') ?? '').trim();
+    const isLegacySchedulePath = pathname === '/sap-xep-lich-lam-viec';
+    const openSchedule = isLegacySchedulePath || tabParam === 'lich-lam-viec' || tabParam === 'workers';
+    return { validNgay, openSchedule, isLegacySchedulePath };
+  }, []);
+
+  const [filterDate, setFilterDate] = useState(initialQuery.validNgay);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [plans, setPlans] = useState<ProductionPlanHistorySummary[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [selectedLines, setSelectedLines] = useState<ProductionPlanHistoryLine[]>([]);
-  const [historyViewTab, setHistoryViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'materials' | 'notes'>('orders');
+  const [historyViewTab, setHistoryViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'staffWork' | 'materials' | 'notes'>(
+    initialQuery.openSchedule ? 'workers' : 'orders'
+  );
+  const [scheduleReloadToken, setScheduleReloadToken] = useState(0);
   const [historyMachines, setHistoryMachines] = useState<MachineRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [openWorkEditor, setOpenWorkEditor] = useState(false);
   const [isLoadingCreate, setIsLoadingCreate] = useState(false);
   const [createOrders, setCreateOrders] = useState<ProductionOrderRow[]>([]);
   const [createMachines, setCreateMachines] = useState<MachineRow[]>([]);
@@ -1951,7 +1971,13 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
   };
 
   useEffect(() => {
-    void loadPlans();
+    if (initialQuery.isLegacySchedulePath && typeof window !== 'undefined') {
+      const nextUrl = `/ke-hoach-san-xuat?tab=lich-lam-viec${
+        initialQuery.validNgay ? `&ngay=${encodeURIComponent(initialQuery.validNgay)}` : ''
+      }`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+    void loadPlans(initialQuery.validNgay ? { ngay: initialQuery.validNgay } : undefined);
     let cancelled = false;
     fetch('/api/danh-sach-may')
       .then(async response => {
@@ -2068,7 +2094,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
     }
   };
 
-  const openEditPlan = async (plan: ProductionPlanHistorySummary) => {
+  const openEditPlan = async (plan: ProductionPlanHistorySummary, openWork = false) => {
     setIsLoadingCreate(true);
     setLoadError('');
     try {
@@ -2103,6 +2129,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
         danhSachPtdm: line.danhSachPtdm || []
       })));
       setEditingPlan({ ...plan, maSo: planMaSo, ngayLienLac: planNgayLienLac, dacTa: planDacTa } as any);
+      setOpenWorkEditor(openWork);
       setShowCreateModal(true);
     } catch (error: any) {
       setLoadError(error.message || 'Không thể mở form sửa kế hoạch.');
@@ -2341,26 +2368,31 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
           </div>
         </section>
 
-        <section className="overflow-hidden rounded-2xl border-2 border-zinc-900/10 bg-white shadow-sm">
+        <section className="min-w-0 overflow-hidden rounded-2xl border-2 border-zinc-900/10 bg-white shadow-sm">
           <div className="border-b border-zinc-200 bg-zinc-50 px-4 py-3">
             <h3 className="text-sm font-black text-zinc-950">Chi tiết kế hoạch</h3>
             {selectedPlan ? (
               <p className="mt-1 text-xs font-semibold text-zinc-600">
                 {selectedPlan.code} · {formatProductionPlanPrintDate(selectedPlan.planDate)} · {selectedLines.filter(line => line.nguon !== 'ke_hoach_cv').length} lệnh SX · {selectedLines.filter(line => line.nguon === 'ke_hoach_cv').length} CV
               </p>
+            ) : historyViewTab === 'workers' ? (
+              <p className="mt-1 text-xs font-semibold text-zinc-500">
+                Sắp xếp, chỉnh sửa và in lịch làm việc nhân sự theo ngày, ca và máy.
+              </p>
             ) : (
               <p className="mt-1 text-xs font-semibold text-zinc-500">Chọn một bản ghi bên trái để xem chi tiết.</p>
             )}
           </div>
-          {selectedPlan && <div className="border-b border-zinc-200 px-4 py-2">
+          <div className="border-b border-zinc-200 px-4 py-2">
             <div role="tablist" aria-label="Chi tiết kế hoạch" className="flex flex-wrap gap-2">
               {([
                 ['orders', '1. Lệnh SX'],
                 ['work', '2. Kế hoạch công việc'],
-                ['workers', '3. Công việc theo công nhân'],
+                ['workers', '3. Sắp xếp lịch làm việc'],
                 ['machines', '4. Công việc theo máy'],
-                ['materials', '5. Nguyên Vật liệu'],
-                ['notes', '6. Ghi chú']
+                ['staffWork', '5. Công việc theo công nhân'],
+                ['materials', '6. Nguyên Vật liệu'],
+                ['notes', '7. Ghi chú']
               ] as const).map(([value, label]) => (
                 <button
                   key={value}
@@ -2375,15 +2407,23 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                   }`}
                 >
                   {label}
-                  {value === 'notes' && selectedPlan.note?.trim() ? (
+                  {value === 'notes' && selectedPlan?.note?.trim() ? (
                     <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-400 align-middle" title="Có ghi chú" />
                   ) : null}
                 </button>
               ))}
             </div>
-          </div>}
+          </div>
 
-          {!selectedPlan ? (
+          {historyViewTab === 'workers' ? (
+            <div className="p-3">
+              <SapXepLichLamViecPanel
+                embedded
+                initialDate={selectedPlan?.planDate && selectedPlan.planDate !== '-' ? selectedPlan.planDate : (filterDate || undefined)}
+                reloadToken={scheduleReloadToken}
+              />
+            </div>
+          ) : !selectedPlan ? (
             <p className="px-4 py-10 text-center text-sm font-semibold text-zinc-500">Chưa chọn kế hoạch.</p>
           ) : isLoadingDetail ? (
             <p className="px-4 py-10 text-center text-sm font-semibold text-zinc-400">
@@ -2422,12 +2462,17 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
             <div className="p-3">
               <MaterialsView key={selectedPlanId} date={selectedPlan.planDate} lines={historyAllocationLines} shifts={[]} />
             </div>
-          ) : historyViewTab === 'workers' || historyViewTab === 'machines' ? (
+          ) : historyViewTab === 'machines' ? (
             <div className="p-3">
-              <WorkAllocationView key={`${selectedPlanId}-${historyViewTab}`} mode={historyViewTab} lines={historyAllocationLines} machines={historyMachines} staffMap={staffMap} shifts={historyShifts} />
+              <WorkAllocationView key={`${selectedPlanId}-machines`} mode="machines" lines={historyAllocationLines} machines={historyMachines} staffMap={staffMap} shifts={historyShifts} />
+            </div>
+          ) : historyViewTab === 'staffWork' ? (
+            <div className="p-3">
+              <WorkAllocationView key={`${selectedPlanId}-staffWork`} mode="workers" lines={historyAllocationLines} machines={historyMachines} staffMap={staffMap} shifts={historyShifts} />
             </div>
           ) : (
             <div className="overflow-x-auto">
+              {historyViewTab === 'work' && canEdit && selectedPlan && <div className="flex justify-end border-b border-zinc-200 bg-white px-3 py-2"><button type="button" onClick={() => void openEditPlan(selectedPlan, true)} disabled={isLoadingCreate} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-bold text-white disabled:opacity-50"><Plus className="h-4 w-4" />Thêm mới</button></div>}
               <table className="min-w-[920px] w-full text-left text-sm">
                 <thead className="bg-zinc-950 text-[10px] uppercase tracking-wider text-white">
                   <tr>
@@ -2435,17 +2480,29 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                     <th className="px-3 py-2 font-black">{historyViewTab === 'work' ? 'Tên công việc' : 'Lệnh sản xuất'}</th>
                     <th className="px-3 py-2 font-black">Máy</th>
                     <th className="px-3 py-2 font-black">Ca</th>
+                    {historyViewTab === 'work' && <><th className="px-3 py-2 font-black">Từ giờ</th><th className="px-3 py-2 font-black">Đến giờ</th></>}
                     <th className="px-3 py-2 font-black">Nhân sự</th>
                     <th className="px-3 py-2 font-black min-w-[200px] max-w-[360px]">Ghi chú</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {historyTabLines.map(line => (
+                  {historyTabLines.flatMap(line => historyViewTab === 'work' ? workTasksForLine(line).map((task, taskIndex) => (
+                    <tr key={`${line.id}-${task.id}`}>
+                      <td className="px-3 py-2 font-black text-emerald-700">{line.priority}{workTasksForLine(line).length > 1 ? `.${taskIndex + 1}` : ''}</td>
+                      <td className="px-3 py-2 font-bold text-zinc-900">{task.description || 'Chưa nhập công việc'}</td>
+                      <td className="px-3 py-2 text-zinc-700">{line.machine !== '-' ? line.machine : line.position}</td>
+                      <td className="px-3 py-2 text-zinc-700">{line.shift}</td>
+                      <td className="px-3 py-2 whitespace-nowrap text-zinc-700">{task.startTime || '—'}</td>
+                      <td className="px-3 py-2 whitespace-nowrap text-zinc-700">{task.endTime || '—'}</td>
+                      <td className="px-3 py-2 text-zinc-700">{task.staff.split(',').map(value => value.trim()).filter(Boolean).map(value => staffMap.get(value) || value).join(', ') || 'Chưa phân công'}</td>
+                      <td className="px-3 py-2 align-top text-zinc-600 min-w-[200px] max-w-[360px]"><ProductionPlanNoteCell note={task.note} /></td>
+                    </tr>
+                  )) : [(
                     <tr key={line.id}>
                       <td className="px-3 py-2 font-black text-emerald-700">{line.priority}</td>
                       <td className="px-3 py-2">
                         <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${line.nguon === 'ke_hoach_cv' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>{line.nguon === 'ke_hoach_cv' ? 'Kế hoạch CV' : 'Lệnh SX'}</span>
-                        {line.nguon === 'ke_hoach_cv' ? <WorkTaskDetails line={line} staffMap={staffMap} /> : <p className="mt-1 font-mono font-bold text-zinc-900">{line.orderCode}</p>}
+                        <p className="mt-1 font-mono font-bold text-zinc-900">{line.orderCode}</p>
                         {line.nguon !== 'ke_hoach_cv' && line.orderRef !== '-' ? (
                           <p className="text-xs font-semibold text-zinc-500">{line.orderRef}</p>
                         ) : null}
@@ -2457,10 +2514,10 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                         <ProductionPlanNoteCell note={line.note} />
                       </td>
                     </tr>
-                  ))}
+                  )])}
                   {historyTabLines.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="px-3 py-8 text-center font-semibold text-zinc-500">
+                      <td colSpan={historyViewTab === 'work' ? 8 : 6} className="px-3 py-8 text-center font-semibold text-zinc-500">
                         {historyViewTab === 'work' ? 'Kế hoạch này chưa có công việc CV.' : 'Kế hoạch này chưa có lệnh SX.'}
                       </td>
                     </tr>
@@ -2474,11 +2531,20 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
       </div>
       <ProductionPlanModal
         open={showCreateModal}
-        onClose={() => { setShowCreateModal(false); setEditingPlan(null); setEditLines([]); }}
-        onSaved={async result => {
+        initialWorkTab={openWorkEditor}
+        onClose={() => {
           setShowCreateModal(false);
+          setOpenWorkEditor(false);
           setEditingPlan(null);
           setEditLines([]);
+          setScheduleReloadToken(prev => prev + 1);
+        }}
+        onSaved={async result => {
+          setShowCreateModal(false);
+          setOpenWorkEditor(false);
+          setEditingPlan(null);
+          setEditLines([]);
+          setScheduleReloadToken(prev => prev + 1);
           const savedDate = String(result?.planDate || '').trim();
           if (savedDate) {
             setFilterDate(savedDate);
@@ -2538,6 +2604,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
 
 export function ProductionPlanModal({
   open,
+  initialWorkTab = false,
   onClose,
   onSaved,
   onOpenWarehouseSlip,
@@ -2559,6 +2626,7 @@ export function ProductionPlanModal({
   setPreviewPlanId
 }: {
   open: boolean;
+  initialWorkTab?: boolean;
   onClose: () => void;
   onSaved: (result?: { planId?: string; planDate?: string; planCode?: string }) => void | Promise<void>;
   onOpenWarehouseSlip: () => void;
@@ -2605,7 +2673,7 @@ export function ProductionPlanModal({
   const [accountingInventoryMaterials, setAccountingInventoryMaterials] = useState<MaterialRow[]>([]);
   const [showQrPrintModal, setShowQrPrintModal] = useState(false);
   const [planDate, setPlanDate] = useState(todayDateInputValue());
-  const [planViewTab, setPlanViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'materials' | 'notes'>('orders');
+  const [planViewTab, setPlanViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'staffWork' | 'materials' | 'notes'>('orders');
   const [savedWorkNames, setSavedWorkNames] = useState<string[]>([]);
   const [savedStaffAssignments, setSavedStaffAssignments] = useState<{ date: string; lines: StaffAssignmentLine[] }>({ date: '', lines: [] });
   const [staffAssignmentLoadError, setStaffAssignmentLoadError] = useState('');
@@ -2729,8 +2797,20 @@ export function ProductionPlanModal({
         .map(line => (line.shift || '').trim())
         .filter(shift => shift && shift !== '-')
     ));
-    setPlanLines(initialLinesSnapshot);
-    setSelectedLineIds(new Set(initialIds));
+    if (initialWorkTab && isUpdateFlow) {
+      const id = `cv-${crypto.randomUUID()}`;
+      const newLine: ProductionPlanLine = {
+        id, nguon: 'ke_hoach_cv', congViec: '', workTasks: [{ id: crypto.randomUUID(), staff: '', description: '', startTime: '', endTime: '', note: '' }],
+        code: '', name: '', productCode: '', productName: '', quantity: '', unit: '', products: [],
+        status: '', orderRef: '', position: '', staff: '', shift: getNewWorkLineShift(initialShifts),
+        priority: initialLinesSnapshot.length + 1, note: '', danhSachPtdm: []
+      };
+      setPlanLines([...initialLinesSnapshot, newLine]);
+      setSelectedLineIds(new Set([...initialIds, id]));
+    } else {
+      setPlanLines(initialLinesSnapshot);
+      setSelectedLineIds(new Set(initialIds));
+    }
     setFormError('');
     setDragIndex(null);
     setPendingPrint(false);
@@ -2747,7 +2827,7 @@ export function ProductionPlanModal({
     setAccountingInventoryMaterials([]);
     setShowQrPrintModal(false);
     setPlanDate(initialDate);
-    setPlanViewTab('orders');
+    setPlanViewTab(initialWorkTab ? 'work' : 'orders');
     setPlanHeaderNote(initialHeaderNote);
     setPlanMaSo(initialMaSo || '');
     maSoEditedRef.current = false;
@@ -3498,6 +3578,78 @@ export function ProductionPlanModal({
     onOpenWarehouseSlip();
   };
 
+  /** Phân công công nhân ngay tại tab "Công nhân": thêm vào việc có sẵn hoặc tạo kế hoạch CV mới. */
+  const assignWorkerToPlan = (assignment: WorkerAssignment) => {
+    const aliases = assignment.aliases?.length ? assignment.aliases : [assignment.workerRef];
+    const same = (item: string) => aliases.some(alias => alias.toLocaleLowerCase('vi') === item.toLocaleLowerCase('vi'));
+    const split = (staff: string) => staff.split(/[,;|\n]+/).map(item => item.trim()).filter(item => item && item !== '-' && item !== 'Chưa phân công');
+    const addRef = (staff: string) => {
+      const parts = split(staff);
+      return (parts.some(same) ? parts : [...parts, assignment.workerRef]).join(', ');
+    };
+    const removeRef = (staff: string) => split(staff).filter(item => !same(item)).join(', ');
+    const applyStaff = (line: ProductionPlanLine, ref: { lineId: string; taskId?: string }, change: (staff: string) => string): ProductionPlanLine => {
+      if (line.id !== ref.lineId) return line;
+      if (line.nguon !== 'ke_hoach_cv') return { ...line, staff: change(line.staff) };
+      const tasks = workTasksForLine(line).map(task => (task.id === ref.taskId ? { ...task, staff: change(task.staff) } : task));
+      return { ...line, workTasks: tasks, staff: workTaskSummary(tasks).staff };
+    };
+    const { target, from } = assignment;
+    const newId = target.kind === 'new' ? `cv-${crypto.randomUUID()}` : '';
+    const newTaskId = target.kind === 'new' ? crypto.randomUUID() : '';
+    setPlanLines(current => {
+      // Điều chuyển: gỡ khỏi việc cũ trước, rồi giao sang việc mới.
+      const base = from ? current.map(line => applyStaff(line, from, removeRef)) : current;
+      if (target.kind === 'new') {
+        return [...base, {
+          id: newId, nguon: 'ke_hoach_cv', congViec: '', workTasks: [{
+            id: newTaskId, staff: assignment.workerRef, description: target.description,
+            startTime: target.startTime, endTime: target.endTime, note: ''
+          }], code: '', name: '',
+          productCode: '', productName: '', quantity: '', unit: '', products: [],
+          status: '', orderRef: '', position: target.position, staff: assignment.workerRef, shift: assignment.shift,
+          priority: current.length + 1, note: '', danhSachPtdm: []
+        }];
+      }
+      return base.map(line => applyStaff(line, target, addRef));
+    });
+    if (newId) setSelectedLineIds(current => new Set([...current, newId]));
+  };
+
+  /** Sửa ngay tại tab "Công việc theo máy": đổi nhân sự, sửa CV (tên/giờ) hoặc thêm CV mới cho máy + ca. */
+  const editMachineWork = (edits: MachineWorkEdit[]) => {
+    const newIds = edits.filter(edit => edit.kind === 'add').map(() => ({ id: `cv-${crypto.randomUUID()}`, taskId: crypto.randomUUID() }));
+    setPlanLines(current => {
+      let next = current;
+      let addIndex = 0;
+      for (const edit of edits) {
+        if (edit.kind === 'update') {
+          next = next.map(line => {
+            if (line.id !== edit.lineId) return line;
+            if (line.nguon !== 'ke_hoach_cv') return { ...line, staff: edit.staff };
+            const tasks = workTasksForLine(line).map(task => (task.id === edit.taskId
+              ? { ...task, staff: edit.staff, description: edit.description, startTime: edit.startTime, endTime: edit.endTime }
+              : task));
+            return { ...line, workTasks: tasks, staff: workTaskSummary(tasks).staff };
+          });
+        } else {
+          const ids = newIds[addIndex++];
+          next = [...next, {
+            id: ids.id, nguon: 'ke_hoach_cv', congViec: '', workTasks: [{
+              id: ids.taskId, staff: edit.staff, description: edit.description,
+              startTime: edit.startTime, endTime: edit.endTime, note: ''
+            }], code: '', name: '',
+            productCode: '', productName: '', quantity: '', unit: '', products: [],
+            status: '', orderRef: '', position: edit.machineId, staff: edit.staff, shift: edit.shift,
+            priority: next.length + 1, note: '', danhSachPtdm: []
+          }];
+        }
+      }
+      return next;
+    });
+    if (newIds.length) setSelectedLineIds(current => new Set([...current, ...newIds.map(item => item.id)]));
+  };
+
   const updateLineNote = (lineId: string, note: string) => {
     setPlanLines(prev => prev.map(line => (line.id === lineId ? { ...line, note } : line)));
   };
@@ -3830,7 +3982,7 @@ export function ProductionPlanModal({
 
             {!printOnly && <section className="mb-4 rounded-xl border border-zinc-200 bg-white p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Lọc theo ca — áp dụng cho cả 4 tab bên dưới</p>
+                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Lọc theo ca — áp dụng cho các tab Lệnh SX, Kế hoạch CV, Công việc theo máy, Công việc theo công nhân và NVL</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -3882,10 +4034,11 @@ export function ProductionPlanModal({
                 {([
                   ['orders', '1. Lệnh SX'],
                   ['work', '2. Kế hoạch công việc'],
-                  ['workers', '3. Công việc theo công nhân'],
+                  ['workers', '3. Sắp xếp lịch làm việc'],
                   ['machines', '4. Công việc theo máy'],
-                  ['materials', '5. Nguyên Vật liệu'],
-                  ['notes', '6. Ghi chú']
+                  ['staffWork', '5. Công việc theo công nhân'],
+                  ['materials', '6. Nguyên Vật liệu'],
+                  ['notes', '7. Ghi chú']
                 ] as const).map(([value, label]) => (
                   <button
                     key={value}
@@ -3926,8 +4079,16 @@ export function ProductionPlanModal({
             {!printOnly && isLoadingStaffAssignments && <p className="mb-3 text-xs text-zinc-500">Đang đối chiếu nhân sự trong kế hoạch đã lưu theo ngày, ca và máy…</p>}
             {!printOnly && staffAssignmentLoadError && <p role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{staffAssignmentLoadError} Hiện chỉ đối chiếu các dòng trong kế hoạch đang mở.</p>}
 
-            {!printOnly && (planViewTab === 'workers' || planViewTab === 'machines') && (
-              <WorkAllocationView key={planViewTab} mode={planViewTab} lines={displayLines.filter(line => selectedLineIds.has(line.id))} machines={machines} staffMap={staffMap || new Map()} shifts={selectedRelatedShifts.length ? selectedRelatedShifts : [...new Set([...STANDARD_SHIFTS, ...planShiftOptions])]} />
+            {!printOnly && planViewTab === 'workers' && (
+              <SapXepLichLamViecPanel embedded initialDate={planDate} />
+            )}
+
+            {!printOnly && planViewTab === 'machines' && (
+              <WorkAllocationView key="machines" mode="machines" lines={displayLines.filter(line => selectedLineIds.has(line.id))} machines={machines} staffMap={staffMap || new Map()} shifts={selectedRelatedShifts.length ? selectedRelatedShifts : [...new Set([...STANDARD_SHIFTS, ...planShiftOptions])]} onEditMachineWork={editMachineWork} />
+            )}
+
+            {!printOnly && planViewTab === 'staffWork' && (
+              <WorkAllocationView key="staffWork" mode="workers" lines={displayLines.filter(line => selectedLineIds.has(line.id))} machines={machines} staffMap={staffMap || new Map()} shifts={selectedRelatedShifts.length ? selectedRelatedShifts : [...new Set([...STANDARD_SHIFTS, ...planShiftOptions])]} onAssignWorker={assignWorkerToPlan} />
             )}
 
             {!printOnly && planViewTab === 'materials' && (
