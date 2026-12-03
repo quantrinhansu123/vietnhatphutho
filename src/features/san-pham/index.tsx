@@ -451,6 +451,13 @@ export function parseProductSpecNumber(value: string) {
   return Number.isFinite(num) ? num : null;
 }
 
+function formatProductScreenNumber(value: unknown) {
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue)
+    ? numericValue.toLocaleString('en-US', { useGrouping: true, maximumFractionDigits: 4 })
+    : String(value ?? '');
+}
+
 export function formatProductSpecDisplay(value: string) {
   const num = parseProductSpecNumber(value);
   if (num === null) return '-';
@@ -5714,10 +5721,10 @@ function ProductsPanelContent({
                             </div>
                           ) : null}
                         </td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.openingStock}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.outbound}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.inbound}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.stock}</td>
+                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{formatProductScreenNumber(row.openingStock)}</td>
+                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{formatProductScreenNumber(row.outbound)}</td>
+                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{formatProductScreenNumber(row.inbound)}</td>
+                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{formatProductScreenNumber(row.stock)}</td>
                         <td rowSpan={rowSpan} className="px-4 py-3.5 align-middle font-bold text-zinc-700">
                           {displayProductionName}
                         </td>
@@ -5745,8 +5752,8 @@ function ProductsPanelContent({
                           <td key={index} rowSpan={rowSpan} className="whitespace-nowrap px-3 py-3.5 text-center align-middle font-mono text-xs font-semibold text-zinc-700">
                             {value == null || String(value).trim() === ''
                               ? '—'
-                              : (index === 5 || index === 6 || index === 7) && Number.isFinite(Number(value))
-                                ? Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 4 })
+                              : Number.isFinite(Number(value))
+                                ? formatProductScreenNumber(value)
                                 : String(value)}
                           </td>
                         ))}

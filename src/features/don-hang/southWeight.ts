@@ -1,20 +1,11 @@
 import { formatNumber, parseLocalizedNumber, parsePercentInput } from '../../utils';
 import { truncateTo4Decimals } from '../../utils/weightTruncate';
-import { classifyProductPxGroup, doLiDmWeightScale, extractDoLiDmLi, extractDoLiDmNumber, hasZemInName, parseProductionNameParts } from '../../utils/productProductionName';
+import { classifyProductPxGroup, doLiDmWeightScale, extractDoLiDmLiNumber, hasZemInName, parseProductionNameParts } from '../../utils/productProductionName';
 
 /** Số cho ô Độ li ĐM. `(đm n kg)` không điền vào ô này. */
 export function orderDoLiDmLiNumber(...values: Array<string | null | undefined>): string {
   for (const value of values) {
-    const text = String(value || '').trim();
-    if (!text) continue;
-    const li = extractDoLiDmLi(text);
-    if (li) {
-      const number = extractDoLiDmNumber(li);
-      if (number) return number;
-      continue;
-    }
-    if (/\bkg\b/iu.test(text)) continue;
-    const number = extractDoLiDmNumber(text);
+    const number = extractDoLiDmLiNumber(value);
     if (number) return number;
   }
   return '';
@@ -106,7 +97,7 @@ export function temMayReplaceDoLi(group?: string | null): boolean {
   return classifyProductPxGroup(group || '') === 'dac';
 }
 
-/** Sóng và Rỗng miền nam: không chọn tem độ li (ô tem khóa, tem không lưu). Màu tem và 2 Đầu vẫn dùng. */
+/** Sóng và Rỗng không dùng tem trên đơn hàng. */
 export function temLiLockedForGroup(group?: string | null): boolean {
   const px = classifyProductPxGroup(group || '');
   return px === 'song' || px === 'rong';

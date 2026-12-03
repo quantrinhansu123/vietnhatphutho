@@ -7,6 +7,7 @@ import { truncateTo4Decimals } from '../../utils/weightTruncate';
 import {
   classifyProductPxGroup,
   extractDinhMucKg,
+  extractDoLiDmLiNumber,
   extractDoLiDmNumber,
   extractTcmb,
   normalizeDecimalToken,
@@ -649,7 +650,7 @@ export function normalizeOrderProducts(data: unknown): OrderProductOption[] {
 
         doDaiM: product.doDaiM || '',
         doDayM: product.doDayM || '',
-        doLiDm: /\bkg\b/iu.test(product.doLiDm || '') ? '' : (product.doLiDm || ''),
+        doLiDm: extractDoLiDmLiNumber(product.doLiDm) ? product.doLiDm : '',
         doLi: product.doLi || '',
         dinhMucKg: product.dinhMucKg || '',
         mang: product.mang || '',
@@ -676,7 +677,7 @@ export function findOrderProductById(products: OrderProductOption[], id: string)
 export function doLiTokenNumber(value: string | null | undefined): string {
   const text = String(value ?? '').trim();
   if (!text || /\bkg\b/iu.test(text)) return '';
-  const fromDm = extractDoLiDmNumber(text);
+  const fromDm = extractDoLiDmLiNumber(text);
   const bareMatch = text.match(/^([\d.,]+)\s*l?i?\s*$/iu);
   const raw = fromDm || (bareMatch ? normalizeDecimalToken(bareMatch[1]) : '');
   if (!raw) return '';
@@ -712,7 +713,7 @@ export function orderDacDoLiRealNumber(input: {
   }
   const amis = parseAmisSpecs(String(input.maAmis || ''));
   if (amis.doLi) return amis.doLi.replace(/li$/iu, '');
-  return extractDoLiDmNumber(input.savedDoLiDm || '');
+  return doLiTokenNumber(input.savedDoLiDm);
 }
 
 export function findOrderProductByCode(products: OrderProductOption[], code: string) {

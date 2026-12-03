@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import {classifyProductPxGroup} from '../../src/utils/productProductionName';
 
 const server=readFileSync('server.ts','utf8');
 const start=server.indexOf('function resolveStoredOrderProductionName(');
 const end=server.indexOf('const PRODUCTION_ORDER_TYPE_SERVER',start);
-const context=vm.createContext({});
+const context=vm.createContext({classifyProductPxGroup});
 vm.runInContext(ts.transpileModule(server.slice(start,end),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
 const selected='NHỰA SÓNG TRẮNG- Sóng phẳng - (đm 6.5kg/6m)-20M-NP';
 
