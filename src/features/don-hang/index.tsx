@@ -244,6 +244,11 @@ const orderProductRow1GridClass =
 /** Đơn cắt lẻ: thêm ô khách hàng cùng hàng, sau Ghi chú và trước nút xóa. */
 const retailCutProductRow1GridClass =
   'grid-cols-[9.5rem_minmax(9rem,1fr)_minmax(12rem,1.3fr)_6.5rem_minmax(9rem,1fr)_minmax(12rem,1.3fr)_5.5rem]';
+/** Form tạo mới ẩn tên bán hàng, dữ liệu productName vẫn được lấy và lưu theo sản phẩm. */
+const createOrderProductRow1GridClass =
+  'grid-cols-[9.5rem_minmax(16rem,2fr)_6.5rem_minmax(14rem,1.6fr)_5.5rem]';
+const createRetailCutProductRow1GridClass =
+  'grid-cols-[9.5rem_minmax(12rem,1.4fr)_6.5rem_minmax(10rem,1.1fr)_minmax(12rem,1.3fr)_5.5rem]';
 /** Dòng qty đơn thường: indent | SL lệnh SX | ĐVT | SL | TL 1 SP | KG | M2 | M dài */
 const orderProductRow2GridClass =
   'grid-cols-[9.5rem_7.5rem_5.5rem_6.5rem_minmax(8rem,1fr)_7rem_5.5rem_5.5rem]';
@@ -2900,7 +2905,7 @@ export function OrdersPanel({
     () => filterOrderProductsByRegion(productOptions, formRegion),
     [productOptions, formRegion]
   );
-  const productGridClass = isFormSouthOrder
+  const productGridClass = formMode === 'add' ? createOrderProductRow1GridClass : isFormSouthOrder
     ? orderMienNamProductGridClass
     : isFormCutLikeOrder
     ? orderSouthProductGridClass
@@ -3303,7 +3308,9 @@ export function OrdersPanel({
                       return renderProductLineShell(
                         line,
                         index,
-                        isRetailCutOrderType(orderForm.orderType) ? retailCutProductRow1GridClass : orderProductRow1GridClass,
+                        isRetailCutOrderType(orderForm.orderType)
+                          ? formMode === 'add' ? createRetailCutProductRow1GridClass : retailCutProductRow1GridClass
+                          : formMode === 'add' ? createOrderProductRow1GridClass : orderProductRow1GridClass,
                         <>
                           <OrderLineField label="Mã AMIS" required>
                             <SearchableSelect
@@ -3324,14 +3331,14 @@ export function OrdersPanel({
                               resolveSelectedItem={resolveOrderAmisSelectedItem}
                             />
                           </OrderLineField>
-                          <OrderLineField label="Tên sản phẩm">
+                          {formMode !== 'add' && <OrderLineField label="Tên sản phẩm">
                             <input
                               value={line.productName}
                               onChange={event => updateProductLine(line.key, { productName: event.target.value })}
                               readOnly={Boolean(matchedLineProduct)}
                               className={`${orderFieldClass} ${matchedLineProduct ? 'bg-zinc-50 text-zinc-800' : 'bg-white'}`}
                             />
-                          </OrderLineField>
+                          </OrderLineField>}
                           <OrderLineField label="Màng">
                             <input
                               type="text"
@@ -3711,7 +3718,7 @@ export function OrdersPanel({
                           resolveSelectedItem={resolveOrderAmisSelectedItem}
                         />
                       </OrderLineField>
-                      <OrderLineField label="Tên sản phẩm">
+                      {formMode !== 'add' && <OrderLineField label="Tên sản phẩm">
                         <input
                           value={line.productName}
                           readOnly={Boolean(matchedLineProduct)}
@@ -3719,7 +3726,7 @@ export function OrdersPanel({
                           className={`${orderFieldClass} ${matchedLineProduct ? 'bg-zinc-50 text-zinc-800' : 'bg-white'}`}
                           placeholder={matchedLineProduct ? '' : 'Tự động theo mã SP'}
                         />
-                      </OrderLineField>
+                      </OrderLineField>}
                       <OrderLineField label="Màng">
                         <input
                           type="text"

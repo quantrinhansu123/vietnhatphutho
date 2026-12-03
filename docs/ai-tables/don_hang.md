@@ -28,6 +28,8 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 ## Frontend
 
+- **Form tạo đơn:** ẩn ô Tên sản phẩm ở mọi loại đơn; vẫn lấy `productName` từ sản phẩm đã chọn và lưu `ten_sp` trong JSON như trước. Tên sản xuất vẫn hiển thị. Form sửa giữ ô Tên sản phẩm.
+
 ### Khách hàng theo dòng của đơn cắt lẻ
 
 - `Đơn cắt lẻ miền Bắc`, `Đơn cắt lẻ miền Nam` và nhãn cũ `Đơn cắt lẻ`: form ẩn ô khách chung, mỗi dòng sản phẩm có Select2 khách hàng bắt buộc trên hàng đầu, ngay sau Ghi chú. Thêm dòng để trống; nhân bản sao chép khách cùng dòng rồi cho sửa riêng; đổi sản phẩm/khổ/li/dài không xóa khách đã chọn.
