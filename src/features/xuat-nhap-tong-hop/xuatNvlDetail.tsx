@@ -651,12 +651,6 @@ export function XuatNvlDetail({
                     patchAt(index, {
                       srcLoai: sourceKind,
                       srcId: value,
-                      materialId: '',
-                      maHang: '',
-                      tenHang: '',
-                      tenSanXuat: '',
-                      donVi: '',
-                      auxiliaryGroup: '',
                       tonDau: null,
                       tonDauDirty: false,
                       ...clearLotFields(),
