@@ -333,7 +333,7 @@ export const DEFAULT_ELEMENT_NOTES: ElementAnnotation[] = [
     kind: 'element',
     target: 'detail-schedule',
     title: 'Lịch làm việc nhân sự (chỉ đọc)',
-    note: 'Dữ liệu nhân sự đọc từ `/api/phan-cong-nhan-su` (xếp tại tab Sắp xếp lịch làm việc theo Ngày · Ca · Máy), không sửa trực tiếp ở đây.'
+    note: 'Dữ liệu nhân sự đọc từ `/api/phan-cong-nhan-su` (xếp tại tab **Sắp xếp lịch làm việc** trong `/ke-hoach-san-xuat` theo Ngày · Ca · Máy, hoặc tự đồng bộ khi lưu Kế hoạch SX), không sửa trực tiếp ở đây.'
   },
   {
     id: 'el-detail-order-notes',

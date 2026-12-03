@@ -4,7 +4,9 @@ import type { MachineRow } from '../danh-sach-may';
 import { findMachineByRef } from '../danh-sach-may';
 import { shiftNamesMatch } from '../../utils/shiftSettings';
 import { splitWorkerAllocationRows, splitMachineAllocationRows } from './workAllocationGroups';
-import { expandWorkTaskLines } from './workTasks';
+import { expandWorkTaskLines, workTasksForLine } from './workTasks';
+import { AssignWorkerModal, type AssignTargetOption, type WorkerAssignment } from './AssignWorkerModal';
+import { EditMachineWorkModal, type MachineJob, type MachineWorkEdit } from './EditMachineWorkModal';
 import { formatNumber } from '../../utils';
 import { ProductionPlanNoteCell } from './planNoteHelpers';
 import { X, Clock, Layers, Wrench, Package, Cpu } from 'lucide-react';
@@ -15,6 +17,10 @@ type Props = {
   machines: MachineRow[];
   staffMap: Map<string, string>;
   shifts: string[];
+  /** Có truyền thì bảng công nhân hiện nút "Phân công" ngay trên từng dòng. */
+  onAssignWorker?: (assignment: WorkerAssignment) => void;
+  /** Có truyền thì bảng máy hiện nút "Sửa" (đổi nhân sự / công việc CV / thêm CV) trên từng dòng. */
+  onEditMachineWork?: (edits: MachineWorkEdit[]) => void;
 };
 
 const tokens = (value: string) => value.split(/[,;|\n]+/).map(item => item.trim()).filter(item => item && item !== '-' && item !== 'Chưa phân công');
@@ -22,9 +28,11 @@ const content = (line: ProductionPlanLine) => line.nguon === 'ke_hoach_cv' ? lin
 const cell = 'border-b border-zinc-200 px-3 py-2 text-left align-top';
 
 /** Trạng thái là phân công trong kế hoạch đang chọn, không phải trạng thái máy thời gian thực. */
-export function WorkAllocationView({ mode, lines: parentLines, machines, staffMap, shifts }: Props) {
+export function WorkAllocationView({ mode, lines: parentLines, machines, staffMap, shifts, onAssignWorker, onEditMachineWork }: Props) {
   const lines = expandWorkTaskLines(parentLines);
   const [machineDetail, setMachineDetail] = useState('');
+  const [editingMachine, setEditingMachine] = useState<{ id: string; name: string; shift: string } | null>(null);
+  const [assigning, setAssigning] = useState<{ id: string; name: string; shift: string; transfer?: boolean } | null>(null);
   const [workerTab, setWorkerTab] = useState<'assigned' | 'unassigned'>('assigned');
   const [machineTab, setMachineTab] = useState<'active' | 'paused'>('active');
   const buckets = shifts.length ? shifts : [''];
@@ -68,30 +76,85 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
         ? machineKey(line.position) === id
         : tokens(line.staff).some(ref => ref === id || ref.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'))))
     })));
+  const buildAssignOptions = (shift: string, workerId: string, workerName: string): AssignTargetOption[] => {
+    const isWorker = (ref: string) => ref === workerId || ref.toLocaleLowerCase('vi') === workerName.toLocaleLowerCase('vi');
+    const owners = (staff: string) => tokens(staff).map(ref => staffMap.get(ref) || ref).join(', ');
+    return parentLines.filter(line => matchesShift(line, shift)).flatMap(line => {
+      const machine = line.position ? ` · ${machineNames.get(machineKey(line.position)) || line.position}` : '';
+      if (line.nguon !== 'ke_hoach_cv') {
+        return [{ value: line.id, lineId: line.id, label: `Lệnh SX: ${line.code}${machine}`, owner: owners(line.staff), hasWorker: tokens(line.staff).some(isWorker) }];
+      }
+      return workTasksForLine(line).map(task => ({
+        value: `${line.id}::${task.id}`, lineId: line.id, taskId: task.id,
+        label: `CV: ${task.description.trim() || 'Chưa nhập công việc'}${machine}`,
+        owner: owners(task.staff), hasWorker: tokens(task.staff).some(isWorker)
+      }));
+    });
+  };
+  const buildMachineJobs = (machineId: string, shift: string): MachineJob[] =>
+    parentLines.filter(line => matchesShift(line, shift) && machineKey(line.position) === machineId).flatMap((line): MachineJob[] => {
+      if (line.nguon !== 'ke_hoach_cv') {
+        return [{ key: line.id, lineId: line.id, kind: 'lenh_sx' as const, title: line.code, staff: tokens(line.staff), description: '', startTime: '', endTime: '' }];
+      }
+      return workTasksForLine(line).map(task => ({
+        key: `${line.id}::${task.id}`, lineId: line.id, taskId: task.id, kind: 'cv' as const,
+        title: task.description.trim() || 'Chưa nhập công việc', staff: tokens(task.staff),
+        description: task.description.trim(), startTime: task.startTime, endTime: task.endTime
+      }));
+    });
   const workerGroups = splitWorkerAllocationRows(allocationRows);
   const machineGroups = splitMachineAllocationRows(allocationRows);
+  const canAssign = mode === 'workers' && Boolean(onAssignWorker);
+  const canEditMachine = mode === 'machines' && Boolean(onEditMachineWork);
+  const hasActions = canAssign || canEditMachine;
   const renderAllocationTable = (rows: typeof allocationRows, emptyText: string) => (
     <div className="overflow-auto rounded-xl border border-zinc-200">
       <table className={`w-full text-sm ${mode === 'workers' ? 'min-w-[420px]' : 'min-w-[700px]'}`}>
         <thead className="bg-zinc-100"><tr>
           <th className={cell}>{mode === 'workers' ? 'Công nhân / nhân sự' : 'Máy / khu vực'}</th>
           <th className={cell}>Ca</th><th className={cell}>Phân công</th>
+          {mode === 'machines' && <th className={cell}>Nhân sự</th>}
           <th className={cell}>{mode === 'workers' ? 'Làm gì · tại máy nào' : 'Đang làm gì · ai phụ trách'}</th>
+          {hasActions && <th className={`${cell} w-px whitespace-nowrap`}>Thao tác</th>}
         </tr></thead>
         <tbody>{rows.map(({ id, name, shift, assigned }) => (
           <tr key={`${id}-${shift}`} className={assigned.length ? 'bg-white' : 'bg-amber-50/50'}>
             <td className={`${cell} font-bold`}>{mode === 'machines' ? <button type="button" onClick={() => setMachineDetail(id)} className="text-sky-700 underline underline-offset-2">{name}</button> : name}</td>
             <td className={cell}>{shift || 'Tất cả ca'}</td>
             <td className={cell}><span className={`rounded px-2 py-1 text-xs font-bold ${assigned.length ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{assigned.length ? `${assigned.length} việc` : 'Trống'}</span></td>
+            {mode === 'machines' && <td className={cell}>{(() => {
+              const names = [...new Set(assigned.flatMap(line => tokens(line.staff)).map(ref => staffMap.get(ref) || ref))];
+              return names.length
+                ? <div className="flex flex-col gap-1">{names.map(person => <span key={person} className="font-semibold text-zinc-800">{person}</span>)}</div>
+                : <span className="text-xs text-zinc-400">{assigned.length ? 'Chưa có người' : '—'}</span>;
+            })()}</td>}
             <td className={cell}>{assigned.length ? assigned.map(line => <div key={line.id} className="mb-2 last:mb-0">
               <strong>{line.nguon === 'ke_hoach_cv' ? 'CV: ' : 'Lệnh SX: '}{content(line)}</strong>
               {line.workTime && <div className="text-xs text-zinc-700">Giờ: {line.workTime}</div>}
               <div className="text-xs text-zinc-600">{mode === 'workers' ? `Máy/khu vực: ${line.position || 'Chưa gán'}` : `Phụ trách: ${staffName(line.staff)}`}{!shift && line.shift ? ` · ${line.shift}` : ''}</div>
               {line.note && <div className="mt-1 text-xs text-zinc-500"><ProductionPlanNoteCell note={line.note} /></div>}
             </div>) : 'Chưa được phân công trong ca này'}</td>
+            {canEditMachine && <td className={`${cell} whitespace-nowrap`}>
+              <button type="button" onClick={() => setEditingMachine({ id, name, shift })}
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100">
+                Sửa
+              </button>
+            </td>}
+            {canAssign && <td className={`${cell} whitespace-nowrap`}>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setAssigning({ id, name, shift })}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${assigned.length ? 'border border-sky-300 bg-white text-sky-700 hover:bg-sky-50' : 'bg-sky-600 text-white hover:bg-sky-700'}`}>
+                  {assigned.length ? '+ Thêm việc' : 'Phân công'}
+                </button>
+                {assigned.length > 0 && <button type="button" onClick={() => setAssigning({ id, name, shift, transfer: true })}
+                  className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600">
+                  Điều chuyển
+                </button>}
+              </div>
+            </td>}
           </tr>
         ))}
-        {rows.length === 0 && <tr><td colSpan={4} className="p-5 text-center text-sm text-zinc-500">{emptyText}</td></tr>}
+        {rows.length === 0 && <tr><td colSpan={4 + (mode === 'machines' ? 1 : 0) + (hasActions ? 1 : 0)} className="p-5 text-center text-sm text-zinc-500">{emptyText}</td></tr>}
         </tbody>
       </table>
     </div>
@@ -201,6 +264,35 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
             : renderAllocationTable(machineGroups.paused, machineNames.size ? 'Tất cả máy/ca đều có công việc thuộc lệnh sản xuất trong các ca đang lọc.' : 'Chưa có danh mục máy để tổng hợp.')}
         </div>
       )}
+      {canEditMachine && editingMachine && (
+        <EditMachineWorkModal
+          machineId={editingMachine.id}
+          machineTitle={editingMachine.name}
+          shift={editingMachine.shift}
+          jobs={buildMachineJobs(editingMachine.id, editingMachine.shift)}
+          staffOptions={[...people.entries()].sort((a, b) => a[1].localeCompare(b[1], 'vi'))}
+          staffLabel={ref => staffMap.get(ref) || ref}
+          onClose={() => setEditingMachine(null)}
+          onSave={edits => {
+            onEditMachineWork?.(edits);
+            setEditingMachine(null);
+          }}
+        />
+      )}
+      {canAssign && assigning && (
+        <AssignWorkerModal
+          worker={{ id: assigning.id, name: assigning.name }}
+          shift={assigning.shift}
+          options={buildAssignOptions(assigning.shift, assigning.id, assigning.name)}
+          machines={machines}
+          transfer={assigning.transfer}
+          onClose={() => setAssigning(null)}
+          onSubmit={assignment => {
+            onAssignWorker?.(assignment);
+            setAssigning(null);
+          }}
+        />
+      )}
       {mode === 'machines' && machineDetail && (
         <div
           role="dialog"
@@ -306,98 +398,25 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
                           Trống — chưa có lệnh sản xuất hoặc công việc phân công trong ca này.
                         </div>
                       ) : (
-                        <div className="space-y-3">
-                          {assigned.map(line => {
-                            const isCv = line.nguon === 'ke_hoach_cv';
-                            return (
-                              <div
-                                key={line.id}
-                                className="rounded-xl border border-zinc-200 bg-zinc-50/30 p-3.5 sm:p-4 transition hover:border-zinc-300 hover:bg-white space-y-3"
-                              >
-                                {/* Line Header */}
-                                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-200/80 pb-2.5">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span
-                                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-black uppercase tracking-wide ${
-                                        isCv
-                                          ? 'border border-amber-200 bg-amber-100 text-amber-800'
-                                          : 'border border-sky-200 bg-sky-100 text-sky-800'
-                                      }`}
-                                    >
-                                      {isCv ? (
-                                        <Wrench className="h-3 w-3" />
-                                      ) : (
-                                        <Layers className="h-3 w-3" />
-                                      )}
-                                      {isCv ? 'Kế hoạch CV' : 'Lệnh SX'}
-                                    </span>
-                                    <span className="font-bold text-zinc-900 text-sm sm:text-base">
-                                      {content(line)}
-                                    </span>
-                                  </div>
-                                  {line.workTime && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-700">
-                                      <Clock className="h-3 w-3 text-zinc-500" />
-                                      {line.workTime}
-                                    </span>
-                                  )}
-                                </div>
-
-                                {/* Line Details */}
-                                <div className="space-y-2 text-xs">
-                                  {/* Staff info */}
-                                  <div className="flex flex-wrap items-baseline gap-2">
-                                    <span className="font-bold uppercase tracking-wider text-[11px] text-zinc-500 shrink-0">
-                                      Phụ trách:
-                                    </span>
-                                    <span className="font-semibold text-zinc-800">
-                                      {staffName(line.staff)}
-                                    </span>
-                                  </div>
-
-                                  {/* Products list */}
-                                  {line.products.length > 0 && (
-                                    <div className="space-y-1.5 pt-1">
-                                      <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                                        <Package className="h-3.5 w-3.5 text-zinc-400" />
-                                        <span>Sản phẩm ({line.products.length}):</span>
-                                      </div>
-                                      <div className="flex flex-wrap gap-2">
-                                        {line.products.map((product, idx) => {
-                                          const qtyDisplay = typeof product.quantity === 'number'
-                                            ? formatNumber(product.quantity)
-                                            : (product.quantity || '0');
-                                          return (
-                                            <div
-                                              key={idx}
-                                              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs shadow-2xs"
-                                            >
-                                              <span className="font-semibold text-zinc-800">
-                                                {product.productionName || product.productName}
-                                              </span>
-                                              <span className="rounded bg-sky-50 px-1.5 py-0.5 font-bold text-sky-700 tabular-nums">
-                                                {qtyDisplay} {product.unit}
-                                              </span>
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                    </div>
-                                  )}
-
-                                  {/* Note */}
-                                  {line.note && (
-                                    <div className="rounded-lg border border-amber-200/70 bg-amber-50/80 p-2.5 text-zinc-800">
-                                      <div className="mb-1 font-bold text-amber-900 text-[11px] uppercase tracking-wider">
-                                        Ghi chú:
-                                      </div>
-                                      <ProductionPlanNoteCell note={line.note} className="bg-transparent border-0 p-0 text-amber-950" />
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
+                        <div className="overflow-x-auto rounded-lg border border-zinc-200">
+                          <table className="w-full min-w-[900px] text-left text-xs">
+                            <thead className="bg-zinc-100 text-[10px] font-black uppercase tracking-wide text-zinc-600">
+                              <tr><th className="px-3 py-2">Loại</th><th className="px-3 py-2">Lệnh / Công việc</th><th className="px-3 py-2">Thời gian</th><th className="px-3 py-2">Phụ trách</th><th className="px-3 py-2">Sản phẩm</th><th className="px-3 py-2 text-right">Số lượng</th><th className="px-3 py-2">ĐVT</th><th className="px-3 py-2">Ghi chú</th></tr>
+                            </thead>
+                            <tbody className="divide-y divide-zinc-100">
+                              {assigned.flatMap(line => {
+                                const products = line.products.length ? line.products : [null];
+                                return products.map((product, index) => (
+                                  <tr key={`${line.id}-${index}`} className="align-top hover:bg-zinc-50">
+                                    {index === 0 && <><td rowSpan={products.length} className="px-3 py-2 font-bold whitespace-nowrap">{line.nguon === 'ke_hoach_cv' ? 'Kế hoạch CV' : 'Lệnh SX'}</td><td rowSpan={products.length} className="px-3 py-2 font-bold text-zinc-900">{content(line)}</td><td rowSpan={products.length} className="px-3 py-2 whitespace-nowrap">{line.workTime || '—'}</td><td rowSpan={products.length} className="px-3 py-2">{staffName(line.staff)}</td></>}
+                                    <td className="min-w-[240px] px-3 py-2 font-semibold">{product ? product.productionName || product.productName || '—' : '—'}</td>
+                                    <td className="px-3 py-2 text-right tabular-nums">{product ? typeof product.quantity === 'number' ? formatNumber(product.quantity) : product.quantity || '0' : '—'}</td><td className="px-3 py-2 whitespace-nowrap">{product?.unit || '—'}</td>
+                                    {index === 0 && <td rowSpan={products.length} className="min-w-[180px] px-3 py-2">{line.note ? <ProductionPlanNoteCell note={line.note} className="bg-transparent border-0 p-0" /> : '—'}</td>}
+                                  </tr>
+                                ));
+                              })}
+                            </tbody>
+                          </table>
                         </div>
                       )}
                     </div>

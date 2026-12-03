@@ -1,6 +1,13 @@
 import { readNormOrderQuantities } from './src/utils/mixingNormCoverage';
 import { isIsoDate } from './src/utils/isoDate';
 import { normalizeWorkTasks, validateWorkTasks, workTaskSummary, workTaskTime, type PlanWorkTask } from './src/features/ke-hoach-san-xuat/workTasks';
+import {
+  buildPhanCongSyncOperations,
+  type ExistingPhanCongRow,
+  type SyncMachineCatalogItem,
+  type SyncPlanLineInput,
+  type SyncStaffCatalogItem
+} from './src/features/ke-hoach-san-xuat/syncPhanCong';
 import { getProductionShiftOptions, normalizeShiftSettings, shiftNamesMatch } from './src/utils/shiftSettings';
 import express from 'express';
 import http from 'http';
@@ -11433,6 +11440,27 @@ export function createApp() {
 
     try {
       const includeDeleted = shouldIncludeDeletedOrders(req);
+      if (req.query.all === '1') {
+        const rows: Record<string, unknown>[] = [];
+        let useSoftDelete = !includeDeleted;
+        for (let from = 0; ; from += 1000) {
+          let query = supabase.from(SUPABASE_ORDERS_TABLE).select('*');
+          if (useSoftDelete) query = query.is('deleted_at', null);
+          let result = await query.order('updated_at', { ascending: false, nullsFirst: false })
+            .order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).range(from, from + 999);
+          if (result.error && useSoftDelete && isMissingColumnError(result.error)) {
+            useSoftDelete = false;
+            rows.length = 0;
+            from = -1000;
+            continue;
+          }
+          if (result.error) return respondSupabaseReadError(res, result.error, SUPABASE_ORDERS_TABLE, { orders: [], total: 0 });
+          rows.push(...(result.data || []) as Record<string, unknown>[]);
+          if ((result.data || []).length < 1000) break;
+        }
+        const orders = includeDeleted ? rows : rows.filter(row => !isOrderDeletedRow(row));
+        return res.json({ orders, total: orders.length, source: 'supabase' });
+      }
       let query = supabase
         .from(SUPABASE_ORDERS_TABLE)
         .select('*');
@@ -12808,6 +12836,143 @@ export function createApp() {
     }
   });
 
+  async function syncProductionPlanToPhanCongNhanSu(options: {
+    planDate: string;
+    currentLines: readonly SyncPlanLineInput[];
+    previousPlanDate?: string;
+    previousLines?: readonly SyncPlanLineInput[];
+    rawShiftSettings?: unknown[] | null;
+  }): Promise<{ inserted: number; updated: number; deleted: number; warning?: string }> {
+    if (!supabase) return { inserted: 0, updated: 0, deleted: 0 };
+
+    const hasStaffCandidate = (line: SyncPlanLineInput) => {
+      if (String(line.nhan_su ?? '').trim()) return true;
+      if (line.nguon === 'ke_hoach_cv' && Array.isArray(line.chi_tiet_cong_viec)) {
+        return line.chi_tiet_cong_viec.some(
+          task => Boolean(String((task as Record<string, unknown>)?.staff ?? '').trim())
+        );
+      }
+      return false;
+    };
+
+    const currentLines = options.currentLines || [];
+    const previousLines = options.previousLines || [];
+    if (!currentLines.some(hasStaffCandidate) && !previousLines.some(hasStaffCandidate)) {
+      return { inserted: 0, updated: 0, deleted: 0 };
+    }
+
+    try {
+      const affectedDates = [
+        ...new Set(
+          [options.planDate, options.previousPlanDate]
+            .map(value => String(value ?? '').trim().slice(0, 10))
+            .filter(Boolean)
+        )
+      ];
+      if (affectedDates.length === 0) {
+        return { inserted: 0, updated: 0, deleted: 0 };
+      }
+
+      const [machinesRes, staffResInitial, settingsRes, existingRes] = await Promise.all([
+        supabase.from(SUPABASE_MACHINES_TABLE).select('*').limit(1000),
+        supabase.from(SUPABASE_STAFF_TABLE).select('ma_nhan_su, nhan_su').limit(5000),
+        options.rawShiftSettings
+          ? Promise.resolve({ data: options.rawShiftSettings, error: null })
+          : supabase.from(SUPABASE_SETTINGS_TABLE).select('*'),
+        supabase
+          .from('phan_cong_nhan_su_chi_tiet')
+          .select('*')
+          .in('ngay_lam_viec', affectedDates)
+          .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER)
+      ]);
+
+      if (existingRes.error) {
+        console.error('Error reading phan_cong_nhan_su_chi_tiet for KHSX sync:', existingRes.error);
+        return { inserted: 0, updated: 0, deleted: 0, warning: phanCongWriteError(existingRes.error) };
+      }
+
+      let staffRows = (staffResInitial.data || []) as SyncStaffCatalogItem[];
+      if (staffResInitial.error) {
+        const staffFallback = await supabase.from(SUPABASE_STAFF_TABLE).select('*').limit(5000);
+        if (!staffFallback.error) {
+          staffRows = (staffFallback.data || []) as SyncStaffCatalogItem[];
+        }
+      }
+
+      const machines = (machinesRes.data || []) as SyncMachineCatalogItem[];
+      const shiftSettings = normalizeShiftSettings((settingsRes.data || []) as unknown[]);
+      const existingRows = (existingRes.data || []) as ExistingPhanCongRow[];
+
+      const ops = buildPhanCongSyncOperations({
+        planDate: options.planDate,
+        currentLines,
+        previousPlanDate: options.previousPlanDate,
+        previousLines,
+        existingRows,
+        machines,
+        staffCatalog: staffRows,
+        shiftSettings
+      });
+
+      const warnings: string[] = [];
+      let deleted = 0;
+      let updated = 0;
+      let inserted = 0;
+
+      if (ops.toDeleteIds.length > 0) {
+        const { error: deleteError } = await supabase
+          .from('phan_cong_nhan_su_chi_tiet')
+          .delete()
+          .in('id', ops.toDeleteIds);
+        if (deleteError) {
+          warnings.push(phanCongWriteError(deleteError));
+        } else {
+          deleted = ops.toDeleteIds.length;
+        }
+      }
+
+      if (ops.toUpdate.length > 0) {
+        const nowIso = new Date().toISOString();
+        for (const item of ops.toUpdate) {
+          const { error: updateError } = await supabase
+            .from('phan_cong_nhan_su_chi_tiet')
+            .update({ ...item.patch, updated_at: nowIso })
+            .eq('id', item.id);
+          if (updateError) {
+            warnings.push(phanCongWriteError(updateError));
+          } else {
+            updated += 1;
+          }
+        }
+      }
+
+      if (ops.toInsert.length > 0) {
+        const { error: insertError } = await supabase
+          .from('phan_cong_nhan_su_chi_tiet')
+          .insert(ops.toInsert);
+        if (insertError) {
+          warnings.push(phanCongWriteError(insertError));
+        } else {
+          inserted = ops.toInsert.length;
+        }
+      }
+
+      if (warnings.length > 0) {
+        console.warn('KHSX -> phan_cong_nhan_su_chi_tiet sync warnings:', warnings);
+        return { inserted, updated, deleted, warning: warnings[0] };
+      }
+      return { inserted, updated, deleted };
+    } catch (err: any) {
+      console.error('Error syncing KHSX to phan_cong_nhan_su_chi_tiet:', err);
+      return {
+        inserted: 0,
+        updated: 0,
+        deleted: 0,
+        warning: err?.message || 'Không thể đồng bộ lịch làm việc.'
+      };
+    }
+  }
+
   app.put('/api/ke-hoach-sx', async (req, res) => {
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
@@ -12850,17 +13015,35 @@ export function createApp() {
 
       // Validate all child rows before any order/header/snapshot write.
       const previousWorkById = new Map<string, Record<string, unknown>>();
+      let previousPlanLines: SyncPlanLineInput[] = [];
+      let previousPlanDate = '';
       if (planId) {
-        const { data: previous, error } = await supabase.from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE)
-          .select('id, chi_tiet_cong_viec').eq('ke_hoach_id', planId);
-        if (error) return res.status(500).json({ error: productionPlanWriteErrorMessage(error) });
-        for (const row of previous || []) previousWorkById.set(String(row.id), row);
+        const [prevLinesRes, prevHeaderRes] = await Promise.all([
+          supabase
+            .from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE)
+            .select('id, nguon, lenh_sx_id, ma_lenh_sx, may, vi_tri, ca, nhan_su, cong_viec, ghi_chu, chi_tiet_cong_viec')
+            .eq('ke_hoach_id', planId),
+          supabase
+            .from(SUPABASE_PRODUCTION_PLANS_TABLE)
+            .select('ngay_ke_hoach')
+            .eq('id', planId)
+            .maybeSingle()
+        ]);
+        if (prevLinesRes.error) return res.status(500).json({ error: productionPlanWriteErrorMessage(prevLinesRes.error) });
+        const prevRows = (prevLinesRes.data || []) as Array<Record<string, unknown>>;
+        for (const row of prevRows) previousWorkById.set(String(row.id), row);
+        previousPlanLines = prevRows as SyncPlanLineInput[];
+        if (!prevHeaderRes.error && prevHeaderRes.data) {
+          previousPlanDate = String((prevHeaderRes.data as Record<string, unknown>).ngay_ke_hoach ?? '').slice(0, 10);
+        }
       }
       let workShiftOptions: Array<{ value: string; label: string }> = [];
+      let rawShiftSettings: unknown[] | null = null;
       if (items.some(item => item?.nguon === 'ke_hoach_cv')) {
         const { data: settings, error } = await supabase.from(SUPABASE_SETTINGS_TABLE).select('*');
         if (error) return res.status(500).json({ error: 'Không thể đọc cài đặt ca để kiểm tra giờ công việc.' });
-        workShiftOptions = getProductionShiftOptions(normalizeShiftSettings(settings || []));
+        rawShiftSettings = settings || [];
+        workShiftOptions = getProductionShiftOptions(normalizeShiftSettings(rawShiftSettings));
       }
 
       const updates: Array<{ id: string; vi_tri: string | null; thu_tu_uu_tien: number; ghi_chu: string; nhan_su?: string }> = [];
@@ -12932,6 +13115,21 @@ export function createApp() {
       }
 
       let savedPlan: Record<string, unknown> | null = null;
+      const linesToSave = snapshotLines.length > 0 ? snapshotLines : updates.map((item, index) => ({
+        nguon: 'lenh_sx' as const,
+        cong_viec: '',
+        lenh_sx_id: Number(item.id),
+        thu_tu_uu_tien: item.thu_tu_uu_tien || index + 1,
+        vi_tri: item.vi_tri,
+        ghi_chu: item.ghi_chu,
+        ma_lenh_sx: '',
+        ma_don_hang: '',
+        ca: '',
+        may: item.vi_tri ?? '',
+        nhan_su: '',
+        san_pham: [],
+        danh_sach_ptdm: []
+      }));
       try {
         savedPlan = (await saveProductionPlanSnapshot({
           planId: planId || undefined,
@@ -12941,25 +13139,19 @@ export function createApp() {
           maSo: planMaSo,
           ngayLienLac: planNgayLienLac,
           dacTa: planDacTa,
-          lines: snapshotLines.length > 0 ? snapshotLines : updates.map((item, index) => ({
-            nguon: 'lenh_sx' as const,
-            cong_viec: '',
-            lenh_sx_id: Number(item.id),
-            thu_tu_uu_tien: item.thu_tu_uu_tien || index + 1,
-            vi_tri: item.vi_tri,
-            ghi_chu: item.ghi_chu,
-            ma_lenh_sx: '',
-            ma_don_hang: '',
-            ca: '',
-            may: item.vi_tri ?? '',
-            nhan_su: '',
-            san_pham: [],
-            danh_sach_ptdm: []
-          }))
+          lines: linesToSave
         })) as Record<string, unknown>;
       } catch (snapshotError: any) {
         return res.status(500).json({ error: snapshotError.message || 'Không thể lưu snapshot kế hoạch sản xuất.' });
       }
+
+      const scheduleSync = await syncProductionPlanToPhanCongNhanSu({
+        planDate,
+        currentLines: linesToSave,
+        previousPlanDate: previousPlanDate || undefined,
+        previousLines: previousPlanLines,
+        rawShiftSettings
+      });
 
       return res.json({
         success: true,
@@ -12967,7 +13159,8 @@ export function createApp() {
         plan: savedPlan,
         planId: savedPlan?.id ?? null,
         planCode: savedPlan?.ma_ke_hoach ?? null,
-        planDate
+        planDate,
+        scheduleSync
       });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi lưu kế hoạch sản xuất.' });
@@ -14728,6 +14921,7 @@ export function createApp() {
       const slipCode = String(req.query.ma_phieu ?? req.query.slipCode ?? '').trim();
       const maNpl = String(req.query.ma_npl ?? req.query.materialCode ?? '').trim();
       const maSp = String(req.query.ma_sp ?? req.query.productCode ?? '').trim();
+      const tenKho = String(req.query.ten_kho ?? '').trim();
 
       const tables = await resolveWarehouseReadTables(loaiFilter);
       const lists: any[][] = [];
@@ -14751,6 +14945,7 @@ export function createApp() {
         if (slipCode) query = query.eq('ma_phieu', slipCode);
         if (maNpl) query = query.eq('ma_npl', maNpl);
         if (maSp) query = query.eq('ma_sp', maSp);
+        if (tenKho) query = query.eq('ten_kho', tenKho);
 
         const { data, error } = await query;
         if (error) {

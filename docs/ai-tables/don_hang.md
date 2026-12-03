@@ -51,6 +51,8 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 | `src/App.tsx` | Shell routing — import panel, không chứa logic bảng |
 | `src/features/_shared/` | Helper dùng chung (storage, hr, recordHelpers) |
 
+Trang `/cat-le` có mục **Danh sách đơn cắt lẻ** (`/danh-sach-don-cat-le`) dùng lại danh sách đơn hàng, chỉ hiển thị đơn cắt lẻ Bắc, Nam và nhãn cũ; mặc định không giới hạn ngày, dùng quyền xem/sửa/xóa của đơn hàng. API `GET /api/don-hang?all=1` đọc phân trang toàn bộ danh sách để tránh giới hạn 1.000 dòng.
+
 
 ## Liên kết
 

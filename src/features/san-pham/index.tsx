@@ -451,10 +451,10 @@ export function parseProductSpecNumber(value: string) {
   return Number.isFinite(num) ? num : null;
 }
 
-function formatProductScreenNumber(value: unknown) {
+function formatProductScreenNumber(value: unknown, maximumFractionDigits = 4) {
   const numericValue = Number(value);
   return Number.isFinite(numericValue)
-    ? numericValue.toLocaleString('en-US', { useGrouping: true, maximumFractionDigits: 4 })
+    ? numericValue.toLocaleString('en-US', { useGrouping: true, maximumFractionDigits })
     : String(value ?? '');
 }
 
@@ -4992,6 +4992,10 @@ function ProductsPanelContent({
   }, [displayProducts]);
   const filteredProducts = useMemo(() => {
     const query = normalizedSearch ? parseSearchQuery(normalizedSearch) : null;
+    // Tên sản xuất đầy đủ có thể chứa cùng một số mét ở định mức và ở quy cách.
+    // So khớp cả cụm để không lấy nhầm số mét trong phần định mức.
+    const isFullProductionName = /\([^)]*\)/.test(normalizedSearch) && normalizedSearch.includes('-');
+    const nameQuery = isFullProductionName ? buildSearchIndex(normalizedSearch).text.replace(/\s+/g, '') : '';
     const run = (searchMode: SearchMatchMode) =>
       displayProducts.filter(product => {
         const matchesWarehouse = matchesWarehouseFilter(product.warehouse, warehouseFilter, {
@@ -5006,6 +5010,9 @@ function ProductsPanelContent({
           [row.doLiDm, row.dinhMucKg].some(value => String(value || '').trim() === selectedNorm);
         if (!(matchesWarehouse && matchesGroup && matchesColor && matchesFilm && matchesNorm)) return false;
         if (!query || query.tokens.length === 0) return true;
+        if (nameQuery) {
+          return buildSearchIndex(row.productionName || '').text.replace(/\s+/g, '').includes(nameQuery);
+        }
         const index = productSearchIndexes.get(product.id);
         return index ? matchSearchIndex(index, query, searchMode) : false;
       });
@@ -5753,7 +5760,7 @@ function ProductsPanelContent({
                             {value == null || String(value).trim() === ''
                               ? '—'
                               : Number.isFinite(Number(value))
-                                ? formatProductScreenNumber(value)
+                                ? formatProductScreenNumber(value, index <= 3 ? 2 : 4)
                                 : String(value)}
                           </td>
                         ))}

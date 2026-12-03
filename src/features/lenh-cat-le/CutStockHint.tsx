@@ -65,7 +65,7 @@ export function CutStockHint({
     <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-2">
       <p className="text-[11px] font-black uppercase tracking-wide text-amber-900">Gợi ý tồn theo thông số đích</p>
       <p className="mt-0.5 text-[11px] font-semibold text-amber-950/80">
-        {cutTargetSummary(target)}. Chọn một tấm chỉ điền mã nguồn. Chưa ghi kho.
+        {cutTargetSummary(target)}. Bấm nhiều lần để thêm từng tấm nguồn cho đủ đơn đích. Chưa ghi kho.
       </p>
       {loading ? <p className="mt-1 text-[11px] font-semibold text-zinc-600">Đang đối chiếu tồn...</p> : null}
       {error ? <p className="mt-1 text-[11px] font-bold text-red-700">{error}</p> : null}

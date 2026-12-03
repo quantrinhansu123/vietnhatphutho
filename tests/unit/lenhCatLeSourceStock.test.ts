@@ -1,11 +1,33 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  fetchRegionalSourceStockPeriod,
   fetchSourceStockPeriod,
   filterSourceStockRows,
   normalizeSourceStockRows,
   summarizeSourceStock
 } from '../../src/features/lenh-cat-le/sourceStock';
+
+it('đọc cả hai miền và chỉ cộng phiếu khớp duy nhất theo kho', async () => {
+  const north = { id: 'b', ma_sp: 'SP', ten_sp: 'Sóng', ten_san_xuat: 'Bắc', don_vi: 'Tấm', nhom_vthh: 'TP', kho_tam_dai: 2, kho_dien_tich: 2, trong_luong_kg_tam: 1 };
+  const south = { ...north, id: 'n', ten_san_xuat: 'Nam' };
+  const movements = [
+    { id: 'p1', ma_sp: 'SP', ten_sp: 'Sóng', ten_san_xuat: 'Bắc', loai_phieu: 'nhap', ngay_phieu: '2026-01-02', ten_kho: 'Kho A', so_luong: 5 },
+    { id: 'p2', ma_sp: 'SP', ten_sp: 'Sóng', ten_san_xuat: '', loai_phieu: 'nhap', ngay_phieu: '2026-01-02', ten_kho: 'Kho A', so_luong: 99 }
+  ];
+  const mock = (async (input: string | URL | Request) => {
+    const url = String(input);
+    const value = url.includes('phieu-san-pham') ? { movements } : url.includes(encodeURIComponent('Miền Bắc'))
+      ? { sourceTables: ['san_pham_mb'], products: [north] }
+      : { sourceTables: ['san_pham_mn'], products: [south] };
+    return new Response(JSON.stringify(value), { status: 200 });
+  }) as typeof fetch;
+  const result = await fetchRegionalSourceStockPeriod({ from: '2026-01-01', to: '2026-01-31', tenKho: 'Kho A' }, mock);
+  assert.equal(result.ambiguous, 1);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].region, 'Miền Bắc');
+  assert.equal(result.rows[0].tonCuoiSl, 5);
+});
 
 const sampleRawRows = [
   {

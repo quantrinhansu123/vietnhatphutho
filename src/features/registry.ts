@@ -624,7 +624,7 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
   },
   phan_cong_nhan_su_chi_tiet: {
     table: 'phan_cong_nhan_su_chi_tiet',
-    label: 'Sắp xếp lịch làm việc (Quản đốc)',
+    label: 'Sắp xếp lịch làm việc (tích hợp tab 3 Kế hoạch sản xuất)',
     sql: [
       'supabase-phan-cong-nhan-su.sql',
       'supabase-phan-cong-nhan-su-them-ca-may.sql',
@@ -632,11 +632,11 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
       'supabase-phan-cong-nhan-su-lich-theo-may.sql'
     ],
     apiPrefix: '/api/phan-cong-nhan-su',
-    serverLines: 'GET + POST/DELETE /api/phan-cong-nhan-su(/nhom) — nhóm theo ma_may+ngay+ca',
-    appTab: 'sap-xep-lich-lam-viec',
-    appLines: 'src/features/sap-xep-lich-lam-viec/index.tsx',
-    components: ['src/features/sap-xep-lich-lam-viec/index.tsx'],
-    utils: []
+    serverLines: 'GET + POST/DELETE /api/phan-cong-nhan-su(/nhom) — đồng bộ tự động từ PUT /api/ke-hoach-sx',
+    appTab: 'production-plan-history',
+    appLines: 'src/features/sap-xep-lich-lam-viec/index.tsx (nhúng trong src/features/ke-hoach-san-xuat/index.tsx)',
+    components: ['src/features/sap-xep-lich-lam-viec/index.tsx', 'src/features/sap-xep-lich-lam-viec/LichLamViecPrintModal.tsx'],
+    utils: ['src/features/ke-hoach-san-xuat/syncPhanCong.ts']
   },
   dinh_gia_nhan_cong: {
     table: 'dinh_gia_nhan_cong',
