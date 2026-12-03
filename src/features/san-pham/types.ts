@@ -110,6 +110,8 @@ export interface ProductRow {
   /** Mã AMIS chuẩn gốc của dòng biến thể (cột san_pham.ma_amis_cu; ma_amis của dòng này là mã mới). */
   amisOldCode?: string;
   name: string;
+  /** Ghi chú riêng của sản phẩm trong danh mục miền Bắc/Nam. */
+  productNote?: string;
   /** Tên dùng trong sản xuất (main) — optional để tương thích form kho feature. */
   productionName?: string;
   tenGoc?: string;

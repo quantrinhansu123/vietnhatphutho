@@ -874,6 +874,13 @@ function resolveOrderLineWeightPerProduct(
     const n = typeof value === 'number' ? value : parsePercentInput(String(value ?? ''));
     return Number.isFinite(n) && n > 0 ? truncateTo4Decimals(n) : null;
   };
+  // Tổng KG đang hiển thị (đã quy đổi hoặc nhập tay) là trọng lượng của đúng
+  // ĐVT và số lượng hiện tại; không để TL/tấm cũ trên snapshot ghi đè nó.
+  const qty = parsePercentInput(String(line.quantity ?? ''));
+  const total = parsePercentInput(String(line.tongKg ?? ''));
+  if (Number.isFinite(qty) && qty > 0 && Number.isFinite(total) && total > 0) {
+    return truncateTo4Decimals(total / qty);
+  }
   if (isCuonProduct(effectiveUnit)) {
     return (
       positive(line.tlCuon) ||
@@ -892,9 +899,6 @@ function resolveOrderLineWeightPerProduct(
   }
   const fromKg1 = positive(line.kg1Sp) || positive(productTotalWeight) || positive(conversion?.trongLuongKgTam);
   if (fromKg1) return fromKg1;
-  const qty = positive(line.quantity);
-  const tong = positive(line.tongKg);
-  if (qty && tong) return truncateTo4Decimals(tong / qty);
   return null;
 }
 
@@ -2308,9 +2312,13 @@ export function OrdersPanel({
       productCode,
       productName: match?.name || '',
       productionName: match?.productionName || '',
+      note: match?.productNote || '',
       // SP có màng (field riêng hoặc trong tên) thì tự fill; không có thì để trống để tự nhập.
       mang: match ? (match.mang || extractMang(match.productionName) || '') : '',
       unit: allowedOrderUnits(match)[0] || match?.unit || '',
+      kg1Sp: '',
+      tlTam: '',
+      tlCuon: '',
       tongKg: '',
       manualTongKg: false
     });
@@ -2351,7 +2359,11 @@ export function OrdersPanel({
       productCode: match?.code || '',
       productName: match?.name || '',
       productionName: match?.productionName || '',
+      note: match?.productNote || '',
       unit: 'Tấm',
+      kg1Sp: '',
+      tlTam: '',
+      tlCuon: '',
       doLi: match?.doLi || '',
       mang: extractedMang,
       // Dài m chuẩn của SP (danh mục, fallback bảng quy đổi) — tự fill cho cả
@@ -3684,8 +3696,12 @@ export function OrdersPanel({
                   const weightPerSp = resolveOrderLineWeightPerProduct(
                     {
                       ...line,
+                      // Khi tính lại, chỉ dùng trọng lượng của danh mục hiện tại.
+                      ...(line.shouldRecalculateConversion ? { tlTam: '', tlCuon: '', kg1Sp: '' } : {}),
                       quantity: effectiveQtyText,
-                      tongKg: kgValue !== null && Number.isFinite(kgValue) ? String(kgValue) : line.tongKg
+                      tongKg: kgValue !== null && Number.isFinite(kgValue)
+                        ? String(kgValue)
+                        : line.shouldRecalculateConversion ? '' : line.tongKg
                     },
                     effectiveUnit,
                     matchedConversion,

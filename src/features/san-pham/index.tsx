@@ -2545,6 +2545,7 @@ export function normalizeProducts(data: unknown): ProductRow[] {
         amisCode: String(record.ma_amis ?? '').trim(),
         amisOldCode: String(record.ma_amis_cu ?? '').trim(),
         name,
+        productNote: String(record.ghi_chu_san_pham ?? '').trim(),
         productionName: String(record.ten_san_xuat ?? record.productionName ?? '').trim(),
         tenGoc: String(record.ten_goc ?? '').trim(),
         mau: String(record.mau ?? '').trim(),

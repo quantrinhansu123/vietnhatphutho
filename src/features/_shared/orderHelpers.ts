@@ -515,6 +515,8 @@ export interface OrderProductOption {
   code: string;
   name: string;
   productionName: string;
+  /** Ghi chú sản phẩm từ danh mục miền. */
+  productNote?: string;
   group: string;
   unit: string;
   newCode: string;
@@ -640,6 +642,7 @@ export function normalizeOrderProducts(data: unknown): OrderProductOption[] {
         code: product.amisCode && product.amisCode !== '-' ? product.amisCode : '',
         name: product.name,
         productionName,
+        productNote: String(product.productNote || '').trim(),
         group: product.group,
         unit: product.unit === '-' ? '' : product.unit,
         newCode: product.newCode,
