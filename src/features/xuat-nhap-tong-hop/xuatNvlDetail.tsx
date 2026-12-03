@@ -83,7 +83,7 @@ export type XuatNvlLine = {
 };
 
 const gridCols =
-  'grid-cols-[1.75rem_4.5rem_8.5rem_7.5rem_9.5rem_2.75rem_4.5rem_4.25rem_6rem_6rem_2.75rem]';
+  'grid-cols-[1.75rem_4.5rem_8.5rem_7.5rem_9.5rem_2.75rem_4.5rem_4.25rem_5.5rem_6rem_6rem_2.75rem]';
 const detailMinW = 'min-w-[72rem]';
 const headerGrid = `mb-1 grid ${detailMinW} ${gridCols} items-end gap-1.5 rounded-lg bg-[#ef1b2d] px-1.5 py-1.5`;
 const lineGrid = `grid ${detailMinW} ${gridCols} items-center gap-1.5 border-b border-zinc-200/80 px-1.5 py-0.5`;
@@ -578,6 +578,7 @@ export function XuatNvlDetail({
           <span className={head}>ĐVT</span>
           <span className={head}>SL Thực</span>
           <span className={head}>Quy đổi KG</span>
+          <span className={head}>Tồn lô</span>
           <span className={head}>Lô nhập và giá</span>
           <span className={`${head} text-right`}>Thành tiền</span>
           <span className={`${head} text-center`}>CP</span>
@@ -607,6 +608,12 @@ export function XuatNvlDetail({
           const codeValue = knownMaterial ? line.materialId : line.maHang;
           const sxValue = sxText ? (knownMaterial ? line.materialId : sxText) : '';
           const needsWarehousePick = Boolean(line.maHang.trim()) && !knownMaterial;
+          const lineLots = sourceKind === 'kho' ? lotsFor(line) : [];
+          const selectedLot = line.preferredLotId
+            ? lineLots.find(lot => lot.id === line.preferredLotId)
+            : line.sourceInboundLineId
+              ? lineLots.find(lot => lot.id === line.sourceInboundLineId)
+              : undefined;
           const inputId = `tong-hop-can-${line.key}`;
           return (
             <React.Fragment key={line.key}>
@@ -711,6 +718,10 @@ export function XuatNvlDetail({
                   if (Number.isFinite(parsed)) patchAt(index, { soLuong: formatNumber(parsed, 3) });
                 }} disabled={viewOnly} className={`${field} border-emerald-200 bg-emerald-50/50`} />
                 <div className={`${field} flex items-center bg-emerald-50/60 font-mono font-bold text-emerald-800`}>{formatNumber(kg || 0, 3)}</div>
+                <div className={`${field} flex items-center justify-end bg-sky-50 font-mono text-[11px] font-bold tabular-nums ${needsWarehousePick ? 'text-rose-700' : 'text-sky-800'}`}
+                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : 'Số lượng còn của lô nhập đã chọn'}>
+                  {needsWarehousePick ? 'Sai kho' : selectedLot ? formatNumber(selectedLot.so_luong_con, 3) : '—'}
+                </div>
                 {sourceKind === 'kho' && !viewOnly && lotsFor(line).length > 0 ? (
                   <select aria-label={'Lô nhập ' + line.maHang} className={field}
                     value={line.preferredLotId || ''} onChange={event => patchAt(index, { preferredLotId: event.target.value })}>
@@ -727,6 +738,7 @@ export function XuatNvlDetail({
                 >
                   {line.donGia.trim() ? line.donGia : '—'}
                 </div>}
+                {needsWarehousePick ? <div className="col-span-full px-1 pb-1 text-[10px] font-bold text-rose-700">NVL không có trong kho đã chọn. Đang giữ mã và tên để đối chiếu; chọn kho có NVL này hoặc chọn NVL khác trong kho.</div> : null}
                 <div className="min-w-0 truncate text-right font-mono text-[11px] font-bold tabular-nums">{amountText}</div>
                 <div className="flex flex-col items-center justify-center gap-1">
                   <button
