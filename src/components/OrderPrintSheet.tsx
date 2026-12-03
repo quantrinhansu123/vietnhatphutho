@@ -88,7 +88,10 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                   return (
                     <tr key={`${line.productCode}-${idx}`}>
                       <td className="order-print-center">{line.stt || idx + 1}</td>
-                      <td className="order-print-cut-name">{cutOrderPrintTenHang(line)}</td>
+                      <td className="order-print-cut-name">
+                        {cutOrderPrintTenHang(line)}
+                        <div>Khách hàng: {displayCell(line.customer) || '—'}</div>
+                      </td>
                       <td className="order-print-center">{displayCell(line.unit)}</td>
                       <td className="order-print-center">{size.kho}</td>
                       <td className="order-print-center">{size.dai}</td>

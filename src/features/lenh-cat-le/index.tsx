@@ -2538,7 +2538,10 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                               <input type="checkbox" checked={checked} onChange={toggle} />
                               <span className="text-xs font-black tabular-nums text-zinc-500">{index + 1}</span>
                             </label>
-                            <input readOnly value={item.line.maAmis || item.line.productCode || ''} className={autofillReadClass} />
+                            <div className="min-w-0">
+                              <input readOnly value={item.line.maAmis || item.line.productCode || ''} className={autofillReadClass} />
+                              <p className="mt-1 text-xs font-semibold text-zinc-600">KH: {item.line.customer || item.order.customer || '—'}</p>
+                            </div>
                             <input readOnly value={canonicalTenSanXuat({ rawName: item.line.productionName || '', code: item.line.maAmis || item.line.productCode || '', lengthText: item.line.daiM, widthText: item.line.kho, doLiDm: item.line.doLiDm })} className={autofillReadClass} />
                             <input readOnly value={item.line.unit || ''} className={`${autofillReadClass} text-center`} />
                             <input readOnly value={item.line.daiM || ''} className={`${autofillReadClass} text-right`} />

@@ -501,6 +501,7 @@ export interface StaffOption {
 
 export interface CustomerOption {
   id: string;
+  dbId?: string;
   name: string;
   code: string;
 }

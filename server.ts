@@ -3361,6 +3361,23 @@ function normalizeProductConversionRow(raw: Record<string, unknown>) {
   };
 }
 
+async function findProductRecordAcrossCatalogs(productId: string, select: string) {
+  if (!supabase) return { data: null as Record<string, unknown> | null, sourceTable: null as string | null, error: new Error('Supabase chưa được cấu hình.') };
+  const lookupErrors: string[] = [];
+  for (const table of [SUPABASE_PRODUCTS_TABLE, 'san_pham_mb', 'san_pham_mn']) {
+    const result = await supabase.from(table as any).select(select).eq('id', productId).maybeSingle();
+    if (result.error) {
+      lookupErrors.push(`${table}: ${result.error.message}`);
+      continue;
+    }
+    if (result.data) return { data: result.data as Record<string, unknown>, sourceTable: table, error: null };
+  }
+  if (lookupErrors.length) {
+    return { data: null, sourceTable: null, error: new Error(`Không thể tra cứu ID sản phẩm trong các danh mục: ${lookupErrors.join(' | ')}`) };
+  }
+  return { data: null, sourceTable: null, error: null };
+}
+
 function parseMixingNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   const num = Number(String(value).replace(',', '.'));
@@ -7559,6 +7576,8 @@ function stripSouthTemSuffixServer(productionDisplayName?: string | null) {
   return text.replace(/\s*-\s*$/u, '').trim();
 }
 type OrderProductRecord = {
+  khach_hang?: string;
+  khach_hang_id?: string;
   san_pham_id?: string;
   ma_don_hang?: string;
   ma_sp: string;
@@ -7861,6 +7880,8 @@ function parseOrderProductsInput(
     const parsedStt = parseOrderQuantity(rawStt);
     const stt = parsedStt !== null && parsedStt > 0 ? Math.floor(parsedStt) : undefined;
     const extraFields: Partial<OrderProductRecord> = {
+      ...(pickRowField(row, ['khach_hang', 'customer']) ? { khach_hang: pickRowField(row, ['khach_hang', 'customer']) } : {}),
+      ...(pickRowField(row, ['khach_hang_id', 'customerId']) ? { khach_hang_id: pickRowField(row, ['khach_hang_id', 'customerId']) } : {}),
       ...(do_li ? { do_li } : {}),
       ...(do_li_dm ? { do_li_dm } : {}),
       ...(lineNhomVthh ? { nhom_vthh: lineNhomVthh } : {}),
@@ -8026,6 +8047,8 @@ function parseOrderProductsFromRow(row: Record<string, unknown>): OrderProductRe
           : [];
         return {
           ma_don_hang: pickRowField(record, ['ma_don_hang', 'orderRef', 'order_code']),
+          ...(pickRowField(record, ['khach_hang', 'customer']) ? { khach_hang: pickRowField(record, ['khach_hang', 'customer']) } : {}),
+          ...(pickRowField(record, ['khach_hang_id', 'customerId']) ? { khach_hang_id: pickRowField(record, ['khach_hang_id', 'customerId']) } : {}),
           ma_sp,
           ten_sp,
           ten_san_xuat: pickRowField(record, ['ten_san_xuat', 'productionName']) || pickRowField(record, ["ten_san_xuat", "productionName"]),
@@ -8355,6 +8378,10 @@ function parseOrderBody(
   }
 
   const { products } = parsedProducts;
+  if (isRetailCutOrderTypeServer(orderType)) {
+    const missingCustomerIndex = products.findIndex(product => !product.khach_hang?.trim());
+    if (missingCustomerIndex >= 0) return { error: `Vui lòng chọn khách hàng cho sản phẩm dòng ${missingCustomerIndex + 1}.` };
+  }
 
   const DEFAULT_ORDER_STATUS = 'Chờ sx';
   const status = options?.isCreate
@@ -8368,7 +8395,9 @@ function parseOrderBody(
     loai_don_hang: orderType,
     trang_thai: status,
     nhan_vien: typeof source.staffName === 'string' ? source.staffName.trim() : '',
-    khach_hang: typeof source.customer === 'string' ? source.customer.trim() : '',
+    khach_hang: isRetailCutOrderTypeServer(orderType)
+      ? [...new Set(products.map(product => product.khach_hang?.trim()).filter(Boolean))].join(' / ')
+      : typeof source.customer === 'string' ? source.customer.trim() : '',
     san_pham: products,
     ghi_chu: typeof source.note === 'string' ? source.note.trim() : '',
     khu_vuc: resolveOrderRegion(orderType),
@@ -9997,10 +10026,18 @@ export function createApp() {
     if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     try {
       const [product, conversions] = await Promise.all([
-        supabase.from(SUPABASE_PRODUCTS_TABLE).select('*').eq('id', req.params.id).single(),
+        findProductRecordAcrossCatalogs(req.params.id, '*'),
         supabase.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).select('*').eq('san_pham_id', req.params.id).order('id', { ascending: false })
       ]);
-      if (product.error || conversions.error) return res.status(500).json({ error: 'Không thể đọc đầy đủ sản phẩm và quy đổi đã lưu.' });
+      if (product.error || conversions.error) {
+        console.error('Error fetching product snapshot with conversions:', {
+          productSource: product.sourceTable,
+          productError: product.error?.message,
+          conversionError: conversions.error?.message
+        });
+        return res.status(500).json({ error: 'Không thể đọc đầy đủ sản phẩm và quy đổi đã lưu.' });
+      }
+      if (!product.data) return res.status(404).json({ error: 'Không tìm thấy sản phẩm trong danh mục.' });
       return res.json({ product: product.data, conversions: (conversions.data || []).map(row => normalizeProductConversionRow(row)) });
     } catch (error: any) {
       return res.status(500).json({ error: error.message || 'Không thể đọc sản phẩm và quy đổi.' });
@@ -10760,7 +10797,7 @@ export function createApp() {
     if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     const parsed = parseProductConversionBody(req.body);
     if ('error' in parsed) return res.status(400).json({ error: parsed.error });
-    const product = await supabase.from(SUPABASE_PRODUCTS_TABLE).select('id,don_vi').eq('id', parsed.record.san_pham_id).maybeSingle();
+    const product = await findProductRecordAcrossCatalogs(String(parsed.record.san_pham_id), 'id,don_vi');
     if (product.error) return res.status(500).json({ error: product.error.message });
     if (!product.data) return res.status(400).json({ error: 'Sản phẩm không tồn tại.' });
     const { data, error } = await supabase.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE)
@@ -10781,7 +10818,8 @@ export function createApp() {
     if (String(current.data.san_pham_id) !== String(parsed.record.san_pham_id)) {
       return res.status(400).json({ error: 'Không được phép thay đổi sản phẩm của dòng quy đổi.' });
     }
-    const product = await supabase.from(SUPABASE_PRODUCTS_TABLE).select('id').eq('id', parsed.record.san_pham_id).maybeSingle();
+    const product = await findProductRecordAcrossCatalogs(String(parsed.record.san_pham_id), 'id');
+    if (product.error) return res.status(500).json({ error: product.error.message });
     if (!product.data) return res.status(400).json({ error: 'Sản phẩm không tồn tại.' });
     const { data, error } = await supabase.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE)
       .update({ ...parsed.record, updated_at: new Date().toISOString() }).eq('id', id)

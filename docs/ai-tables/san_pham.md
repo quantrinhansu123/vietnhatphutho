@@ -4,7 +4,7 @@
 |---|---|
 | **Bảng** | `san_pham` |
 | **Tab** | `products` → `/san-pham` |
-| SQL | `supabase-san-pham.sql`, `supabase-san-pham-ma-amis-khong-unique.sql`, `supabase-san-pham-dinh-muc.sql`, `supabase-san-pham-npl-phan-tram.sql`, `supabase-san-pham-nhom-vthh-kinh-doanh.sql`, `supabase-san-pham-nhom-vthh-them-khac.sql`, `supabase-san-pham-ton-dau-ky.sql`, `supabase-san-pham-kiem-kho-dong-bo.sql`, `supabase-san-pham-thong-so-sx.sql`, `supabase-san-pham-kho-rong.sql` (**đổi `do_day_m` thành `kho_rong`, xóa cột cũ**), `supabase-san-pham-ma-amis-cu.sql`, `supabase-san-pham-tcmb-zem-so-song.sql`, `supabase-san-pham-mau-np-tcmn.sql`, `supabase-san-pham-do-dai-tam-tieu-chuan.sql`, **`supabase-san-pham-kho-cuon-trong-luong.sql`** (**DROP** `kho_cuon` / `chieu_dai_cuon` / trọng lượng trên SP — dùng `san_pham_quy_doi`), **`supabase-san-pham-ten-ghep.sql`** (**DROP** `ten_ghep` — chỉ dùng `ten_san_xuat`), **`supabase-san-pham-audit-log.sql`** |
+| SQL | `supabase-san-pham.sql`, `supabase-san-pham-ma-amis-khong-unique.sql`, `supabase-san-pham-dinh-muc.sql`, `supabase-san-pham-npl-phan-tram.sql`, `supabase-san-pham-nhom-vthh-kinh-doanh.sql`, `supabase-san-pham-nhom-vthh-them-khac.sql`, `supabase-san-pham-ton-dau-ky.sql`, `supabase-san-pham-kiem-kho-dong-bo.sql`, `supabase-san-pham-thong-so-sx.sql`, `supabase-san-pham-kho-rong.sql` (**đổi `do_day_m` thành `kho_rong`, xóa cột cũ**), `supabase-san-pham-ma-amis-cu.sql`, `supabase-san-pham-tcmb-zem-so-song.sql`, `supabase-san-pham-mau-np-tcmn.sql`, `supabase-san-pham-do-dai-tam-tieu-chuan.sql`, **`supabase-san-pham-kho-cuon-trong-luong.sql`** (**DROP** `kho_cuon` / `chieu_dai_cuon` / trọng lượng trên SP — dùng `san_pham_quy_doi`), **`supabase-san-pham-ten-ghep.sql`** (**DROP** `ten_ghep` — chỉ dùng `ten_san_xuat`), `supabase-san-pham-mien-conversion-precision.sql` (**mở rộng độ chính xác số quy đổi miền Bắc/Nam**), **`supabase-san-pham-audit-log.sql`** |
 
 ## API (`server.ts`)
 
@@ -71,6 +71,10 @@ Danh sách chỉ hiển thị `Thành phẩm`; mỗi sản phẩm là nhóm dòn
 - Chọn mã AMIS trong form tự fill Nhóm VTHH + Đơn vị tính + Tỷ lệ hàng hỏng (ưu tiên giá trị đã lưu của SP, fallback quy tắc nhóm).
 
 ### Excel danh mục SP
+
+Đồng bộ quy đổi từ master miền vào `san_pham_mb` / `san_pham_mn`: `scripts/sync-region-conversions-from-excel.mjs` (mặc định dry-run; `--apply` mới ghi DB). Script dùng số thô/cached formula trong Excel, khóa `ma_amis + ten_san_xuat`, và chỉ sửa cột quy đổi. Chạy `supabase-san-pham-mien-conversion-precision.sql` trước nếu DB đang giới hạn numeric scale để tránh làm tròn.
+
+Import bộ quy đổi vào `san_pham_quy_doi` từ 2 file master: `scripts/import-region-conversions-to-quy-doi.mjs` (dry-run mặc định, `--apply` ghi DB). Ghép theo `ma_amis + ten_san_xuat`, sau đó dùng `id` khớp được từ `san_pham_mb` / `san_pham_mn`; cần chạy `supabase-san-pham-quy-doi-region-ids.sql` để bảng quy đổi nhận ID từ ba catalog.
 
 - ĐM kg Sóng nhận cả tên master không có nhãn ĐM: `5KG/6M`, `5,2KG/6M`, `5KG/6`; lưu riêng `dinh_muc_kg` và `do_dai_tam_tieu_chuan`, rồi ghép `(đm n kg/6m)` (khớp V01; vẫn đọc được nhãn cũ `( ĐM nKG/6M )`). Nhãn `(đm n kg)` tường minh vẫn được ưu tiên. Không tính lại các ô quy đổi từ tên này. Sóng + ZEM ghép `N SÓNG - nZEM`.
 

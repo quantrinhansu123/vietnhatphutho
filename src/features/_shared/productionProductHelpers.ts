@@ -1,6 +1,8 @@
 import { buildOrderProductionName, seedProductionSpecs, stripTrailingDuplicateCutAfterTem } from '../../utils/productProductionName';
 
 export interface OrderProductLine {
+  customer?: string;
+  customerId?: string;
   /** Bản ghi gốc trong JSON `don_hang.san_pham`, dùng để form sửa không làm mất dữ liệu đã lưu. */
   sourceProduct?: Record<string, unknown>;
   productId?: string;

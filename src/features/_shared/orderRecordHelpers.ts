@@ -1,4 +1,5 @@
 import { parsePercentInput } from '../../utils';
+import { isRetailCutOrderType } from '../../utils/orderScope';
 import { pickText, formatCell } from './recordHelpers';
 import {
   expandMergedProductionProducts,
@@ -134,6 +135,8 @@ export function parseOrderProductsFromRecord(
         return {
           ...(options?.includeSourceProduct ? { sourceProduct: { ...row } } : {}),
           productId,
+          customer: pickText(row, ['khach_hang', 'customer'], '') || undefined,
+          customerId: pickText(row, ['khach_hang_id', 'customerId'], '') || undefined,
           productCode,
           productName,
           productionName: productionName || productionDisplayName,
@@ -216,7 +219,11 @@ export function summarizeOrderProducts(products: OrderProductLine[]) {
 }
 
 export function getOrderProductLines(order: OrderRow): OrderProductLine[] {
-  if (order.products.length > 0) return sortOrderProductLines(order.products);
+  if (order.products.length > 0) return sortOrderProductLines(order.products).map(line =>
+    isRetailCutOrderType(order.orderType) && line.customer === undefined
+      ? { ...line, customer: order.customer && order.customer !== '-' ? order.customer : '' }
+      : line
+  );
   if (!order.productCode && !order.productName) return [];
   return [
     {
