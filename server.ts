@@ -61,7 +61,8 @@ import {
   stripMixingNormRevisionSuffix
 } from './src/utils/mixingNormAuxiliary';
 import { buildCutAmisCodeFull, doLiDmWeightScale, buildMaAmisMoi, buildOrderProductionName, calculateDoLiDm, classifyProductPxGroup, extractSoSong, extractZemToken, isDiscontinuedWhiteSuProduct, normalizeDinhMucKg, parseProductionNameParts, stripTrailingDuplicateCutAfterTem } from './src/utils/productProductionName';
-import { buildCatLeSanPhamLine, KHO_CAT_LE, KHO_THANH_PHAM, inferKhoChinhTuNhom, normalizeCatLeSanPhamList, resolveCatLeNhomVthh, type CatLeSanPhamLine } from './src/features/lenh-cat-le/logic';
+import { buildCatLeSanPhamLine, KHO_THANH_PHAM, inferKhoChinhTuNhom, isRetiredCatLeKho, normalizeCatLeSanPhamList, resolveCatLeNhomVthh, type CatLeSanPhamLine } from './src/features/lenh-cat-le/logic';
+import { KHO_HANG_MIEN_TABS, computeMienStock, buildMienCatalogIndex, matchMienMovement, type KhoHangRegion, type MienCatalogProduct, type MienMovement } from './src/features/kho-hang/mienStock';
 import { pendingCatLeStock, pendingCatLeExports, resolveImportWarehouseMap, catLeStockQty, type CatLeStockKind, type CatLeStockActions } from './src/features/lenh-cat-le/stockActions';
 
 dotenv.config();
@@ -163,6 +164,7 @@ const SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE =
 const SUPABASE_WAREHOUSE_HISTORY_TABLE =
   process.env.SUPABASE_WAREHOUSE_HISTORY_TABLE || 'phieu_xuat_nhap_kho_lich_su';
 const SUPABASE_NHAP_KHO_TABLE = process.env.SUPABASE_NHAP_KHO_TABLE || 'nhap_kho';
+const SUPABASE_XUAT_KHO_TABLE = process.env.SUPABASE_XUAT_KHO_TABLE || 'xuat_kho';
 const NHAP_KHO_LOAI_THANH_PHAM = 'thanh_pham';
 /** Lệnh cắt lẻ: cuộn nguồn kho chính -> SP cắt kho TP + thừa nhập lại kho nguồn. */
 const SUPABASE_LENH_CAT_LE_TABLE = process.env.SUPABASE_LENH_CAT_LE_TABLE || 'lenh_cat_le';
@@ -3017,9 +3019,17 @@ function productAuditIdentity(row: Record<string, unknown> | null | undefined) {
   };
 }
 
+function productScope(value: unknown) {
+  if (value === undefined) return { products: SUPABASE_PRODUCTS_TABLE, conversions: SUPABASE_PRODUCT_CONVERSIONS_TABLE, audit: SUPABASE_PRODUCT_AUDIT_LOG_TABLE };
+  if (value === 'mb') return { products: 'san_pham_mb', conversions: 'san_pham_quy_doi_mb', audit: 'san_pham_audit_log_mb' };
+  if (value === 'mn') return { products: 'san_pham_mn', conversions: 'san_pham_quy_doi_mn', audit: 'san_pham_audit_log_mn' };
+  throw new Error('Miền sản phẩm không hợp lệ.');
+}
+
 async function writeSanPhamAuditLog(entry: {
   action: 'create' | 'update' | 'delete' | 'import_create' | 'import_update';
   actor: ProductActor;
+  auditTable?: string;
   before?: Record<string, unknown> | null;
   after?: Record<string, unknown> | null;
   extraChanges?: Record<string, { old: string; new: string; label: string }>;
@@ -3041,7 +3051,7 @@ async function writeSanPhamAuditLog(entry: {
     ) {
       return;
     }
-    const { error } = await supabase.from(SUPABASE_PRODUCT_AUDIT_LOG_TABLE).insert({
+    const { error } = await supabase.from(entry.auditTable || SUPABASE_PRODUCT_AUDIT_LOG_TABLE).insert({
       ...identity,
       action: entry.action,
       actor_id: entry.actor.id || null,
@@ -3148,11 +3158,11 @@ function stripDroppedSanPhamColumns(record: Record<string, unknown>) {
   return next;
 }
 
-async function insertSanPhamWithActorCompat(record: Record<string, unknown>) {
+async function insertSanPhamWithActorCompat(record: Record<string, unknown>, table = SUPABASE_PRODUCTS_TABLE) {
   let payload = stripDroppedSanPhamColumns(record);
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const { data, error } = await supabase!
-      .from(SUPABASE_PRODUCTS_TABLE)
+      .from(table)
       .insert(payload)
       .select('*')
       .single();
@@ -3164,11 +3174,11 @@ async function insertSanPhamWithActorCompat(record: Record<string, unknown>) {
   return { data: null, error: { message: 'Không tạo được sản phẩm.' } };
 }
 
-async function updateSanPhamWithActorCompat(id: string, record: Record<string, unknown>) {
+async function updateSanPhamWithActorCompat(id: string, record: Record<string, unknown>, table = SUPABASE_PRODUCTS_TABLE) {
   let payload = stripDroppedSanPhamColumns(record);
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const { data, error } = await supabase!
-      .from(SUPABASE_PRODUCTS_TABLE)
+      .from(table)
       .update(payload)
       .eq('id', id)
       .select('*')
@@ -3189,7 +3199,7 @@ function productUniqueViolationColumn(error: { code?: string; message?: string; 
   return 'unknown';
 }
 
-async function findDuplicateProductIdentity(record: Record<string, unknown>, excludeId?: string) {
+async function findDuplicateProductIdentity(record: Record<string, unknown>, excludeId?: string, table = SUPABASE_PRODUCTS_TABLE) {
   const amisCode = String(record.ma_amis ?? '').trim();
   const name = String(record.ten_sp ?? '').trim();
   // Unique nhận diện: ma_amis + ten_sp + ten_san_xuat (đã bỏ ten_san_xuat).
@@ -3197,7 +3207,7 @@ async function findDuplicateProductIdentity(record: Record<string, unknown>, exc
   if (!amisCode || !name || !tenSx) return {};
 
   let query = supabase!
-    .from(SUPABASE_PRODUCTS_TABLE)
+    .from(table)
     .select('id, ten_san_xuat')
     .eq('ma_amis', amisCode)
     .eq('ten_sp', name)
@@ -3319,18 +3329,18 @@ function parseProductConversionsInput(body: Record<string, unknown>) {
   return { provided: true, records: [record] } as const;
 }
 
-async function syncProductConversions(productId: string, records: readonly Record<string, string | number | null>[]) {
-  const existing = await supabase!.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).select('id').eq('san_pham_id', productId).order('id', { ascending: false });
+async function syncProductConversions(productId: string, records: readonly Record<string, string | number | null>[], table = SUPABASE_PRODUCT_CONVERSIONS_TABLE) {
+  const existing = await supabase!.from(table).select('id').eq('san_pham_id', productId).order('id', { ascending: false });
   if (existing.error) return existing.error;
   const current = existing.data?.[0];
   const values = { ...(records[0] || {}), san_pham_id: productId, updated_at: new Date().toISOString() };
   const result = current
-    ? await supabase!.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).update(values).eq('id', current.id)
-    : await supabase!.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).insert(values);
+    ? await supabase!.from(table).update(values).eq('id', current.id)
+    : await supabase!.from(table).insert(values);
   if (result.error) return result.error;
   const obsoleteIds = (existing.data || []).slice(1).map(row => row.id);
   if (obsoleteIds.length) {
-    const removed = await supabase!.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).delete().in('id', obsoleteIds);
+    const removed = await supabase!.from(table).delete().in('id', obsoleteIds);
     if (removed.error) return removed.error;
   }
   return null;
@@ -7012,17 +7022,22 @@ async function loadOrderSpecsByProductionOrders(codes: string[]): Promise<Map<st
  *  ten_sp = ten_npl, ten_san_xuat = tên NVL sản xuất.
  *  Trả về số dòng đã ghi — caller có thể báo cảnh báo nếu lỗi (không chặn lưu phiếu).
   */
-async function insertNhapKhoThanhPhamRows(parsed: {
-  loaiPhieu: 'nhap' | 'xuat';
-  loaiKho: 'nvl' | 'san_pham';
-  tenKho: string | null;
-  items: WarehouseSlipLineInput[];
-  maLenhSx?: string[];
-}): Promise<{ saved: boolean; count: number; error?: string }> {
+async function insertSanPhamKhoLedgerRows(
+  ledger: 'nhap' | 'xuat',
+  parsed: {
+    loaiPhieu: 'nhap' | 'xuat';
+    loaiKho: 'nvl' | 'san_pham';
+    tenKho: string | null;
+    items: WarehouseSlipLineInput[];
+    maLenhSx?: string[];
+  }
+): Promise<{ saved: boolean; count: number; error?: string }> {
+  const table = ledger === 'xuat' ? SUPABASE_XUAT_KHO_TABLE : SUPABASE_NHAP_KHO_TABLE;
+  const sqlFile = ledger === 'xuat' ? 'supabase-xuat-kho.sql' : 'supabase-nhap-kho.sql';
   if (!supabase) return { saved: false, count: 0, error: 'Supabase chưa cấu hình.' };
-  // NVL kho-only: không ghi nhap_kho cho NVL (master nằm ở kho_nvl, tồn tính từ phiếu).
+  // NVL kho-only: không ghi sổ SP cho NVL (master nằm ở kho_nvl, tồn tính từ phiếu).
   if (parsed.loaiKho === 'nvl') return { saved: false, count: 0 };
-  if (parsed.loaiPhieu !== 'nhap' || parsed.loaiKho !== 'san_pham') {
+  if (parsed.loaiPhieu !== ledger || parsed.loaiKho !== 'san_pham') {
     return { saved: false, count: 0 };
   }
   const tenKho = String(parsed.tenKho || '').trim();
@@ -7079,11 +7094,11 @@ async function insertNhapKhoThanhPhamRows(parsed: {
     .filter((row): row is NonNullable<typeof row> => Boolean(row));
 
   if (rows.length === 0) {
-    return { saved: false, count: 0, error: 'Không có dòng SP hợp lệ để ghi nhap_kho.' };
+    return { saved: false, count: 0, error: `Không có dòng SP hợp lệ để ghi ${table}.` };
   }
 
   try {
-    let { data, error } = await supabase.from(SUPABASE_NHAP_KHO_TABLE).insert(rows).select('id');
+    let { data, error } = await supabase.from(table).insert(rows).select('id');
     if (error && isMissingColumnError(error)) {
       const msg = String(error.message || '');
       const drop = ['mo_ta_tem', 'ten_san_xuat'].filter(col => msg.includes(col));
@@ -7099,29 +7114,162 @@ async function insertNhapKhoThanhPhamRows(parsed: {
           for (const col of drop) delete clone[col];
           return clone;
         });
-        ({ data, error } = await supabase.from(SUPABASE_NHAP_KHO_TABLE).insert(stripped).select('id'));
+        ({ data, error } = await supabase.from(table).insert(stripped).select('id'));
       }
     }
     if (error) {
-      const message = error.message || 'Không thể ghi nhap_kho.';
+      const message = error.message || `Không thể ghi ${table}.`;
       if (isMissingTableError(error) || isMissingColumnError(error)) {
-        console.warn(`[nhap_kho] bỏ qua ghi sổ SP (chạy supabase-nhap-kho.sql): ${message}`);
+        console.warn(`[${table}] bỏ qua ghi sổ SP (chạy ${sqlFile}): ${message}`);
         return {
           saved: false,
           count: 0,
-          error: `Bảng nhap_kho chưa sẵn sàng. Chạy supabase-nhap-kho.sql. ${message}`
+          error: `Bảng ${table} chưa sẵn sàng. Chạy ${sqlFile}. ${message}`
         };
       }
-      console.warn('[nhap_kho] insert skip:', message);
+      console.warn(`[${table}] insert skip:`, message);
       return { saved: false, count: 0, error: message };
     }
     const count = Array.isArray(data) ? data.length : rows.length;
-    console.log(`[nhap_kho] đã ghi ${count} dòng hàng (loai_kho=${loaiKho}).`);
+    console.log(`[${table}] đã ghi ${count} dòng hàng (loai_kho=${loaiKho}).`);
     return { saved: true, count };
   } catch (err: any) {
     const message = err?.message || String(err);
-    console.warn('[nhap_kho] insert error:', message);
+    console.warn(`[${table}] insert error:`, message);
     return { saved: false, count: 0, error: message };
+  }
+}
+
+async function insertNhapKhoThanhPhamRows(parsed: {
+  loaiPhieu: 'nhap' | 'xuat';
+  loaiKho: 'nvl' | 'san_pham';
+  tenKho: string | null;
+  items: WarehouseSlipLineInput[];
+  maLenhSx?: string[];
+}) {
+  return insertSanPhamKhoLedgerRows('nhap', parsed);
+}
+
+async function insertXuatKhoThanhPhamRows(parsed: {
+  loaiPhieu: 'nhap' | 'xuat';
+  loaiKho: 'nvl' | 'san_pham';
+  tenKho: string | null;
+  items: WarehouseSlipLineInput[];
+  maLenhSx?: string[];
+}) {
+  return insertSanPhamKhoLedgerRows('xuat', parsed);
+}
+
+/** Ghi tổng kết tồn (tồn đầu + nhập − xuất) lên san_pham_mb / san_pham_mn. */
+async function refreshSanPhamMienTonKy(): Promise<{ updated: number; unmatched: number; ambiguous: number }> {
+  if (!supabase) return { updated: 0, unmatched: 0, ambiguous: 0 };
+  const pageAll = async (table: string, columns: string) => {
+    const rows: Record<string, unknown>[] = [];
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await supabase.from(table).select(columns).range(from, from + pageSize - 1);
+      if (error) throw new Error(error.message || `Không đọc được ${table}.`);
+      rows.push(...(data || []));
+      if (!data || data.length < pageSize) break;
+    }
+    return rows;
+  };
+  const catalogs = { 'Miền Bắc': [], 'Miền Nam': [] } as Record<KhoHangRegion, MienCatalogProduct[]>;
+  const stored = new Map<string, { dau: number; nhap: number; xuat: number; cuoi: number }>();
+  for (const tab of KHO_HANG_MIEN_TABS) {
+    const rows = await pageAll(tab.table, 'id, ma_sp, ten_sp, ten_san_xuat, don_vi, nhom_vthh, ton_dau_ky, nhap_trong_ky, xuat_trong_ky, ton_cuoi_ky');
+    catalogs[tab.region] = rows.map(row => ({
+      id: String(row.id ?? ''),
+      ma_sp: String(row.ma_sp ?? ''),
+      ten_sp: String(row.ten_sp ?? ''),
+      ten_san_xuat: row.ten_san_xuat == null ? null : String(row.ten_san_xuat),
+      don_vi: row.don_vi == null ? null : String(row.don_vi),
+      nhom_vthh: row.nhom_vthh == null ? null : String(row.nhom_vthh)
+    }));
+    for (const row of rows) {
+      stored.set(`${tab.region}::${String(row.id ?? '')}`, {
+        dau: Number(row.ton_dau_ky) || 0,
+        nhap: Number(row.nhap_trong_ky) || 0,
+        xuat: Number(row.xuat_trong_ky) || 0,
+        cuoi: Number(row.ton_cuoi_ky) || 0
+      });
+    }
+  }
+  const { san_pham: spLoaiKhos } = await loaiKhoLists();
+  const slipColumns = 'id, ma_sp, ten_sp, ten_san_xuat, id_danh_muc, loai_danh_muc, loai_phieu, ngay_phieu, ten_kho, so_luong, trong_luong_kg, so_m2, so_m_dai, thanh_tien, don_gia';
+  const lists: Record<string, unknown>[][] = [];
+  for (const table of await resolveWarehouseReadTables(null)) {
+    const rows: Record<string, unknown>[] = [];
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await supabase
+        .from(table)
+        .select(slipColumns)
+        .in('loai_kho', spLoaiKhos)
+        .range(from, from + pageSize - 1);
+      if (error) {
+        if (isMissingTableError(error) || isMissingColumnError(error)) break;
+        throw new Error(error.message || `Không đọc được ${table}.`);
+      }
+      rows.push(...(data || []));
+      if (!data || data.length < pageSize) break;
+    }
+    lists.push(rows.map(row => ({ ...row, __source: table })));
+  }
+  const movements: MienMovement[] = mergeWarehouseMovementRows(...lists).flatMap(row => {
+    const ngay = String(row.ngay_phieu ?? '').slice(0, 10);
+    const maSp = String(row.ma_sp ?? '').trim();
+    if (!maSp || !ngay) return [];
+    return [{
+      id: String(row.id ?? ''),
+      ma_sp: maSp,
+      ten_sp: String(row.ten_sp ?? '').trim(),
+      ten_san_xuat: String(row.ten_san_xuat ?? '').trim(),
+      id_danh_muc: row.id_danh_muc ? String(row.id_danh_muc) : null,
+      loai_danh_muc: row.loai_danh_muc ? String(row.loai_danh_muc) : null,
+      loai_phieu: warehouseSlipTypeOfRow(row, String(row.__source ?? '')),
+      ngay_phieu: ngay,
+      ten_kho: String(row.ten_kho ?? '').trim(),
+      so_luong: Number(row.so_luong) || 0,
+      trong_luong_kg: Number(row.trong_luong_kg) || 0,
+      so_m2: Number(row.so_m2) || 0,
+      so_m_dai: Number(row.so_m_dai) || 0,
+      thanh_tien: Number(row.thanh_tien) || 0,
+      don_gia: Number(row.don_gia) || 0
+    }];
+  });
+  const summary = computeMienStock(catalogs, movements);
+  const round3 = (value: number) => Math.round(value * 1000) / 1000;
+  const pending: Array<{ table: string; id: string; nhap: number; xuat: number; cuoi: number }> = [];
+  for (const tab of KHO_HANG_MIEN_TABS) {
+    for (const row of summary.rows[tab.region]) {
+      const prev = stored.get(`${tab.region}::${row.id}`) || { dau: 0, nhap: 0, xuat: 0, cuoi: 0 };
+      const nhap = round3(row.nhap.sl);
+      const xuat = round3(row.xuat.sl);
+      const cuoi = round3(prev.dau + nhap - xuat);
+      if (round3(prev.nhap) === nhap && round3(prev.xuat) === xuat && round3(prev.cuoi) === cuoi) continue;
+      pending.push({ table: tab.table, id: row.id, nhap, xuat, cuoi });
+    }
+  }
+  for (let index = 0; index < pending.length; index += 25) {
+    const chunk = pending.slice(index, index + 25);
+    const results = await Promise.all(chunk.map(item => supabase
+      .from(item.table)
+      .update({ nhap_trong_ky: item.nhap, xuat_trong_ky: item.xuat, ton_cuoi_ky: item.cuoi })
+      .eq('id', item.id)));
+    const failed = results.find(result => result.error);
+    if (failed?.error) throw new Error(failed.error.message || 'Không ghi tổng kết tồn miền.');
+  }
+  return { updated: pending.length, unmatched: summary.unmatched, ambiguous: summary.ambiguous };
+}
+
+async function refreshSanPhamMienTonKySafe() {
+  try {
+    return await refreshSanPhamMienTonKy();
+  } catch (err: any) {
+    const message = err?.message || 'Không cập nhật tổng kết miền.';
+    console.warn('[mien-ton]', message);
+    return { updated: 0, unmatched: 0, ambiguous: 0, error: message };
   }
 }
 
@@ -10008,10 +10156,16 @@ export function createApp() {
   });
 
   app.post('/api/san-pham', async (req, res) => {
+    let scope: ReturnType<typeof productScope>;
+    try { scope = productScope(req.query.scope); } catch (error: any) { return res.status(400).json({ error: error.message }); }
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     }
 
+    if (req.query.scope !== undefined) {
+      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
+    }
     try {
       const actor = readProductActor(req);
       const parsedProduct = parseProductPatchBody(req.body);
@@ -10059,18 +10213,18 @@ export function createApp() {
         insertRecord.npl_phan_tram = enrichedNpl.items;
       }
 
-      const duplicateIdentity = await findDuplicateProductIdentity(insertRecord);
+      const duplicateIdentity = await findDuplicateProductIdentity(insertRecord, undefined, scope.products);
       if (duplicateIdentity.error) return res.status(500).json({ error: duplicateIdentity.error });
       if (duplicateIdentity.duplicate) {
         if (createOrReuse) return res.json({ success: true, reused: true, product: { id: duplicateIdentity.duplicateId } });
         return res.status(409).json({ error: duplicateIdentity.duplicate });
       }
 
-      const { data, error } = await insertSanPhamWithActorCompat(insertRecord);
+      const { data, error } = await insertSanPhamWithActorCompat(insertRecord, scope.products);
 
       if (error) {
         if (createOrReuse) {
-          const concurrent = await findDuplicateProductIdentity(insertRecord);
+          const concurrent = await findDuplicateProductIdentity(insertRecord, undefined, scope.products);
           if (concurrent.duplicateId) return res.json({ success: true, reused: true, product: { id: concurrent.duplicateId } });
           return res.status(409).json({ error: productWriteErrorMessage(error) });
         }
@@ -10079,7 +10233,7 @@ export function createApp() {
         // Trùng ma_sp → cập nhật dòng đã có. Trùng ma_amis thì vẫn thêm mới (không unique).
         if (uniqueColumn === 'ma_sp' && existingCode) {
           const { data: existing, error: lookupError } = await supabase
-            .from(SUPABASE_PRODUCTS_TABLE)
+            .from(scope.products)
             .select('*')
             .eq('ma_sp', existingCode)
             .maybeSingle();
@@ -10087,15 +10241,15 @@ export function createApp() {
             const stamped = withProductActorStamp(insertRecord, actor, 'update');
             const { data: updated, error: updateError } = await updateSanPhamWithActorCompat(
               String(existing.id),
-              stamped
+              stamped, scope.products
             );
             if (!updateError && updated) {
               if (parsedConversions.provided) {
-                const conversionError = await syncProductConversions(String(updated.id), parsedConversions.records);
+                const conversionError = await syncProductConversions(String(updated.id), parsedConversions.records, scope.conversions);
                 if (conversionError) return res.status(500).json({ error: `Không thể lưu quy đổi sản phẩm. ${conversionError.message}` });
               }
               await writeSanPhamAuditLog({
-                action: 'update',
+                auditTable: scope.audit, action: 'update',
                 actor,
                 before: existing as Record<string, unknown>,
                 after: updated as Record<string, unknown>,
@@ -10116,16 +10270,16 @@ export function createApp() {
       }
 
       if (parsedConversions.provided) {
-        const conversionError = await syncProductConversions(String(data.id), parsedConversions.records);
+        const conversionError = await syncProductConversions(String(data.id), parsedConversions.records, scope.conversions);
         if (conversionError) {
-          const removedConversions = await supabase.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).delete().eq('san_pham_id', data.id);
-          const removedProduct = removedConversions.error ? null : await supabase.from(SUPABASE_PRODUCTS_TABLE).delete().eq('id', data.id);
+          const removedConversions = await supabase.from(scope.conversions).delete().eq('san_pham_id', data.id);
+          const removedProduct = removedConversions.error ? null : await supabase.from(scope.products).delete().eq('id', data.id);
           const rollbackFailed = removedConversions.error || removedProduct?.error;
           return res.status(500).json({ error: `Không thể lưu quy đổi sản phẩm. ${rollbackFailed ? 'Hoàn tác chưa thành công, vui lòng tải lại danh mục để kiểm tra.' : 'Đã hoàn tác sản phẩm mới.'} ${conversionError.message}` });
         }
       }
       await writeSanPhamAuditLog({
-        action: 'create',
+        auditTable: scope.audit, action: 'create',
         actor,
         after: data as Record<string, unknown>,
         extraChanges: parsedConversions.provided
@@ -10139,10 +10293,16 @@ export function createApp() {
   });
 
   app.post('/api/san-pham/import-batch', async (req, res) => {
+    let scope: ReturnType<typeof productScope>;
+    try { scope = productScope(req.query.scope); } catch (error: any) { return res.status(400).json({ error: error.message }); }
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     }
 
+    if (req.query.scope !== undefined) {
+      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
+    }
     try {
       const actor = readProductActor(req);
       const createsInput = Array.isArray(req.body?.creates) ? req.body.creates : [];
@@ -10197,6 +10357,17 @@ export function createApp() {
         return next;
       };
 
+      if (req.query.scope !== undefined && parsedUpdates.records.length) {
+        const ids = parsedUpdates.records.map(row => String(row.id));
+        for (let i = 0; i < ids.length; i += 150) {
+          const chunk = ids.slice(i, i + 150);
+          const found = await supabase.from(scope.products).select('id').in('id', chunk);
+          if (found.error) return res.status(500).json({ error: found.error.message });
+          const present = new Set((found.data || []).map(row => String(row.id)));
+          if (chunk.some(id => !present.has(id))) return res.status(404).json({ error: 'Sản phẩm không thuộc miền đã chọn.' });
+        }
+      }
+
       let createdProducts: Record<string, unknown>[] = [];
       let updatedProducts: Record<string, unknown>[] = [];
 
@@ -10213,7 +10384,7 @@ export function createApp() {
         let data: Record<string, unknown>[] | null = null;
         let error: { message?: string } | null = null;
         for (let attempt = 0; attempt < 6; attempt += 1) {
-          const result = await supabase.from(SUPABASE_PRODUCTS_TABLE).insert(payload).select('*');
+          const result = await supabase.from(scope.products).insert(payload).select('*');
           if (!result.error) {
             data = (result.data || []) as Record<string, unknown>[];
             error = null;
@@ -10230,7 +10401,7 @@ export function createApp() {
         }
         createdProducts = data || [];
         for (const row of createdProducts) {
-          await writeSanPhamAuditLog({ action: 'import_create', actor, after: row });
+          await writeSanPhamAuditLog({ action: 'import_create', actor, auditTable: scope.audit, after: row });
         }
       }
 
@@ -10241,10 +10412,12 @@ export function createApp() {
         const beforeById = new Map<string, Record<string, unknown>>();
         for (let i = 0; i < updateIds.length; i += 150) {
           const chunk = updateIds.slice(i, i + 150);
-          const beforeRes = await supabase.from(SUPABASE_PRODUCTS_TABLE).select('*').in('id', chunk);
+          const beforeRes = await supabase.from(scope.products).select('*').in('id', chunk);
+          if (beforeRes.error) return res.status(500).json({ error: beforeRes.error.message });
           for (const row of beforeRes.data || []) beforeById.set(String(row.id), row as Record<string, unknown>);
         }
 
+        if (updateIds.some(id => !beforeById.has(id))) return res.status(404).json({ error: 'Sản phẩm không thuộc miền đã chọn.' });
         const updateRows = parsedUpdates.records.map(row =>
           compatLegacyProductColumns(
             withProductActorStamp(row as Record<string, unknown>, actor, 'update') as Record<
@@ -10256,9 +10429,19 @@ export function createApp() {
         let payload: Record<string, unknown>[] = updateRows as Record<string, unknown>[];
         let data: Record<string, unknown>[] | null = null;
         let error: { message?: string } | null = null;
+        if (req.query.scope !== undefined) {
+          data = [];
+          for (const row of payload) {
+            const id = String(row.id);
+            const { id: _id, ...fields } = row;
+            const result = await updateSanPhamWithActorCompat(id, fields, scope.products);
+            if (result.error || !result.data) { error = result.error || { message: 'Sản phẩm không còn trong miền đã chọn.' }; break; }
+            data.push(result.data as Record<string, unknown>);
+          }
+        } else {
         for (let attempt = 0; attempt < 6; attempt += 1) {
           const result = await supabase
-            .from(SUPABASE_PRODUCTS_TABLE)
+            .from(scope.products)
             .upsert(payload, { onConflict: 'id' })
             .select('*');
           if (!result.error) {
@@ -10271,6 +10454,7 @@ export function createApp() {
           if (nextPayload.some(row => row == null)) break;
           payload = nextPayload as Record<string, unknown>[];
         }
+        }
         if (error) {
           console.error('Supabase san_pham batch update error:', error);
           return res.status(500).json({ error: productWriteErrorMessage(error) });
@@ -10278,7 +10462,7 @@ export function createApp() {
         updatedProducts = data || [];
         for (const row of updatedProducts) {
           await writeSanPhamAuditLog({
-            action: 'import_update',
+            auditTable: scope.audit, action: 'import_update',
             actor,
             before: beforeById.get(String(row.id)) || null,
             after: row
@@ -10299,10 +10483,16 @@ export function createApp() {
   });
 
   app.delete('/api/san-pham', async (req, res) => {
+    let scope: ReturnType<typeof productScope>;
+    try { scope = productScope(req.query.scope); } catch (error: any) { return res.status(400).json({ error: error.message }); }
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     }
 
+    if (req.query.scope !== undefined) {
+      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
+    }
     try {
       const actor = readProductActor(req);
       const ids = Array.isArray(req.body?.ids)
@@ -10316,7 +10506,7 @@ export function createApp() {
       const beforeRows: Record<string, unknown>[] = [];
       for (let i = 0; i < ids.length; i += 150) {
         const chunk = ids.slice(i, i + 150);
-        const beforeRes = await supabase.from(SUPABASE_PRODUCTS_TABLE).select('*').in('id', chunk);
+        const beforeRes = await supabase.from(scope.products).select('*').in('id', chunk);
         if (beforeRes.error) {
           return res.status(500).json({ error: beforeRes.error.message });
         }
@@ -10324,7 +10514,7 @@ export function createApp() {
       }
 
       const { data, error } = await supabase
-        .from(SUPABASE_PRODUCTS_TABLE)
+        .from(scope.products)
         .delete()
         .in('id', ids)
         .select('id');
@@ -10337,7 +10527,7 @@ export function createApp() {
       }
 
       for (const row of beforeRows) {
-        await writeSanPhamAuditLog({ action: 'delete', actor, before: row });
+        await writeSanPhamAuditLog({ action: 'delete', actor, auditTable: scope.audit, before: row });
       }
 
       return res.json({
@@ -10351,10 +10541,16 @@ export function createApp() {
   });
 
   app.patch('/api/san-pham/:id', async (req, res) => {
+    let scope: ReturnType<typeof productScope>;
+    try { scope = productScope(req.query.scope); } catch (error: any) { return res.status(400).json({ error: error.message }); }
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     }
 
+    if (req.query.scope !== undefined) {
+      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
+    }
     try {
       const actor = readProductActor(req);
       const id = String(req.params.id || '').trim();
@@ -10406,12 +10602,12 @@ export function createApp() {
       if (Object.keys(updateRecord).length === 0 && !parsedConversions.provided) {
         return res.status(400).json({ error: 'Không có dữ liệu để cập nhật.' });
       }
-      const currentResult = await supabase.from(SUPABASE_PRODUCTS_TABLE).select('*').eq('id', id).maybeSingle();
+      const currentResult = await supabase.from(scope.products).select('*').eq('id', id).maybeSingle();
       if (currentResult.error) return res.status(500).json({ error: currentResult.error.message });
       if (!currentResult.data) return res.status(404).json({ error: 'Không tìm thấy sản phẩm cần cập nhật.' });
       const duplicateIdentity = await findDuplicateProductIdentity(
         { ...currentResult.data, ...updateRecord },
-        id
+        id, scope.products
       );
       if (duplicateIdentity.error) return res.status(500).json({ error: duplicateIdentity.error });
       if (duplicateIdentity.duplicate) return res.status(409).json({ error: duplicateIdentity.duplicate });
@@ -10421,9 +10617,9 @@ export function createApp() {
           ? withProductActorStamp(updateRecord, actor, 'update')
           : withProductActorStamp({}, actor, 'update');
       const mutation = Object.keys(updateRecord).length
-        ? updateSanPhamWithActorCompat(id, stampedUpdate)
+        ? updateSanPhamWithActorCompat(id, stampedUpdate, scope.products)
         : parsedConversions.provided
-          ? updateSanPhamWithActorCompat(id, stampedUpdate)
+          ? updateSanPhamWithActorCompat(id, stampedUpdate, scope.products)
           : Promise.resolve({ data: currentResult.data, error: null });
       const { data, error } = await mutation;
 
@@ -10437,15 +10633,15 @@ export function createApp() {
       }
 
       if (parsedConversions.provided) {
-        const conversionError = await syncProductConversions(id, parsedConversions.records);
+        const conversionError = await syncProductConversions(id, parsedConversions.records, scope.conversions);
         if (conversionError) {
-          if (Object.keys(updateRecord).length) await supabase.from(SUPABASE_PRODUCTS_TABLE).update(currentResult.data).eq('id', id);
+          if (Object.keys(updateRecord).length) await supabase.from(scope.products).update(currentResult.data).eq('id', id);
           return res.status(500).json({ error: `Không thể lưu quy đổi sản phẩm. Đã hoàn tác thông tin sản phẩm. ${conversionError.message}` });
         }
       }
 
       await writeSanPhamAuditLog({
-        action: 'update',
+        auditTable: scope.audit, action: 'update',
         actor,
         before: currentResult.data as Record<string, unknown>,
         after: data as Record<string, unknown>,
@@ -10461,6 +10657,8 @@ export function createApp() {
   });
 
   app.get('/api/san-pham/:id/audit-log', async (req, res) => {
+    let scope: ReturnType<typeof productScope>;
+    try { scope = productScope(req.query.scope); } catch (error: any) { return res.status(400).json({ error: error.message }); }
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     }
@@ -10470,7 +10668,7 @@ export function createApp() {
       const limitRaw = Number(req.query.limit);
       const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.trunc(limitRaw), 1), 200) : 50;
       const { data, error } = await supabase
-        .from(SUPABASE_PRODUCT_AUDIT_LOG_TABLE)
+        .from(scope.audit)
         .select(
           'id,san_pham_id,ma_sp,ma_amis,ten_sp,action,actor_id,actor_username,actor_name,changes,created_at'
         )
@@ -10495,6 +10693,8 @@ export function createApp() {
 
   /** Nhật ký phiếu xuất/nhập kho theo 1 sản phẩm (tab Nhập kho / Xuất kho / khối Tồn kho). */
   app.get('/api/san-pham/:id/phieu-kho', async (req, res) => {
+    let scope: ReturnType<typeof productScope>;
+    try { scope = productScope(req.query.scope); } catch (error: any) { return res.status(400).json({ error: error.message }); }
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     }
@@ -10511,8 +10711,8 @@ export function createApp() {
 
     try {
       const { data: product, error: productError } = await supabase
-        .from(SUPABASE_PRODUCTS_TABLE)
-        .select('id, ma_sp, ma_amis, ma_amis_cu, ten_sp, don_vi')
+        .from(scope.products)
+        .select(req.query.scope === undefined ? 'id, ma_sp, ma_amis, ma_amis_cu, ten_sp, don_vi' : 'id, ma_sp, ten_sp, don_vi')
         .eq('id', id)
         .maybeSingle();
 
@@ -10521,6 +10721,40 @@ export function createApp() {
       }
       if (!product) {
         return res.status(404).json({ error: 'Không tìm thấy sản phẩm.' });
+      }
+
+      if (req.query.scope !== undefined) {
+        const catalogs = { 'Miền Bắc': [], 'Miền Nam': [] } as Record<KhoHangRegion, MienCatalogProduct[]>;
+        for (const tab of KHO_HANG_MIEN_TABS) {
+          for (let from = 0; ; from += 1000) {
+            const result = await supabase.from(tab.table).select('id,ma_sp,ten_sp,ten_san_xuat').order('id').range(from, from + 999);
+            if (result.error) return res.status(500).json({ error: result.error.message });
+            catalogs[tab.region].push(...(result.data || []) as MienCatalogProduct[]);
+            if ((result.data || []).length < 1000) break;
+          }
+        }
+        const index = buildMienCatalogIndex(catalogs);
+        const { san_pham: kinds } = await loaiKhoLists();
+        const lists: Record<string, unknown>[][] = [];
+        for (const table of await resolveWarehouseReadTables(loai)) {
+          const rows: Record<string, unknown>[] = [];
+          for (let from = 0; ; from += 1000) {
+            const result = await supabase.from(table).select('*').eq('loai_phieu', loai).in('loai_kho', kinds).order('id').range(from, from + 999);
+            if (result.error) {
+              if (isMissingTableError(result.error)) break;
+              return res.status(500).json({ error: result.error.message });
+            }
+            rows.push(...(result.data || []) as Record<string, unknown>[]);
+            if ((result.data || []).length < 1000) break;
+          }
+          lists.push(rows);
+        }
+        const region = req.query.scope === 'mb' ? 'Miền Bắc' : 'Miền Nam';
+        const movements = mergeWarehouseMovementRows(...lists).filter(row => {
+          const match = matchMienMovement(index, row as MienMovement);
+          return match.kind === 'ok' && match.entry.region === region && String(match.entry.product.id) === id;
+        });
+        return res.json({ movements, total: movements.length, source: 'supabase' });
       }
 
       const codes = [
@@ -10607,6 +10841,8 @@ export function createApp() {
   });
 
   app.get('/api/bang-quy-doi-san-pham', async (req, res) => {
+    let scope: ReturnType<typeof productScope>;
+    try { scope = productScope(req.query.scope); } catch (error: any) { return res.status(400).json({ error: error.message }); }
     if (!supabase) return res.json({ items: [], page: 1, pageSize: 50, total: 0 });
     try {
       const key = String(req.query.key ?? '').trim();
@@ -10618,13 +10854,13 @@ export function createApp() {
         // Chỉ search theo san_pham_id
       } else if (key) {
         const escaped = key.replace(/[,%()]/g, '');
-        const productResult = await supabase.from(SUPABASE_PRODUCTS_TABLE).select('id')
+        const productResult = await supabase.from(scope.products).select('id')
           .or(`ma_sp.ilike.%${escaped}%,ma_amis.ilike.%${escaped}%,ten_sp.ilike.%${escaped}%`)
           .limit(500);
         if (productResult.error) return res.status(500).json({ error: productWriteErrorMessage(productResult.error) });
         productIds = (productResult.data || []).map(row => String(row.id));
       }
-      let query = supabase.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE)
+      let query = supabase.from(scope.conversions)
         .select(PRODUCT_CONVERSION_SELECT, { count: 'exact' });
       if (sanPhamId) {
         query = query.eq('san_pham_id', sanPhamId);
@@ -10634,7 +10870,7 @@ export function createApp() {
       }
       const from = (page - 1) * pageSize;
       const { data, error, count } = await query.order('id', { ascending: false }).range(from, from + pageSize - 1);
-      if (error) return respondSupabaseReadError(res, error, SUPABASE_PRODUCT_CONVERSIONS_TABLE, { items: [], page, pageSize, total: 0 });
+      if (error) return respondSupabaseReadError(res, error, scope.conversions, { items: [], page, pageSize, total: 0 });
       return res.json({ items: (data || []).map(row => normalizeProductConversionRow(row as Record<string, unknown>)), page, pageSize, total: count || 0 });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi tải bảng quy đổi sản phẩm.' });
@@ -10684,7 +10920,13 @@ export function createApp() {
   });
 
   app.post('/api/bang-quy-doi-san-pham/import', async (req, res) => {
+    let scope: ReturnType<typeof productScope>;
+    try { scope = productScope(req.query.scope); } catch (error: any) { return res.status(400).json({ error: error.message }); }
     if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    if (req.query.scope !== undefined) {
+      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
+    }
     try {
       const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 1000) : [];
       if (items.length === 0) return res.status(400).json({ error: 'Không có dữ liệu import.' });
@@ -10715,7 +10957,7 @@ export function createApp() {
       const SELECT_CHUNK = 150;
       for (let index = 0; index < productIds.length; index += SELECT_CHUNK) {
         const chunkIds = productIds.slice(index, index + SELECT_CHUNK);
-        const existingResult = await supabase.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).select('san_pham_id').in('san_pham_id', chunkIds);
+        const existingResult = await supabase.from(scope.conversions).select('san_pham_id').in('san_pham_id', chunkIds);
         if (existingResult.error) return res.status(500).json({ error: existingResult.error.message });
         for (const row of existingResult.data || []) existingIds.add(String(row.san_pham_id));
       }
@@ -10725,7 +10967,7 @@ export function createApp() {
       const UPSERT_CHUNK = 200;
       for (let index = 0; index < payload.length; index += UPSERT_CHUNK) {
         const chunk = payload.slice(index, index + UPSERT_CHUNK);
-        const result = await supabase.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).upsert(chunk, { onConflict: 'san_pham_id' });
+        const result = await supabase.from(scope.conversions).upsert(chunk, { onConflict: 'san_pham_id' });
         if (result.error) {
           const chunkRows = records.slice(index, index + UPSERT_CHUNK);
           chunkRows.forEach(item => errors.push({ rowNumber: item.rowNumber, error: result.error.message }));
@@ -14432,10 +14674,15 @@ export function createApp() {
       }
 
       let nhapKhoResult: { saved: boolean; count: number; error?: string } | undefined;
-      // NVL kho-only: phiếu nhập NVL không ghi nhap_kho (chỉ TP mới ghi).
-      if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham') {
+      let xuatKhoResult: { saved: boolean; count: number; error?: string } | undefined;
+      // NVL kho-only: phiếu NVL không ghi sổ SP (chỉ TP mới ghi nhap_kho / xuat_kho).
+      if (parsed.loaiKho === 'san_pham' && parsed.loaiPhieu === 'nhap') {
         nhapKhoResult = await insertNhapKhoThanhPhamRows(parsed);
       }
+      if (parsed.loaiKho === 'san_pham' && parsed.loaiPhieu === 'xuat') {
+        xuatKhoResult = await insertXuatKhoThanhPhamRows(parsed);
+      }
+      if (parsed.loaiKho === 'san_pham') await refreshSanPhamMienTonKySafe();
 
       if (parsed.loaiPhieu === 'xuat' && parsed.loaiKho === 'nvl') {
         await replaceWarehouseLenhSxLinks(maPhieu, parsed.lenhSxDaChon);
@@ -14451,6 +14698,15 @@ export function createApp() {
                 saved: nhapKhoResult.saved,
                 count: nhapKhoResult.count,
                 ...(nhapKhoResult.error ? { warning: nhapKhoResult.error } : {})
+              }
+            }
+          : {}),
+        ...(xuatKhoResult
+          ? {
+              xuatKho: {
+                saved: xuatKhoResult.saved,
+                count: xuatKhoResult.count,
+                ...(xuatKhoResult.error ? { warning: xuatKhoResult.error } : {})
               }
             }
           : {}),
@@ -14618,10 +14874,15 @@ export function createApp() {
       }
 
       let nhapKhoResult: { saved: boolean; count: number; error?: string } | undefined;
-      // NVL kho-only: phiếu nhập NVL không ghi nhap_kho (chỉ TP mới ghi).
-      if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham') {
+      let xuatKhoResult: { saved: boolean; count: number; error?: string } | undefined;
+      // NVL kho-only: phiếu NVL không ghi sổ SP (chỉ TP mới ghi nhap_kho / xuat_kho).
+      if (parsed.loaiKho === 'san_pham' && parsed.loaiPhieu === 'nhap') {
         nhapKhoResult = await insertNhapKhoThanhPhamRows(parsed);
       }
+      if (parsed.loaiKho === 'san_pham' && parsed.loaiPhieu === 'xuat') {
+        xuatKhoResult = await insertXuatKhoThanhPhamRows(parsed);
+      }
+      if (parsed.loaiKho === 'san_pham') await refreshSanPhamMienTonKySafe();
 
       await replaceWarehouseLenhSxLinks(
         slipCode,
@@ -14652,6 +14913,15 @@ export function createApp() {
                 saved: nhapKhoResult.saved,
                 count: nhapKhoResult.count,
                 ...(nhapKhoResult.error ? { warning: nhapKhoResult.error } : {})
+              }
+            }
+          : {}),
+        ...(xuatKhoResult
+          ? {
+              xuatKho: {
+                saved: xuatKhoResult.saved,
+                count: xuatKhoResult.count,
+                ...(xuatKhoResult.error ? { warning: xuatKhoResult.error } : {})
               }
             }
           : {}),
@@ -14718,6 +14988,9 @@ export function createApp() {
 
       if (affectedNvlCodes.size > 0) {
         await Promise.all([...affectedNvlCodes].map(code => syncMaterialInventoryFromMovements(code)));
+      }
+      if (existing.some(row => spListDel.includes(String(row.loai_kho || '').trim()))) {
+        await refreshSanPhamMienTonKySafe();
       }
 
       await deleteWarehouseLenhSxLinks(slipCode);
@@ -14790,6 +15063,8 @@ export function createApp() {
 
       if (deleted.ma_npl && (await slipLoaiKhoCategory(deleted.loai_kho)) !== 'san_pham') {
         await syncMaterialInventoryFromMovements(String(deleted.ma_npl));
+      } else if ((await slipLoaiKhoCategory(deleted.loai_kho)) === 'san_pham') {
+        await refreshSanPhamMienTonKySafe();
       }
 
       return res.json({ success: true });
@@ -18684,8 +18959,8 @@ async function loadKiemKhoLiveTongHopForDot(
 
   /* ================= Lệnh cắt lẻ =================
    * Một lệnh, nhiều SP trong JSON san_pham.
-   * Tạo mới: xuất Kho cắt lẻ, nhập Kho thành phẩm, nhập phần còn lại lại Kho cắt lẻ.
-   * Phần còn lại nhập lại kho cắt lẻ (không nhập kho tái chế).
+   * Tạo mới: xuất kho nguồn (Đặc/Sóng/Rỗng), nhập thành phẩm và phần còn lại về kho đã chọn.
+   * Kho cắt lẻ đã bỏ. Phần còn lại không nhập kho tái chế.
    */
   // Keep viewing/saving drafts available before the stock-actions migration.
   // SELECT * includes kho_actions once migrated without breaking older schemas.
@@ -19347,8 +19622,12 @@ async function loadKiemKhoLiveTongHopForDot(
         }
       };
     }
-    const lenhKhoChon = String(lenh.kho_nguon || '').trim();
-    const khoDichChon = String(lenh.kho_dich || '').trim();
+    const usableKho = (name: unknown) => {
+      const text = String(name || '').trim();
+      return text && !isRetiredCatLeKho(text) ? text : '';
+    };
+    const lenhKhoChon = usableKho(lenh.kho_nguon);
+    const khoDichChon = usableKho(lenh.kho_dich);
     const khoNguonCuaDong = (line: CatLeSanPhamLine) =>
       lenhKhoChon ||
       inferKhoChinhTuNhom(resolveCatLeNhomVthh(
@@ -19356,10 +19635,13 @@ async function loadKiemKhoLiveTongHopForDot(
         line.san_pham_nguon?.ten_sp,
         line.san_pham_nguon?.ma_sp || line.san_pham_nguon?.ma_amis
       )) ||
-      KHO_CAT_LE;
+      '';
     const khoDichCuaDong = (khoNguon: string) => khoDichChon || khoNguon;
     let resolvedImportKhoByKey: Record<string, string> = {};
     if (selected && selected.kind !== 'nguon') {
+      if (isRetiredCatLeKho(selected.kho)) {
+        return { ok: false, status: 400, error: 'Kho cắt lẻ đã bỏ. Hãy chọn kho đích khác trong danh mục kho.' };
+      }
       const { data: warehouses, error } = await supabase.from(SUPABASE_QUAN_LY_KHO_TABLE).select('ten_kho').eq('ten_kho', selected.kho).limit(1);
       if (error || !warehouses?.length) return { ok: false, status: 400, error: 'Hãy chọn kho nhập hợp lệ trong danh mục kho.' };
     } else if (!selected && phase !== 'xuat') {
@@ -19468,7 +19750,7 @@ async function loadKiemKhoLiveTongHopForDot(
       }
     }
     // Kho đã chọn trên lệnh thắng; thiếu thì mỗi dòng suy kho từ nhóm VTHH của nó
-    // (Đặc → Kho Đặc; Sóng/Rỗng → Kho Sóng), cuối cùng về Kho cắt lẻ.
+    // (Đặc → Kho Đặc; Sóng → Kho Sóng; Rỗng → Kho Rỗng). Kho cắt lẻ đã bỏ.
     const need = new Map<string, { ma: string; ten: string; qty: number; kho: string }>();
     for (const { line } of pending.filter(p => p.kind === 'nguon')) {
       const ma = String(line.san_pham_nguon.ma_sp || '').trim();
@@ -19480,7 +19762,10 @@ async function loadKiemKhoLiveTongHopForDot(
         line.san_pham_nguon?.ten_sp,
         line.san_pham_nguon?.ma_sp || line.san_pham_nguon?.ma_amis
       );
-      const kho = lenhKhoChon || inferKhoChinhTuNhom(nhomDong) || KHO_CAT_LE;
+      const kho = lenhKhoChon || inferKhoChinhTuNhom(nhomDong) || '';
+      if (!kho) {
+        return { ok: false, status: 400, error: 'Kho cắt lẻ đã bỏ. Không xác định được kho nguồn — cần nhóm Đặc, Sóng hoặc Rỗng.' };
+      }
       const key = `${kho}||${ma}||${ten.toLocaleLowerCase('vi')}`;
       const prev = need.get(key);
       if (prev) prev.qty = Math.round((prev.qty + qty) * 1000) / 1000;
@@ -19532,9 +19817,20 @@ async function loadKiemKhoLiveTongHopForDot(
     for (const { line, index, kind, key } of pending) {
       const loai = kind === 'nguon' ? 'xuat' : 'nhap';
       const khoNguon = khoNguonCuaDong(line);
-      const kho = kind === 'nguon'
-        ? khoNguon
-        : selected?.kho || resolvedImportKhoByKey[key] || (kind === 'cat_1' ? khoDichCuaDong(khoNguon) : khoNguon);
+      const kho = usableKho(
+        kind === 'nguon'
+          ? khoNguon
+          : selected?.kho || resolvedImportKhoByKey[key] || (kind === 'cat_1' ? khoDichCuaDong(khoNguon) : khoNguon)
+      );
+      if (!kho) {
+        return {
+          ok: false,
+          status: 400,
+          error: kind === 'nguon'
+            ? 'Kho cắt lẻ đã bỏ. Không xác định được kho nguồn — cần nhóm Đặc, Sóng hoặc Rỗng.'
+            : 'Kho cắt lẻ đã bỏ. Hãy chọn kho đích trong danh mục kho.'
+        };
+      }
       // Stable per order + result row, not a timestamp shared by concurrent requests.
       const code = `${loai === 'xuat' ? 'PX' : 'PN'}-CL-${lenh.id}-${index + 1}-${kind}`;
       const pieceKind = kind === 'cat_du' ? 'cat_1' : kind;

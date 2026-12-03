@@ -190,6 +190,11 @@ export interface MaterialOption {
   totalWeight?: string;
   phanLoai?: string;
   nhomVatTuPhu?: string;
+  nhomVthh?: string;
+  /** Hệ số 1 SP trên danh mục thành phẩm — ô kg / m² / m dài tự nhảy theo số lượng. */
+  kgPerUnit?: number;
+  m2PerUnit?: number;
+  mDaiPerUnit?: number;
 }
 
 export function roundNplNumber(value: number) {

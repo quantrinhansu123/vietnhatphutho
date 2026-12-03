@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildCatLeDemoArgsFromSavedLine,
   buildCatLeDemoModel,
   type CatLeDemoLineInput,
   type CatLeDemoPreviewInput
@@ -8,6 +9,7 @@ import {
 import {
   buildCatLeSanPhamLine,
   computeCatLe,
+  normalizeCatLeSanPhamList,
   suggestCatLePlan,
   type CatLeMother
 } from '../../src/features/lenh-cat-le/logic';
@@ -443,6 +445,111 @@ describe('lenh-cat-le demoModel — các phương án cắt', () => {
       assert.equal(stdModel.activeSheetMode, 'standard');
       assert.equal(stdModel.pieces.filter(p => p.kind === 'finished').length, 4);
       assert.equal(stdModel.pieces.filter(p => p.kind === 'surplus_cut').length, 0);
+    }
+  });
+});
+
+describe('lenh-cat-le demoModel — xem demo từ phiếu đã lưu (buildCatLeDemoArgsFromSavedLine)', () => {
+  it('dựng lại đúng demo cat_tam, xe_kho, ca_hai và phân biệt Dự kiến vs Thực tế', () => {
+    const catTamLine = buildCatLeSanPhamLine({
+      mother: dh043Mother,
+      nhomVthh: 'TP; PX Sóng',
+      qty: 1,
+      w2: 1.08,
+      l2: 1.5,
+      pieces: 2,
+      allowIdentical: true
+    });
+    const plannedArgs = buildCatLeDemoArgsFromSavedLine(catTamLine, {
+      lineIndex: 0,
+      ngayCat: '2026-11-28',
+      trangThai: 'moi'
+    });
+    assert.equal(plannedArgs.ledger.dataMode, 'planned');
+    const plannedModel = buildCatLeDemoModel(plannedArgs);
+    assert.equal(plannedModel.ready, true);
+    if (plannedModel.ready) {
+      assert.equal(plannedModel.kieuCat, 'cat_tam');
+      assert.equal(plannedModel.cuts.length, 2);
+      assert.equal(plannedModel.conservation.totalInM2, 4.32);
+    }
+
+    const mother21x6: CatLeMother = {
+      maSp: 'ECR02-XANH-10li-6m',
+      tenSp: 'Tấm nhựa rỗng màu XDT - 10li - 2.1m - 6m - ECO',
+      donVi: 'Tấm',
+      kg1: 18.5,
+      a1: 12.6,
+      l1: 6,
+      tenGoc: 'Tấm nhựa rỗng màu XDT',
+      doLi: '10li',
+      doLiDm: '',
+      doDayM: '2.1m',
+      doDaiM: '6m',
+      mang: 'ECO',
+      hangPhe: '',
+      maAmis: 'ECR02-XANH-10li-6m'
+    };
+    const caHaiLine = buildCatLeSanPhamLine({
+      mother: mother21x6,
+      nhomVthh: 'TP; PX Rỗng',
+      qty: 1,
+      w2: 1,
+      l2: 4.5
+    });
+    const partialArgs = buildCatLeDemoArgsFromSavedLine(caHaiLine, {
+      lineIndex: 0,
+      ngayCat: '2026-11-28',
+      trangThai: 'moi',
+      khoActions: { '0:nguon': { ma_phieu: 'PX-1', kho: 'Kho Rỗng' } }
+    });
+    assert.equal(partialArgs.ledger.dataMode, 'partial_actual');
+    const caHaiModel = buildCatLeDemoModel(partialArgs);
+    assert.equal(caHaiModel.ready, true);
+    if (caHaiModel.ready) {
+      assert.equal(caHaiModel.kieuCat, 'ca_hai');
+      assert.equal(caHaiModel.pieces.length, 3);
+    }
+
+    const xeKhoLine = buildCatLeSanPhamLine({
+      mother: mother21x6,
+      nhomVthh: 'TP; PX Rỗng',
+      qty: 1,
+      w2: 1,
+      l2: 6,
+      pieces: 2
+    });
+    const actualArgs = buildCatLeDemoArgsFromSavedLine(xeKhoLine, {
+      lineIndex: 0,
+      ngayCat: '2026-11-28',
+      trangThai: 'hoan_thanh',
+      khoActions: {
+        '0:nguon': { ma_phieu: 'PX-9', kho: 'Kho Rỗng' },
+        '0:cat_1': { ma_phieu: 'PN-9', kho: 'Kho Rỗng' },
+        '0:cat_2': { ma_phieu: 'PN-10', kho: 'Kho Rỗng' }
+      }
+    });
+    assert.equal(actualArgs.ledger.dataMode, 'actual');
+    const xeKhoModel = buildCatLeDemoModel(actualArgs);
+    assert.equal(xeKhoModel.ready, true);
+    if (xeKhoModel.ready) {
+      assert.equal(xeKhoModel.kieuCat, 'xe_kho');
+      assert.equal(xeKhoModel.cuts.length, 2);
+    }
+  });
+
+  it('bản ghi cũ thiếu kích thước trả ready=false rõ ràng, không bịa kích thước', () => {
+    const legacyLine = normalizeCatLeSanPhamList([
+      {
+        san_pham_nguon: { ma_sp: 'OLD-1', ten_sp: 'Hàng cũ thiếu quy cách', so_luong: 1 },
+        san_pham_cat_1: { ten_sp: 'Cắt cũ' }
+      }
+    ])[0];
+    const args = buildCatLeDemoArgsFromSavedLine(legacyLine, { lineIndex: 0 });
+    const model = buildCatLeDemoModel(args);
+    assert.equal(model.ready, false);
+    if (!model.ready) {
+      assert.match(model.summaryMessage, /thiếu kích thước/i);
     }
   });
 });

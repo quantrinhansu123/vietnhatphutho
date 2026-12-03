@@ -58,6 +58,7 @@ Khi tách feature mới: cập nhật manifest (`appLines` → `src/features/...
 | `bao_cao_may_nvl_ton` | `/bao-cao-may-nvl-ton` | [bao_cao_may_nvl_ton.md](./bao_cao_may_nvl_ton.md) |
 | `so_tron` | `/so-tron` (card Sổ trộn trong `/bao-cao-truong-ca-tron`, vào từ `/nha-may/cong-nhan`) | [so_tron.md](./so_tron.md) |
 | `nhap_kho` | `/kho-hang` → Kho thành phẩm (danh sách SP + tồn kỳ) | [nhap_kho.md](./nhap_kho.md) |
+| `xuat_kho` | phiếu xuất thành phẩm (sổ cùng cột với `nhap_kho`) | [xuat_kho.md](./xuat_kho.md) |
 | `ton_kho_thanh_pham` | *(không dùng UI — xem nhap_kho)* | [ton_kho_thanh_pham.md](./ton_kho_thanh_pham.md) |
 | `bao_cao_ngay` | `/bao-cao-ngay` (card Báo cáo ngày trong `/phieu-bao-cao`) + `/danh-sach-bao-cao-ngay` | [bao_cao_ngay.md](./bao_cao_ngay.md) |
 | `so_giao_ca_mmtb` | `/so-giao-ca-mmtb` (card Sổ giao ca MMTB trong `/bao-cao-truong-ca-tron`) | [so_giao_ca_mmtb.md](./so_giao_ca_mmtb.md) |

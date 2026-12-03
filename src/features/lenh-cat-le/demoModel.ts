@@ -1,11 +1,22 @@
 import { parseLocalizedNumber } from '../../utils';
 import {
+  normalizeDoLiLabel,
   parseMeterInput,
+  parseMeterLabel,
   type CatLeKieu,
   type CatLeMother,
   type CatLeResult,
   type CatLeSanPhamLine
 } from './logic';
+import { summarizeCatLeLineMeters, type CatLeLineMeterSummary } from './meterSummary';
+import {
+  CAT_LE_STOCK_KINDS,
+  catLePiece,
+  catLeStockKey,
+  catLeStockQty,
+  type CatLeStockActions,
+  type CatLeStockKind
+} from './stockActions';
 
 export type DemoPieceKind = 'finished' | 'surplus_cut' | 'remnant_1' | 'remnant_2';
 export type DemoSheetMode = 'standard' | 'last';
@@ -797,5 +808,299 @@ export function buildCatLeDemoModel(args: {
       totalOutKg,
       thicknessChanged
     }
+  };
+}
+
+export interface CatLeSavedLineLedgerItem {
+  kind: CatLeStockKind;
+  label: string;
+  qty: number;
+  code: string;
+  posted: boolean;
+  maPhieu: string;
+  kho: string;
+  nguoiLap: string;
+  at: string;
+}
+
+export interface CatLeSavedLineLedgerSummary {
+  dataMode: 'planned' | 'partial_actual' | 'actual';
+  label: string;
+  items: CatLeSavedLineLedgerItem[];
+}
+
+export interface CatLeSavedLineDemoArgs {
+  line: CatLeDemoLineInput;
+  preview: CatLeDemoPreviewInput;
+  built: CatLeSanPhamLine | null;
+  ledger: CatLeSavedLineLedgerSummary;
+  meterSummary: CatLeLineMeterSummary;
+}
+
+function savedLedgerKindLabel(kind: CatLeStockKind, hasCat3: boolean): string {
+  if (kind === 'nguon') return 'Xuất nguồn';
+  if (kind === 'cat_1') return 'Nhập TP cắt';
+  if (kind === 'cat_du') return 'Nhập cắt dư';
+  if (kind === 'cat_2') return hasCat3 ? 'Nhập còn lại 1' : 'Nhập còn lại';
+  return 'Nhập còn lại 2';
+}
+
+/** Đối chiếu từng kết quả của 1 dòng lệnh với dấu vết sổ kho `kho_actions`. */
+export function buildCatLeSavedLineLedger(
+  line: CatLeSanPhamLine,
+  lineIndex: number,
+  khoActions?: CatLeStockActions | null,
+  trangThai?: string | null
+): CatLeSavedLineLedgerSummary {
+  const actions = khoActions || {};
+  const hasCat3 = Boolean(line.san_pham_cat_3);
+  const nguonCode = String(line.san_pham_nguon.ma_amis || line.san_pham_nguon.ma_sp || '').trim();
+  const items: CatLeSavedLineLedgerItem[] = [];
+
+  for (const kind of CAT_LE_STOCK_KINDS) {
+    const piece = catLePiece(line, kind);
+    if (!piece) continue;
+    const key = catLeStockKey(lineIndex, kind);
+    const postedAction = actions[key];
+    const code =
+      kind === 'nguon'
+        ? nguonCode
+        : String((piece as { ma_amis?: string }).ma_amis || nguonCode).trim();
+    items.push({
+      kind,
+      label: savedLedgerKindLabel(kind, hasCat3),
+      qty: round3(catLeStockQty(line, kind)),
+      code,
+      posted: Boolean(postedAction),
+      maPhieu: String(postedAction?.ma_phieu || '').trim(),
+      kho: String(postedAction?.kho || '').trim(),
+      nguoiLap: String(postedAction?.nguoi_lap || '').trim(),
+      at: String(postedAction?.at || '').trim()
+    });
+  }
+
+  const postedCount = items.filter(item => item.posted).length;
+  const isCompleted = String(trangThai || '').trim() === 'hoan_thanh';
+  const dataMode: CatLeSavedLineLedgerSummary['dataMode'] =
+    items.length > 0 && postedCount === items.length
+      ? 'actual'
+      : postedCount > 0
+        ? 'partial_actual'
+        : isCompleted && Object.keys(actions).length > 0
+          ? 'actual'
+          : 'planned';
+
+  const label =
+    dataMode === 'actual'
+      ? 'Thực tế · Đã ghi đủ sổ kho'
+      : dataMode === 'partial_actual'
+        ? `Thực tế một phần (${postedCount}/${items.length} phiếu đã ghi)`
+        : 'Dự kiến · Chưa ghi sổ kho';
+
+  return { dataMode, label, items };
+}
+
+/**
+ * Dựng dữ liệu xem demo trực tiếp từ snapshot dòng đã lưu của một phiếu `lenh_cat_le`.
+ * Không tự suy diễn kích thước nếu bản ghi cũ thiếu dữ liệu, và không tự ghi kho.
+ */
+export function buildCatLeDemoArgsFromSavedLine(
+  line: CatLeSanPhamLine,
+  options?: {
+    lineIndex?: number;
+    ngayCat?: string | null;
+    trangThai?: string | null;
+    khoActions?: CatLeStockActions | null;
+    orderCode?: string | null;
+  }
+): CatLeSavedLineDemoArgs {
+  const lineIndex = options?.lineIndex ?? 0;
+  const ledger = buildCatLeSavedLineLedger(
+    line,
+    lineIndex,
+    options?.khoActions,
+    options?.trangThai
+  );
+  const meterSummary = summarizeCatLeLineMeters(line, {
+    lineIndex,
+    ngayCat: options?.ngayCat,
+    trangThai: options?.trangThai,
+    khoActions: options?.khoActions
+  });
+
+  const nguon = line.san_pham_nguon;
+  const cat1 = line.san_pham_cat_1;
+  const cat2 = line.san_pham_cat_2;
+  const cat3 = line.san_pham_cat_3;
+
+  const l1 =
+    Number(nguon.m_dai) > 0
+      ? Number(nguon.m_dai)
+      : parseMeterLabel(nguon.do_dai_m) || 0;
+  const w1Spec = parseMeterLabel(nguon.do_day_m);
+  const rawA1 = Number(nguon.m2) > 0 ? Number(nguon.m2) : w1Spec && l1 > 0 ? round3(w1Spec * l1) : 0;
+  const w1 = rawA1 > 0 && l1 > 0 ? rawA1 / l1 : w1Spec || 0;
+  const a1 = rawA1 > 0 ? rawA1 : w1 > 0 && l1 > 0 ? round3(w1 * l1) : 0;
+
+  const sourceCode = String(nguon.ma_amis || nguon.ma_sp || '').trim();
+  const mother: CatLeMother | null =
+    sourceCode || nguon.ten_sp
+      ? {
+          maSp: String(nguon.ma_sp || sourceCode).trim(),
+          tenSp: String(nguon.ten_sp || '').trim(),
+          donVi: String(nguon.don_vi || 'Tấm').trim() || 'Tấm',
+          kg1: Number(nguon.kg) || 0,
+          a1,
+          l1,
+          tenGoc: String(nguon.ten_goc || '').trim(),
+          doLi: String(nguon.do_li || '').trim(),
+          doLiDm: String(nguon.do_li_dm || '').trim(),
+          doDayM: String(nguon.do_day_m || '').trim(),
+          doDaiM: String(nguon.do_dai_m || '').trim(),
+          mang: String(nguon.mang || '').trim(),
+          hangPhe: String(nguon.hang_phe || '').trim(),
+          maAmis: sourceCode,
+          moTaTem: String(nguon.mo_ta_tem || '').trim()
+        }
+      : null;
+
+  const l2 =
+    Number(cat1.m_dai) > 0
+      ? Number(cat1.m_dai)
+      : parseMeterLabel(cat1.do_dai_m);
+  const w2 =
+    parseMeterLabel(cat1.do_day_m) ??
+    (Number(cat1.m2) > 0 && l2 && l2 > 0 ? Number(cat1.m2) / l2 : w1 > 0 ? w1 : null);
+  const qty = Number(nguon.so_luong) || 0;
+  const pieces = Math.max(1, Math.floor(Number(line.so_con_mot_me) || 1));
+  const slCat = catLeStockQty(line, 'cat_1');
+
+  const region: CatLeDemoLineInput['region'] = line.sl_nam
+    ? 'slNam'
+    : line.sl_trung
+      ? 'slTrung'
+      : 'slBac';
+
+  const lineInput: CatLeDemoLineInput = {
+    amisCode: sourceCode,
+    productionName: String(cat1.ten_sp || nguon.ten_sp || '').trim(),
+    productName: String(nguon.ten_goc || nguon.ten_sp || '').trim(),
+    unit: String(nguon.don_vi || 'Tấm').trim() || 'Tấm',
+    mDaiText: l2 ? fmtNum(l2) : '',
+    khoRongText: w2 && w1 > 0 && Math.abs(w2 - w1) > EPS ? fmtNum(w2) : '',
+    doLiDmText: String(cat1.do_li_dm || nguon.do_li_dm || '').trim(),
+    conCanText: slCat > 0 ? fmtNum(slCat) : '',
+    orderCode: String(options?.orderCode || '').trim(),
+    region,
+    tongKgText: String(line.tong_kg || '').trim()
+  };
+
+  let error = '';
+  if (!sourceCode || !mother || !(l1 > 0) || !(a1 > 0) || !(w1 > 0)) {
+    error = 'Bản ghi phiếu thiếu kích thước nguồn (m dài / m²) nên chưa thể mô phỏng tấm nguồn.';
+  } else if (!l2 || !(l2 > 0) || !w2 || !(w2 > 0)) {
+    error = 'Bản ghi phiếu thiếu kích thước sản phẩm cắt (m dài / khổ) nên chưa thể mô phỏng.';
+  } else if (!(qty > 0)) {
+    error = 'Bản ghi phiếu thiếu số lượng nguồn (SL > 0).';
+  }
+
+  if (error || !mother || !l2 || !w2) {
+    return {
+      line: lineInput,
+      preview: {
+        mother,
+        nhomVthh: String(nguon.nhom_vthh || '').trim(),
+        w2: w2 ?? null,
+        l2: l2 ?? null,
+        qty,
+        pieces,
+        result: null,
+        error
+      },
+      built: null,
+      ledger,
+      meterSummary
+    };
+  }
+
+  const sameWidth = Math.abs(w2 - w1) <= EPS;
+  const sameLength = Math.abs(l2 - l1) <= EPS;
+  const liNguon = normalizeDoLiLabel(nguon.do_li);
+  const liCat = normalizeDoLiLabel(cat1.do_li);
+  const liChanged = Boolean(liNguon && liCat && liNguon !== liCat);
+  const keptIdentical = sameWidth && sameLength && !liChanged && !cat2 && !cat3;
+
+  let kieuCat: CatLeKieu = line.kieu_cat || 'cat_tam';
+  if (!sameWidth && !sameLength) kieuCat = 'ca_hai';
+  else if (!sameWidth) kieuCat = 'xe_kho';
+  else if (sameWidth && sameLength && liChanged) kieuCat = 'doi_li';
+
+  const maxPieces =
+    kieuCat === 'cat_tam'
+      ? Math.max(1, Math.floor(l1 / l2 + 1e-9))
+      : kieuCat === 'xe_kho'
+        ? Math.max(1, Math.floor(w1 / w2 + 1e-9))
+        : 1;
+
+  const lThua1 = cat2
+    ? Number(cat2.m_dai) > 0
+      ? Number(cat2.m_dai)
+      : parseMeterLabel(cat2.do_dai_m) || 0
+    : 0;
+  const lThua2 = cat3
+    ? Number(cat3.m_dai) > 0
+      ? Number(cat3.m_dai)
+      : parseMeterLabel(cat3.do_dai_m) || 0
+    : 0;
+
+  const result: CatLeResult = {
+    kieuCat,
+    pieces,
+    maxPieces,
+    tenSpCon: String(cat1.ten_sp || '').trim(),
+    kgCon: round3(Number(cat1.kg) || 0),
+    m2Con: round3(Number(cat1.m2) || 0),
+    mDaiCon: round3(l2),
+    doLiCon: String(cat1.do_li || nguon.do_li || '').trim(),
+    doDayMCon: String(cat1.do_day_m || '').trim(),
+    doDaiMCon: String(cat1.do_dai_m || `${fmtNum(l2)}m`).trim(),
+    doLiDmCon: String(cat1.do_li_dm || '').trim(),
+    tenSpThua: cat2 ? String(cat2.ten_sp || '').trim() : '',
+    kgThua: cat2 ? round3(Number(cat2.kg) || 0) : 0,
+    m2Thua: cat2 ? round3(Number(cat2.m2) || 0) : 0,
+    mDaiThua: round3(lThua1),
+    doLiThua: cat2 ? String(cat2.do_li || '').trim() : '',
+    doDayMThua: cat2 ? String(cat2.do_day_m || '').trim() : '',
+    doDaiMThua: cat2 ? String(cat2.do_dai_m || '').trim() : '',
+    ...(cat3
+      ? {
+          tenSpThua2: String(cat3.ten_sp || '').trim(),
+          kgThua2: round3(Number(cat3.kg) || 0),
+          m2Thua2: round3(Number(cat3.m2) || 0),
+          mDaiThua2: round3(lThua2),
+          doLiThua2: String(cat3.do_li || '').trim(),
+          doDayMThua2: String(cat3.do_day_m || '').trim(),
+          doDaiMThua2: String(cat3.do_dai_m || '').trim()
+        }
+      : {}),
+    tuCanTay: false,
+    keptIdentical
+  };
+
+  return {
+    line: lineInput,
+    preview: {
+      mother,
+      nhomVthh: String(nguon.nhom_vthh || '').trim(),
+      w2,
+      l2,
+      qty,
+      pieces,
+      result,
+      error: ''
+    },
+    built: line,
+    ledger,
+    meterSummary
   };
 }

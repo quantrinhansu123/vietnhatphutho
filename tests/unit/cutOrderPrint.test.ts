@@ -4,7 +4,11 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { cutOrderPrintSize, cutOrderPrintTenHang } from '../../src/components/cutOrderPrint';
+import {
+  cutOrderPrintSize,
+  cutOrderPrintTenHang,
+  formatPhuThoDateLower
+} from '../../src/components/cutOrderPrint';
 
 const base = {
   productionName: 'NĐ 8li trà - 1.82m - 6m',
@@ -28,5 +32,13 @@ describe('in đơn cắt lẻ', () => {
     const size = cutOrderPrintSize({ ...base, daiM: '2.6' });
     assert.equal(size.kho, '1.82');
     assert.equal(size.dai, '2.6');
+  });
+
+  it('trả thêm độ li và định dạng ngày Phú Thọ đúng mẫu Ảnh 1', () => {
+    const size = cutOrderPrintSize({ ...base, daiM: '2.6' });
+    assert.equal(size.doLi, '8li');
+    const explicit = cutOrderPrintSize({ ...base, daiM: '2.6', doLi: '10li' });
+    assert.equal(explicit.doLi, '10li');
+    assert.equal(formatPhuThoDateLower('2026-11-28'), 'Phú Thọ, ngày 28 tháng 11 năm 2026');
   });
 });

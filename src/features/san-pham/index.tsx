@@ -702,6 +702,7 @@ function findDuplicateProductIdentity(
 
 export function ProductViewModal({
   product,
+  regionScope,
   initialTab = 'info',
   materialOptions,
   isLoadingMaterials,
@@ -717,6 +718,7 @@ export function ProductViewModal({
   canEditQrCodes = false
 }: {
   product: ProductRow;
+  regionScope?: 'mb' | 'mn';
   initialTab?: ProductViewTab;
   materialOptions: MaterialOption[];
   isLoadingMaterials: boolean;
@@ -790,7 +792,7 @@ export function ProductViewModal({
   }, [initialTab, product.id]);
 
   useEffect(() => {
-    if (tab !== 'codes') return;
+    if (tab !== 'codes' || regionScope) return;
     const controller = new AbortController();
     setIsLoadingDetailCodes(true);
     setDetailCodesError('');
@@ -827,7 +829,7 @@ export function ProductViewModal({
   }, [product.id, tab]);
 
   useEffect(() => {
-    if (tab !== 'issued-qr') return;
+    if (tab !== 'issued-qr' || regionScope) return;
     const controller = new AbortController();
     setIsLoadingIssuedQrCodes(true);
     setIssuedQrCodesError('');
@@ -967,7 +969,7 @@ export function ProductViewModal({
     setWarehouseSlipError('');
     setWarehouseSlipRows([]);
 
-    void fetch(`/api/san-pham/${encodeURIComponent(product.id)}/phieu-kho?loai=${loai}`, {
+    void fetch(`/api/san-pham/${encodeURIComponent(product.id)}/phieu-kho?loai=${loai}${regionScope ? `&scope=${regionScope}` : ''}`, {
       signal: controller.signal
     })
       .then(async response => {
@@ -1009,6 +1011,22 @@ export function ProductViewModal({
 
   useEffect(() => {
     if (tab !== 'info') return;
+    if (regionScope) {
+      const numberOrNull = (value: string) => {
+        const text = String(value ?? '').trim();
+        if (!text || text === '-' || text === '—') return null;
+        const parsed = Number(text);
+        return Number.isFinite(parsed) ? parsed : null;
+      };
+      setStockFromKiem({
+        opening: numberOrNull(product.openingStock), inbound: numberOrNull(product.inbound),
+        outbound: numberOrNull(product.outbound), closing: numberOrNull(product.stock),
+        chotAt: '', dot: '', confirmed: false
+      });
+      setStockFromKiemError('');
+      setIsLoadingStockFromKiem(false);
+      return;
+    }
     const controller = new AbortController();
     setIsLoadingStockFromKiem(true);
     setStockFromKiemError('');
@@ -1075,10 +1093,10 @@ export function ProductViewModal({
       let outbound = 0;
       try {
         const [nhapRes, xuatRes] = await Promise.all([
-          fetch(`/api/san-pham/${encodeURIComponent(product.id)}/phieu-kho?loai=nhap`, {
+          fetch(`/api/san-pham/${encodeURIComponent(product.id)}/phieu-kho?loai=nhap${regionScope ? `&scope=${regionScope}` : ''}`, {
             signal: controller.signal
           }),
-          fetch(`/api/san-pham/${encodeURIComponent(product.id)}/phieu-kho?loai=xuat`, {
+          fetch(`/api/san-pham/${encodeURIComponent(product.id)}/phieu-kho?loai=xuat${regionScope ? `&scope=${regionScope}` : ''}`, {
             signal: controller.signal
           })
         ]);
@@ -1134,7 +1152,7 @@ export function ProductViewModal({
     })();
 
     return () => controller.abort();
-  }, [product.amisCode, product.code, product.id, product.newCode, product.warehouse, tab]);
+  }, [product.amisCode, product.code, product.id, product.newCode, product.warehouse, product.openingStock, product.inbound, product.outbound, product.stock, regionScope, tab]);
 
   useEffect(() => {
     setSelectedDetailCodeIds(new Set());
@@ -1621,6 +1639,7 @@ export function ProductViewModal({
   const stockPeriodNote = (() => {
     if (isLoadingStockFromKiem) return 'Đang tải tồn kho…';
     if (stockFromKiemError) return stockFromKiemError;
+    if (regionScope) return 'Số liệu tồn lấy từ danh mục của miền đang chọn. Bấm Nhập hoặc Xuất để xem phiếu đã ghép.';
     const parts: string[] = [];
     if (stockFromKiem.opening === null) {
       parts.push('Chưa có dữ liệu kiểm kho');
@@ -1815,7 +1834,7 @@ export function ProductViewModal({
                         <td className="whitespace-nowrap border border-zinc-200 px-2 py-2 text-right font-bold text-zinc-900">
                           <StockMetricLink
                             value={isLoadingStockFromKiem ? '…' : formatStockCell(openingStockNum)}
-                            disabled={isLoadingStockFromKiem}
+                            disabled={isLoadingStockFromKiem || Boolean(regionScope)}
                             onClick={() => setTab('kiem-kho')}
                             title="Xem chi tiết kiểm kho (tồn đầu kỳ)"
                             className="font-bold text-zinc-900"
@@ -2563,7 +2582,7 @@ export function normalizeProducts(data: unknown): ProductRow[] {
           record.ton_dau_ky === null || record.ton_dau_ky === undefined ? '-' : String(record.ton_dau_ky),
         inbound: formatCell(record.nhap_trong_ky),
         outbound: formatCell(record.xuat_trong_ky),
-        stock: record.sl_ton === null || record.sl_ton === undefined ? '-' : String(record.sl_ton),
+        stock: record.ton_cuoi_ky != null ? String(record.ton_cuoi_ky) : record.sl_ton == null ? '-' : String(record.sl_ton),
         minStock:
           record.so_luong_ton_toi_thieu === null || record.so_luong_ton_toi_thieu === undefined
             ? '-'
@@ -3007,6 +3026,7 @@ export function productFormToPayload(
 export function ProductEditModal({
   mode,
   product,
+  regionScope,
   products = [],
   warehouseOptions,
   defaultWarehouse,
@@ -3026,6 +3046,7 @@ export function ProductEditModal({
 }: {
   mode: 'add' | 'edit';
   product: ProductRow | null;
+  regionScope?: 'mb' | 'mn';
   products?: ProductRow[];
   warehouseOptions: string[];
   defaultWarehouse?: string;
@@ -3099,7 +3120,7 @@ export function ProductEditModal({
     const controller = new AbortController();
     setIsLoadingAudit(true);
     setAuditWarning('');
-    void fetch(`/api/san-pham/${encodeURIComponent(product.id)}/audit-log?limit=30`, {
+    void fetch(`/api/san-pham/${encodeURIComponent(product.id)}/audit-log?limit=30${regionScope ? `&scope=${regionScope}` : ''}`, {
       signal: controller.signal
     })
       .then(async res => {
@@ -3917,13 +3938,14 @@ function formatConvertedValue(
   return value === null ? '—' : formatNumber(value, 3);
 }
 
-export function ProductsPanel({
+function ProductsPanelContent({
   onBack,
   warehouseFilter = '',
   includeUnassigned = false,
   asOfDate = '',
   balanceRows = [],
-  topControls = null
+  topControls = null,
+  regionScope
 }: {
   onBack: () => void;
   warehouseFilter?: string;
@@ -3931,6 +3953,7 @@ export function ProductsPanel({
   asOfDate?: string;
   balanceRows?: InventoryBalanceRow[];
   topControls?: ReactNode;
+  regionScope?: 'mb' | 'mn';
 }) {
   const { canCreate, canEdit, canDelete } = useTabAccess('products');
   /** Trang `/san-pham` (không lọc kho) — UI/CRUD giống main: ten_san_xuat + san_pham_id. */
@@ -4045,7 +4068,7 @@ export function ProductsPanel({
     try {
       const all: ProductConversionFactors[] = [];
       for (let page = 1; ; page += 1) {
-        const res = await fetch(`/api/bang-quy-doi-san-pham?page=${page}&pageSize=1000`);
+        const res = await fetch(`/api/bang-quy-doi-san-pham?page=${page}&pageSize=1000${regionScope ? `&scope=${regionScope}` : ''}`);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error('Không thể tải bảng quy đổi.');
         const items = Array.isArray(data.items) ? (data.items as ProductConversionFactors[]) : [];
@@ -4064,7 +4087,7 @@ export function ProductsPanel({
     setProductError('');
 
     try {
-      const res = await fetch('/api/san-pham?format=table');
+      const res = await fetch(`/api/san-pham?format=table${regionScope ? `&mien=${encodeURIComponent(regionScope === 'mb' ? 'Miền Bắc' : 'Miền Nam')}` : ''}`);
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -4197,7 +4220,7 @@ export function ProductsPanel({
     setProductFormError('');
 
     try {
-      const res = await fetch('/api/san-pham', {
+      const res = await fetch(`/api/san-pham${regionScope ? `?scope=${regionScope}` : ''}`, {
         method: 'POST',
         headers: productApiHeaders(),
         body: JSON.stringify(productFormToPayload(form, { includeProduction: isSanPhamCatalog }))
@@ -4266,7 +4289,7 @@ export function ProductsPanel({
     setProductFormError('');
 
     try {
-      const res = await fetch(`/api/san-pham/${editingProduct.id}`, {
+      const res = await fetch(`/api/san-pham/${editingProduct.id}${regionScope ? `?scope=${regionScope}` : ''}`, {
         method: 'PATCH',
         headers: productApiHeaders(),
         body: JSON.stringify(productFormToPayload(form, { includeProduction: isSanPhamCatalog }))
@@ -4300,7 +4323,7 @@ export function ProductsPanel({
     setProductActionMessage('');
 
     try {
-      const res = await fetch('/api/san-pham', {
+      const res = await fetch(`/api/san-pham${regionScope ? `?scope=${regionScope}` : ''}`, {
         method: 'DELETE',
         headers: productApiHeaders(),
         body: JSON.stringify({ ids: [product.id] })
@@ -4333,7 +4356,7 @@ export function ProductsPanel({
     setProductError('');
 
     try {
-      const res = await fetch(`/api/san-pham/${productId}`, {
+      const res = await fetch(`/api/san-pham/${productId}${regionScope ? `?scope=${regionScope}` : ''}`, {
         method: 'PATCH',
         headers: productApiHeaders(),
         body: JSON.stringify({ npl_phan_tram: productNplItemsToJson(items) })
@@ -4462,7 +4485,7 @@ export function ProductsPanel({
         label: string
       ) => {
         if (createsChunk.length === 0 && updatesChunk.length === 0) return;
-        const res = await fetch('/api/san-pham/import-batch', {
+        const res = await fetch(`/api/san-pham/import-batch${regionScope ? `?scope=${regionScope}` : ''}`, {
           method: 'POST',
           headers: productApiHeaders(),
           body: JSON.stringify({ creates: createsChunk, updates: updatesChunk })
@@ -4610,7 +4633,7 @@ export function ProductsPanel({
 
       for (let index = 0; index < jobs.length; index += 200) {
         const batch = jobs.slice(index, index + 200);
-        const res = await fetch('/api/bang-quy-doi-san-pham/import', {
+        const res = await fetch(`/api/bang-quy-doi-san-pham/import${regionScope ? `?scope=${regionScope}` : ''}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ items: batch })
@@ -4658,6 +4681,7 @@ export function ProductsPanel({
   };
 
   const handleSyncOpeningStock = async () => {
+    if (regionScope) { setProductError('Chức năng này chưa hỗ trợ danh mục theo miền.'); return; }
     setIsSyncingOpeningStock(true);
     setProductActionMessage('');
     setProductError('');
@@ -4717,6 +4741,7 @@ export function ProductsPanel({
   };
 
   const handleImportBulkProductComponents = async (file?: File | null) => {
+    if (regionScope) { setProductError('Chức năng này chưa hỗ trợ danh mục theo miền.'); return; }
     if (!canEdit || !file) return;
 
     setIsImportingBulkProductComponents(true);
@@ -4794,6 +4819,7 @@ export function ProductsPanel({
   };
 
   const handleSyncImportSp = async () => {
+    if (regionScope) { setProductError('Chức năng này chưa hỗ trợ danh mục theo miền.'); return; }
     if (!canEdit) return;
     if (
       !window.confirm(
@@ -5083,6 +5109,7 @@ export function ProductsPanel({
   };
 
   const handlePrintSelectedProductQr = () => {
+    if (regionScope) { setProductError('Chức năng QR chưa hỗ trợ danh mục theo miền.'); return; }
     const printable = selectedPrintProducts.filter(product => String(product.code || '').trim());
     if (printable.length === 0) {
       setProductActionMessage('Vui lòng tích chọn ít nhất một sản phẩm có mã SP để in QR.');
@@ -5150,6 +5177,7 @@ export function ProductsPanel({
   };
 
   const handleConfirmPrintQrLabels = async () => {
+    if (regionScope) { setProductError('Chức năng này chưa hỗ trợ danh mục theo miền.'); return; }
     setPrintQtyError('');
     const items = selectedPrintProducts
       .map(product => ({
@@ -5230,7 +5258,7 @@ export function ProductsPanel({
     setProductError('');
 
     try {
-      const res = await fetch('/api/san-pham', {
+      const res = await fetch(`/api/san-pham${regionScope ? `?scope=${regionScope}` : ''}`, {
         method: 'DELETE',
         headers: productApiHeaders(),
         body: JSON.stringify({ ids: selectedProducts.map(product => product.id) })
@@ -5269,6 +5297,7 @@ export function ProductsPanel({
   };
 
   const handleReassignFilteredWarehouse = async () => {
+    if (regionScope) { setProductError('Chức năng này chưa hỗ trợ danh mục theo miền.'); return; }
     if (!canEdit || filteredCatalogProducts.length === 0) return;
 
     const warehouseName = reassignWarehouseName.trim();
@@ -5301,7 +5330,7 @@ export function ProductsPanel({
     setProductError('');
 
     try {
-      const res = await fetch('/api/san-pham', {
+      const res = await fetch(`/api/san-pham${regionScope ? `?scope=${regionScope}` : ''}`, {
         method: 'PATCH',
         headers: productApiHeaders(),
         body: JSON.stringify({
@@ -5446,9 +5475,10 @@ export function ProductsPanel({
             />
           </TableToolbar>
 
-          <section className="flex w-full flex-wrap items-center gap-2 justify-end">
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3 shadow-sm">
+            <p className="text-xs font-semibold text-zinc-500">{selectedProducts.length > 0 ? `Đã chọn ${selectedProducts.length} sản phẩm` : `Hiển thị ${filteredProducts.length} sản phẩm`}</p>
             <div className="flex flex-wrap items-center gap-2">
-              {canEdit ? (
+              {!regionScope && canEdit ? (
                 <button
                   type="button"
                   onClick={() => void handleSyncOpeningStock()}
@@ -5459,6 +5489,7 @@ export function ProductsPanel({
                   {isSyncingOpeningStock ? 'Đang đồng bộ...' : 'Đồng bộ'}
                 </button>
               ) : null}
+              {!regionScope && <>
               <button
                 type="button"
                 onClick={handleDownloadProductCatalogTemplate}
@@ -5508,6 +5539,7 @@ export function ProductsPanel({
                 className="hidden"
                 onChange={event => handleImportBulkProductComponents(event.target.files?.[0])}
               />
+              </>}
               <button
                 type="button"
                 onClick={togglePaginatedProducts}
@@ -5527,7 +5559,7 @@ export function ProductsPanel({
                   {isDeletingProducts ? 'Đang xóa...' : 'Xóa đã chọn'}
                 </button>
               ) : null}
-              <button
+              {!regionScope && <button
                 type="button"
                 onClick={handlePrintSelectedProductQr}
                 disabled={selectedProducts.length === 0}
@@ -5535,7 +5567,7 @@ export function ProductsPanel({
               >
                 <QrCode className="h-4 w-4" />
                 In QR đã chọn
-              </button>
+              </button>}
             </div>
           </section>
 
@@ -5565,16 +5597,16 @@ export function ProductsPanel({
                 <TableHeadCell>Mã AMIS</TableHeadCell>
                 <TableHeadCell align="center">Mã QR</TableHeadCell>
                 <TableHeadCell>Tên sản phẩm</TableHeadCell>
+                <TableHeadCell align="center">Tồn đầu</TableHeadCell>
+                <TableHeadCell align="center">Xuất</TableHeadCell>
+                <TableHeadCell align="center">Nhập</TableHeadCell>
+                <TableHeadCell align="center">Tồn cuối</TableHeadCell>
                 <TableHeadCell>Tên sản xuất</TableHeadCell>
                 <TableHeadCell>ĐM</TableHeadCell>
                 <TableHeadCell>Tính chất</TableHeadCell>
                 <TableHeadCell align="center">Nhóm</TableHeadCell>
                 <TableHeadCell align="center">Đơn vị</TableHeadCell>
                 <TableHeadCell align="center">Tổng TL (kg)</TableHeadCell>
-                <TableHeadCell align="center">Tồn đầu</TableHeadCell>
-                <TableHeadCell align="center">Nhập</TableHeadCell>
-                <TableHeadCell align="center">Xuất</TableHeadCell>
-                <TableHeadCell align="center">Tồn</TableHeadCell>
                 <TableHeadCell align="center">Tồn tối thiểu</TableHeadCell>
                 <TableHeadCell align="center" className="sticky right-0 z-10 border-l border-zinc-800 bg-zinc-950">
                   Thao tác
@@ -5622,10 +5654,9 @@ export function ProductsPanel({
                     '-';
                   const quantityFields = [
                     row.openingStock,
-                    row.inbound,
                     row.outbound,
+                    row.inbound,
                     row.stock,
-                    row.minStock
                   ];
                   return (
                     <React.Fragment key={row.id || `${row.code}-${row.name}`}>
@@ -5664,6 +5695,10 @@ export function ProductsPanel({
                             </div>
                           ) : null}
                         </td>
+                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.openingStock}</td>
+                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.outbound}</td>
+                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.inbound}</td>
+                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.stock}</td>
                         <td rowSpan={rowSpan} className="px-4 py-3.5 align-middle font-bold text-zinc-700">
                           {displayProductionName}
                         </td>
@@ -5687,10 +5722,6 @@ export function ProductsPanel({
                         <td className="px-3 py-3.5 text-center font-mono font-bold text-emerald-800">
                           {formatProductSpecDisplay(row.totalWeight)}
                         </td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.openingStock}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.inbound}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.outbound}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.stock}</td>
                         <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.minStock}</td>
                         <td
                           rowSpan={rowSpan}
@@ -5737,10 +5768,6 @@ export function ProductsPanel({
                       </tr>
                       {convertedUnits.map(unit => (
                         <tr key={`${row.id}-${unit}`} className="border-t border-zinc-100 bg-zinc-50/70 text-zinc-700">
-                          <td className="px-4 py-2.5 text-center font-bold text-zinc-700">
-                            {unit === 'm' ? 'm dài' : unit}
-                          </td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-zinc-400">—</td>
                           {quantityFields.map((raw, index) => {
                             const formatted = formatConvertedValue(raw, unit, row.unit, conversion);
                             return (
@@ -5753,6 +5780,11 @@ export function ProductsPanel({
                               </td>
                             );
                           })}
+                          <td className="px-4 py-2.5 text-center font-bold text-zinc-700">
+                            {unit === 'm' ? 'm dài' : unit}
+                          </td>
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-zinc-400">—</td>
+                          <td className="px-3 py-2.5 text-center font-mono font-bold">{formatConvertedValue(row.minStock, unit, row.unit, conversion)}</td>
                         </tr>
                       ))}
                     </React.Fragment>
@@ -6046,6 +6078,7 @@ export function ProductsPanel({
 
       {productFormMode && (
         <ProductEditModal
+          regionScope={regionScope}
           mode={productFormMode}
           product={editingProduct}
           products={products}
@@ -6136,6 +6169,7 @@ export function ProductsPanel({
       {viewingProduct && (
         <ProductViewModal
           product={viewingProduct}
+          regionScope={regionScope}
           initialTab={productViewTab}
           materialOptions={materialOptions}
           isLoadingMaterials={isLoadingMaterialOptions}
@@ -6144,9 +6178,9 @@ export function ProductsPanel({
           onSaveItems={items => saveProductNplItems(viewingProduct.id, items)}
           onEdit={canEdit ? () => openProductEdit(viewingProduct) : undefined}
           onDelete={canDelete ? () => handleDeleteProduct(viewingProduct) : undefined}
-          onPrintIssuedQrCodes={handlePrintIssuedGoodsQrCodes}
+          onPrintIssuedQrCodes={regionScope ? undefined : handlePrintIssuedGoodsQrCodes}
           canEditComponents={canEdit}
-          canEditQrCodes={canEdit}
+          canEditQrCodes={canEdit && !regionScope}
           isDeleting={deletingProductId === viewingProduct.id}
         />
       )}
@@ -6581,3 +6615,23 @@ export function ProductsPanel({
   );
 }
 
+
+export function ProductsPanel(props: { onBack: () => void; warehouseFilter?: string; includeUnassigned?: boolean; asOfDate?: string; balanceRows?: InventoryBalanceRow[]; topControls?: ReactNode }) {
+  const [region, setRegion] = useState<'mb' | 'mn'>('mb');
+  if (props.warehouseFilter) return <ProductsPanelContent {...props} />;
+  return <div className="space-y-4">
+    <div className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-extrabold text-zinc-900">Danh mục sản phẩm</h2>
+          <p className="mt-1 text-xs font-medium text-zinc-500">Chọn miền để xem và quản lý sản phẩm tương ứng.</p>
+        </div>
+        <div role="tablist" aria-label="Miền sản phẩm" className="grid w-full grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 sm:w-auto">
+          {([['mb', 'SP Miền Bắc'], ['mn', 'SP Miền Nam']] as const).map(([value, label]) =>
+            <button key={value} type="button" role="tab" aria-selected={region === value} onClick={() => setRegion(value)} className={`rounded-lg px-5 py-2.5 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 ${region === value ? 'bg-white text-red-700 shadow-sm' : 'text-zinc-500 hover:text-zinc-900'}`}>{label}</button>)}
+        </div>
+      </div>
+    </div>
+    <ProductsPanelContent key={region} {...props} regionScope={region} />
+  </div>;
+}
