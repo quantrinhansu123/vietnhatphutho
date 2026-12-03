@@ -4,7 +4,7 @@ import { formatDateVN } from '../so-che-do-may';
 import type { CatLeLenh } from './index';
 import {
   inferKhoChinhTuNhom,
-  KHO_CAT_LE,
+  isRetiredCatLeKho,
   normalizeCatLeSanPhamList,
   resolveCatLeNhomVthh,
   type CatLeSanPhamLine
@@ -41,13 +41,13 @@ function fmtQty(value: number | null | undefined): string {
 
 function defaultKhoNguon(lenh: CatLeLenh, line: CatLeSanPhamLine): string {
   const lenhKho = String(lenh.kho_nguon || '').trim();
-  if (lenhKho) return lenhKho;
+  if (lenhKho && !isRetiredCatLeKho(lenhKho)) return lenhKho;
   const nhom = resolveCatLeNhomVthh(
     line.san_pham_nguon?.nhom_vthh,
     line.san_pham_nguon?.ten_sp,
     line.san_pham_nguon?.ma_sp || line.san_pham_nguon?.ma_amis
   );
-  return inferKhoChinhTuNhom(nhom) || KHO_CAT_LE;
+  return inferKhoChinhTuNhom(nhom) || '';
 }
 
 function importKindLabel(kind: Exclude<CatLeStockKind, 'nguon'>, line: CatLeSanPhamLine): string {
@@ -365,7 +365,7 @@ export function CatLeApproveModal({
                       <td className="px-2.5 py-2 text-right font-semibold tabular-nums text-zinc-700">
                         {row.totalM2 > 0 ? `${fmtQty(row.totalM2)} m²` : '—'}
                       </td>
-                      <td className="px-2.5 py-2 font-bold text-sky-900">{row.done?.kho || row.khoXuat}</td>
+                      <td className="px-2.5 py-2 font-bold text-sky-900">{row.done?.kho || row.khoXuat || 'Chưa xác định kho'}</td>
                       <td className="px-2.5 py-2">
                         {row.done ? (
                           <div className="space-y-0.5 text-[11px] font-bold text-emerald-700">

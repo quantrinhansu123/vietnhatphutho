@@ -3,7 +3,14 @@ import { formatNumber, parsePercentInput } from '../utils';
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from './layout/constants';
 import { isSouthOrderType, duplicateLineStt, getAllocatedQtyFromMap, isRetailCutOrderType } from '../features/_shared/orderHelpers';
 import { getOrderProductLines, type OrderRow } from '../features/_shared/orderRecordHelpers';
-import { cutOrderPrintSize, cutOrderPrintTenHang, formatPhuThoDate } from './cutOrderPrint';
+import {
+  CUT_ORDER_COMPANY_ADDRESS,
+  CUT_ORDER_COMPANY_HOTLINE,
+  CUT_ORDER_COMPANY_NAME,
+  cutOrderPrintSize,
+  cutOrderPrintTenHang,
+  formatPhuThoDateLower
+} from './cutOrderPrint';
 
 function formatOrderCreatedAt(value: string): string {
   const trimmed = String(value || '').trim();
@@ -42,23 +49,40 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
   const isSouthOrder = isSouthOrderType(order.orderType);
 
   if (isRetailCutOrder) {
-    const placeDate = formatPhuThoDate(order.orderDate || order.createdAt);
+    const placeDate = formatPhuThoDateLower(order.orderDate || order.createdAt);
+    const pkdNote = orderNote
+      ? /^pkd\s*:/iu.test(orderNote)
+        ? orderNote
+        : `PKD: ${orderNote}`
+      : '';
     return (
       <div className="order-print-sheet">
         <div className="order-print-doc order-print-cut">
+          <header className="order-print-cut-letterhead">
+            <img src={vietNhatLogoUrl} alt={CUT_ORDER_COMPANY_NAME} className="order-print-cut-logo" />
+            <div className="order-print-cut-company">
+              <p className="order-print-cut-company-name">{CUT_ORDER_COMPANY_NAME}</p>
+              <p className="order-print-cut-company-line">{CUT_ORDER_COMPANY_ADDRESS}</p>
+              <p className="order-print-cut-company-line order-print-cut-company-hotline">
+                {CUT_ORDER_COMPANY_HOTLINE}
+              </p>
+            </div>
+          </header>
+
           <p className="order-print-cut-place">{placeDate}</p>
           <h1 className="order-print-cut-title">ĐƠN ĐẶT CẮT LẺ</h1>
           <p className="order-print-cut-meta">Số đơn: {displayCell(order.orderCode) || '—'}</p>
           <p className="order-print-cut-meta">Loại đơn: {displayCell(order.orderType) || 'Đơn cắt lẻ'}</p>
-          {orderNote ? <p className="order-print-cut-note">{orderNote}</p> : null}
+          {pkdNote ? <p className="order-print-cut-note">{pkdNote}</p> : null}
 
           <table className="order-print-cut-table">
             <colgroup>
               <col style={{ width: '6%' }} />
-              <col style={{ width: '36%' }} />
+              <col style={{ width: '30%' }} />
               <col style={{ width: '8%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '12%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '10%' }} />
               <col style={{ width: '10%' }} />
               <col style={{ width: '16%' }} />
             </colgroup>
@@ -67,11 +91,12 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                 <th rowSpan={2}>STT</th>
                 <th rowSpan={2}>Tên hàng</th>
                 <th rowSpan={2}>ĐVT</th>
-                <th colSpan={2}>Kích thước</th>
+                <th colSpan={3}>Kích thước</th>
                 <th rowSpan={2}>Số lượng</th>
                 <th rowSpan={2}>Ghi chú</th>
               </tr>
               <tr>
+                <th>Độ li</th>
                 <th>Khổ</th>
                 <th>Dài (m)</th>
               </tr>
@@ -79,7 +104,7 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
             <tbody>
               {productLines.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="order-print-empty-row">Chưa có dòng sản phẩm</td>
+                  <td colSpan={8} className="order-print-empty-row">Chưa có dòng sản phẩm</td>
                 </tr>
               ) : (
                 productLines.map((line, idx) => {
@@ -93,6 +118,7 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                         <div>Khách hàng: {displayCell(line.customer) || '—'}</div>
                       </td>
                       <td className="order-print-center">{displayCell(line.unit)}</td>
+                      <td className="order-print-center">{size.doLi}</td>
                       <td className="order-print-center">{size.kho}</td>
                       <td className="order-print-center">{size.dai}</td>
                       <td className="order-print-center">{Number.isFinite(qty) && qty > 0 ? formatNumber(qty, 3) : ''}</td>

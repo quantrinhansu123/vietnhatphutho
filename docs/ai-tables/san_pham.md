@@ -4,7 +4,7 @@
 |---|---|
 | **Bảng** | `san_pham` |
 | **Tab** | `products` → `/san-pham` |
-| SQL | `supabase-san-pham.sql`, `supabase-san-pham-ma-amis-khong-unique.sql`, `supabase-san-pham-dinh-muc.sql`, `supabase-san-pham-npl-phan-tram.sql`, `supabase-san-pham-nhom-vthh-kinh-doanh.sql`, `supabase-san-pham-nhom-vthh-them-khac.sql`, `supabase-san-pham-ton-dau-ky.sql`, `supabase-san-pham-kiem-kho-dong-bo.sql`, `supabase-san-pham-thong-so-sx.sql`, `supabase-san-pham-kho-rong.sql` (**đổi `do_day_m` thành `kho_rong`, xóa cột cũ**), `supabase-san-pham-ma-amis-cu.sql`, `supabase-san-pham-tcmb-zem-so-song.sql`, `supabase-san-pham-mau-np-tcmn.sql`, `supabase-san-pham-do-dai-tam-tieu-chuan.sql`, **`supabase-san-pham-kho-cuon-trong-luong.sql`** (**DROP** `kho_cuon` / `chieu_dai_cuon` / trọng lượng trên SP — dùng `san_pham_quy_doi`), **`supabase-san-pham-ten-ghep.sql`** (**DROP** `ten_ghep` — chỉ dùng `ten_san_xuat`), `supabase-san-pham-mien-conversion-precision.sql` (**mở rộng độ chính xác số quy đổi miền Bắc/Nam**), **`supabase-san-pham-audit-log.sql`** |
+| SQL | `supabase-san-pham.sql`, `supabase-san-pham-mien-ton-ky.sql` (cột `nhap_trong_ky` / `xuat_trong_ky` / `ton_cuoi_ky` trên `san_pham_mb` và `san_pham_mn`), `supabase-san-pham-ma-amis-khong-unique.sql`, `supabase-san-pham-dinh-muc.sql`, `supabase-san-pham-npl-phan-tram.sql`, `supabase-san-pham-nhom-vthh-kinh-doanh.sql`, `supabase-san-pham-nhom-vthh-them-khac.sql`, `supabase-san-pham-ton-dau-ky.sql`, `supabase-san-pham-kiem-kho-dong-bo.sql`, `supabase-san-pham-thong-so-sx.sql`, `supabase-san-pham-kho-rong.sql` (**đổi `do_day_m` thành `kho_rong`, xóa cột cũ**), `supabase-san-pham-ma-amis-cu.sql`, `supabase-san-pham-tcmb-zem-so-song.sql`, `supabase-san-pham-mau-np-tcmn.sql`, `supabase-san-pham-do-dai-tam-tieu-chuan.sql`, **`supabase-san-pham-kho-cuon-trong-luong.sql`** (**DROP** `kho_cuon` / `chieu_dai_cuon` / trọng lượng trên SP — dùng `san_pham_quy_doi`), **`supabase-san-pham-ten-ghep.sql`** (**DROP** `ten_ghep` — chỉ dùng `ten_san_xuat`), `supabase-san-pham-mien-conversion-precision.sql` (**mở rộng độ chính xác số quy đổi miền Bắc/Nam**), **`supabase-san-pham-audit-log.sql`** |
 
 ## API (`server.ts`)
 
@@ -42,6 +42,8 @@
 **Đã kiểm tra trực tiếp DB ngày 21/11/2026:** cả `san_pham`, `san_pham_mb`, `san_pham_mn` không có cột `ten_ghep` (PostgreSQL 42703). Code danh mục/đơn hàng/lệnh SX/phiếu trộn chỉ đọc `ten_san_xuat` (`productionName` nội bộ), không đọc fallback hoặc lưu một tên thứ hai. `supabase-san-pham-ten-ghep.sql` bao phủ cả ba bảng cho các môi trường chưa dọn.
 
 `ma_sp`, `ten_sp`, `ten_san_xuat`, `don_vi` (`m`, `m2`, `Tấm`), `nhom_vthh`, `ton_dau_ky`, `npl_phan_tram` (JSON NPL, mỗi dòng lưu thêm `ten_nvl_sx` tương ứng từ Kho NVL).
+
+Trên `san_pham_mb` và `san_pham_mn`: `ton_dau_ky` giữ số tồn đầu đã lưu. `nhap_trong_ky` và `xuat_trong_ky` là tổng số lượng từ `phieu_nhap_kho` / `phieu_xuat_kho` (ghép cùng luật `/kho-hang`, không cộng theo `ma_sp` đơn lẻ). `ton_cuoi_ky` = tồn đầu + nhập − xuất. `refreshSanPhamMienTonKy` ghi lại sau khi lưu hoặc xóa phiếu thành phẩm.
 
 **Thứ tự danh sách hiển thị:** tăng dần theo **kg** (`tong_trong_luong` / `dinh_muc_kg`) rồi **số m** (`do_dai_m`) — `sortProductsByKgThenMeters` (`src/utils/productProductionName.ts`). Cùng luật trên dropdown Mã AMIS form đơn hàng (`normalizeOrderProducts` / `filterOrderProductsByRegion`).
 
@@ -98,3 +100,8 @@ Bộ chuẩn hóa chung: `src/utils/searchNormalize.ts` (test: `tests/unit/searc
 ## Không đọc
 
 Các file feature ở trên — không mở `App.monolith.backup.tsx` trừ khi cần tham chiếu lịch sử.
+
+
+### Danh mục theo miền
+
+`/san-pham` có hai tab SP Miền Bắc và SP Miền Nam. Đọc dùng `?format=table&mien=Miền Bắc|Miền Nam`; ghi CRUD/import dùng `?scope=mb|mn` tương ứng `san_pham_mb|san_pham_mn`. Không có `scope` giữ API danh mục cũ. Quy đổi và nhật ký theo miền dùng bảng riêng; chạy `supabase-san-pham-mien-quy-doi-audit.sql` trước khi ghi (API từ chối ghi nếu thiếu bảng). Migration tạo bảng rỗng, không tự sao chép quy đổi hoặc nhật ký cũ. Lịch sử phiếu miền dùng `matchMienMovement` ghép duy nhất theo ID hoặc định danh trên cả hai miền, không ghép theo mã đơn lẻ. QR, đồng bộ kiểm kho và import định mức chưa hỗ trợ miền; không ghi vào danh mục cũ từ các chức năng đó.

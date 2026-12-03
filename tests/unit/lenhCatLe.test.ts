@@ -43,7 +43,7 @@ describe('lenh-cat-le - suy kho theo nhom VTHH (khong lon kho)', () => {
     assert.equal(inferKhoChinhTuNhom('TP; PX Rỗng'), KHO_RONG);
     assert.equal(KHO_RONG, 'Kho Rỗng');
   });
-  it('nhom la thi khong suy (ve kho da chon / Kho cat le)', () => {
+  it('nhom la thi khong suy kho', () => {
     assert.equal(inferKhoChinhTuNhom('TP; PX Thường'), '');
     assert.equal(inferKhoChinhTuNhom(''), '');
     assert.equal(inferKhoChinhTuNhom(null), '');
@@ -128,7 +128,7 @@ describe('lenh-cat-le — chuỗi: 12m cắt tiếp 10m', () => {
     assert.match(second.tenSpThua, /2m/);
   });
 
-  it('thừa dưới 2m vẫn nhập lại kho cắt lẻ', () => {
+  it('thừa dưới 2m vẫn giữ lại, không chuyển tái chế', () => {
     const first = computeCatLe(mother20m, { w2: 1.22, l2: 12, qty: 1 });
     const mother12m: CatLeMother = {
       ...mother20m,
@@ -257,7 +257,7 @@ describe('lenh-cat-le — tên theo độ li, khổ rộng, m dài', () => {
     assert.equal(r.kgThua, 4);
   });
 
-  it('một lệnh nhiều SP lưu id nguồn và phần thừa dưới 2m vẫn về kho cắt lẻ', () => {
+  it('một lệnh nhiều SP lưu id nguồn và phần thừa theo kho nguồn', () => {
     const line = buildCatLeSanPhamLine({
       idSanPhamTrongKho: '11111111-1111-1111-1111-111111111111',
       mother: mother20m,
@@ -277,8 +277,8 @@ describe('lenh-cat-le — tên theo độ li, khổ rộng, m dài', () => {
     const slips = buildCatLePrintSlips({
       ma_lenh: 'CL-1',
       ngay_cat: '2026-09-23',
-      kho_nguon: 'Kho cắt lẻ',
-      kho_dich: 'Kho cắt lẻ',
+      kho_nguon: 'Kho Đặc',
+      kho_dich: 'Kho Đặc',
       san_pham: [line],
       ma_phieu_xuat: 'PX-1',
       ma_phieu_nhap_tp: 'PN-1',
@@ -292,20 +292,20 @@ describe('lenh-cat-le — tên theo độ li, khổ rộng, m dài', () => {
       ['PX-1', 'PN-1', 'PN-2']
     );
     assert.equal(slips[0].slipType, 'xuat');
-    assert.equal(slips[0].warehouseName, 'Kho cắt lẻ');
-    assert.equal(slips[1].warehouseName, 'Kho cắt lẻ');
+    assert.equal(slips[0].warehouseName, 'Kho Đặc');
+    assert.equal(slips[1].warehouseName, 'Kho Đặc');
     assert.match(slips[0].note, /sản phẩm chuẩn bị cắt/);
     assert.equal(slips[2].slipType, 'nhap');
-    assert.equal(slips[2].warehouseName, 'Kho cắt lẻ');
+    assert.equal(slips[2].warehouseName, 'Kho Đặc');
     assert.match(slips[2].note, /còn lại/);
     assert.equal(slips.some(slip => slip.slipType === 'xuat' && /tái chế/i.test(slip.reason + slip.note)), false);
-    const preview = buildCatLePrintSlips({ ma_lenh: 'CL-1', ngay_cat: '2026-09-23', kho_nguon: 'Kho cắt lẻ', kho_dich: 'Kho cắt lẻ', san_pham: [line] }, { preview: true });
+    const preview = buildCatLePrintSlips({ ma_lenh: 'CL-1', ngay_cat: '2026-09-23', kho_nguon: 'Kho Đặc', kho_dich: 'Kho Đặc', san_pham: [line] }, { preview: true });
     assert.deepEqual(
       preview.map(slip => slip.slipType),
       ['xuat', 'nhap', 'nhap']
     );
     assert.ok(preview.every(slip => slip.slipCode === 'Chưa sinh'));
-    assert.equal(preview[2].warehouseName, 'Kho cắt lẻ');
+    assert.equal(preview[2].warehouseName, 'Kho Đặc');
   });
 });
 

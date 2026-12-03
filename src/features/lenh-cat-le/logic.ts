@@ -6,8 +6,9 @@
  *    Được hạ một chiều, hạ cả khổ lẫn m dài, hoặc hạ độ li kèm mét.
  *  - Gốc tính trọng lượng là 3 hệ số 1 SP của dòng nguồn trong `nhap_kho`
  *    (kg1 / a1 / l1): kg2 = kg1 × (w2×l2)/(w1×l1), với w1 = a1/l1.
- *  - Phần thừa (mọi chiều dài, mọi máy) nhập lại Kho cắt lẻ, không nhập Kho tái chế.
- *  - Xuất nguồn từ kho chính suy từ nhóm VTHH (Đặc → Kho Đặc; Sóng/Rỗng → Kho Sóng).
+ *  - Phần thừa (mọi chiều dài, mọi máy) nhập lại kho nguồn, không nhập Kho tái chế.
+ *    Kho cắt lẻ đã bỏ.
+ *  - Xuất nguồn từ kho chính suy từ nhóm VTHH (Đặc → Kho Đặc; Sóng → Kho Sóng; Rỗng → Kho Rỗng).
  *  - SP cắt / phần thừa mang Mã AMIS mới (sinh từ mã gốc + mét cắt + màng),
  *    truy vết về mã gốc qua ma_amis_cu; duyệt lệnh tạo lại SP biến thể trong san_pham.
  */
@@ -23,6 +24,17 @@ import { parseLocalizedNumber } from '../../utils';
 
 export const KHO_CAT_LE = 'Kho cắt lẻ';
 export const KHO_THANH_PHAM = 'Kho thành phẩm';
+
+/** Kho cắt lẻ không còn trong danh mục. Tên cũ không được dùng làm kho xuất/nhập mới. */
+export function isRetiredCatLeKho(value: unknown): boolean {
+  const key = String(value ?? '')
+    .trim()
+    .toLocaleLowerCase('vi')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+  return key === 'kho cat le';
+}
 export const KHO_TAI_CHE = 'Kho tái chế';
 /** Kho chính theo nhóm VTHH (plan lệnh cắt lẻ kho). */
 export const KHO_DAC = 'Kho Đặc';
@@ -32,7 +44,7 @@ export const KHO_RONG = 'Kho Rỗng';
 /**
  * Suy kho chính từ nhóm VTHH để xuất nguồn khi cắt:
  * Đặc → Kho Đặc; Sóng → Kho Sóng; Rỗng → Kho Rỗng.
- * Trả '' khi không suy được (giữ kho đã chọn / Kho cắt lẻ).
+ * Trả '' khi không suy được.
  */
 export function inferKhoChinhTuNhom(nhomVthh?: string | null): string {
   const key = String(nhomVthh || '').trim().toLocaleLowerCase('vi');
@@ -1090,12 +1102,13 @@ export function buildCatLePrintSlips(lenh: {
   // Kho theo từng dòng, không lộn kho: lệnh cũ có kho chung thì giữ 1 kho;
   // lệnh mới để trống → suy từ nhóm VTHH dòng đó (Đặc/Sóng/Rỗng).
   // SP cắt nhập lại chính kho nguồn của dòng (không qua Kho thành phẩm).
-  const khoNguonMacDinh = String(lenh.kho_nguon || '').trim();
-  const khoDichMacDinh = String(lenh.kho_dich || '').trim();
+  const khoNguonMacDinh = isRetiredCatLeKho(lenh.kho_nguon) ? '' : String(lenh.kho_nguon || '').trim();
+  const khoDichMacDinh = isRetiredCatLeKho(lenh.kho_dich) ? '' : String(lenh.kho_dich || '').trim();
   const khoNguonCua = (line: CatLeSanPhamLine) => {
     const nguon = line.san_pham_nguon as unknown as Record<string, unknown> | null;
     const nhom = resolveCatLeNhomVthh(nguon?.nhom_vthh, nguon?.ten_sp, nguon?.ma_sp || nguon?.ma_amis);
-    return khoNguonMacDinh || inferKhoChinhTuNhom(nhom) || KHO_CAT_LE;
+    const chosen = isRetiredCatLeKho(khoNguonMacDinh) ? '' : khoNguonMacDinh;
+    return chosen || inferKhoChinhTuNhom(nhom) || '';
   };
   const khoDichCua = (khoNguon: string) => khoDichMacDinh || khoNguon;
   const maLenh = String(lenh.ma_lenh || '').trim();

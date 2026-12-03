@@ -8,7 +8,6 @@ import {
   Boxes,
   ChevronDown,
   ClipboardCheck,
-  Clock,
   Factory,
   History,
   ImagePlus,
@@ -536,7 +535,7 @@ const warehouseFieldClass =
   'h-9 w-full rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
 
 const warehouseLineFieldClass =
-  'h-9 w-full rounded-md border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
+  'h-9 w-full cursor-text rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
 
 const warehouseLineHeaderClass =
   'px-0.5 text-[10px] font-black uppercase tracking-wide text-white whitespace-nowrap';
@@ -757,6 +756,14 @@ export function isToolsWarehouseName(value?: string | null) {
 export function isProcessingWarehouseName(value?: string | null) {
   const key = normalizeWarehouseNameKey(value);
   return key.includes('gia cong') || key.includes('gia_cong') || key.includes('gia-cong') || key.includes('processing');
+}
+
+function parseCatalogMeasure(value: unknown): number {
+  const text = String(value ?? '').trim().replace(',', '.');
+  const match = text.match(/\d+(?:\.\d+)?/);
+  if (!match) return 0;
+  const parsed = Number(match[0]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
 export function isFinishedGoodsWarehouseName(value?: string | null) {
@@ -2370,20 +2377,36 @@ export function WarehouseSlipPanel({
               ? products.filter(
                   product => isGoodsWarehouseName(product.warehouse) || isGoodsWarehouseName(product.nature)
                 )
-              : products.filter(
-                  product =>
-                    !isGoodsWarehouseName(product.warehouse) &&
-                    (isFinishedGoodsWarehouseName(product.nature) ||
-                      isFinishedGoodsWarehouseName(product.warehouse))
-                );
+              : products.filter(product => {
+                  if (isGoodsWarehouseName(product.warehouse)) return false;
+                  if (
+                    isFinishedGoodsWarehouseName(product.nature) ||
+                    isFinishedGoodsWarehouseName(product.warehouse)
+                  ) {
+                    return true;
+                  }
+                  const group = String(product.group || '').trim().toLocaleLowerCase('vi');
+                  return group.startsWith('tp') || group.includes('thành phẩm') || group.includes('thanh pham');
+                });
           setItemOptions(
-            selectableProducts.map(product => ({
-              code: product.code,
-              name: product.name,
-              productionName: product.productionName || undefined,
-              amisCode: product.amisCode || undefined,
-              unit: product.unit && product.unit !== '-' ? product.unit : ''
-            }))
+            selectableProducts.map(product => {
+              const lengthM = parseCatalogMeasure(product.doDaiM);
+              const widthM = parseCatalogMeasure(product.doDayM);
+              const kgPerUnit = parseCatalogMeasure(product.dinhMucKg);
+              const m2PerUnit = widthM > 0 && lengthM > 0 ? Math.round(widthM * lengthM * 1000) / 1000 : 0;
+              return {
+                id: product.id,
+                code: product.code,
+                name: product.name,
+                productionName: product.productionName || undefined,
+                amisCode: product.amisCode || undefined,
+                unit: product.unit && product.unit !== '-' ? product.unit : '',
+                nhomVthh: product.group && product.group !== 'Chưa nhóm' ? product.group : '',
+                kgPerUnit: kgPerUnit || undefined,
+                m2PerUnit: m2PerUnit || undefined,
+                mDaiPerUnit: lengthM || undefined
+              };
+            })
           );
           setWeightCatalog(selectableProducts.map(mapProductToWeightCatalogItem));
         } else {
@@ -2600,6 +2623,13 @@ export function WarehouseSlipPanel({
     const immediatePrice =
       typeof cachedAvg === 'number' && cachedAvg > 0 ? formatSuggestedUnitPrice(cachedAvg) : '';
 
+    const kgPerUnit = Number(item?.kgPerUnit) || 0;
+    const m2PerUnit = Number(item?.m2PerUnit) || 0;
+    const mDaiPerUnit = Number(item?.mDaiPerUnit) || 0;
+    const hasTpRates = warehouseKind === 'san_pham' && (kgPerUnit > 0 || m2PerUnit > 0 || mDaiPerUnit > 0);
+    const tpMetrics = hasTpRates
+      ? tpLineMetricsFromQuantity(currentLine?.quantity || '', kgPerUnit, m2PerUnit, mDaiPerUnit)
+      : null;
     const nhomVatTuPhu = item?.nhomVatTuPhu || '';
     const groupKey = normalizeNhomVatTuPhuKey(
       nhomVatTuPhu || item?.productionName || item?.name || canonicalCode
@@ -2636,6 +2666,17 @@ export function WarehouseSlipPanel({
             // Điền cache ngay (nếu có); trống thì chờ API — không để trống sau khi đã có BQ.
             unitPrice: immediatePrice
           }
+        : {}),
+      ...(hasTpRates
+        ? {
+            nhomVthh: item?.nhomVthh || currentLine?.nhomVthh || '',
+            kgPerUnit: kgPerUnit || undefined,
+            m2PerUnit: m2PerUnit || undefined,
+            mDaiPerUnit: mDaiPerUnit || undefined,
+            weightKg: tpMetrics?.weightKg || '',
+            areaM2: tpMetrics?.areaM2 || '',
+            lengthM: tpMetrics?.lengthM || ''
+          }
         : {})
     };
   };
@@ -2644,6 +2685,14 @@ export function WarehouseSlipPanel({
     const materialCode = (picked?.code || code).trim();
     const isExportNvl = (warehouseKind === 'nvl' || warehouseKind === 'tai_che') && slipType === 'xuat';
     const currentLine = lines.find(line => line.key === key);
+    if (warehouseKind === 'san_pham' && !picked && materialCode) {
+      const prefixKey = normalizeMaterialCodeKey(warehouseCodePrefix(materialCode));
+      const catalogHit = itemOptions.find(option => normalizeMaterialCodeKey(option.code) === prefixKey);
+      if (!catalogHit) {
+        updateLine(key, { code: materialCode });
+        return;
+      }
+    }
     updateLine(key, resolveLinePatchForCode(materialCode, currentLine, picked));
     if (isExportNvl && materialCode) {
       void loadNvlAvgInboundPrice(materialCode, slipDate, {
@@ -3073,37 +3122,32 @@ export function WarehouseSlipPanel({
     [tpInboundLenhSxOptions, productionOrderCodes]
   );
 
-  /** Chỉ cho search SP thuộc lệnh SX đã chọn (nhập TP). Phiếu đang sửa dùng danh mục kho, không bắt lọc lệnh. */
+  /** Nhập TP: gõ mã SP tìm cả danh mục. SP trên lệnh đã chọn vẫn hiện thêm nếu danh mục chưa có. */
   const tpInboundItemOptions = useMemo(() => {
     if (!isTpInbound || editSlipCode) return itemOptions;
     const products = mergeProductsFromLenhSx(tpInboundSelectedOrders);
-    if (products.length === 0) return [];
-    const byCode = new Map(
-      itemOptions.map(opt => [normalizeMaterialKey(opt.code), opt] as const)
+    if (products.length === 0) return itemOptions;
+    const seen = new Set(
+      itemOptions.map(opt => `${normalizeMaterialKey(opt.code)}|${normalizeMaterialKey(opt.productionName || opt.name)}`)
     );
-    return products.map(product => {
-      const catalog = byCode.get(normalizeMaterialKey(product.code));
-      // name = tên bán hàng, productionName = tên SX — tách riêng, không gộp.
-      const salesName = product.name || catalog?.name || product.productionName;
-      const sxName = product.productionName || salesName;
-      if (catalog) {
-        return {
-          ...catalog,
-          name: salesName,
-          productionName: sxName,
-          amisCode: product.amisCode || (catalog as MaterialOption).amisCode,
-          unit: catalog.unit || product.unit
-        };
-      }
-      return {
+    const extras: MaterialOption[] = [];
+    for (const product of products) {
+      const key = `${normalizeMaterialKey(product.code)}|${normalizeMaterialKey(product.productionName || product.name)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      extras.push({
         id: product.code,
         code: product.code,
-        name: salesName,
-        productionName: sxName,
+        name: product.name || product.productionName,
+        productionName: product.productionName || product.name,
         amisCode: product.amisCode,
-        unit: product.unit || ''
-      } as MaterialOption;
-    });
+        unit: product.unit || '',
+        kgPerUnit: product.kgPerUnit > 0 ? product.kgPerUnit : undefined,
+        m2PerUnit: product.m2PerUnit > 0 ? product.m2PerUnit : undefined,
+        mDaiPerUnit: product.mDaiPerUnit > 0 ? product.mDaiPerUnit : undefined
+      });
+    }
+    return extras.length > 0 ? [...itemOptions, ...extras] : itemOptions;
   }, [isTpInbound, editSlipCode, itemOptions, tpInboundSelectedOrders]);
 
   useEffect(() => {
@@ -4526,9 +4570,9 @@ export function WarehouseSlipPanel({
       lyDo: savedReason,
       ghiChu: note.trim(),
       nguoiLap: createdBy.trim(),
-      nguoiGiao: slipType === 'nhap' ? deliverer.trim() || null : null,
+      nguoiGiao: null,
       diaDiem: slipType === 'nhap' ? warehouseLocation.trim() || null : null,
-      diaChi: slipType === 'nhap' && isTpInbound ? deliveryAddress.trim() || null : null,
+      diaChi: null,
       soTronIds: isTpInbound ? selectedSoTronIds : [],
       loaiNhapKho: slipType === 'nhap' && isMaterialWarehouse ? loaiNhapKho.trim() || null : null,
       ca: shiftLabelForSave || null,
@@ -4873,10 +4917,9 @@ export function WarehouseSlipPanel({
             <div>
               <p className="text-xs font-black uppercase tracking-wide text-zinc-700">Loại phiếu</p>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {([
                 { key: 'nhap', label: 'Nhập kho', Icon: ArrowDownToLine, slipType: 'nhap' as const, treoMode: false },
-                { key: 'xuat_treo', label: 'Xuất kho treo', Icon: Clock, slipType: 'xuat' as const, treoMode: true },
                 { key: 'xuat', label: 'Xuất kho', Icon: ArrowUpFromLine, slipType: 'xuat' as const, treoMode: false }
               ] as const).map(option => {
                 const isActive = slipType === option.slipType && isXuatTreoMode === option.treoMode;
@@ -5103,22 +5146,12 @@ export function WarehouseSlipPanel({
               title={loginName ? `Theo tài khoản đăng nhập: ${loginName}` : undefined}
             />
           </label>
-          {slipType === 'nhap' ? (
-            <label className="block min-w-0 space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Người giao hàng</span>
-              <input
-                value={deliverer}
-                onChange={event => setDeliverer(event.target.value)}
-                className={warehouseFieldClass}
-                placeholder="Họ tên người giao hàng"
-              />
-            </label>
-          ) : (
+          {slipType === 'xuat' ? (
             <label className="block min-w-0 space-y-1.5">
               <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Lý do</span>
               <input value={reason} onChange={event => setReason(event.target.value)} className={warehouseFieldClass} placeholder="VD: Xuất sản xuất..." />
             </label>
-          )}
+          ) : null}
 
           {slipType === 'nhap' ? (
             <>
@@ -5131,17 +5164,6 @@ export function WarehouseSlipPanel({
                   placeholder="VD: Phú Thọ"
                 />
               </label>
-              {isTpInbound ? (
-                <label className="block min-w-0 space-y-1.5">
-                  <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Địa chỉ</span>
-                  <input
-                    value={deliveryAddress}
-                    onChange={event => setDeliveryAddress(event.target.value)}
-                    className={warehouseFieldClass}
-                    placeholder="Địa chỉ giao/nhận"
-                  />
-                </label>
-              ) : null}
               {isNvlInbound ? (
                 <label className="block min-w-0 space-y-1.5">
                   <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Loại nhập kho</span>
@@ -5181,13 +5203,41 @@ export function WarehouseSlipPanel({
                 <span className="text-xs font-black uppercase tracking-wider text-amber-800">
                   Lọc lệnh sản xuất
                 </span>
-                {isLoadingProductionOrders ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const codes =
+                        productionOrderCodes.length > 0
+                          ? productionOrderCodes
+                          : tpInboundLenhSxOptions.map(order => order.orderCode);
+                      if (codes.length === 0) {
+                        setActionMessage('Chọn ngày lệnh SX và máy. Chưa có lệnh thì không điền được.');
+                        return;
+                      }
+                      if (productionOrderCodes.length === 0) setProductionOrderCodes(codes);
+                      applyTpInboundLenhSxToLines(codes);
+                    }}
+                    disabled={
+                      isLoadingProductionOrders ||
+                      !tpLenhSxFilterDate.trim() ||
+                      tpLenhSxMachines.length === 0 ||
+                      tpInboundLenhSxOptions.length === 0
+                    }
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ef1b2d]/25 bg-red-50 px-2.5 text-[11px] font-extrabold text-[#ef1b2d] transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    title="Điền dòng sản phẩm từ lệnh đã tick. Chưa tick thì lấy mọi lệnh khớp ngày và máy."
+                  >
+                    <ClipboardCheck className="h-3.5 w-3.5" />
+                    Tự động điền
+                  </button>
+                  {isLoadingProductionOrders ? (
                   <span className="text-[11px] font-semibold text-amber-700/70">Đang tải lệnh SX…</span>
                 ) : (
                   <span className="text-[11px] font-semibold text-amber-800/80">
                     {tpInboundLenhSxOptions.length} lệnh · đã chọn {productionOrderCodes.length}
                   </span>
-                )}
+                  )}
+                </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -5233,7 +5283,7 @@ export function WarehouseSlipPanel({
                 <span className="text-[11px] font-black uppercase tracking-wider text-amber-900/70">
                   Danh sách lệnh SX{' '}
                   <span className="font-semibold normal-case tracking-normal text-amber-800/60">
-                    (tick để nạp SP — chỉ search SP trong lệnh đã chọn)
+                    (tick nhiều lệnh rồi bấm Tự động điền)
                   </span>
                 </span>
                 {!tpLenhSxFilterDate.trim() || tpLenhSxMachines.length === 0 ? (
@@ -5262,13 +5312,11 @@ export function WarehouseSlipPanel({
                             type="checkbox"
                             checked={checked}
                             onChange={() => {
-                              setProductionOrderCodes(current => {
-                                const next = checked
+                              setProductionOrderCodes(current =>
+                                checked
                                   ? current.filter(code => code !== order.orderCode)
-                                  : [...current, order.orderCode];
-                                applyTpInboundLenhSxToLines(next);
-                                return next;
-                              });
+                                  : [...current, order.orderCode]
+                              );
                             }}
                             className="h-3.5 w-3.5 rounded border-zinc-300 text-[#ef1b2d] focus:ring-[#ef1b2d]/20"
                           />
@@ -5703,20 +5751,29 @@ export function WarehouseSlipPanel({
                     <SearchableSelect
                       value={
                         isTpExport
-                          ? line.code.trim() || line.name.trim()
-                            ? tpStockOptionKey({
+                          ? (() => {
+                              if (!line.code.trim() && !line.name.trim()) return '';
+                              const stockKey = tpStockOptionKey({
                                 ma_sp: line.code,
                                 ten_sp: line.name,
                                 trong_luong_kg_mot_sp: line.kgPerUnit,
                                 so_m2_mot_sp: line.m2PerUnit,
                                 so_m_dai_mot_sp: line.mDaiPerUnit
-                              })
-                            : ''
+                              });
+                              const matched = tpStockOptions.some(item => tpStockOptionKey(item) === stockKey);
+                              return matched ? stockKey : line.code;
+                            })()
                           : line.code
                       }
-                      onChange={code =>
-                        isTpExport ? pickTpStockItem(line.key, code) : pickItem(line.key, code)
-                      }
+                      onChange={code => {
+                        if (!isTpExport) {
+                          pickItem(line.key, code);
+                          return;
+                        }
+                        const matched = tpStockOptions.some(item => tpStockOptionKey(item) === code);
+                        if (matched) pickTpStockItem(line.key, code);
+                        else updateLine(line.key, { code });
+                      }}
                       onSelectOption={item => {
                         if (isTpExport || !item) return;
                         const option = item as MaterialOption;
@@ -5731,17 +5788,11 @@ export function WarehouseSlipPanel({
                       }
                       placeholder={
                         isTpExport
-                          ? tpStockSelectable.length === 0
-                            ? 'Chưa có tồn TP…'
-                            : 'Chọn 1 SP từ tồn kho'
+                          ? 'Gõ mã SP hoặc chọn từ tồn'
                           : isTpInbound
-                            ? editSlipCode
-                              ? 'Gõ tìm sản phẩm'
-                              : productionOrderCodes.length === 0
-                                ? 'Chọn lệnh SX trước…'
-                                : 'Gõ tìm SP trong lệnh SX'
+                            ? 'Gõ mã SP để chọn'
                             : warehouseKind === 'san_pham'
-                              ? ''
+                              ? 'Gõ mã SP'
                               : normalizeWarehouseMaterialClass(line.warehouseClass) === 'nvl_chinh'
                                 ? 'Gõ tìm NVL chính'
                                 : normalizeWarehouseMaterialClass(line.warehouseClass) === 'nvl_phu'
@@ -5749,20 +5800,17 @@ export function WarehouseSlipPanel({
                                   : ''
                       }
                       emptyInputText=""
-                      isLoading={
-                        isTpExport
-                          ? false
-                          : isLoadingItems || (isTpInbound && !editSlipCode && isLoadingProductionOrders)
-                      }
-                      disabled={
-                        isTpExport
-                          ? tpStockSelectable.length === 0
-                          : isLoadingItems || (isTpInbound && !editSlipCode && productionOrderCodes.length === 0)
-                      }
+                      allowCustomValue={warehouseKind === 'san_pham'}
+                      isLoading={isTpExport || isTpInbound ? false : isLoadingItems}
+                      disabled={isTpExport || isTpInbound ? false : isLoadingItems}
                       inputClassName={warehouseLineFieldClass}
                       desktopAutoFlip
                       // Kho NVL: chọn xong ô Mã chỉ hiển thị mã (dropdown vẫn hiện mã · tên).
-                      displaySelectedAsValue={warehouseKind === 'nvl' || warehouseKind === 'tai_che'}
+                      displaySelectedAsValue={
+                        warehouseKind === 'nvl' ||
+                        warehouseKind === 'tai_che' ||
+                        (warehouseKind === 'san_pham' && !isTpExport)
+                      }
                       getLabel={item => {
                         if (isTpExport) {
                           const row = item as TpStockOption;

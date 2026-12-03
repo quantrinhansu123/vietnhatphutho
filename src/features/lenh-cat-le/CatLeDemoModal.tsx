@@ -4,24 +4,48 @@ import {
   ArrowDown,
   ArrowRight,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Pause,
   Play,
   RotateCcw,
   Scissors,
   X
 } from 'lucide-react';
+import { formatDateVN } from '../so-che-do-may';
+import { CatLeMeterSummaryBar } from './CatLeMeterSummaryBar';
 import {
   buildCatLeDemoModel,
   type CatLeDemoLineInput,
   type CatLeDemoModel,
   type CatLeDemoPreviewInput,
   type CatLeDemoSourcePreview,
+  type CatLeSavedLineLedgerSummary,
   type DemoCutLine,
   type DemoPieceKind,
   type DemoRectPiece,
   type DemoSheetMode
 } from './demoModel';
 import type { CatLeSanPhamLine } from './logic';
+import type { CatLeLineMeterSummary } from './meterSummary';
+
+export interface CatLeDemoSlipContext {
+  maLenh: string;
+  ngayCat: string;
+  trangThai: string;
+  nguoiLap?: string | null;
+  nguoiThucHien?: string | null;
+  totalLines: number;
+  activeLineIndex: number;
+  lineTabs: Array<{
+    index: number;
+    label: string;
+    code: string;
+    postedLabel: string;
+  }>;
+  onSelectLine: (nextIndex: number) => void;
+  ledger: CatLeSavedLineLedgerSummary;
+}
 
 interface CatLeDemoModalProps {
   open: boolean;
@@ -29,6 +53,8 @@ interface CatLeDemoModalProps {
   line: CatLeDemoLineInput;
   preview: CatLeDemoPreviewInput;
   built: CatLeSanPhamLine | null;
+  meterSummary?: CatLeLineMeterSummary | null;
+  slipContext?: CatLeDemoSlipContext | null;
   onClose: () => void;
 }
 
@@ -369,6 +395,8 @@ export function CatLeDemoModal({
   line,
   preview,
   built,
+  meterSummary = null,
+  slipContext = null,
   onClose
 }: CatLeDemoModalProps) {
   const [stage, setStage] = useState<0 | 1 | 2>(0);
@@ -534,8 +562,23 @@ export function CatLeDemoModal({
                 <Scissors className="h-3.5 w-3.5" />
               </span>
               <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
-                Xem demo cắt lẻ · Dòng #{lineIndex + 1}
+                {slipContext
+                  ? `Xem demo phiếu ${slipContext.maLenh} · Dòng #${lineIndex + 1}/${slipContext.totalLines}`
+                  : `Xem demo cắt lẻ · Dòng #${lineIndex + 1}`}
               </h3>
+              {slipContext ? (
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                    slipContext.ledger.dataMode === 'actual'
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                      : slipContext.ledger.dataMode === 'partial_actual'
+                        ? 'border-amber-300 bg-amber-50 text-amber-900'
+                        : 'border-sky-300 bg-sky-50 text-sky-900'
+                  }`}
+                >
+                  {slipContext.ledger.label}
+                </span>
+              ) : null}
               {readyModel ? (
                 <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
                   {readyModel.cutModeLabel}
@@ -547,6 +590,12 @@ export function CatLeDemoModal({
                 </span>
               ) : null}
             </div>
+            {slipContext ? (
+              <p className="mt-1 text-xs font-semibold text-zinc-500">
+                Ngày: {formatDateVN(slipContext.ngayCat) || '—'} · Người TH:{' '}
+                {slipContext.nguoiThucHien || '—'} · Người lập: {slipContext.nguoiLap || '—'}
+              </p>
+            ) : null}
             <p className="mt-1 truncate text-xs font-semibold text-zinc-500">
               {readyModel ? readyModel.source.productionName : notReadyModel?.subtitle}
             </p>
@@ -563,6 +612,116 @@ export function CatLeDemoModal({
 
         {/* Body */}
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          {slipContext && slipContext.lineTabs.length > 0 ? (
+            <div
+              data-demo-slip-switcher
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2"
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                {slipContext.lineTabs.map(tab => {
+                  const active = tab.index === slipContext.activeLineIndex;
+                  return (
+                    <button
+                      key={tab.index}
+                      type="button"
+                      onClick={() => slipContext.onSelectLine(tab.index)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                        active
+                          ? 'border-zinc-900 bg-zinc-900 text-white'
+                          : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.code ? (
+                        <span className="font-mono text-[10px] opacity-80">{tab.code}</span>
+                      ) : null}
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[9px] font-black ${
+                          active ? 'bg-white/20 text-white' : 'bg-zinc-100 text-zinc-600'
+                        }`}
+                      >
+                        {tab.postedLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {slipContext.totalLines > 1 ? (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={slipContext.activeLineIndex <= 0}
+                    onClick={() =>
+                      slipContext.onSelectLine(Math.max(0, slipContext.activeLineIndex - 1))
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-bold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" /> Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={slipContext.activeLineIndex >= slipContext.totalLines - 1}
+                    onClick={() =>
+                      slipContext.onSelectLine(
+                        Math.min(slipContext.totalLines - 1, slipContext.activeLineIndex + 1)
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-bold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
+                  >
+                    Sau <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {meterSummary ? <CatLeMeterSummaryBar summary={meterSummary} /> : null}
+
+          {slipContext ? (
+            <div className="rounded-xl border border-zinc-200 bg-white p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-black uppercase tracking-wider text-zinc-700">
+                  Dự kiến (mô phỏng từ lệnh) vs Thực tế (sổ kho)
+                </p>
+                <span className="text-[11px] font-semibold text-zinc-500">
+                  {slipContext.ledger.dataMode === 'planned'
+                    ? 'Chưa ghi sổ kho — chỉ mô phỏng dự kiến, không tự ghi kho'
+                    : slipContext.ledger.label}
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+                {slipContext.ledger.items.map(item => (
+                  <div
+                    key={item.kind}
+                    className={`rounded-lg border px-2.5 py-2 text-xs ${
+                      item.posted
+                        ? 'border-emerald-200 bg-emerald-50/50'
+                        : 'border-sky-200 bg-sky-50/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-black text-zinc-900">{item.label}</span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
+                          item.posted
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-sky-100 text-sky-900'
+                        }`}
+                      >
+                        {item.posted ? 'Thực tế' : 'Dự kiến'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 font-mono text-[11px] font-bold text-zinc-700">
+                      {item.code || '—'} · SL {fmtQty(item.qty)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-semibold text-zinc-600">
+                      {item.posted ? `Phiếu ${item.maPhieu} · ${item.kho}` : 'Chưa phát sinh phiếu kho'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {notReadyModel || !readyModel ? (
             <div className="space-y-4">
               {/* Khung hình minh họa trạng thái thiếu dữ liệu */}
@@ -1320,7 +1479,7 @@ export function CatLeDemoModal({
         {/* Footer */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3">
           <span className="text-xs font-semibold text-zinc-500">
-            Mô phỏng dùng lại logic tính cắt hiện tại — chưa lưu hay ghi kho.
+            Chế độ xem demo chỉ đọc — không lưu lệnh và không tự ghi kho.
           </span>
           <button
             type="button"

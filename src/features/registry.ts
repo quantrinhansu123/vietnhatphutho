@@ -38,6 +38,7 @@ export type TableId =
   | 'so_tron'
   | 'ton_kho_thanh_pham'
   | 'nhap_kho'
+  | 'xuat_kho'
   | 'so_test_mau_nhua'
   | 'bao_cao_hang_loi_khach_hang'
   | 'so_giao_ca_mmtb'
@@ -144,7 +145,7 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
   san_pham: {
     table: 'san_pham',
     label: 'Danh mục sản phẩm',
-    sql: ['supabase-san-pham.sql', 'supabase-san-pham-dinh-muc.sql', 'supabase-san-pham-dinh-muc-seed.sql', 'supabase-san-pham-npl-phan-tram.sql', 'supabase-san-pham-nhom-vthh-kinh-doanh.sql', 'supabase-san-pham-nhom-vthh-them-khac.sql', 'supabase-san-pham-ton-dau-ky.sql', 'supabase-san-pham-kiem-kho-dong-bo.sql', 'supabase-san-pham-thong-so-sx.sql', 'supabase-san-pham-audit-log.sql'],
+    sql: ['supabase-san-pham.sql', 'supabase-san-pham-dinh-muc.sql', 'supabase-san-pham-dinh-muc-seed.sql', 'supabase-san-pham-npl-phan-tram.sql', 'supabase-san-pham-nhom-vthh-kinh-doanh.sql', 'supabase-san-pham-nhom-vthh-them-khac.sql', 'supabase-san-pham-ton-dau-ky.sql', 'supabase-san-pham-mien-ton-ky.sql', 'supabase-san-pham-kiem-kho-dong-bo.sql', 'supabase-san-pham-thong-so-sx.sql', 'supabase-san-pham-audit-log.sql'],
     apiPrefix: '/api/san-pham',
     serverLines: 'POST/PATCH/DELETE /api/san-pham (createOrReuse) + GET /api/san-pham/:id/with-conversions + audit-log + import-batch',
     appTab: 'products',
@@ -505,6 +506,17 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
     appLines: 'src/features/kho-hang/ThanhPhamStockPanel.tsx, src/features/kho-hang/index.tsx, src/features/kho-hang/MienKhoHangPanel.tsx',
     components: [],
     utils: ['src/features/phieu-xuat-nhap-kho/thanhPham.ts', 'src/features/kho-hang/mienStock.ts']
+  },
+  xuat_kho: {
+    table: 'xuat_kho',
+    label: 'Sổ sản phẩm xuất kho thành phẩm (cùng cột với nhap_kho)',
+    sql: ['supabase-xuat-kho.sql'],
+    apiPrefix: '/api/phieu-xuat-nhap-kho',
+    serverLines: 'insertXuatKhoThanhPhamRows sau POST/PUT phiếu xuất thành phẩm',
+    appTab: 'warehouse-slip',
+    appLines: 'src/features/phieu-xuat-nhap-kho/index.tsx',
+    components: [],
+    utils: ['src/features/phieu-xuat-nhap-kho/thanhPham.ts']
   },
   bao_cao_ngay: {
     table: 'bao_cao_ngay',

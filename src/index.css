@@ -971,6 +971,45 @@ input[type="number"] {
   font-style: italic;
 }
 
+.order-print-cut-letterhead {
+  display: flex;
+  align-items: center;
+  gap: 5mm;
+  padding-bottom: 2.5mm;
+  margin-bottom: 3mm;
+  border-bottom: 1.5px solid #111111;
+}
+
+.order-print-cut-logo {
+  width: 24mm;
+  height: auto;
+  max-height: 16mm;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.order-print-cut-company {
+  flex: 1;
+  min-width: 0;
+}
+
+.order-print-cut-company-name {
+  margin: 0;
+  font-size: 12pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.2px;
+}
+
+.order-print-cut-company-line {
+  margin: 1px 0 0;
+  font-size: 9.5pt;
+}
+
+.order-print-cut-company-hotline {
+  font-weight: 700;
+}
+
 .order-print-cut-place {
   margin: 0 0 2mm;
   text-align: right;
@@ -986,6 +1025,7 @@ input[type="number"] {
 }
 
 .order-print-cut-meta {
+  text-align: center;
   margin: 0;
   font-size: 12pt;
 }
@@ -4750,6 +4790,174 @@ input[type="number"] {
     width: 190mm;
     margin: 0;
     padding: 0;
+  }
+}
+
+/* ===== Mẫu phiếu cắt lẻ (ĐƠN ĐẶT CẮT LẺ + Xuất khác) ===== */
+.cat-le-slip-print-batch {
+  display: none;
+}
+
+.cat-le-slip-print-sheet {
+  color: #111111;
+  font-family: 'Times New Roman', Georgia, serif;
+  font-size: 11pt;
+  line-height: 1.35;
+}
+
+.cat-le-slip-print-doc {
+  width: 100%;
+  max-width: 194mm;
+  margin: 0 auto;
+}
+
+.cat-le-slip-print-status-stamp {
+  margin: 0 0 2mm;
+  padding: 1mm 2mm;
+  border: 1px dashed #dc2626;
+  color: #b91c1c;
+  text-align: center;
+  font-size: 9.5pt;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.cat-le-slip-print-ledger-ref {
+  margin: 0 0 2mm;
+  color: #065f46;
+  font-size: 9.5pt;
+  font-weight: 700;
+}
+
+.cat-le-slip-print-subcode {
+  margin-top: 1px;
+  color: #444444;
+  font-size: 8.8pt;
+  font-weight: 400;
+}
+
+.cat-le-slip-print-right {
+  text-align: right;
+}
+
+.cat-le-print-xuat-khac {
+  margin-top: 5mm;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.cat-le-print-xuat-khac-title {
+  margin: 0 0 2mm;
+  text-align: center;
+  font-size: 10.5pt;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.cat-le-print-xuat-khac-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5pt;
+}
+
+.cat-le-print-xuat-khac-table th,
+.cat-le-print-xuat-khac-table td {
+  border: 1px solid #111111;
+  padding: 1.3mm 1.8mm;
+  vertical-align: middle;
+}
+
+.cat-le-print-xuat-khac-table th {
+  background: #f4f4f5;
+  font-weight: 700;
+  text-align: center;
+}
+
+.cat-le-print-summary-subrow td {
+  background: #fafafa;
+  font-size: 9.2pt;
+  padding: 1.5mm 2mm;
+}
+
+.cat-le-print-signs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6mm;
+  margin-top: 8mm;
+  text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.cat-le-print-signs p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.cat-le-print-signs span {
+  display: block;
+  margin-top: 2px;
+  font-size: 9.5pt;
+  font-style: italic;
+  color: #333333;
+}
+
+@media print {
+  body.cat-le-slip-print-active #root,
+  body.cat-le-slip-print-active .cat-le-slip-print-modal {
+    display: none !important;
+  }
+
+  body.cat-le-slip-print-active .cat-le-slip-print-batch {
+    display: block !important;
+  }
+
+  .cat-le-slip-print-batch,
+  .cat-le-slip-print-batch * {
+    visibility: visible !important;
+  }
+
+  .cat-le-slip-print-batch {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    left: 0;
+    top: 0;
+    width: 100%;
+    z-index: 9999;
+    background: #ffffff;
+    color: #111111;
+    padding: 0;
+  }
+
+  .cat-le-slip-print-batch .cat-le-slip-print-sheet {
+    display: block !important;
+    position: relative;
+    width: auto;
+    background: #ffffff;
+    padding: 0;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .cat-le-slip-print-batch .cat-le-slip-print-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .cat-le-slip-print-batch .cat-le-slip-print-doc {
+    width: 190mm;
+    margin: 0;
+    padding: 0;
+  }
+
+  .cat-le-slip-print-batch thead {
+    display: table-header-group;
+  }
+
+  .cat-le-slip-print-batch tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
 

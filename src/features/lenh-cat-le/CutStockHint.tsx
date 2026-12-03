@@ -5,6 +5,11 @@ import { suggestCutStock, type CutStockRow, type CutStockSuggestion } from './st
 
 let stockRequest: Promise<CutStockRow[]> | null = null;
 
+/** Xóa cache gợi ý tồn để lần mở/tìm tiếp theo đọc lại tồn kho mới sau khi ghi phiếu. */
+export function invalidateCutStockCache(): void {
+  stockRequest = null;
+}
+
 function loadCutStockRows(): Promise<CutStockRow[]> {
   if (!stockRequest) {
     const now = new Date();

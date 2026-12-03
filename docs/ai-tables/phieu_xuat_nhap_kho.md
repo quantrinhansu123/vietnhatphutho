@@ -47,7 +47,7 @@ Mỗi lần **sửa** phiếu xuất kho NVL (PUT) lưu 1 row vào `phieu_xuat_n
 
 | File | Nội dung |
 |------|----------|
-| `src/features/phieu-xuat-nhap-kho/index.tsx` | Panel / logic chính (**UI feature/module-kho**: Tên kho, Xuất kho treo…; **logic xuất NVL giống main**: PTĐM + `mergeNormMaterialLines` + Tồn đầu ca từ sổ trộn) |
+| `src/features/phieu-xuat-nhap-kho/index.tsx` | Panel / logic chính (**UI feature/module-kho**: Tên kho, Nhập kho / Xuất kho; **logic xuất NVL giống main**: PTĐM + `mergeNormMaterialLines` + Tồn đầu ca từ sổ trộn) |
 | `src/App.tsx` | Shell routing — import panel, không chứa logic bảng |
 | `src/features/_shared/` | Helper dùng chung (storage, hr, recordHelpers) |
 | `src/utils/soTronPrevShiftTon.ts` | Tồn đầu ca = tồn cuối ca trước logic (`bang_ban_giao.ton_cuoi_ca`) |
@@ -68,7 +68,7 @@ Mỗi lần **sửa** phiếu xuất kho NVL (PUT) lưu 1 row vào `phieu_xuat_n
 - Logic: `src/features/phieu-xuat-nhap-kho/thanhPham.ts` + `thanhPhamInbound.ts` (+ unit `tests/unit/thanhPham.test.ts`).
 - API: `GET /api/nhap-kho?from=&to=` — danh sách từ `nhap_kho` (`thanh_pham`); tồn đầu/nhập/xuất từ phiếu NX. **Không** đọc/ghi `ton_kho_thanh_pham`.
 - Ghi sổ SP: sau phiếu nhập TP → `nhap_kho` với `loai_kho='thanh_pham'` và hệ số 1 SP (`trong_luong_kg_mot_sp`, `so_m2_mot_sp`, `so_m_dai_mot_sp`). Tổng dòng vẫn ở phiếu (xem [nhap_kho.md](./nhap_kho.md)).
-- UI phiếu (`warehouseKind=san_pham`): **nhập** — Ngày phiếu riêng; khối viền vàng **Lọc lệnh sản xuất** (ngày lọc lệnh + chọn nhiều máy) → tick lệnh → nạp **mã SP + tên sản xuất (tên ghép)** + quy đổi **kg / m² / m dài**; ghi `nhap_kho` (`ma_sp`, `ten_sp` = tên ghép, hệ số 1 SP); **không dùng ca**. **Xuất** — trong **Chi tiết sản phẩm** mỗi dòng `SearchableSelect` chọn **1 SP** từ tồn (`/api/nhap-kho`); quy đổi lấy hệ số 1 SP trên sổ; cột Mã · Tên · ĐVT · SL CT · SL thực · kg · m² · m dài · Giá · Thành tiền (**không** khối multi-select “Thêm từ tồn kho hệ thống”; **không dùng ca**).
+- UI phiếu (`warehouseKind=san_pham`): **nhập** — Ngày phiếu riêng; khối viền vàng **Lọc lệnh sản xuất** (ngày lọc lệnh + chọn nhiều máy) → tick nhiều lệnh → nút **Tự động điền** nạp **mã SP + tên sản xuất (tên ghép)** + quy đổi **kg / m² / m dài** (chưa tick thì lấy mọi lệnh khớp ngày/máy). Ô **Mã SP** gõ để sổ danh mục (`nhom_vthh` bắt đầu `TP`), chọn một dòng thì tên, ĐVT và hệ số kg/m²/m dài tự nhảy. Ghi `nhap_kho` (`ma_sp`, `ten_sp` = tên ghép, hệ số 1 SP); **không dùng ca**. **Xuất** — trong **Chi tiết sản phẩm** mỗi dòng `SearchableSelect` chọn **1 SP** từ tồn (`/api/nhap-kho`); quy đổi lấy hệ số 1 SP trên sổ; cột Mã · Tên · ĐVT · SL CT · SL thực · kg · m² · m dài · Giá · Thành tiền (**không** khối multi-select “Thêm từ tồn kho hệ thống”; **không dùng ca**).
 - `/kho-hang` → Kho thành phẩm: `ThanhPhamStockPanel` gọi `/api/nhap-kho` (chọn từ–đến ngày mới hiện list).
 
 ## Script
