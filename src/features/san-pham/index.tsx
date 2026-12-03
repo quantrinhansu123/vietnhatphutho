@@ -10,7 +10,6 @@ import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import { normalizeMaterialsInventory } from '../kho-nvl';
 import {
   FilterCombobox,
-  MultiSelectFilter,
   TableToolbar,
   TableSearchInput,
   TableShell,
@@ -41,7 +40,7 @@ import {
   downloadProductConversionExcelTemplate,
   parseProductConversionExcel
 } from '../../utils/productConversionExcel';
-import { availableConvertedUnits, convertProductQuantity, type ProductConversionFactors, type ProductConvertedUnit } from '../../utils/productUnitConversion';
+import { type ProductConversionFactors } from '../../utils/productUnitConversion';
 import { calculateProductConversionFormulas } from '../../utils/productConversionCalculation';
 import { productApiHeaders } from '../../utils/productActorHeaders';
 import {
@@ -3925,19 +3924,6 @@ export function ProductEditModal({
   );
 }
 
-function formatConvertedValue(
-  raw: string,
-  unit: ProductConvertedUnit,
-  productUnit: string,
-  conversion: ProductConversionFactors | undefined
-): string {
-  if (!conversion || raw === '-' || raw.trim() === '') return '—';
-  const quantity = Number(raw.replace(',', '.'));
-  if (!Number.isFinite(quantity)) return '—';
-  const value = convertProductQuantity(quantity, productUnit, unit, conversion);
-  return value === null ? '—' : formatNumber(value, 3);
-}
-
 function ProductsPanelContent({
   onBack,
   warehouseFilter = '',
@@ -3967,7 +3953,9 @@ function ProductsPanelContent({
   const conversionFileInputRef = useRef<HTMLInputElement>(null);
   const [searchText, setSearchText] = useState('');
   const [selectedGroup, setSelectedGroup] = useState('all');
-  const [selectedNatures, setSelectedNatures] = useState<Set<string>>(() => new Set());
+  const [selectedColor, setSelectedColor] = useState('all');
+  const [selectedFilm, setSelectedFilm] = useState('all');
+  const [selectedNorm, setSelectedNorm] = useState('all');
   const [isLoadingProducts, setIsLoadingProducts] = useState(true);
   const [productError, setProductError] = useState('');
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(() => new Set());
@@ -4066,16 +4054,25 @@ function ProductsPanelContent({
       return;
     }
     try {
-      const all: ProductConversionFactors[] = [];
-      for (let page = 1; ; page += 1) {
-        const res = await fetch(`/api/bang-quy-doi-san-pham?page=${page}&pageSize=1000${regionScope ? `&scope=${regionScope}` : ''}`);
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error('Không thể tải bảng quy đổi.');
-        const items = Array.isArray(data.items) ? (data.items as ProductConversionFactors[]) : [];
-        all.push(...items);
-        if (all.length >= Number(data.total || 0)) break;
+      const loadConversions = async (scope?: 'mb' | 'mn') => {
+        const all: ProductConversionFactors[] = [];
+        for (let page = 1; ; page += 1) {
+          const res = await fetch(`/api/bang-quy-doi-san-pham?page=${page}&pageSize=1000${scope ? `&scope=${scope}` : ''}`);
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error('Không thể tải bảng quy đổi.');
+          const items = Array.isArray(data.items) ? (data.items as ProductConversionFactors[]) : [];
+          all.push(...items);
+          if (items.length === 0 || all.length >= Number(data.total || 0)) break;
+        }
+        return all;
+      };
+      if (regionScope) {
+        const [regional, legacy] = await Promise.all([loadConversions(regionScope), loadConversions()]);
+        const regionalIds = new Set(regional.map(item => item.sanPhamId));
+        setProductConversions([...regional, ...legacy.filter(item => !regionalIds.has(item.sanPhamId))]);
+      } else {
+        setProductConversions(await loadConversions());
       }
-      setProductConversions(all);
     } catch {
       setProductConversions([]);
       showAppToast('Không thể tải bảng quy đổi. Dữ liệu sản phẩm gốc vẫn được hiển thị.', 'error');
@@ -4948,8 +4945,26 @@ function ProductsPanelContent({
     () => ['all', ...Array.from(new Set(displayProducts.map(product => product.group))).sort((a, b) => String(a).localeCompare(String(b), 'vi'))],
     [displayProducts]
   );
-  const productNatures = useMemo(
-    () => Array.from(new Set(displayProducts.map(product => product.nature))).sort((a, b) => String(a).localeCompare(String(b), 'vi')),
+  const distinctProductValues = (pick: (row: ProductRow) => string[]) => {
+    const values = new Set<string>();
+    for (const product of displayProducts) {
+      for (const raw of pick(product as ProductRow)) {
+        const value = String(raw || '').trim();
+        if (value && value !== '-') values.add(value);
+      }
+    }
+    return [...values].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+  };
+  const productColors = useMemo(
+    () => distinctProductValues(row => [row.mau]),
+    [displayProducts]
+  );
+  const productFilms = useMemo(
+    () => distinctProductValues(row => [row.mang]),
+    [displayProducts]
+  );
+  const productNorms = useMemo(
+    () => distinctProductValues(row => [row.doLiDm, row.dinhMucKg]),
     [displayProducts]
   );
   const normalizedSearch = searchText.trim();
@@ -4974,9 +4989,14 @@ function ProductsPanelContent({
         const matchesWarehouse = matchesWarehouseFilter(product.warehouse, warehouseFilter, {
           includeUnassigned
         });
+        const row = product as ProductRow;
         const matchesGroup = selectedGroup === 'all' || product.group === selectedGroup;
-        const matchesNature = selectedNatures.size === 0 || selectedNatures.has(product.nature);
-        if (!(matchesWarehouse && matchesGroup && matchesNature)) return false;
+        const matchesColor = selectedColor === 'all' || String(row.mau || '').trim() === selectedColor;
+        const matchesFilm = selectedFilm === 'all' || String(row.mang || '').trim() === selectedFilm;
+        const matchesNorm =
+          selectedNorm === 'all' ||
+          [row.doLiDm, row.dinhMucKg].some(value => String(value || '').trim() === selectedNorm);
+        if (!(matchesWarehouse && matchesGroup && matchesColor && matchesFilm && matchesNorm)) return false;
         if (!query || query.tokens.length === 0) return true;
         const index = productSearchIndexes.get(product.id);
         return index ? matchSearchIndex(index, query, searchMode) : false;
@@ -4986,7 +5006,7 @@ function ProductsPanelContent({
     if (query && query.tokens.length > 0 && filtered.length === 0) filtered = run('fuzzy');
     // Hiển thị tăng dần theo kg rồi số m (mét dài).
     return sortProductsByKgThenMeters(filtered);
-  }, [displayProducts, includeUnassigned, isCatalogMode, normalizedSearch, productSearchIndexes, selectedGroup, selectedNatures, warehouseFilter]);
+  }, [displayProducts, includeUnassigned, isCatalogMode, normalizedSearch, productSearchIndexes, selectedColor, selectedFilm, selectedGroup, selectedNorm, warehouseFilter]);
 
   const totalProductQuantity = useMemo(
     () => displayProducts.reduce((sum, product) => sum + (parseProductSpecNumber(product.stock) ?? 0), 0),
@@ -5024,7 +5044,7 @@ function ProductsPanelContent({
 
   useEffect(() => {
     setProductPage(1);
-  }, [selectedGroup, selectedNatures, normalizedSearch, warehouseFilter]);
+  }, [selectedColor, selectedFilm, selectedGroup, selectedNorm, normalizedSearch, warehouseFilter]);
   // Ở màn hình tồn theo ngày có thể có dòng chỉ phát sinh từ phiếu kho, chưa có
   // bản ghi danh mục. In QR phải dùng đúng các dòng đang hiển thị để checkbox,
   // ảnh xem trước và nút in luôn đồng nhất.
@@ -5034,15 +5054,23 @@ function ProductsPanelContent({
   );
   const allFilteredSelected = filteredProducts.length > 0 && filteredProducts.every(product => selectedProductIds.has(product.id));
 
-  const hasActiveFilters = selectedGroup !== 'all' || selectedNatures.size > 0 || Boolean(searchText);
+  const hasActiveFilters =
+    selectedGroup !== 'all' ||
+    selectedColor !== 'all' ||
+    selectedFilm !== 'all' ||
+    selectedNorm !== 'all' ||
+    Boolean(searchText);
 
   const resetFilters = () => {
     setSelectedGroup('all');
-    setSelectedNatures(new Set());
+    setSelectedColor('all');
+    setSelectedFilm('all');
+    setSelectedNorm('all');
     setSearchText('');
   };
 
   useEffect(() => {
+    if (isSanPhamCatalog) return;
     let cancelled = false;
 
     const generateQrImages = async () => {
@@ -5082,7 +5110,7 @@ function ProductsPanelContent({
     return () => {
       cancelled = true;
     };
-  }, [displayProducts]);
+  }, [displayProducts, isSanPhamCatalog]);
 
   const toggleProduct = (productId: string) => {
     setSelectedProductIds(prev => {
@@ -5373,7 +5401,8 @@ function ProductsPanelContent({
     <div className="w-full space-y-4">
       {isSanPhamCatalog ? (
         <>
-          <section className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border-2 border-zinc-900/10 bg-white p-3 shadow-sm">
+          {!regionScope && <section className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border-2 border-zinc-900/10 bg-white p-3 shadow-sm">
+            {!regionScope && <>
             <button
               type="button"
               onClick={handleDownloadProductCatalogTemplate}
@@ -5431,6 +5460,7 @@ function ProductsPanelContent({
               className="hidden"
               onChange={event => void handleImportConversions(event.target.files?.[0])}
             />
+            </>}
             {canCreate ? (
               <button
                 type="button"
@@ -5441,8 +5471,9 @@ function ProductsPanelContent({
                 Thêm mới
               </button>
             ) : null}
-          </section>
+          </section>}
 
+          {!regionScope && <>
           <TableToolbar
             isLoading={isLoadingProducts}
             hasActiveFilters={hasActiveFilters}
@@ -5456,23 +5487,10 @@ function ProductsPanelContent({
               placeholder="Tìm mã, tên, nhóm, nguồn gốc..."
               disabled={isLoadingProducts || products.length === 0}
             />
-            <FilterCombobox
-              label="Nhóm"
-              options={productGroups.filter(group => group !== 'all')}
-              value={selectedGroup}
-              onChange={setSelectedGroup}
-              searchPlaceholder="Tìm nhóm..."
-              compact
-            />
-            <MultiSelectFilter
-              label="Tính chất"
-              allLabel="Tất cả tính chất"
-              searchPlaceholder="Tìm tính chất..."
-              emptyLabel="Không tìm thấy tính chất"
-              options={productNatures}
-              values={[...selectedNatures]}
-              onChange={values => setSelectedNatures(new Set(values))}
-            />
+            <FilterCombobox label="Nhóm" options={productGroups.filter(group => group !== 'all')} value={selectedGroup} onChange={setSelectedGroup} searchPlaceholder="Tìm nhóm..." compact />
+            <FilterCombobox label="Màu" options={productColors} value={selectedColor} onChange={setSelectedColor} searchPlaceholder="Tìm màu..." compact />
+            <FilterCombobox label="Màng" options={productFilms} value={selectedFilm} onChange={setSelectedFilm} searchPlaceholder="Tìm màng..." compact />
+            <FilterCombobox label="ĐM" options={productNorms} value={selectedNorm} onChange={setSelectedNorm} searchPlaceholder="Tìm ĐM..." compact />
           </TableToolbar>
 
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3 shadow-sm">
@@ -5570,6 +5588,26 @@ function ProductsPanelContent({
               </button>}
             </div>
           </section>
+          </>}
+
+          {regionScope && (
+            <section className="rounded-2xl border-2 border-zinc-900/10 bg-white p-3 shadow-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <TableSearchInput value={searchText} onChange={setSearchText} placeholder="Tìm mã, tên, nhóm, nguồn gốc..." disabled={isLoadingProducts || products.length === 0} />
+                <FilterCombobox label="Nhóm" options={productGroups.filter(group => group !== 'all')} value={selectedGroup} onChange={setSelectedGroup} searchPlaceholder="Tìm nhóm..." compact />
+                <FilterCombobox label="Màu" options={productColors} value={selectedColor} onChange={setSelectedColor} searchPlaceholder="Tìm màu..." compact />
+                <FilterCombobox label="Màng" options={productFilms} value={selectedFilm} onChange={setSelectedFilm} searchPlaceholder="Tìm màng..." compact />
+                <FilterCombobox label="ĐM" options={productNorms} value={selectedNorm} onChange={setSelectedNorm} searchPlaceholder="Tìm ĐM..." compact />
+                {hasActiveFilters && <button type="button" onClick={resetFilters} className="h-10 shrink-0 whitespace-nowrap rounded-xl border border-zinc-200 px-3 text-xs font-bold text-zinc-600">Xóa lọc</button>}
+                <span className="shrink-0 whitespace-nowrap px-2 text-xs font-semibold text-zinc-500">{selectedProducts.length > 0 ? `Đã chọn ${selectedProducts.length} sản phẩm` : `Hiển thị ${filteredProducts.length} sản phẩm`}</span>
+                <button type="button" onClick={togglePaginatedProducts} disabled={paginatedProducts.length === 0} className="h-10 shrink-0 whitespace-nowrap rounded-xl border border-zinc-200 px-3 text-xs font-black text-zinc-700 disabled:opacity-50">{allPaginatedSelected ? 'Bỏ chọn trang này' : 'Chọn trang này'}</button>
+                {canDelete && <button type="button" onClick={handleBulkDeleteProducts} disabled={selectedProducts.length === 0 || isDeletingProducts} className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-black text-rose-700 disabled:opacity-50"><Trash2 className="h-4 w-4" />{isDeletingProducts ? 'Đang xóa...' : 'Xóa đã chọn'}</button>}
+                {canCreate && <button type="button" onClick={openProductCreate} className="flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#ef1b2d] px-3 text-xs font-black text-white hover:bg-[#b30d1c]"><Plus className="h-4 w-4" />Thêm mới</button>}
+              </div>
+              {productError && <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{productError}</p>}
+              {productActionMessage && <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">{productActionMessage}</p>}
+            </section>
+          )}
 
           <div className="relative">
             {isLoadingProducts && (
@@ -5583,7 +5621,7 @@ function ProductsPanelContent({
                 </div>
               </div>
             )}
-            <TableShell minWidthClassName="min-w-[1400px]">
+            <TableShell minWidthClassName="min-w-[2800px]">
               <TableHead>
                 <TableHeadCell align="center" className="w-14">
                   <input
@@ -5594,20 +5632,25 @@ function ProductsPanelContent({
                     aria-label="Chọn tất cả sản phẩm đang lọc"
                   />
                 </TableHeadCell>
-                <TableHeadCell>Mã AMIS</TableHeadCell>
-                <TableHeadCell align="center">Mã QR</TableHeadCell>
-                <TableHeadCell>Tên sản phẩm</TableHeadCell>
+                <TableHeadCell className="min-w-[180px]">Mã AMIS</TableHeadCell>
+                <TableHeadCell className="min-w-[260px]">Tên sản phẩm</TableHeadCell>
                 <TableHeadCell align="center">Tồn đầu</TableHeadCell>
                 <TableHeadCell align="center">Xuất</TableHeadCell>
                 <TableHeadCell align="center">Nhập</TableHeadCell>
                 <TableHeadCell align="center">Tồn cuối</TableHeadCell>
-                <TableHeadCell>Tên sản xuất</TableHeadCell>
-                <TableHeadCell>ĐM</TableHeadCell>
-                <TableHeadCell>Tính chất</TableHeadCell>
-                <TableHeadCell align="center">Nhóm</TableHeadCell>
-                <TableHeadCell align="center">Đơn vị</TableHeadCell>
-                <TableHeadCell align="center">Tổng TL (kg)</TableHeadCell>
-                <TableHeadCell align="center">Tồn tối thiểu</TableHeadCell>
+                <TableHeadCell className="min-w-[260px]">Tên sản xuất</TableHeadCell>
+                <TableHeadCell className="min-w-[140px] whitespace-nowrap">ĐM</TableHeadCell>
+                <TableHeadCell align="center" className="min-w-[140px] whitespace-nowrap">Nhóm</TableHeadCell>
+                <TableHeadCell align="center" className="min-w-[100px] whitespace-nowrap">Đơn vị</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Rộng tấm (m)</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Dài tấm (m)</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Rộng cuộn (m)</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Dài cuộn (m)</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Diện tích (m²)</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Khối lượng (kg/m)</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Khối lượng (kg/m²)</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Khối lượng (kg/tấm)</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Khối lượng (kg/cuộn)</TableHeadCell>
                 <TableHeadCell align="center" className="sticky right-0 z-10 border-l border-zinc-800 bg-zinc-950">
                   Thao tác
                 </TableHeadCell>
@@ -5616,17 +5659,7 @@ function ProductsPanelContent({
                 {paginatedProducts.map(product => {
                   const row = product as ProductRow;
                   const conversion = conversionByProductId.get(row.id);
-                  const convertedUnits: ProductConvertedUnit[] =
-                    row.group === 'TP; PX Đặc'
-                      ? ['kg', 'm2']
-                      : row.group === 'TP; PX Sóng'
-                        ? ['m', 'kg']
-                        : row.group === 'TP; PX Rỗng'
-                          ? ['kg']
-                          : conversion
-                            ? availableConvertedUnits(row.unit, conversion)
-                            : [];
-                  const rowSpan = 1 + convertedUnits.length;
+                  const rowSpan = 1;
                   /** Cột Tên sản xuất: ten_san_xuat canonical, fallback ten_san_xuat legacy / compose. */
                   const displayProductionName =
                     row.productionName ||
@@ -5652,12 +5685,6 @@ function ProductsPanelContent({
                       row.group
                     ) ||
                     '-';
-                  const quantityFields = [
-                    row.openingStock,
-                    row.outbound,
-                    row.inbound,
-                    row.stock,
-                  ];
                   return (
                     <React.Fragment key={row.id || `${row.code}-${row.name}`}>
                       <tr className="border-t-2 border-zinc-300 bg-white transition-colors hover:bg-emerald-50/40">
@@ -5678,15 +5705,6 @@ function ProductsPanelContent({
                             </div>
                           ) : null}
                         </td>
-                        <td rowSpan={rowSpan} className="px-3 py-3.5 align-middle">
-                          {qrImages[row.id] ? (
-                            <div className="relative mx-auto h-14 w-14 rounded-lg border border-zinc-200 bg-white p-1">
-                              <img src={qrImages[row.id]} alt={`QR ${row.code}`} className="h-full w-full" />
-                            </div>
-                          ) : (
-                            <span className="text-xs font-semibold text-zinc-300">Đang tạo</span>
-                          )}
-                        </td>
                         <td rowSpan={rowSpan} className="px-4 py-3.5 align-middle">
                           <div className="font-black text-zinc-950">{row.name || '-'}</div>
                           {row.description ? (
@@ -5702,7 +5720,7 @@ function ProductsPanelContent({
                         <td rowSpan={rowSpan} className="px-4 py-3.5 align-middle font-bold text-zinc-700">
                           {displayProductionName}
                         </td>
-                        <td rowSpan={rowSpan} className="px-3 py-3.5 align-middle font-mono text-xs font-bold text-amber-800">
+                        <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-3.5 align-middle font-mono text-xs font-bold text-amber-800">
                           {row.doLiDm || row.dinhMucKg ? (
                             <div className="space-y-0.5">
                               {row.doLiDm ? <div>{row.doLiDm}</div> : null}
@@ -5712,17 +5730,25 @@ function ProductsPanelContent({
                             '-'
                           )}
                         </td>
-                        <td rowSpan={rowSpan} className="px-4 py-3.5 align-middle">
-                          <StatusBadge label={row.nature} color="rose" />
-                        </td>
-                        <td rowSpan={rowSpan} className="px-4 py-3.5 text-center align-middle font-bold text-zinc-700">
+                        <td rowSpan={rowSpan} className="whitespace-nowrap px-4 py-3.5 text-center align-middle font-bold text-zinc-700">
                           {row.group}
                         </td>
-                        <td className="px-4 py-3.5 text-center font-bold text-zinc-700">{row.unit}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-emerald-800">
-                          {formatProductSpecDisplay(row.totalWeight)}
-                        </td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.minStock}</td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-center font-bold text-zinc-700">{row.unit}</td>
+                        {([
+                          conversion?.khoTamRongM, conversion?.khoTamDaiM,
+                          conversion?.khoCuonRongM, conversion?.khoCuonDaiM,
+                          conversion?.dienTichM2, conversion?.trongLuongKgMDai,
+                          conversion?.trongLuongKgM2, conversion?.trongLuongKgTam,
+                          conversion?.trongLuongKgCuon
+                        ]).map((value, index) => (
+                          <td key={index} rowSpan={rowSpan} className="whitespace-nowrap px-3 py-3.5 text-center align-middle font-mono text-xs font-semibold text-zinc-700">
+                            {value == null || String(value).trim() === ''
+                              ? '—'
+                              : (index === 5 || index === 6 || index === 7) && Number.isFinite(Number(value))
+                                ? Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 4 })
+                                : String(value)}
+                          </td>
+                        ))}
                         <td
                           rowSpan={rowSpan}
                           className="sticky right-0 z-10 border-l border-zinc-100 bg-white px-3 py-3.5 align-middle"
@@ -5766,32 +5792,11 @@ function ProductsPanelContent({
                           </RowActionsMenu>
                         </td>
                       </tr>
-                      {convertedUnits.map(unit => (
-                        <tr key={`${row.id}-${unit}`} className="border-t border-zinc-100 bg-zinc-50/70 text-zinc-700">
-                          {quantityFields.map((raw, index) => {
-                            const formatted = formatConvertedValue(raw, unit, row.unit, conversion);
-                            return (
-                              <td
-                                key={index}
-                                title={formatted === '—' ? 'Chưa đủ hệ số quy đổi' : undefined}
-                                className="px-3 py-2.5 text-center font-mono font-bold"
-                              >
-                                {formatted}
-                              </td>
-                            );
-                          })}
-                          <td className="px-4 py-2.5 text-center font-bold text-zinc-700">
-                            {unit === 'm' ? 'm dài' : unit}
-                          </td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-zinc-400">—</td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold">{formatConvertedValue(row.minStock, unit, row.unit, conversion)}</td>
-                        </tr>
-                      ))}
                     </React.Fragment>
                   );
                 })}
                 {!isLoadingProducts && filteredProducts.length === 0 && (
-                  <TableEmptyRow colSpan={17}>Không có sản phẩm phù hợp bộ lọc.</TableEmptyRow>
+                  <TableEmptyRow colSpan={21}>Không có sản phẩm phù hợp bộ lọc.</TableEmptyRow>
                 )}
               </TableBody>
             </TableShell>
@@ -5868,23 +5873,10 @@ function ProductsPanelContent({
                 placeholder="Tìm mã, tên, nhóm..."
                 disabled={isLoadingProducts || products.length === 0}
               />
-              <FilterCombobox
-                label="Nhóm"
-                options={productGroups.filter(group => group !== 'all')}
-                value={selectedGroup}
-                onChange={setSelectedGroup}
-                searchPlaceholder="Tìm nhóm..."
-                compact
-              />
-              <MultiSelectFilter
-                label="Tính chất"
-                allLabel="Tất cả tính chất"
-                searchPlaceholder="Tìm tính chất..."
-                emptyLabel="Không tìm thấy tính chất"
-                options={productNatures}
-                values={[...selectedNatures]}
-                onChange={values => setSelectedNatures(new Set(values))}
-              />
+              <FilterCombobox label="Nhóm" options={productGroups.filter(group => group !== 'all')} value={selectedGroup} onChange={setSelectedGroup} searchPlaceholder="Tìm nhóm..." compact />
+              <FilterCombobox label="Màu" options={productColors} value={selectedColor} onChange={setSelectedColor} searchPlaceholder="Tìm màu..." compact />
+              <FilterCombobox label="Màng" options={productFilms} value={selectedFilm} onChange={setSelectedFilm} searchPlaceholder="Tìm màng..." compact />
+              <FilterCombobox label="ĐM" options={productNorms} value={selectedNorm} onChange={setSelectedNorm} searchPlaceholder="Tìm ĐM..." compact />
               {hasActiveFilters ? (
                 <button
                   type="button"
