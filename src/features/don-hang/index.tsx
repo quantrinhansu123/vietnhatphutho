@@ -901,6 +901,15 @@ function readStoredOrderConversion(
   return result && Number.isFinite(result.value) ? result.value : null;
 }
 
+/** Các số trên danh sách và chi tiết ưu tiên tổng KG đã lưu của dòng. */
+function getOrderConversionBadges(line: OrderProductLine): Array<{ unit: string; value: number }> {
+  const totalKg = readStoredOrderConversion(line, 'kg');
+  const otherConversions = (line.conversionResults || []).filter(result =>
+    !['kg', 'kg/1 sp'].includes(result.unit.trim().toLowerCase())
+  );
+  return totalKg === null ? otherConversions : [{ unit: 'kg', value: totalKg }, ...otherConversions];
+}
+
 /** Số miền đã nhập. Ô trống không tính. `0` vẫn là giá trị đã gõ. */
 function readOptionalRegionQty(raw: unknown): number | null {
   const text = String(raw ?? '').trim();
@@ -1387,6 +1396,7 @@ export function orderProductLinesToPayload(
       const finalCutTotalKg = manualTotalKg !== null
         ? truncateTotalKg4(manualTotalKg)
         : (dinhMucTotalKg !== null && dinhMucTotalKg > 0 ? dinhMucTotalKg : (cutWeight?.tongKg && cutWeight.tongKg > 0 ? cutWeight.tongKg : null));
+      const calculatedKgPerUnit = southUnitTl ?? dinhMucKgPerUnit ?? cutWeight?.kg1Sp ?? null;
       if (finalCutTotalKg !== null && finalCutTotalKg > 0) {
         cutResults.push({ don_vi: 'kg', gia_tri: finalCutTotalKg });
       }
@@ -1440,10 +1450,10 @@ export function orderProductLinesToPayload(
                 const perUnit = dinhMucKgPerUnit ?? (isCuonProduct(unit) ? cutTlCuon : cutTlTam);
                 return perUnit !== undefined && perUnit !== null && perUnit > 0 ? { dinh_muc_kg: perUnit } : {};
               })(),
-              // Chỉ số người dùng gõ mới là "khách nhập"; tổng tự tính từ định mức gắn nhãn riêng (server vẫn giữ số).
+              // Số tự tính trên form đã gồm kích thước và độ li ĐM của dòng.
               nguon_quy_doi: manualTotalKg !== null
                 ? CUSTOMER_ENTERED_KG_SOURCE
-                : dinhMucTotalKg !== null
+                : calculatedKgPerUnit !== null && calculatedKgPerUnit > 0
                   ? DINH_MUC_KG_SOURCE
                   : cutWeight?.source,
               ket_qua_quy_doi: cutResults
@@ -4112,7 +4122,7 @@ export function OrdersPanel({
                             </td>
                             <td className="px-2 py-2">
                               <div className="flex flex-wrap gap-1">
-                                {line.conversionResults?.filter(result => result.unit !== 'kg/1 SP').map(result => (
+                                {getOrderConversionBadges(line).map(result => (
                                   <span key={result.unit} className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-800">
                                     {formatNumber(result.value, result.unit.toLowerCase() === 'kg' ? 4 : 3)} {result.unit}
                                   </span>
@@ -4321,6 +4331,7 @@ export function OrdersPanel({
                       ? `Dài ${line.daiM}m`
                       : [line?.doLi, sizeText].filter(Boolean).join(' · ');
                   const lineNote = line?.note?.trim() || '';
+                  const conversionBadges = line ? getOrderConversionBadges(line) : [];
                   const destinationLead = line && isRetailCutOrderType(order.orderType)
                     ? retailCutDestinationLead(line)
                     : '';
@@ -4407,9 +4418,9 @@ export function OrdersPanel({
                             Bắc {line.soLuongBac || 0} · Trung {line.soLuongTrung || 0} · Nam {line.soLuongNam || 0}
                           </div>
                         ) : null}
-                        {line.conversionResults && line.conversionResults.length > 0 ? (
+                        {conversionBadges.length > 0 ? (
                           <div className="flex flex-nowrap gap-1 overflow-hidden">
-                            {line.conversionResults.filter(r => r.unit !== 'kg/1 SP').map(r => (
+                            {conversionBadges.map(r => (
                               <span key={r.unit} className="shrink-0 whitespace-nowrap rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
                                 {formatNumber(r.value, r.unit.toLowerCase() === 'kg' ? 4 : 3)} {r.unit}
                               </span>

@@ -8501,11 +8501,11 @@ async function enrichOrderProductsWithConversionData(
       const round = (val: number) => Math.round((val + Number.EPSILON) * 100) / 100;
       // Trọng lượng (kg): giữ 4 chữ số sau dấu phẩy bằng cách cắt số (không làm tròn).
       const kg4 = (val: number) => truncateTo4Decimals(val);
-      // 'dinh_muc' = tổng tự tính từ Định mức ở FE (miền nam / cắt lẻ): server giữ số, không tính lại theo danh mục.
-      const isCustomerEnteredKg = (product.nguon_quy_doi === 'khach_hang_nhap_kg' || product.nguon_quy_doi === 'dinh_muc') &&
+      // Tổng nhập tay hoặc tổng theo định mức đã tính trên form.
+      const hasExplicitTotalKg = (product.nguon_quy_doi === 'khach_hang_nhap_kg' || product.nguon_quy_doi === 'dinh_muc') &&
         Number.isFinite(product.tong_kg) && Number(product.tong_kg) > 0;
       const quantity = Number(product.so_luong);
-      const manualKgPerUnitRaw = isCustomerEnteredKg && Number.isFinite(quantity) && quantity > 0
+      const manualKgPerUnitRaw = hasExplicitTotalKg && Number.isFinite(quantity) && quantity > 0
         ? kg4(Number(product.tong_kg) / quantity)
         : null;
       const normalizedUnit = String(product.don_vi || '')
@@ -8520,18 +8520,29 @@ async function enrichOrderProductsWithConversionData(
       const storedPerUnit = product.nguon_quy_doi === 'dinh_muc'
         ? Number(isRollUnit ? product.tl_cuon : product.tl_tam)
         : Number.NaN;
-      const manualKgPerUnit = Number.isFinite(storedPerUnit) && storedPerUnit > 0
+      const manualKgPerUnit = hasExplicitTotalKg && quantity > 0 && Number.isFinite(storedPerUnit) && storedPerUnit > 0
+        && Math.abs(kg4(storedPerUnit * quantity) - Number(product.tong_kg)) < 1e-8
         ? kg4(storedPerUnit)
         : manualKgPerUnitRaw;
 
       if (isCutOrder) {
+        const submittedTotalKg = Number(product.tong_kg);
+        // Các form cũ gửi cặp TL và Tổng đã tính nhưng vẫn ghi nguồn là quy đổi
+        // danh mục. Giữ số đã hiển thị khi hai giá trị khớp theo số lượng.
+        const submittedKgPerUnit = Number.isFinite(quantity) && quantity > 0 && submittedTotalKg > 0
+          ? [isRollUnit ? product.tl_cuon : product.tl_tam, product.kg_1_sp, product.dinh_muc_kg]
+              .find(value => typeof value === 'number' && Number.isFinite(value) && value > 0
+                && Math.abs(kg4(value * quantity) - submittedTotalKg) < 1e-8) ?? null
+          : null;
+        const savedKgPerUnit = manualKgPerUnit ?? submittedKgPerUnit;
+        const keepSubmittedTotal = hasExplicitTotalKg || submittedKgPerUnit !== null;
         // Ô Độ li ĐM là `(đm n li)` với mọi nhóm, kể cả Đặc. Tem đổi đm này thì kg đổi theo.
         // Đm kg hoặc thiếu số: hệ số = 1.
         const scaleCatalogLi = catalogDoLiDmById.get(spId);
         const scaleLineLi = product.do_li_dm;
         const cutWeight = calculateCutOrderWeightServer(product.dai_m ?? null, product.so_luong, product.don_vi, conversion || null, product.ma_sp, product.ten_sp, Number(product.kho) || null, doLiDmWeightScale(scaleLineLi, scaleCatalogLi), useNorthCutCatalog);
-        const kg1Sp = manualKgPerUnit ?? cutWeight?.kg1Sp ?? product.kg_1_sp ?? null;
-        const tongKg = isCustomerEnteredKg ? product.tong_kg ?? null : cutWeight?.tongKg ?? product.tong_kg ?? null;
+        const kg1Sp = savedKgPerUnit ?? cutWeight?.kg1Sp ?? product.kg_1_sp ?? null;
+        const tongKg = keepSubmittedTotal ? product.tong_kg ?? null : cutWeight?.tongKg ?? product.tong_kg ?? null;
 
         const width = (useNorthCutCatalog && Number(product.kho) > 0 ? Number(product.kho) : null)
           ?? extractProductWidthServer(product.ma_sp, product.ten_sp, conversion);
@@ -8541,13 +8552,13 @@ async function enrichOrderProductsWithConversionData(
         const mDai = daiM && qty && daiM > 0 && qty > 0 ? round(daiM * qty) : (product.m_dai ?? null);
 
         // ĐVT Cuộn: kg1Sp (theo Dài đặt) là TL/cuộn; TL/tấm giữ theo danh mục.
-        const tlCuon = manualKgPerUnit !== null && isRollUnit
-          ? manualKgPerUnit
+        const tlCuon = savedKgPerUnit !== null && isRollUnit
+          ? savedKgPerUnit
           : isRollUnit && cutWeight?.kg1Sp
             ? cutWeight.kg1Sp
             : product.tl_cuon ?? conversion?.trong_luong_kg_cuon ?? null;
-        const tlTam = manualKgPerUnit !== null && isSheetUnit
-          ? manualKgPerUnit
+        const tlTam = savedKgPerUnit !== null && isSheetUnit
+          ? savedKgPerUnit
           : isRollUnit
             ? product.tl_tam ?? conversion?.trong_luong_kg_tam ?? null
             : kg1Sp ?? product.tl_tam ?? conversion?.trong_luong_kg_tam ?? null;
@@ -8559,8 +8570,9 @@ async function enrichOrderProductsWithConversionData(
         if (m2 !== null && m2 > 0) results.push({ don_vi: 'm2', gia_tri: m2 });
         if (mDai !== null && mDai > 0) results.push({ don_vi: 'm dài', gia_tri: mDai });
 
+        const { kg_1_sp: _oldKgPerUnit, ...productWithSpecs } = product;
         return {
-          ...product,
+          ...productWithSpecs,
           ...(quyCachMDai !== null && quyCachMDai > 0 ? { quy_cach_m_dai: quyCachMDai } : {}),
           ...(m2 !== null ? { m2 } : {}),
           ...(mDai !== null ? { m_dai: mDai } : {}),
@@ -8568,8 +8580,11 @@ async function enrichOrderProductsWithConversionData(
           ...(tlCuon !== null ? { tl_cuon: tlCuon } : {}),
           ...(tlTam !== null ? { tl_tam: tlTam } : {}),
           ...(kg1Sp !== null && kg1Sp !== tlTam && kg1Sp !== tlCuon ? { kg_1_sp: kg1Sp } : {}),
-          ...(isCustomerEnteredKg
-            ? { nguon_quy_doi: product.nguon_quy_doi === 'dinh_muc' ? 'dinh_muc' : 'khach_hang_nhap_kg' }
+          ...(savedKgPerUnit !== null && product.nguon_quy_doi !== 'khach_hang_nhap_kg'
+            ? { dinh_muc_kg: savedKgPerUnit }
+            : {}),
+          ...(keepSubmittedTotal
+            ? { nguon_quy_doi: product.nguon_quy_doi === 'khach_hang_nhap_kg' ? 'khach_hang_nhap_kg' : 'dinh_muc' }
             : cutWeight?.source
               ? { nguon_quy_doi: cutWeight.source }
               : {}),
