@@ -93,6 +93,8 @@ function periodCodeWarehouse(code: string, warehouse: string) {
 export interface MaterialRow {
   id: string;
   code: string;
+  /** Mã tổng (nhóm), vd SX06-D; `code` là mã con bên trong nhóm. */
+  groupCode?: string;
   name: string;
   productionName: string;
   unit: string;
@@ -176,6 +178,7 @@ export function normalizeMaterialsInventory(data: unknown): MaterialRow[] {
           ? rawId
           : code || rawId || name,
         code,
+        groupCode: String(record.ma_nhom ?? '').trim(),
         name,
         productionName: String(record.ten_nvl_sx ?? '').trim(),
         unit: formatCell(record.don_vi),
@@ -201,6 +204,7 @@ export function normalizeMaterialsInventory(data: unknown): MaterialRow[] {
 
 export type MaterialFormState = {
   code: string;
+  groupCode: string;
   name: string;
   productionName: string;
   unit: string;
@@ -220,6 +224,7 @@ export type MaterialFormState = {
 
 const emptyMaterialForm = (): MaterialFormState => ({
   code: '',
+  groupCode: '',
   name: '',
   productionName: '',
   unit: '',
@@ -244,6 +249,7 @@ export function materialCellToInput(value: string) {
 export function materialToForm(material: MaterialRow): MaterialFormState {
   return {
     code: materialCellToInput(material.code),
+    groupCode: materialCellToInput(material.groupCode || ''),
     name: materialCellToInput(material.name),
     productionName: materialCellToInput(material.productionName),
     unit: materialCellToInput(material.unit),
@@ -828,7 +834,8 @@ export function MaterialViewModal({
   const closingDisplay = computeClosingStock(material.openingStock, inboundDisplay, outboundDisplay);
 
   const infoRows: Array<[string, string]> = [
-    ['Mã NPL', material.code],
+    ['Mã tổng', material.groupCode || '—'],
+    ['Mã con (NPL)', material.code],
     ['Tên NVL', material.name],
     ['Đơn vị', material.unit],
     ['Kho', material.warehouse || '—'],
@@ -1142,12 +1149,21 @@ export function MaterialViewModal({
   );
 }
 
+/** Mặc định kỳ xem tồn kho NVL: từ ngày 01 đầu tháng hiện tại đến hôm nay. */
+function defaultCurrentMonthPeriod(): { from: string; to: string } {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const to = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return { from: `${to.slice(0, 8)}01`, to };
+}
+
 export function MaterialsInventoryPanel({
   onBack,
   warehouseFilter = '',
   includeUnassigned = false,
   topControls = null,
-  showWarehouseColumn
+  showWarehouseColumn,
+  hideToolButtons = false
 }: {
   onBack: () => void;
   warehouseFilter?: string;
@@ -1155,6 +1171,8 @@ export function MaterialsInventoryPanel({
   topControls?: ReactNode;
   /** Hiện cột Kho kể cả khi không lọc theo kho (màn /kho-nvl chọn kho). */
   showWarehouseColumn?: boolean;
+  /** Ẩn các nút In mã QR / Excel / Tổng kg khi nhúng xem tồn tại `/kho-hang`. */
+  hideToolButtons?: boolean;
 }) {
   /**
    * Kho NVL là nhóm gồm Kho NVL / Chính / Phụ / PC
@@ -1196,9 +1214,9 @@ export function MaterialsInventoryPanel({
   const [bulkPrintQty, setBulkPrintQty] = useState('1');
   const [printQtyError, setPrintQtyError] = useState('');
   const [isGeneratingPrintQr, setIsGeneratingPrintQr] = useState(false);
-  const [fromDate, setFromDate] = useState('');
+  const [fromDate, setFromDate] = useState(() => defaultCurrentMonthPeriod().from);
   const [periodReload, setPeriodReload] = useState(0);
-  const [toDate, setToDate] = useState('');
+  const [toDate, setToDate] = useState(() => defaultCurrentMonthPeriod().to);
   const [periodRows, setPeriodRows] = useState<NvlPeriodBalance[]>([]);
   const [isLoadingPeriod, setIsLoadingPeriod] = useState(false);
   const [periodError, setPeriodError] = useState('');
@@ -1339,7 +1357,7 @@ export function MaterialsInventoryPanel({
       const matchesUnit = selectedUnit === 'all' || material.unit === selectedUnit;
       const matchesSearch =
         !normalizedSearch ||
-        `${material.code} ${material.name} ${material.productionName} ${material.unit} ${material.warehouse}`
+        `${material.groupCode ?? ''} ${material.code} ${material.name} ${material.productionName} ${material.unit} ${material.warehouse}`
           .toLowerCase()
           .includes(normalizedSearch);
       return matchesWarehouse && matchesUnit && matchesSearch;
@@ -1817,6 +1835,7 @@ export function MaterialsInventoryPanel({
       ...materialForm,
       warehouse: warehouseName,
       code: materialForm.code.trim(),
+      maNhom: materialForm.groupCode.trim(),
       unit: materialForm.unit.trim()
     };
 
@@ -1940,70 +1959,77 @@ export function MaterialsInventoryPanel({
     { key: 'outbound', label: 'Xuất trong kỳ' }
   ];
 
+  const showActionRow = Boolean(topControls || !hideToolButtons || canCreate || canDelete);
+
   return (
     <div className="mx-auto w-full max-w-[1680px] space-y-4">
       <section className="rounded-2xl border-2 border-zinc-900/10 bg-white p-3 shadow-sm">
+        {showActionRow ? (
         <div className="flex flex-wrap items-center gap-2">
           {topControls}
           {topControls ? <div className="hidden h-8 w-px shrink-0 bg-zinc-200 lg:block" aria-hidden /> : null}
 
-          <button
-            type="button"
-            onClick={handlePrintSelectedMaterialQr}
-            disabled={selectedPrintMaterials.length === 0 || isLoadingMaterials}
-            className="flex h-10 items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-black text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
-            title="Nhập số tem QR cần in cho các NVL đã chọn; mỗi tem là một mã QR duy nhất lưu trong CSDL"
-          >
-            <QrCode className="h-4 w-4" />
-            In mã QR
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadCatalogTemplate}
-            disabled={isImportingCatalog || isLoadingMaterials}
-            className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-extrabold text-zinc-700 transition hover:border-zinc-400 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
-            title="Mẫu Excel khớp cột bảng /kho-nvl — ô trống vẫn đẩy lên"
-          >
-            <Download className="h-4 w-4" />
-            Tải mẫu Excel
-          </button>
-          {canCreate || canEdit ? (
-            <button
-              type="button"
-              onClick={() => catalogFileInputRef.current?.click()}
-              disabled={isImportingCatalog || isLoadingMaterials}
-              className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isImportingCatalog ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {isImportingCatalog ? 'Đang nhập...' : 'Tải Excel lên'}
-            </button>
-          ) : null}
-          <input
-            ref={catalogFileInputRef}
-            type="file"
-            accept=".xlsx,.xls"
-            className="hidden"
-            onChange={event => void handleImportCatalogExcel(event.target.files?.[0])}
-          />
-          <button
-            type="button"
-            onClick={handleDownloadTotalWeightTemplate}
-            disabled={isLoadingMaterials}
-            className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 text-xs font-extrabold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
-            title="Chỉ cập nhật cột Tổng kg theo mã NVL"
-          >
-            <Download className="h-4 w-4" />
-            Mẫu cập nhật Tổng kg
-          </button>
-          {canEdit ? (
-            <button
-              type="button"
-              onClick={() => setShowBulkTotalWeight(true)}
-              className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3 text-xs font-extrabold text-slate-700 transition hover:bg-slate-200"
-            >
-              <Upload className="h-4 w-4" />
-              Nhập Tổng kg
-            </button>
+          {!hideToolButtons ? (
+            <>
+              <button
+                type="button"
+                onClick={handlePrintSelectedMaterialQr}
+                disabled={selectedPrintMaterials.length === 0 || isLoadingMaterials}
+                className="flex h-10 items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-black text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+                title="Nhập số tem QR cần in cho các NVL đã chọn; mỗi tem là một mã QR duy nhất lưu trong CSDL"
+              >
+                <QrCode className="h-4 w-4" />
+                In mã QR
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadCatalogTemplate}
+                disabled={isImportingCatalog || isLoadingMaterials}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-extrabold text-zinc-700 transition hover:border-zinc-400 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
+                title="Mẫu Excel khớp cột bảng /kho-nvl — ô trống vẫn đẩy lên"
+              >
+                <Download className="h-4 w-4" />
+                Tải mẫu Excel
+              </button>
+              {canCreate || canEdit ? (
+                <button
+                  type="button"
+                  onClick={() => catalogFileInputRef.current?.click()}
+                  disabled={isImportingCatalog || isLoadingMaterials}
+                  className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isImportingCatalog ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                  {isImportingCatalog ? 'Đang nhập...' : 'Tải Excel lên'}
+                </button>
+              ) : null}
+              <input
+                ref={catalogFileInputRef}
+                type="file"
+                accept=".xlsx,.xls"
+                className="hidden"
+                onChange={event => void handleImportCatalogExcel(event.target.files?.[0])}
+              />
+              <button
+                type="button"
+                onClick={handleDownloadTotalWeightTemplate}
+                disabled={isLoadingMaterials}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 text-xs font-extrabold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                title="Chỉ cập nhật cột Tổng kg theo mã NVL"
+              >
+                <Download className="h-4 w-4" />
+                Mẫu cập nhật Tổng kg
+              </button>
+              {canEdit ? (
+                <button
+                  type="button"
+                  onClick={() => setShowBulkTotalWeight(true)}
+                  className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3 text-xs font-extrabold text-slate-700 transition hover:bg-slate-200"
+                >
+                  <Upload className="h-4 w-4" />
+                  Nhập Tổng kg
+                </button>
+              ) : null}
+            </>
           ) : null}
           {canCreate ? (
             <button
@@ -2027,8 +2053,9 @@ export function MaterialsInventoryPanel({
             </button>
           ) : null}
         </div>
+        ) : null}
 
-        <div className="mt-2 flex flex-wrap items-end gap-2">
+        <div className={`${showActionRow ? 'mt-2 ' : ''}flex flex-wrap items-end gap-2`}>
           <label className="space-y-1">
             <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Từ ngày</span>
             <SoTronDatePicker value={fromDate} onChange={setFromDate} />
@@ -2045,7 +2072,10 @@ export function MaterialsInventoryPanel({
           />
           <button
             type="button"
-            onClick={() => setPeriodReload(value => value + 1)}
+            onClick={() => {
+              void loadMaterials({ force: true });
+              setPeriodReload(value => value + 1);
+            }}
             disabled={!periodReady || isLoadingPeriod}
             className="h-10 rounded-xl bg-[#ef1b2d] px-4 text-xs font-black uppercase tracking-wide text-white transition hover:bg-[#d41424] disabled:cursor-not-allowed disabled:bg-zinc-300"
           >
@@ -2078,13 +2108,6 @@ export function MaterialsInventoryPanel({
           ) : null}
         </div>
 
-        <p className="mt-2 text-xs font-semibold text-zinc-500">
-          {isWholeGroupFilter
-            ? 'Toàn bộ bảng kho-nvl (Kho NVL, Kho NVL Chính, Kho NVL Phụ, Kho PC) — mỗi dòng là một mã trong một kho, Tồn đầu / Nhập / Xuất / Tồn cuối tính riêng đúng kho đó từ phiếu nhập kho và phiếu xuất kho.'
-            : `Chi tiết kho ${warehouseFilter.trim()} — mỗi dòng là một mã trong kho này, Tồn đầu / Nhập / Xuất / Tồn cuối tính riêng đúng kho đó từ phiếu nhập kho và phiếu xuất kho.`}
-          {' '}Tổng tiền tồn được cộng từ số lượng còn ở từng đơn giá; phiếu xuất cũ chưa gắn lô được phân bổ FIFO, phần chưa đối chiếu được đánh dấu chưa rõ giá.
-          {periodReady ? '' : ' Chưa chọn đủ ngày nên các cột tồn để trống.'}
-        </p>
         {materialsError || periodError ? (
           <p className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">
             {materialsError || periodError}
@@ -2117,7 +2140,16 @@ export function MaterialsInventoryPanel({
             )}
             <div className="grid grid-cols-2 gap-3 p-4">
               <label className="space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã NPL *</span>
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã tổng (nhóm)</span>
+                <input
+                  value={materialForm.groupCode}
+                  onChange={e => setMaterialForm(prev => ({ ...prev, groupCode: e.target.value }))}
+                  className={materialFieldClass}
+                  placeholder="VD: SX06-D"
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã con (NPL) *</span>
                 <input
                   value={materialForm.code}
                   onChange={e => setMaterialForm(prev => ({ ...prev, code: e.target.value }))}
@@ -2389,7 +2421,8 @@ export function MaterialsInventoryPanel({
               aria-label="Chọn tất cả nguyên phụ liệu đang lọc"
             />
           </TableHeadCell>
-          <TableHeadCell>Mã NPL</TableHeadCell>
+          <TableHeadCell>Mã tổng</TableHeadCell>
+          <TableHeadCell>Mã con</TableHeadCell>
           <TableHeadCell>Tên NVL sản xuất</TableHeadCell>
           {showKhoColumn ? <TableHeadCell>Kho</TableHeadCell> : null}
           <TableHeadCell>ĐV</TableHeadCell>
@@ -2421,6 +2454,7 @@ export function MaterialsInventoryPanel({
                     <span className="inline-block h-4 w-4" aria-hidden />
                   )}
                 </td>
+                <td className="px-4 py-3 font-bold text-zinc-600">{material.groupCode || '-'}</td>
                 <td className="px-4 py-3 font-black text-zinc-950">{material.code || '-'}</td>
                 <td className="px-4 py-3 font-semibold text-zinc-900">{material.productionName || '-'}</td>
                 {showKhoColumn ? (
@@ -2487,33 +2521,12 @@ export function MaterialsInventoryPanel({
                   </RowActionsMenu>
                 </td>
               </TableRow>
-              {periodReady && (material.priceBalances || []).length > 0 ? <tr className="border-b border-zinc-200 bg-zinc-50/70">
-                <td colSpan={showKhoColumn ? 12 : 11} className="px-5 py-2.5">
-                  <div className="ml-3 rounded-lg border border-zinc-200 bg-white p-2.5">
-                    <div className="mb-2 text-[10px] font-black uppercase tracking-wide text-zinc-500">Chi tiết tồn theo đơn giá · {material.code || material.name}</div>
-                    {(material.priceBalances || []).length ? (
-                      <div className="space-y-1.5">
-                        {(material.priceBalances || []).map((priceRow, index) => (
-                          <div key={`${material.id}-${priceRow.chua_ro_gia ? 'unknown' : priceRow.don_gia}-${index}`} className={`grid grid-cols-2 gap-2 rounded-md px-2.5 py-1.5 text-xs sm:grid-cols-4 ${priceRow.chua_ro_gia ? 'bg-amber-50 text-amber-900' : 'bg-zinc-50 text-zinc-700'}`}>
-                            <span className="font-semibold">{priceRow.chua_ro_gia ? (priceRow.ly_do || 'Chưa rõ đơn giá') : 'Đơn giá'}</span>
-                            <span className="text-right font-mono font-bold">{priceRow.chua_ro_gia ? '—' : `${formatMoneyVN(priceRow.don_gia, 0)} / ${material.unit}`}</span>
-                            <span className="text-right">Tồn: <strong className="font-mono">{formatQtyVN(priceRow.so_luong)}</strong></span>
-                            <span className="text-right">Thành tiền: <strong className="font-mono">{priceRow.chua_ro_gia ? 'Chưa tính' : formatMoneyVN(priceRow.thanh_tien, 0)}</strong></span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-zinc-400">Không có tồn theo đơn giá trong kỳ đã chọn.</p>
-                    )}
-                  </div>
-                </td>
-              </tr> : null}
             </React.Fragment>
             );
           })}
 
           {!isLoadingMaterials && visibleMaterials.length === 0 && (
-            <TableEmptyRow colSpan={showKhoColumn ? 12 : 11}>
+            <TableEmptyRow colSpan={showKhoColumn ? 13 : 12}>
               {warehouseFilter
                 ? 'Không có mã hàng trong kho này.'
                 : 'Chưa có nguyên vật liệu trong danh mục.'}

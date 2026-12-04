@@ -77,14 +77,28 @@ export async function fetchRegionalSourceStockPeriod(
         const product = byId.get(balance.id)!;
         if (kho && !balance.kho.length) continue;
         const unit = String(product.don_vi || '').toLocaleLowerCase('vi');
-        const weight = unit === 'cuộn' ? product.trong_luong_kg_cuon : product.trong_luong_kg_tam;
+        const directWeight = unit === 'cuộn' ? product.trong_luong_kg_cuon : product.trong_luong_kg_tam;
+        const weight = Number(directWeight) > 0 ? Number(directWeight)
+          : (Number(product.trong_luong_kg_m2) > 0 && Number(product.kho_dien_tich) > 0
+            ? Number(product.trong_luong_kg_m2) * Number(product.kho_dien_tich) : 0);
+        // Tồn đầu danh mục chưa gắn kho: chỉ cộng vào dòng không có kho,
+        // không phân bổ sang một kho cụ thể hay lặp lại cho mọi kho.
+        const openingQty = kho ? 0 : Number(product.ton_dau_ky) || 0;
+        const areaPerUnit = Number(product.kho_dien_tich) || 0;
+        const openingArea = unit === 'm2' || unit === 'm²' ? openingQty : openingQty * areaPerUnit;
+        const openingWeight = openingQty * (Number(weight) || 0);
+        const openingLength = openingQty * (Number(product.kho_tam_dai ?? product.kho_cuon_dai) || 0);
+        const withOpening = (metric: typeof balance.ton_dau) => ({
+          ...metric, sl: metric.sl + openingQty, m2: metric.m2 + openingArea,
+          kg: metric.kg + openingWeight, m_dai: metric.m_dai + openingLength
+        });
         const raw = {
           ...product, id: balance.id, ten_kho: kho, loai_kho: 'san_pham',
           do_day_m: product.kho_rong_m ?? product.kho_tam_rong ?? product.kho_cuon_rong,
           do_dai_m: product.do_dai_m ?? product.met_dai ?? product.kho_tam_dai ?? product.kho_cuon_dai,
           trong_luong_kg_mot_sp: weight, so_m2_mot_sp: product.kho_dien_tich,
           so_m_dai_mot_sp: product.kho_tam_dai ?? product.kho_cuon_dai,
-          ton_dau: balance.ton_dau, nhap: balance.nhap, xuat: balance.xuat, ton_cuoi: balance.ton_cuoi
+          ton_dau: withOpening(balance.ton_dau), nhap: balance.nhap, xuat: balance.xuat, ton_cuoi: withOpening(balance.ton_cuoi)
         } as unknown as CutStockRow;
         const item = normalizeSourceStockRows([raw])[0];
         item.key = `${region}::${balance.id}::${kho}`;

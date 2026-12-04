@@ -2,13 +2,14 @@ import { pickText } from './recordHelpers';
 import { normalizeHrBranches } from './hr';
 import { normalizeProducts } from '../san-pham';
 import { availableConvertedUnits, convertProductQuantity, type ProductConvertedUnit } from '../../utils/productUnitConversion';
-import { parsePercentInput } from '../../utils';
+import { parseDecimalDotNumber, parsePercentInput } from '../../utils';
 import { truncateTo4Decimals } from '../../utils/weightTruncate';
 import {
   classifyProductPxGroup,
   extractDinhMucKg,
   extractDoLiDmNumber,
   extractTcmb,
+  hasZemInName,
   normalizeDecimalToken,
   normalizeDoLiToken,
   parseAmisSpecs,
@@ -650,7 +651,7 @@ export function normalizeOrderProducts(data: unknown): OrderProductOption[] {
         doDaiM: product.doDaiM || '',
         doDayM: product.doDayM || '',
         doLiDm: /\bkg\b/iu.test(product.doLiDm || '') ? '' : (product.doLiDm || ''),
-        doLi: product.doLi || '',
+        doLi: product.doLi || (hasZemInName(productionName) ? '' : parseAmisSpecs(product.amisCode || product.code).doLi || ''),
         dinhMucKg: product.dinhMucKg || '',
         mang: product.mang || '',
         totalWeight: product.totalWeight || '',
@@ -893,14 +894,14 @@ export function calculateCutOrderWeight(
   enteredWidthText = '',
   kgPerM2Scale: number | null = null
 ): CutOrderWeightResult | null {
-  const length = parsePercentInput(lengthText);
+  const length = parseDecimalDotNumber(lengthText);
   const quantity = parsePercentInput(quantityText);
   if (!conversion || !Number.isFinite(length) || length <= 0 || !Number.isFinite(quantity) || quantity <= 0) return null;
   // Quy đổi trọng lượng: giữ 4 chữ số sau dấu phẩy bằng cách cắt số (không làm tròn).
   const round = (value: number) => truncateTo4Decimals(value);
 
   // Khổ nhập trên dòng (hạ khổ) ưu tiên hơn khổ danh mục để Tổng KG đổi theo khổ.
-  const enteredWidth = parsePercentInput(enteredWidthText);
+  const enteredWidth = parseDecimalDotNumber(enteredWidthText);
   const catalogWidth = conversion.khoTamRongM || conversion.khoCuonRongM || extractProductWidth(productCode, productName);
   const width = (Number.isFinite(enteredWidth) && enteredWidth > 0 ? enteredWidth : null) || catalogWidth;
   const widthScale =

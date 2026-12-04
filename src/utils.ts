@@ -277,3 +277,18 @@ export function parsePercentInput(value: string): number {
 export function parsePercentInputVN(value: string): number {
   return parseLocalizedNumberVN(value);
 }
+
+/** Ô thập phân kiểu chấm (Dài, Khổ, Độ li ĐM, Định mức KG): `.` luôn là thập phân, không phải phân cách nghìn — `0.555` giữ nguyên là 0.555. `,` đổi thành `.`. */
+export function normalizeDecimalDotInput(value: unknown): string {
+  const raw = String(value ?? '');
+  const text = raw.trim().replace(/\s/g, '').replace(/,/g, '.');
+  if (!text) return '';
+  return /^\d*\.?\d*$/.test(text) ? text : raw;
+}
+
+/** Đọc số từ ô kiểu chấm: `0.555` → 0.555 (không đọc thành 555). Không phải số → NaN. */
+export function parseDecimalDotNumber(value: unknown): number {
+  const text = String(value ?? '').trim().replace(/\s/g, '').replace(/,/g, '.');
+  if (!/\d/.test(text) || !/^\d*\.?\d*$/.test(text)) return NaN;
+  return Number(text);
+}

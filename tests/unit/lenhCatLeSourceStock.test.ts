@@ -29,6 +29,22 @@ it('đọc cả hai miền và chỉ cộng phiếu khớp duy nhất theo kho',
   assert.equal(result.rows[0].tonCuoiSl, 5);
 });
 
+it('cộng tồn đầu danh mục một lần vào dòng chưa gắn kho', async () => {
+  const product = { id: 'b', ma_sp: 'SP', ten_sp: 'Sóng', ten_san_xuat: 'Bắc', don_vi: 'Tấm', ton_dau_ky: 50, kho_dien_tich: 2, kho_tam_dai: 2 };
+  const movements = [{ id: 'p', id_danh_muc: 'b', loai_danh_muc: 'san_pham_mb', ma_sp: 'SP', ten_sp: 'Sóng', ten_san_xuat: 'Bắc', loai_phieu: 'nhap', ngay_phieu: '2026-01-02', ten_kho: 'Kho A', so_luong: 5, so_m2: 10 }];
+  const mock = (async (input: string | URL | Request) => {
+    const url = String(input);
+    const data = url.includes('phieu-san-pham') ? { movements } : url.includes(encodeURIComponent('Miền Bắc'))
+      ? { sourceTables: ['san_pham_mb'], products: [product] }
+      : { sourceTables: ['san_pham_mn'], products: [] };
+    return new Response(JSON.stringify(data), { status: 200 });
+  }) as typeof fetch;
+  const result = await fetchRegionalSourceStockPeriod({ from: '2026-01-01', to: '2026-01-31' }, mock);
+  assert.equal(result.rows.find(row => !row.tenKho)?.tonCuoiM2, 100);
+  assert.equal(result.rows.find(row => row.tenKho === 'Kho A')?.tonCuoiM2, 10);
+  assert.equal(summarizeSourceStock(result.rows).totalM2, 110);
+});
+
 const sampleRawRows = [
   {
     id: 'row-1',

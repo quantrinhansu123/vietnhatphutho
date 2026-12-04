@@ -1,4 +1,4 @@
-import { formatNumber, parseLocalizedNumber, parsePercentInput } from '../../utils';
+import { formatNumber, parseDecimalDotNumber, parseLocalizedNumber, parsePercentInput } from '../../utils';
 import { truncateTo4Decimals } from '../../utils/weightTruncate';
 import { classifyProductPxGroup, doLiDmWeightScale, extractDoLiDmLi, extractDoLiDmNumber, hasZemInName, parseProductionNameParts } from '../../utils/productProductionName';
 
@@ -41,7 +41,7 @@ export function inferSpecsFromProductionName(
 
 /** Đơn cắt lẻ + miền nam: chuẩn hóa Định mức KG/tấm (giữ 4 số lẻ bằng cắt số, không làm tròn). Không hợp lệ / <= 0 = null. */
 export function parseSouthDinhMucKg(value: unknown): number | null {
-  const parsed = parsePercentInput(String(value ?? ''));
+  const parsed = parseDecimalDotNumber(value);
   return Number.isFinite(parsed) && parsed > 0 ? truncateTo4Decimals(parsed) : null;
 }
 

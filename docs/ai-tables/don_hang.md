@@ -32,6 +32,8 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 - **Form tạo đơn:** ẩn ô Tên sản phẩm ở mọi loại đơn; vẫn lấy `productName` từ sản phẩm đã chọn và lưu `ten_sp` trong JSON như trước. Tên sản xuất vẫn hiển thị. Form sửa giữ ô Tên sản phẩm.
 
+- **Danh sách `/don-hang`:** mỗi đơn hiển thị gọn trên **1 dòng duy nhất** (dùng helper `src/features/don-hang/orderListRowSummary.ts` tóm tắt khách hàng, số lượng dòng SP + tên SP đầu, tổng SL và tổng SL LSX); nhấn vào dòng đơn để mở modal `Chi tiết đơn hàng` (xem đầy đủ từng dòng sản phẩm và thao tác In/Sửa/Xóa/Khôi phục). Cột Thao tác chặn propagation để mở menu không bật modal chi tiết.
+
 ### Khách hàng theo dòng của đơn cắt lẻ
 
 - `Đơn cắt lẻ miền Bắc`, `Đơn cắt lẻ miền Nam` và nhãn cũ `Đơn cắt lẻ`: form ẩn ô khách chung, mỗi dòng sản phẩm có Select2 khách hàng bắt buộc trên hàng đầu, ngay sau Ghi chú. Thêm dòng để trống; nhân bản sao chép khách cùng dòng rồi cho sửa riêng; đổi sản phẩm/khổ/li/dài không xóa khách đã chọn.
@@ -41,6 +43,7 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 | File | Nội dung |
 |------|----------|
 | `src/features/don-hang/index.tsx` | Panel / logic chính |
+| `src/features/don-hang/orderListRowSummary.ts` | Helper tóm tắt 1 dòng danh sách đơn hàng (khách hàng, sản phẩm, số lượng) |
 | `src/features/don-hang/dacDoLiDm.ts` | Ô Độ li ĐM = số trong `(đm n li)` mọi nhóm, kể cả Đặc; không điền độ li thực |
 | `src/features/don-hang/OrderProductCreateModal.tsx` | Thêm biến thể từ dòng đang chọn; đọc lại SP + quy đổi theo ID, xử lý dùng lại |
 | `src/features/don-hang/variantConversions.ts` | Tính và kiểm tra đủ 9 trường quy đổi của biến thể; trọng lượng cắt 4 số lẻ |

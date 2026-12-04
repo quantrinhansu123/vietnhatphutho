@@ -117,14 +117,22 @@ type Props = {
   onBack?: () => void;
 };
 
+/** Mặc định kỳ xem tồn kho thành phẩm: từ ngày 01 đầu tháng hiện tại đến hôm nay. */
+function defaultCurrentMonthPeriod(): { from: string; to: string } {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const to = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return { from: `${to.slice(0, 8)}01`, to };
+}
+
 /**
  * /kho-hang → Kho thành phẩm (một màn).
  * Từ ngày → Đến ngày → danh sách SP từ nhap_kho.
  * Mỗi SP một nhóm dòng giống /san-pham: ĐVT gốc, thêm m dài / m² / kg khi có quy đổi.
  */
 export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Props) {
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [fromDate, setFromDate] = useState(() => defaultCurrentMonthPeriod().from);
+  const [toDate, setToDate] = useState(() => defaultCurrentMonthPeriod().to);
   const [keyword, setKeyword] = useState('');
   const [rows, setRows] = useState<ThanhPhamStockRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -213,18 +221,20 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        {topControls}
-        {onBack ? (
-          <button
-            type="button"
-            onClick={onBack}
-            className="rounded-lg border border-zinc-200 px-3 py-2 text-xs font-bold text-zinc-600 hover:bg-zinc-50"
-          >
-            Quay lại
-          </button>
-        ) : null}
-      </div>
+      {topControls || onBack ? (
+        <div className="flex flex-wrap items-end gap-3">
+          {topControls}
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="rounded-lg border border-zinc-200 px-3 py-2 text-xs font-bold text-zinc-600 hover:bg-zinc-50"
+            >
+              Quay lại
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-end gap-3">

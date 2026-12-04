@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 
 /**
  * Khung bảng dùng chung: viền bo tròn, header đen chữ trắng dính (sticky), thân cuộn dọc.
@@ -62,8 +62,12 @@ export function TableBody({ children }: { children: ReactNode }) {
   return <tbody className="divide-y divide-zinc-100">{children}</tbody>;
 }
 
-export function TableRow({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <tr className={`transition hover:bg-red-50/40 ${className}`}>{children}</tr>;
+export function TableRow({
+  children,
+  className = '',
+  ...props
+}: HTMLAttributes<HTMLTableRowElement> & { children: ReactNode; className?: string }) {
+  return <tr className={`transition hover:bg-red-50/40 ${className}`} {...props}>{children}</tr>;
 }
 
 export function TableEmptyRow({ colSpan, children }: { colSpan: number; children: ReactNode }) {

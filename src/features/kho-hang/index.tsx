@@ -1,20 +1,45 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
-import { FilterCombobox } from '../../components/shared/table';
 import { MaterialsInventoryPanel } from '../kho-nvl';
-import { getCatalogCache } from './catalogCache';
+import { getCatalogCache, invalidateCatalogCache } from './catalogCache';
 import { MienKhoHangPanel } from './MienKhoHangPanel';
 import { ThanhPhamStockPanel } from './ThanhPhamStockPanel';
 import { TpOpeningStockImportModal } from './TpOpeningStockImportModal';
+import {
+  NVL_CORE_WAREHOUSE_KEYS,
+  buildKhoHangTabGroups,
+  isKhoHangViewValid,
+  isNvlCoreWarehouse,
+  isNvlWarehouseName,
+  normalizeWarehouseName,
+  pickNvlCoreWarehouses,
+  sortKhoHangProductWarehouses,
+  warehouseCatalogKind,
+  type InventoryCatalogKind,
+  type KhoHangView
+} from './warehouseTabs';
 
 /**
- * Tạm thời /kho-hang chỉ hiện 2 tab Miền Bắc (san_pham_mb) / Miền Nam (san_pham_mn).
- * Đặt `false` để trả lại màn chọn kho đầy đủ (không xóa kho/dữ liệu nào).
+ * `/kho-hang` đã tích hợp đầy đủ:
+ * - Theo miền: Miền Bắc (`san_pham_mb`) / Miền Nam (`san_pham_mn`)
+ * - Kho NVL: Kho NVL / Kho NVL chính / Kho NVL phụ / Kho PC
+ * - Kho thành phẩm & kho khác: Kho Đặc / Kho Rỗng / Kho Sóng / Kho Nẹp / ...
  */
-export const KHO_HANG_TAM_THOI_CHI_HAI_MIEN = true;
+export const KHO_HANG_TAM_THOI_CHI_HAI_MIEN = false;
 
-export type InventoryCatalogKind = 'materials' | 'products';
+export type { InventoryCatalogKind, KhoHangView };
+export {
+  NVL_CORE_WAREHOUSE_KEYS,
+  normalizeWarehouseName,
+  isNvlWarehouseName,
+  warehouseCatalogKind,
+  isNvlCoreWarehouse,
+  pickNvlCoreWarehouses,
+  sortKhoHangProductWarehouses,
+  buildKhoHangTabGroups,
+  isKhoHangViewValid
+};
 export {
   invalidateCatalogCache,
   peekCatalogCache,
@@ -33,51 +58,6 @@ export type InventoryBalanceRow = {
   xuat_trong_ky: number;
   ton_cuoi_ky: number;
 };
-
-export function normalizeWarehouseName(name: string) {
-  return name
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd');
-}
-
-export function warehouseCatalogKind(name: string): InventoryCatalogKind {
-  const normalized = normalizeWarehouseName(name);
-  // Kho thành phẩm / cắt lẻ / tái chế / Đặc / Sóng / Rỗng đều chứa THÀNH PHẨM
-  // (danh mục nhap_kho + phiếu san_pham), không phải kho vật tư — xem ThanhPhamStockPanel (strictKho=1).
-  return normalized.includes('san pham') ||
-    normalized.includes('thanh pham') ||
-    normalized.includes('hang hoa') ||
-    normalized.includes('cat le') ||
-    normalized.includes('tai che') ||
-    normalized === 'kho dac' ||
-    normalized === 'kho song' ||
-    normalized === 'kho nep' ||
-    normalized === 'kho rong'
-    ? 'products'
-    : 'materials';
-}
-
-const NVL_CORE_WAREHOUSE_KEYS = ['kho nvl', 'kho nvl chinh', 'kho nvl phu', 'kho pc'] as const;
-
-/** Kho NVL, Kho NVL Chính, Kho NVL Phụ, Kho PC — đúng bốn kho vật tư trên /kho-nvl và /kho-hang. */
-export function isNvlCoreWarehouse(name: string) {
-  return (NVL_CORE_WAREHOUSE_KEYS as readonly string[]).includes(normalizeWarehouseName(name));
-}
-
-/** Giữ tên trong Quản lý kho, thứ tự Kho NVL → Chính → Phụ → PC. */
-export function pickNvlCoreWarehouses(names: string[]) {
-  const byKey = new Map<string, string>();
-  for (const name of names) {
-    const key = normalizeWarehouseName(name);
-    if ((NVL_CORE_WAREHOUSE_KEYS as readonly string[]).includes(key) && !byKey.has(key)) {
-      byKey.set(key, name);
-    }
-  }
-  return NVL_CORE_WAREHOUSE_KEYS.map(key => byKey.get(key)).filter((name): name is string => Boolean(name));
-}
 
 export function isDefaultWarehouse(name: string, kind: InventoryCatalogKind) {
   const normalized = normalizeWarehouseName(name);
@@ -106,154 +86,231 @@ export function matchesWarehouseFilter(
   return false;
 }
 
-/**
- * Kho NVL là nhóm gồm Kho NVL / Kho NVL Chính / Kho NVL Phụ / Kho PC
- * (unique mã + tên + tên SX + kho nên mỗi dòng là một mã trong một kho).
- * Chọn đúng "Kho NVL" = toàn bộ bảng, liệt kê tách riêng từng kho.
- * Chọn kho NVL cụ thể khác (Chính/Phụ/PC) = chỉ kho đó.
- */
+const pillClass = (active: boolean) =>
+  `rounded-lg border px-3 py-1.5 text-xs font-black uppercase tracking-wide transition ${
+    active
+      ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white shadow-sm'
+      : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50'
+  }`;
 
 /**
- * Kho hàng: chọn kho rồi xem danh mục NVL/TP giống /kho-nvl và /san-pham
- * (danh sách + thêm/sửa/xóa). Danh sách liệt kê đầy đủ tất cả các kho.
+ * Kho hàng: chuyển đổi nhanh giữa Miền Bắc / Miền Nam, Kho NVL (Kho NVL / Chính / Phụ / PC)
+ * và các kho thành phẩm / kho khác (Kho Đặc, Kho Rỗng, Kho Sóng, Kho Nẹp, ...).
  */
 export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
-  const productsAccess = useTabAccess('products');
-  if (KHO_HANG_TAM_THOI_CHI_HAI_MIEN) {
-    // Chỉ đổi giao diện: kho/dữ liệu khác vẫn nguyên, màn đầy đủ nằm ở FullInventoryCatalogPanel.
-    return productsAccess.canView ? <MienKhoHangPanel /> : null;
-  }
-  return <FullInventoryCatalogPanel onBack={onBack} />;
-}
-
-function FullInventoryCatalogPanel({ onBack }: { onBack: () => void }) {
   const materialsAccess = useTabAccess('materials');
   const productsAccess = useTabAccess('products');
   const [warehouses, setWarehouses] = useState<string[]>([]);
-  const [selectedWarehouse, setSelectedWarehouse] = useState('');
+  const [warehousesLoading, setWarehousesLoading] = useState(true);
+  const [warehousesError, setWarehousesError] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [importMessage, setImportMessage] = useState('');
+
   const currentMonth = useMemo(() => {
     const now = new Date();
     return { thang: now.getMonth() + 1, nam: now.getFullYear() };
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const loadWarehouses = async () => {
+      setWarehousesLoading(true);
+      setWarehousesError('');
       try {
-        const names = await getCatalogCache('warehouses', async () => {
-          const response = await fetch('/api/quan-ly-kho');
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(data.error || 'Không thể tải danh sách kho.');
-          const records: Array<{ ten_kho?: string }> = Array.isArray(data?.records) ? data.records : [];
-          return Array.from(new Set(records.map(record => String(record.ten_kho ?? '').trim()).filter(Boolean)));
-        });
-        setWarehouses(names);
-      } catch {
-        setWarehouses([]);
+        const names = await getCatalogCache(
+          'warehouses',
+          async () => {
+            const response = await fetch('/api/quan-ly-kho');
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.error || 'Không thể tải danh sách kho.');
+            const records: Array<{ ten_kho?: string }> = Array.isArray(data?.records) ? data.records : [];
+            return Array.from(new Set(records.map(record => String(record.ten_kho ?? '').trim()).filter(Boolean)));
+          },
+          { force: reloadTick > 0 }
+        );
+        if (!cancelled) setWarehouses(names);
+      } catch (err) {
+        if (!cancelled) {
+          setWarehouses([]);
+          setWarehousesError(err instanceof Error ? err.message : 'Không thể tải danh sách kho.');
+        }
+      } finally {
+        if (!cancelled) setWarehousesLoading(false);
       }
     };
     void loadWarehouses();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadTick]);
 
-  const accessibleWarehouses = useMemo(
+  const tabGroups = useMemo(
     () =>
-      warehouses.filter(name => {
-        const kind = warehouseCatalogKind(name);
-        if (kind === 'products') return productsAccess.canView;
-        return materialsAccess.canView && isNvlCoreWarehouse(name);
+      buildKhoHangTabGroups({
+        warehouses,
+        canViewProducts: productsAccess.canView,
+        canViewMaterials: materialsAccess.canView
       }),
-    [materialsAccess.canView, productsAccess.canView, warehouses]
+    [warehouses, productsAccess.canView, materialsAccess.canView]
   );
 
-  // Danh sách đầy đủ tất cả các kho (kể cả từng kho NVL trong nhóm).
-  const warehousePickerOptions = useMemo(() => accessibleWarehouses, [accessibleWarehouses]);
-
-  // Đúng "Kho NVL" = toàn bộ nhóm (liệt kê tách riêng từng kho).
-  const isNvlGroupHead = normalizeWarehouseName(selectedWarehouse) === 'kho nvl';
-
-  const kind = selectedWarehouse
-    ? warehouseCatalogKind(selectedWarehouse)
-    : materialsAccess.canView
-      ? 'materials' as const
-      : 'products' as const;
+  const [activeView, setActiveView] = useState<KhoHangView | null>(() => tabGroups.defaultView);
 
   useEffect(() => {
-    if (!warehousePickerOptions.includes(selectedWarehouse)) {
-      // Ưu tiên Kho NVL (đại diện nhóm, hiện toàn bộ bảng kho-nvl tách riêng từng kho).
-      const defaultWarehouse =
-        warehousePickerOptions.find(name => normalizeWarehouseName(name) === 'kho nvl') ??
-        warehousePickerOptions[0] ??
-        '';
-      setSelectedWarehouse(defaultWarehouse);
+    if (!isKhoHangViewValid(activeView, tabGroups)) {
+      setActiveView(tabGroups.defaultView);
     }
-  }, [selectedWarehouse, warehousePickerOptions]);
+  }, [activeView, tabGroups]);
 
   if (!materialsAccess.canView && !productsAccess.canView) return null;
 
-  const warehousePicker = (
-    <FilterCombobox
-      label="Kho"
-      options={warehousePickerOptions}
-      value={selectedWarehouse}
-      onChange={setSelectedWarehouse}
-      formatOption={value => value}
-      includeAll={false}
-      searchPlaceholder="Tìm kho..."
-    />
-  );
+  const selectView = (next: KhoHangView) => {
+    setImportMessage('');
+    setActiveView(next);
+  };
 
-  if (!selectedWarehouse) {
-    return <div className="flex flex-wrap items-center gap-3">{warehousePicker}</div>;
-  }
+  const retryLoadWarehouses = () => {
+    invalidateCatalogCache('warehouses');
+    setReloadTick(n => n + 1);
+  };
 
-  if (kind === 'materials') {
-    return (
-      <MaterialsInventoryPanel
-        onBack={onBack}
-        warehouseFilter={isNvlGroupHead ? '' : selectedWarehouse}
-        includeUnassigned={false}
-        topControls={warehousePicker}
-      />
-    );
-  }
+  const importButton =
+    productsAccess.canCreate || productsAccess.canEdit ? (
+      <button
+        type="button"
+        onClick={() => {
+          setImportMessage('');
+          setImportOpen(true);
+        }}
+        className="flex h-10 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+      >
+        <Upload className="h-4 w-4" /> Import tồn đầu TP
+      </button>
+    ) : null;
 
-  // Mọi kho thành phẩm / sản phẩm / hàng hóa / cắt lẻ / tái chế / Đặc / Sóng / Rỗng / Nẹp
-  // → cùng một màn: chọn Từ ngày → Đến ngày + tìm kiếm, SP từ nhap_kho + tồn kỳ từ phiếu NX.
   return (
-    <>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        {warehousePicker}
-        {(productsAccess.canCreate || productsAccess.canEdit) && (
+    <div className="space-y-4">
+      <div className="space-y-2.5 rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm">
+        {tabGroups.mienTabs.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="min-w-[140px] text-[11px] font-black uppercase tracking-wider text-zinc-400">
+              Theo miền
+            </span>
+            {tabGroups.mienTabs.map(tab => {
+              const active = activeView?.kind === 'mien' && activeView.region === tab.region;
+              return (
+                <button
+                  key={`mien:${tab.region}`}
+                  type="button"
+                  onClick={() => selectView({ kind: 'mien', region: tab.region })}
+                  className={pillClass(active)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+            {warehousesLoading ? (
+              <span className="ml-auto text-xs font-semibold text-zinc-400">Đang tải danh sách kho…</span>
+            ) : null}
+          </div>
+        ) : warehousesLoading ? (
+          <div className="text-xs font-semibold text-zinc-400">Đang tải danh sách kho…</div>
+        ) : null}
+
+        {tabGroups.nvlWarehouses.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2.5">
+            <span className="min-w-[140px] text-[11px] font-black uppercase tracking-wider text-zinc-400">
+              Kho NVL
+            </span>
+            {tabGroups.nvlWarehouses.map(name => {
+              const active = activeView?.kind === 'materials' && activeView.warehouseName === name;
+              return (
+                <button
+                  key={`nvl:${name}`}
+                  type="button"
+                  onClick={() => selectView({ kind: 'materials', warehouseName: name })}
+                  className={pillClass(active)}
+                >
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {tabGroups.productWarehouses.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2.5">
+            <span className="min-w-[140px] text-[11px] font-black uppercase tracking-wider text-zinc-400">
+              Kho TP &amp; kho khác
+            </span>
+            {tabGroups.productWarehouses.map(name => {
+              const active = activeView?.kind === 'products' && activeView.warehouseName === name;
+              return (
+                <button
+                  key={`prod:${name}`}
+                  type="button"
+                  onClick={() => selectView({ kind: 'products', warehouseName: name })}
+                  className={pillClass(active)}
+                >
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+
+      {warehousesError ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+          <span>{warehousesError}</span>
           <button
             type="button"
-            onClick={() => {
-              setImportMessage('');
-              setImportOpen(true);
-            }}
-            className="flex h-10 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+            onClick={retryLoadWarehouses}
+            className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
           >
-            <Upload className="h-4 w-4" /> Import tồn đầu TP
+            Thử lại
           </button>
-        )}
-      </div>
-      {importMessage ? (
-        <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-          {importMessage} Bấm “Tải lại” trong bảng bên dưới để xem số mới.
         </div>
       ) : null}
-      <ThanhPhamStockPanel warehouseName={selectedWarehouse} topControls={null} />
-      <TpOpeningStockImportModal
-        open={importOpen}
-        warehouseOptions={warehousePickerOptions.filter(name => warehouseCatalogKind(name) === 'products')}
-        defaultWarehouse={selectedWarehouse}
-        defaultMonth={currentMonth}
-        onClose={() => setImportOpen(false)}
-        onImported={message => {
-          setImportMessage(message);
-          setImportOpen(false);
-        }}
-      />
-    </>
+
+      {activeView?.kind === 'mien' ? (
+        <MienKhoHangPanel
+          region={activeView.region}
+          onRegionChange={region => selectView({ kind: 'mien', region })}
+          hideRegionTabs
+        />
+      ) : activeView?.kind === 'materials' ? (
+        <MaterialsInventoryPanel
+          onBack={onBack}
+          warehouseFilter={
+            normalizeWarehouseName(activeView.warehouseName) === 'kho nvl' ? '' : activeView.warehouseName
+          }
+          includeUnassigned={false}
+          topControls={null}
+          hideToolButtons
+        />
+      ) : activeView?.kind === 'products' ? (
+        <>
+          {importMessage ? (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+              {importMessage} Bấm “Tải lại” trong bảng bên dưới để xem số mới.
+            </div>
+          ) : null}
+          <ThanhPhamStockPanel warehouseName={activeView.warehouseName} topControls={importButton} />
+          <TpOpeningStockImportModal
+            open={importOpen}
+            warehouseOptions={tabGroups.productWarehouses}
+            defaultWarehouse={activeView.warehouseName}
+            defaultMonth={currentMonth}
+            onClose={() => setImportOpen(false)}
+            onImported={message => {
+              setImportMessage(message);
+              setImportOpen(false);
+            }}
+          />
+        </>
+      ) : null}
+    </div>
   );
 }

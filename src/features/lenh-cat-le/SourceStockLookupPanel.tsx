@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Loader2, RefreshCw, Search, Warehouse } from 'lucide-react';
 import { formatDateVN, VnCalendarPicker } from '../so-che-do-may';
-import { isRetiredCatLeKho } from './logic';
+import { isRetiredCatLeKho, parseMeterInput } from './logic';
 import { formatMeterNumber } from './meterSummary';
-import type { CutTarget } from '../../utils/cutTarget';
-import { planCutSources, type CutSourcePlanOptions } from './sourcePlan';
+import { cutTargetSummary, type CutTarget } from '../../utils/cutTarget';
+import { cutTargetMismatch, planCutSources, type CutSourcePlanOptions } from './sourcePlan';
 import {
   fetchRegionalSourceStockPeriod,
   filterSourceStockRows,
@@ -109,11 +109,24 @@ export function SourceStockLookupPanel({
         query,
         warehouse: selectedKho,
         onlyPositive
-      }),
-    [items, query, selectedKho, onlyPositive]
+      }).filter(item => mode !== 'picker' || !suggestion?.target.originCode.trim() ||
+        !cutTargetMismatch(suggestion.target, { key: item.key, row: item.raw, region: item.region }, suggestion.options)),
+    [items, query, selectedKho, onlyPositive, mode, suggestion]
   );
 
   const summary = useMemo(() => summarizeSourceStock(filteredItems), [filteredItems]);
+  const targetTotals = useMemo(() => {
+    if (!suggestion) return null;
+    const target = suggestion.target;
+    const unit = target.unit.trim().toLocaleLowerCase('vi');
+    const length = parseMeterInput(target.length);
+    const width = parseMeterInput(target.width);
+    const quantity = Number(target.quantity);
+    if (!(quantity > 0)) return { meters: null, area: null };
+    const meters = unit === 'm' || unit === 'm dài' ? quantity
+      : (unit === 'tấm' || unit === 'cuộn') && length ? quantity * length : null;
+    return { meters, area: meters !== null && width ? meters * width : null };
+  }, [suggestion]);
   const plan = useMemo(() => {
     if (!suggestion || mode !== 'picker' || loading || error) return null;
     const byCode = suggestion.reservedByCode || {};
@@ -136,7 +149,7 @@ export function SourceStockLookupPanel({
   };
   useEffect(() => setVisibleCount(200), [query, selectedKho, onlyPositive, items]);
   const shownItems = filteredItems.slice(0, visibleCount);
-  const selectedItems = items.filter(item => selectedKeys.has(item.key));
+  const selectedItems = filteredItems.filter(item => selectedKeys.has(item.key));
   const hasActionCol = Boolean(
     (mode === 'picker' && onPickStockRow && !onPickStockRows) || (mode === 'view' && onCreateDraftFromStock)
   );
@@ -240,6 +253,8 @@ export function SourceStockLookupPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-black uppercase tracking-wider text-zinc-600">Gợi ý tấm nguồn tự động</p>
+              {suggestion && <p className="mt-0.5 text-xs font-semibold text-zinc-600">SP đích: {suggestion.target.productionName || suggestion.target.originCode} · {cutTargetSummary(suggestion.target)}</p>}
+              {targetTotals && <p className="mt-1 text-xs font-bold text-sky-800">Đích cần: {targetTotals.area === null ? 'chưa xác định m²' : `${fmtNum(targetTotals.area)} m²`} · {targetTotals.meters === null ? 'chưa xác định mét dài' : `${fmtNum(targetTotals.meters)} m dài`}</p>}
               <p className="mt-0.5 text-xs font-bold text-zinc-900">{plan.summary}</p>
             </div>
             <button
@@ -255,7 +270,7 @@ export function SourceStockLookupPanel({
             <ul className="mt-2 space-y-1">
               {plan.allocations.map(a => (
                 <li key={a.key} className="rounded-md border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-800">
-                  <span className="font-mono font-black">{String(a.row.ma_sp)}</span> · {String(a.row.ten_kho)}{a.region ? ` · ${a.region}` : ''} · tồn {a.available} — {a.note}
+                  <span className="font-mono font-black">{String(a.row.ma_sp)}</span> · {String(a.row.ten_kho || 'Chưa phân kho')}{a.region ? ` · ${a.region}` : ''} · tồn {a.available} — {a.note}
                 </li>
               ))}
             </ul>
@@ -307,7 +322,8 @@ export function SourceStockLookupPanel({
                 <tr>
                   {mode === 'picker' && onPickStockRows && <th className="px-3 py-2.5"><input type="checkbox" aria-label="Chọn các nguồn đang hiển thị" checked={shownItems.length > 0 && shownItems.every(item => selectedKeys.has(item.key))} onChange={event => setSelectedKeys(prev => { const next = new Set(prev); shownItems.forEach(item => event.target.checked ? next.add(item.key) : next.delete(item.key)); return next; })} /></th>}
                   <th className="px-3 py-2.5">Kho</th>
-                  <th className="px-3 py-2.5">Mã hàng</th>
+                  <th className="px-3 py-2.5">Mã SP</th>
+                  <th className="px-3 py-2.5">Mã AMIS</th>
                   <th className="px-3 py-2.5">Tên sản phẩm &amp; quy cách</th>
                   <th className="px-3 py-2.5">Hệ số 1 SP</th>
                   <th className="px-3 py-2.5">ĐVT</th>
@@ -332,6 +348,7 @@ export function SourceStockLookupPanel({
                         </span>
                       ) : null}
                     </td>
+                    <td className="px-3 py-2 font-mono font-bold text-zinc-950">{item.maAmis || '—'}</td>
                     <td className="px-3 py-2">
                       <div className="font-semibold text-zinc-900">{item.tenSp || '—'}</div>
                       {item.productionName && <div className="text-[11px] text-zinc-600">{item.productionName}</div>}

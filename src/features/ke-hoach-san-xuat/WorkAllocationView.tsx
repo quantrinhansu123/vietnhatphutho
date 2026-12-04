@@ -37,9 +37,17 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
   const [machineTab, setMachineTab] = useState<'active' | 'paused'>('active');
   const buckets = shifts.length ? shifts : [''];
   const staffName = (value: string) => tokens(value).map(ref => staffMap.get(ref) || ref).join(', ') || 'Chưa có người phụ trách';
-  const machineKey = (value: string) => {
-    const machine = findMachineByRef(machines, value);
-    return machine?.id || value.trim() || 'Chưa gán máy/khu vực';
+  const findMachine = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    return machines.find(item => item.id === trimmed) ?? findMachineByRef(machines, trimmed);
+  };
+  const machineKey = (value: string) => findMachine(value)?.id || value.trim() || 'Chưa gán máy/khu vực';
+  const resolveMachineLabel = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === '-') return '';
+    const machine = findMachine(trimmed);
+    return machine ? (machine.name || machine.code || trimmed) : trimmed;
   };
   const machineNames = new Map(machines.map(machine => [machine.id, `${machine.name} (${machine.code})`]));
   lines.forEach(line => {
@@ -107,54 +115,118 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
   const canAssign = mode === 'workers' && Boolean(onAssignWorker);
   const canEditMachine = mode === 'machines' && Boolean(onEditMachineWork);
   const hasActions = canAssign || canEditMachine;
+  const renderWorkDetailsCell = (line: ProductionPlanLine, shift: string) => (
+    <td className={cell}>
+      <strong>{line.nguon === 'ke_hoach_cv' ? 'CV: ' : 'Lệnh SX: '}{content(line)}</strong>
+      {line.workTime && <div className="text-xs text-zinc-700">Giờ: {line.workTime}</div>}
+      {!shift && line.shift ? <div className="text-xs text-zinc-500">Ca: {line.shift}</div> : null}
+      {line.note && <div className="mt-1 text-xs text-zinc-500"><ProductionPlanNoteCell note={line.note} /></div>}
+    </td>
+  );
+
   const renderAllocationTable = (rows: typeof allocationRows, emptyText: string) => (
     <div className="overflow-auto rounded-xl border border-zinc-200">
-      <table className={`w-full text-sm ${mode === 'workers' ? 'min-w-[420px]' : 'min-w-[700px]'}`}>
+      <table className={`w-full text-sm ${mode === 'workers' ? 'min-w-[680px]' : 'min-w-[700px]'}`}>
         <thead className="bg-zinc-100"><tr>
           <th className={cell}>{mode === 'workers' ? 'Công nhân / nhân sự' : 'Máy / khu vực'}</th>
           <th className={cell}>Ca</th><th className={cell}>Phân công</th>
-          {mode === 'machines' && <th className={cell}>Nhân sự</th>}
-          <th className={cell}>{mode === 'workers' ? 'Làm gì · tại máy nào' : 'Đang làm gì · ai phụ trách'}</th>
+          <th className={cell}>{mode === 'workers' ? 'Máy / khu vực' : 'Công nhân phụ trách'}</th>
+          <th className={cell}>Công việc</th>
           {hasActions && <th className={`${cell} w-px whitespace-nowrap`}>Thao tác</th>}
         </tr></thead>
-        <tbody>{rows.map(({ id, name, shift, assigned }) => (
-          <tr key={`${id}-${shift}`} className={assigned.length ? 'bg-white' : 'bg-amber-50/50'}>
-            <td className={`${cell} font-bold`}>{mode === 'machines' ? <button type="button" onClick={() => setMachineDetail(id)} className="text-sky-700 underline underline-offset-2">{name}</button> : name}</td>
-            <td className={cell}>{shift || 'Tất cả ca'}</td>
-            <td className={cell}><span className={`rounded px-2 py-1 text-xs font-bold ${assigned.length ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{assigned.length ? `${assigned.length} việc` : 'Trống'}</span></td>
-            {mode === 'machines' && <td className={cell}>{(() => {
-              const names = [...new Set(assigned.flatMap(line => tokens(line.staff)).map(ref => staffMap.get(ref) || ref))];
-              return names.length
-                ? <div className="flex flex-col gap-1">{names.map(person => <span key={person} className="font-semibold text-zinc-800">{person}</span>)}</div>
-                : <span className="text-xs text-zinc-400">{assigned.length ? 'Chưa có người' : '—'}</span>;
-            })()}</td>}
-            <td className={cell}>{assigned.length ? assigned.map(line => <div key={line.id} className="mb-2 last:mb-0">
-              <strong>{line.nguon === 'ke_hoach_cv' ? 'CV: ' : 'Lệnh SX: '}{content(line)}</strong>
-              {line.workTime && <div className="text-xs text-zinc-700">Giờ: {line.workTime}</div>}
-              <div className="text-xs text-zinc-600">{mode === 'workers' ? `Máy/khu vực: ${line.position || 'Chưa gán'}` : `Phụ trách: ${staffName(line.staff)}`}{!shift && line.shift ? ` · ${line.shift}` : ''}</div>
-              {line.note && <div className="mt-1 text-xs text-zinc-500"><ProductionPlanNoteCell note={line.note} /></div>}
-            </div>) : 'Chưa được phân công trong ca này'}</td>
-            {canEditMachine && <td className={`${cell} whitespace-nowrap`}>
+        <tbody>{rows.map(({ id, name, shift, assigned }) => {
+          if (mode === 'workers') {
+            const actionCell = canAssign ? (
+              <td rowSpan={Math.max(1, assigned.length)} className={`${cell} whitespace-nowrap`}>
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => setAssigning({ id, name, shift })}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${assigned.length ? 'border border-sky-300 bg-white text-sky-700 hover:bg-sky-50' : 'bg-sky-600 text-white hover:bg-sky-700'}`}>
+                    {assigned.length ? '+ Thêm việc' : 'Phân công'}
+                  </button>
+                  {assigned.length > 0 && <button type="button" onClick={() => setAssigning({ id, name, shift, transfer: true })}
+                    className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600">
+                    Điều chuyển
+                  </button>}
+                </div>
+              </td>
+            ) : null;
+
+            if (assigned.length === 0) {
+              return (
+                <tr key={`${id}-${shift}`} className="bg-amber-50/50">
+                  <td className={`${cell} font-bold`}>{name}</td>
+                  <td className={cell}>{shift || 'Tất cả ca'}</td>
+                  <td className={cell}><span className="rounded px-2 py-1 text-xs font-bold bg-amber-100 text-amber-800">Trống</span></td>
+                  <td className={cell}><span className="text-xs text-zinc-400">—</span></td>
+                  <td className={cell}>Chưa được phân công trong ca này</td>
+                  {actionCell}
+                </tr>
+              );
+            }
+
+            return assigned.map((line, lineIndex) => (
+              <tr key={`${id}-${shift}-${line.id}-${lineIndex}`} className="bg-white">
+                {lineIndex === 0 && (
+                  <>
+                    <td rowSpan={assigned.length} className={`${cell} font-bold`}>{name}</td>
+                    <td rowSpan={assigned.length} className={cell}>{shift || 'Tất cả ca'}</td>
+                    <td rowSpan={assigned.length} className={cell}><span className="rounded px-2 py-1 text-xs font-bold bg-emerald-100 text-emerald-800">{assigned.length} việc</span></td>
+                  </>
+                )}
+                <td className={`${cell} whitespace-nowrap font-semibold text-zinc-800`}>
+                  {resolveMachineLabel(line.position) || <span className="text-xs font-normal text-zinc-400">Chưa gán</span>}
+                </td>
+                {renderWorkDetailsCell(line, shift)}
+                {lineIndex === 0 ? actionCell : null}
+              </tr>
+            ));
+          }
+
+          const machineActionCell = canEditMachine ? (
+            <td rowSpan={Math.max(1, assigned.length)} className={`${cell} whitespace-nowrap`}>
               <button type="button" onClick={() => setEditingMachine({ id, name, shift })}
                 className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100">
                 Sửa
               </button>
-            </td>}
-            {canAssign && <td className={`${cell} whitespace-nowrap`}>
-              <div className="flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => setAssigning({ id, name, shift })}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${assigned.length ? 'border border-sky-300 bg-white text-sky-700 hover:bg-sky-50' : 'bg-sky-600 text-white hover:bg-sky-700'}`}>
-                  {assigned.length ? '+ Thêm việc' : 'Phân công'}
-                </button>
-                {assigned.length > 0 && <button type="button" onClick={() => setAssigning({ id, name, shift, transfer: true })}
-                  className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600">
-                  Điều chuyển
-                </button>}
-              </div>
-            </td>}
-          </tr>
-        ))}
-        {rows.length === 0 && <tr><td colSpan={4 + (mode === 'machines' ? 1 : 0) + (hasActions ? 1 : 0)} className="p-5 text-center text-sm text-zinc-500">{emptyText}</td></tr>}
+            </td>
+          ) : null;
+
+          if (assigned.length === 0) {
+            return (
+              <tr key={`${id}-${shift}`} className="bg-amber-50/50">
+                <td className={`${cell} font-bold`}><button type="button" onClick={() => setMachineDetail(id)} className="text-sky-700 underline underline-offset-2">{name}</button></td>
+                <td className={cell}>{shift || 'Tất cả ca'}</td>
+                <td className={cell}><span className="rounded px-2 py-1 text-xs font-bold bg-amber-100 text-amber-800">Trống</span></td>
+                <td className={cell}><span className="text-xs text-zinc-400">—</span></td>
+                <td className={cell}>Chưa được phân công trong ca này</td>
+                {machineActionCell}
+              </tr>
+            );
+          }
+
+          return assigned.map((line, lineIndex) => {
+            const names = [...new Set(tokens(line.staff).map(ref => staffMap.get(ref) || ref))];
+            return (
+              <tr key={`${id}-${shift}-${line.id}-${lineIndex}`} className="bg-white">
+                {lineIndex === 0 && (
+                  <>
+                    <td rowSpan={assigned.length} className={`${cell} font-bold`}><button type="button" onClick={() => setMachineDetail(id)} className="text-sky-700 underline underline-offset-2">{name}</button></td>
+                    <td rowSpan={assigned.length} className={cell}>{shift || 'Tất cả ca'}</td>
+                    <td rowSpan={assigned.length} className={cell}><span className="rounded px-2 py-1 text-xs font-bold bg-emerald-100 text-emerald-800">{assigned.length} việc</span></td>
+                  </>
+                )}
+                <td className={cell}>
+                  {names.length
+                    ? <div className="flex flex-col gap-1">{names.map(person => <span key={person} className="font-semibold text-zinc-800">{person}</span>)}</div>
+                    : <span className="text-xs text-zinc-400">Chưa có người phụ trách</span>}
+                </td>
+                {renderWorkDetailsCell(line, shift)}
+                {lineIndex === 0 ? machineActionCell : null}
+              </tr>
+            );
+          });
+        })}
+        {rows.length === 0 && <tr><td colSpan={5 + (hasActions ? 1 : 0)} className="p-5 text-center text-sm text-zinc-500">{emptyText}</td></tr>}
         </tbody>
       </table>
     </div>

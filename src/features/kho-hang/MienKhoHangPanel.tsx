@@ -47,8 +47,21 @@ async function fetchRegionCatalog(region: KhoHangRegion, table: string): Promise
  * /kho-hang (tạm thời): chỉ hai tab Miền Bắc / Miền Nam.
  * Danh mục từ san_pham_mb / san_pham_mn; tồn từ phiếu kho, ghép theo định danh ổn định (mienStock.ts).
  */
-export function MienKhoHangPanel() {
-  const [region, setRegion] = useState<KhoHangRegion>('Miền Bắc');
+export function MienKhoHangPanel({
+  region: controlledRegion,
+  onRegionChange,
+  hideRegionTabs = false
+}: {
+  region?: KhoHangRegion;
+  onRegionChange?: (region: KhoHangRegion) => void;
+  hideRegionTabs?: boolean;
+} = {}) {
+  const [internalRegion, setInternalRegion] = useState<KhoHangRegion>('Miền Bắc');
+  const region = controlledRegion ?? internalRegion;
+  const setRegion = (next: KhoHangRegion) => {
+    if (onRegionChange) onRegionChange(next);
+    else setInternalRegion(next);
+  };
   const [period, setPeriod] = useState(currentStockPeriod);
   const [keyword, setKeyword] = useState('');
   const [onlyActive, setOnlyActive] = useState(false);
@@ -110,22 +123,24 @@ export function MienKhoHangPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {KHO_HANG_MIEN_TABS.map(item => (
-          <button
-            key={item.region}
-            type="button"
-            onClick={() => setRegion(item.region)}
-            className={`rounded-lg border px-4 py-2 text-xs font-black uppercase tracking-wide ${
-              region === item.region
-                ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white'
-                : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      {!hideRegionTabs ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {KHO_HANG_MIEN_TABS.map(item => (
+            <button
+              key={item.region}
+              type="button"
+              onClick={() => setRegion(item.region)}
+              className={`rounded-lg border px-4 py-2 text-xs font-black uppercase tracking-wide ${
+                region === item.region
+                  ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white'
+                  : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-end gap-3">

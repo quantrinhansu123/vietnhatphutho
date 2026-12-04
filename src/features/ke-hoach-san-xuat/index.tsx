@@ -1869,6 +1869,45 @@ function ProductionPlanPrintPreviewTableSheet({
   );
 }
 
+function WorkerSubTabBar({
+  value,
+  onChange
+}: {
+  value: 'allocation' | 'schedule';
+  onChange: (next: 'allocation' | 'schedule') => void;
+}) {
+  return (
+    <div role="tablist" aria-label="Chế độ xem nhân sự" className="mb-3 flex flex-wrap items-center gap-2 border-b border-zinc-200 pb-2">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === 'allocation'}
+        onClick={() => onChange('allocation')}
+        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+          value === 'allocation'
+            ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+            : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50'
+        }`}
+      >
+        Phân công theo công nhân
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === 'schedule'}
+        onClick={() => onChange('schedule')}
+        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+          value === 'schedule'
+            ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+            : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50'
+        }`}
+      >
+        Sắp xếp lịch làm việc
+      </button>
+    </div>
+  );
+}
+
 export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
   const { canCreate, canEdit, canDelete } = useTabAccess('production-plan-history');
   const initialQuery = useMemo(() => {
@@ -1891,8 +1930,11 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
   const [plans, setPlans] = useState<ProductionPlanHistorySummary[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [selectedLines, setSelectedLines] = useState<ProductionPlanHistoryLine[]>([]);
-  const [historyViewTab, setHistoryViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'staffWork' | 'materials' | 'notes'>(
+  const [historyViewTab, setHistoryViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'materials' | 'notes'>(
     initialQuery.openSchedule ? 'workers' : 'orders'
+  );
+  const [historyWorkerSubTab, setHistoryWorkerSubTab] = useState<'allocation' | 'schedule'>(
+    initialQuery.openSchedule ? 'schedule' : 'allocation'
   );
   const [scheduleReloadToken, setScheduleReloadToken] = useState(0);
   const [historyMachines, setHistoryMachines] = useState<MachineRow[]>([]);
@@ -2375,7 +2417,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
               <p className="mt-1 text-xs font-semibold text-zinc-600">
                 {selectedPlan.code} · {formatProductionPlanPrintDate(selectedPlan.planDate)} · {selectedLines.filter(line => line.nguon !== 'ke_hoach_cv').length} lệnh SX · {selectedLines.filter(line => line.nguon === 'ke_hoach_cv').length} CV
               </p>
-            ) : historyViewTab === 'workers' ? (
+            ) : historyViewTab === 'workers' && historyWorkerSubTab === 'schedule' ? (
               <p className="mt-1 text-xs font-semibold text-zinc-500">
                 Sắp xếp, chỉnh sửa và in lịch làm việc nhân sự theo ngày, ca và máy.
               </p>
@@ -2388,11 +2430,10 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
               {([
                 ['orders', '1. Lệnh SX'],
                 ['work', '2. Kế hoạch công việc'],
-                ['workers', '3. Sắp xếp lịch làm việc'],
+                ['workers', '3. Công việc theo công nhân'],
                 ['machines', '4. Công việc theo máy'],
-                ['staffWork', '5. Công việc theo công nhân'],
-                ['materials', '6. Nguyên Vật liệu'],
-                ['notes', '7. Ghi chú']
+                ['materials', '5. Nguyên Vật liệu'],
+                ['notes', '6. Ghi chú']
               ] as const).map(([value, label]) => (
                 <button
                   key={value}
@@ -2417,11 +2458,32 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
 
           {historyViewTab === 'workers' ? (
             <div className="p-3">
-              <SapXepLichLamViecPanel
-                embedded
-                initialDate={selectedPlan?.planDate && selectedPlan.planDate !== '-' ? selectedPlan.planDate : (filterDate || undefined)}
-                reloadToken={scheduleReloadToken}
-              />
+              <WorkerSubTabBar value={historyWorkerSubTab} onChange={setHistoryWorkerSubTab} />
+              {historyWorkerSubTab === 'schedule' ? (
+                <SapXepLichLamViecPanel
+                  embedded
+                  initialDate={selectedPlan?.planDate && selectedPlan.planDate !== '-' ? selectedPlan.planDate : (filterDate || undefined)}
+                  reloadToken={scheduleReloadToken}
+                />
+              ) : !selectedPlan ? (
+                <p className="px-4 py-10 text-center text-sm font-semibold text-zinc-500">
+                  Chưa chọn kế hoạch. Chọn một kế hoạch bên trái để xem phân công, hoặc chuyển sang tab Sắp xếp lịch làm việc.
+                </p>
+              ) : isLoadingDetail ? (
+                <p className="px-4 py-10 text-center text-sm font-semibold text-zinc-400">
+                  <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
+                  Đang tải chi tiết...
+                </p>
+              ) : (
+                <WorkAllocationView
+                  key={`${selectedPlanId}-workers`}
+                  mode="workers"
+                  lines={historyAllocationLines}
+                  machines={historyMachines}
+                  staffMap={staffMap}
+                  shifts={historyShifts}
+                />
+              )}
             </div>
           ) : !selectedPlan ? (
             <p className="px-4 py-10 text-center text-sm font-semibold text-zinc-500">Chưa chọn kế hoạch.</p>
@@ -2465,10 +2527,6 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
           ) : historyViewTab === 'machines' ? (
             <div className="p-3">
               <WorkAllocationView key={`${selectedPlanId}-machines`} mode="machines" lines={historyAllocationLines} machines={historyMachines} staffMap={staffMap} shifts={historyShifts} />
-            </div>
-          ) : historyViewTab === 'staffWork' ? (
-            <div className="p-3">
-              <WorkAllocationView key={`${selectedPlanId}-staffWork`} mode="workers" lines={historyAllocationLines} machines={historyMachines} staffMap={staffMap} shifts={historyShifts} />
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -2673,7 +2731,8 @@ export function ProductionPlanModal({
   const [accountingInventoryMaterials, setAccountingInventoryMaterials] = useState<MaterialRow[]>([]);
   const [showQrPrintModal, setShowQrPrintModal] = useState(false);
   const [planDate, setPlanDate] = useState(todayDateInputValue());
-  const [planViewTab, setPlanViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'staffWork' | 'materials' | 'notes'>('orders');
+  const [planViewTab, setPlanViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'materials' | 'notes'>('orders');
+  const [planWorkerSubTab, setPlanWorkerSubTab] = useState<'allocation' | 'schedule'>('allocation');
   const [savedWorkNames, setSavedWorkNames] = useState<string[]>([]);
   const [savedStaffAssignments, setSavedStaffAssignments] = useState<{ date: string; lines: StaffAssignmentLine[] }>({ date: '', lines: [] });
   const [staffAssignmentLoadError, setStaffAssignmentLoadError] = useState('');
@@ -2828,6 +2887,7 @@ export function ProductionPlanModal({
     setShowQrPrintModal(false);
     setPlanDate(initialDate);
     setPlanViewTab(initialWorkTab ? 'work' : 'orders');
+    setPlanWorkerSubTab('allocation');
     setPlanHeaderNote(initialHeaderNote);
     setPlanMaSo(initialMaSo || '');
     maSoEditedRef.current = false;
@@ -3927,11 +3987,17 @@ export function ProductionPlanModal({
             )}
 
             {!printOnly && <div className="mb-4 space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1.5">
                   <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày kế hoạch</span>
                   <VnCalendarPicker value={planDate} onChange={setPlanDate} />
                 </label>
+                <label className="space-y-1.5">
+                  <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày liên lạc</span>
+                  <VnCalendarPicker value={planNgayLienLac} onChange={setPlanNgayLienLac} alignRight />
+                </label>
+              </div>
+              <div className="grid items-end gap-3 sm:grid-cols-2">
                 <label className="space-y-1.5">
                   <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã số</span>
                   <input
@@ -3941,12 +4007,6 @@ export function ProductionPlanModal({
                     placeholder="Nhập mã số"
                     className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
                   />
-                </label>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1.5">
-                  <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày liên lạc</span>
-                  <VnCalendarPicker value={planNgayLienLac} onChange={setPlanNgayLienLac} />
                 </label>
                 <label className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -3982,7 +4042,7 @@ export function ProductionPlanModal({
 
             {!printOnly && <section className="mb-4 rounded-xl border border-zinc-200 bg-white p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Lọc theo ca — áp dụng cho các tab Lệnh SX, Kế hoạch CV, Công việc theo máy, Công việc theo công nhân và NVL</p>
+                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Lọc theo ca — áp dụng cho các tab Lệnh SX, Kế hoạch CV, Công việc theo công nhân, Công việc theo máy và NVL</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -4034,11 +4094,10 @@ export function ProductionPlanModal({
                 {([
                   ['orders', '1. Lệnh SX'],
                   ['work', '2. Kế hoạch công việc'],
-                  ['workers', '3. Sắp xếp lịch làm việc'],
+                  ['workers', '3. Công việc theo công nhân'],
                   ['machines', '4. Công việc theo máy'],
-                  ['staffWork', '5. Công việc theo công nhân'],
-                  ['materials', '6. Nguyên Vật liệu'],
-                  ['notes', '7. Ghi chú']
+                  ['materials', '5. Nguyên Vật liệu'],
+                  ['notes', '6. Ghi chú']
                 ] as const).map(([value, label]) => (
                   <button
                     key={value}
@@ -4080,15 +4139,18 @@ export function ProductionPlanModal({
             {!printOnly && staffAssignmentLoadError && <p role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{staffAssignmentLoadError} Hiện chỉ đối chiếu các dòng trong kế hoạch đang mở.</p>}
 
             {!printOnly && planViewTab === 'workers' && (
-              <SapXepLichLamViecPanel embedded initialDate={planDate} />
+              <div>
+                <WorkerSubTabBar value={planWorkerSubTab} onChange={setPlanWorkerSubTab} />
+                {planWorkerSubTab === 'allocation' ? (
+                  <WorkAllocationView key="workers" mode="workers" lines={displayLines.filter(line => selectedLineIds.has(line.id))} machines={machines} staffMap={staffMap || new Map()} shifts={selectedRelatedShifts.length ? selectedRelatedShifts : [...new Set([...STANDARD_SHIFTS, ...planShiftOptions])]} onAssignWorker={assignWorkerToPlan} />
+                ) : (
+                  <SapXepLichLamViecPanel embedded initialDate={planDate} />
+                )}
+              </div>
             )}
 
             {!printOnly && planViewTab === 'machines' && (
               <WorkAllocationView key="machines" mode="machines" lines={displayLines.filter(line => selectedLineIds.has(line.id))} machines={machines} staffMap={staffMap || new Map()} shifts={selectedRelatedShifts.length ? selectedRelatedShifts : [...new Set([...STANDARD_SHIFTS, ...planShiftOptions])]} onEditMachineWork={editMachineWork} />
-            )}
-
-            {!printOnly && planViewTab === 'staffWork' && (
-              <WorkAllocationView key="staffWork" mode="workers" lines={displayLines.filter(line => selectedLineIds.has(line.id))} machines={machines} staffMap={staffMap || new Map()} shifts={selectedRelatedShifts.length ? selectedRelatedShifts : [...new Set([...STANDARD_SHIFTS, ...planShiftOptions])]} onAssignWorker={assignWorkerToPlan} />
             )}
 
             {!printOnly && planViewTab === 'materials' && (

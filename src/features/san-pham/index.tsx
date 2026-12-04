@@ -40,7 +40,8 @@ import {
   downloadProductConversionExcelTemplate,
   parseProductConversionExcel
 } from '../../utils/productConversionExcel';
-import { type ProductConversionFactors } from '../../utils/productUnitConversion';
+import { convertProductQuantity, normalizeProductUnit, type ProductConversionFactors } from '../../utils/productUnitConversion';
+import { buildMienCatalogIndex, matchMienMovement, type MienCatalogProduct, type MienMovement } from '../kho-hang/mienStock';
 import { calculateProductConversionFormulas } from '../../utils/productConversionCalculation';
 import { productApiHeaders } from '../../utils/productActorHeaders';
 import {
@@ -5037,6 +5038,55 @@ function ProductsPanelContent({
     return map;
   }, [productConversions]);
 
+  const [areaMovements, setAreaMovements] = useState<Map<string, { inbound: number; outbound: number; incomplete: boolean }> | null>(null);
+  useEffect(() => {
+    if (!regionScope) return;
+    let cancelled = false;
+    setAreaMovements(null);
+    const load = async () => {
+      try {
+        const urls = ['Miền Bắc', 'Miền Nam'].map(region => `/api/san-pham?format=table&mien=${encodeURIComponent(region)}`);
+        const responses = await Promise.all([...urls.map(url => fetch(url)), fetch('/api/kho-hang/phieu-san-pham')]);
+        const data = await Promise.all(responses.map(res => res.json()));
+        if (responses.some(res => !res.ok)) throw new Error('Không tải được phiếu kho.');
+        const index = buildMienCatalogIndex({ 'Miền Bắc': data[0].products as MienCatalogProduct[], 'Miền Nam': data[1].products as MienCatalogProduct[] });
+        const totals = new Map<string, { inbound: number; outbound: number; incomplete: boolean }>();
+        for (const row of (data[2].movements || []) as MienMovement[]) {
+          const matched = matchMienMovement(index, row);
+          if (matched.kind !== 'ok') continue;
+          const id = matched.entry.product.id;
+          const item = totals.get(id) || { inbound: 0, outbound: 0, incomplete: false };
+          const area = Number(row.so_m2);
+          if (!(area > 0) && Number(row.so_luong) !== 0) item.incomplete = true;
+          else if (row.loai_phieu === 'xuat') item.outbound += area || 0;
+          else item.inbound += area || 0;
+          totals.set(id, item);
+        }
+        if (!cancelled) setAreaMovements(totals);
+      } catch {
+        if (!cancelled) { setAreaMovements(null); showAppToast('Không thể tải số liệu m² từ phiếu kho.', 'error'); }
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [regionScope, products]);
+
+  const areaStockCells = (row: ProductRow, conversion?: ProductConversionFactors) => {
+    const raw = row.openingStock === '-' || !String(row.openingStock).trim() ? null : Number(row.openingStock);
+    let opening: number | null = raw !== null && Number.isFinite(raw) ? raw : null;
+    if (opening !== null && opening !== 0 && normalizeProductUnit(row.unit) !== 'm2') {
+      opening = conversion ? (normalizeProductUnit(row.unit) === 'Tấm' && conversion.dienTichM2
+        ? opening * conversion.dienTichM2
+        : convertProductQuantity(opening, row.unit, 'm2', conversion)
+          ?? (normalizeProductUnit(row.unit) === 'Cuộn' && conversion.dienTichM2 ? opening * conversion.dienTichM2 : null)) : null;
+    }
+    const movement = areaMovements?.get(row.id);
+    const format = (n: number | null) => n === null ? '—' : n.toLocaleString('vi-VN', { maximumFractionDigits: 4 });
+    if (!areaMovements || movement?.incomplete) return [format(opening), '—', '—', '—'];
+    const inbound = movement?.inbound || 0, outbound = movement?.outbound || 0;
+    return [format(opening), format(outbound), format(inbound), format(opening === null ? null : opening + inbound - outbound)];
+  };
+
   const { paginatedItems: paginatedProducts, totalPages: productTotalPages } = usePagination(
     filteredProducts,
     productPage,
@@ -5642,10 +5692,10 @@ function ProductsPanelContent({
                 </TableHeadCell>
                 <TableHeadCell className="min-w-[180px]">Mã AMIS</TableHeadCell>
                 <TableHeadCell className="min-w-[260px]">Tên sản phẩm</TableHeadCell>
-                <TableHeadCell align="center">Tồn đầu</TableHeadCell>
-                <TableHeadCell align="center">Xuất</TableHeadCell>
-                <TableHeadCell align="center">Nhập</TableHeadCell>
-                <TableHeadCell align="center">Tồn cuối</TableHeadCell>
+                <TableHeadCell align="center">Tồn đầu{regionScope ? ' (m²)' : ''}</TableHeadCell>
+                <TableHeadCell align="center">Xuất{regionScope ? ' (m²)' : ''}</TableHeadCell>
+                <TableHeadCell align="center">Nhập{regionScope ? ' (m²)' : ''}</TableHeadCell>
+                <TableHeadCell align="center">Tồn cuối{regionScope ? ' (m²)' : ''}</TableHeadCell>
                 <TableHeadCell className="min-w-[260px]">Tên sản xuất</TableHeadCell>
                 <TableHeadCell className="min-w-[140px] whitespace-nowrap">ĐM</TableHeadCell>
                 <TableHeadCell align="center" className="min-w-[140px] whitespace-nowrap">Nhóm</TableHeadCell>
@@ -5667,6 +5717,7 @@ function ProductsPanelContent({
                 {paginatedProducts.map(product => {
                   const row = product as ProductRow;
                   const conversion = conversionByProductId.get(row.id);
+                  const stockCells = regionScope ? areaStockCells(row, conversion) : [row.openingStock, row.outbound, row.inbound, row.stock];
                   const rowSpan = 1;
                   /** Cột Tên sản xuất: ten_san_xuat canonical, fallback ten_san_xuat legacy / compose. */
                   const displayProductionName =
@@ -5721,10 +5772,7 @@ function ProductsPanelContent({
                             </div>
                           ) : null}
                         </td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.openingStock}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.outbound}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.inbound}</td>
-                        <td className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{row.stock}</td>
+                        {stockCells.map((value, index) => <td key={index} className="px-3 py-3.5 text-center font-mono font-bold text-zinc-700">{value}</td>)}
                         <td rowSpan={rowSpan} className="px-4 py-3.5 align-middle font-bold text-zinc-700">
                           {displayProductionName}
                         </td>

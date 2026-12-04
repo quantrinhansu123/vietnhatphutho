@@ -19,9 +19,12 @@ Cột: `ma_sp`, `ten_sp`, `don_vi`, `trong_luong_kg_mot_sp`, `so_m2_mot_sp`, `so
 
 SL và tổng kg / m² / mét dài của dòng phiếu nằm ở `phieu_xuat_nhap_kho`. `nhap_kho` không lưu `so_luong`, `trong_luong_kg`, `so_m2`, `so_m_dai`.
 
-## `/kho-hang` tạm thời: chỉ 2 tab Miền Bắc / Miền Nam
+## `/kho-hang`: giao diện thống nhất (Miền + Kho NVL + Kho TP & kho khác)
 
-`KHO_HANG_TAM_THOI_CHI_HAI_MIEN = true` (`src/features/kho-hang/index.tsx`) → `/kho-hang` chỉ render `MienKhoHangPanel`. Đặt `false` để trả lại màn chọn kho đầy đủ (`FullInventoryCatalogPanel`); không xóa kho/dữ liệu nào, `nhap_kho` + `/api/nhap-kho` giữ nguyên.
+`KHO_HANG_TAM_THOI_CHI_HAI_MIEN = false` (`src/features/kho-hang/index.tsx`). `/kho-hang` hiển thị 3 nhóm tab chuyển đổi trực tiếp:
+- **Theo miền (`MienKhoHangPanel`):** `Miền Bắc` (`san_pham_mb`) / `Miền Nam` (`san_pham_mn`).
+- **Kho NVL (`MaterialsInventoryPanel`):** `Kho NVL` (toàn bộ 4 kho lõi), `Kho NVL chính`, `Kho NVL phụ`, `Kho PC`.
+- **Kho TP & kho khác (`ThanhPhamStockPanel` + `TpOpeningStockImportModal`):** toàn bộ kho còn lại từ `quan_ly_kho` (`Kho Đặc`, `Kho Rỗng`, `Kho Sóng`, `Kho Nẹp`, `Kho thành phẩm`, `Kho hàng hóa`, `Kho tái chế`, `Kho hàng Tồn`, `Kho hàng hỏng`, `Kho công cụ dụng cụ`, ...). Logic phân loại & thứ tự nằm tại `src/features/kho-hang/warehouseTabs.ts`.
 
 - **Danh mục:** `GET /api/san-pham?format=table&mien=Miền Bắc|Miền Nam` → đúng một bảng `san_pham_mb` / `san_pham_mn` (`sourceTables` trong response; UI từ chối nếu khác). Không fallback `san_pham`.
 - **Phiếu:** `GET /api/kho-hang/phieu-san-pham?to=YYYY-MM-DD` (`server.ts`, ngay trước `/api/nhap-kho`) — chỉ đọc `phieu_nhap_kho` / `phieu_xuat_kho` (+ bảng cũ), phân trang 1000, lọc `loai_kho` thành phẩm. Không đọc `nhap_kho`/`san_pham`.
@@ -42,8 +45,9 @@ SL và tổng kg / m² / mét dài của dòng phiếu nằm ở `phieu_xuat_nha
 
 | File | Nội dung |
 |------|----------|
-| `src/features/kho-hang/ThanhPhamStockPanel.tsx` | Gọi `/api/nhap-kho?from=&to=` |
-| `src/features/kho-hang/index.tsx` | Cờ tạm thời 2 tab miền; màn TP đầy đủ ở `FullInventoryCatalogPanel` |
+| `src/features/kho-hang/ThanhPhamStockPanel.tsx` | Gọi `/api/nhap-kho?from=&to=` (Kho Đặc, Rỗng, Sóng, Nẹp, Thành phẩm, ...) |
+| `src/features/kho-hang/index.tsx` | Giao diện `/kho-hang` thống nhất: tab Theo miền + Kho NVL + Kho TP & kho khác |
+| `src/features/kho-hang/warehouseTabs.ts` | Pure helper phân loại kho (`isNvlWarehouseName`, `warehouseCatalogKind`), sắp xếp & quản lý nhóm tab `/kho-hang` |
 | `src/features/kho-hang/MienKhoHangPanel.tsx` | Tab Miền Bắc / Miền Nam (danh mục `san_pham_mb`/`mn` + tồn từ phiếu) |
 | `src/features/kho-hang/mienStock.ts` | `computeMienStock`, `matchMienMovement` (ghép tồn theo định danh ổn định) |
 | `src/features/phieu-xuat-nhap-kho/thanhPham.ts` | `aggregateNhapKhoProducts`, `mergeNhapKhoCatalogWithPeriodBalances` |

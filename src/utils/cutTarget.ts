@@ -43,7 +43,9 @@ export function retailCutDestinationLead(line: {
   const width = meters(line.kho);
   if (length) parts.push(`Dài ${length}m`);
   if (width) parts.push(`Khổ ${width}m`);
-  const dm = text(line.doLiDm);
+  // Cùng quy tắc tên sản xuất: `(đm 4.7 li)` / `đm 4.7` / `4,7` → chỉ hiện số (kg thì kèm "kg").
+  const dmMatch = text(line.doLiDm).match(/(\d+(?:[.,]\d+)?)\s*(kg)?/iu);
+  const dm = dmMatch ? `${dmMatch[1].replace(',', '.')}${dmMatch[2] ? ' kg' : ''}` : '';
   const li = text(line.doLi);
   if (dm) parts.push(`Độ li ĐM ${dm}`);
   else if (li) parts.push(`Độ li ${li}`);

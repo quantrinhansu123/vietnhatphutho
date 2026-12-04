@@ -154,6 +154,16 @@ describe('don-hang miền nam — cột Màng và trích xuất màng', () => {
     assert.equal(normalized[0].totalWeight, '5.7');
   });
 
+  it('lấy độ li từ mã AMIS khi danh mục bỏ trống, không nhầm ZEM', async () => {
+    const { normalizeOrderProducts } = await import('../../src/features/_shared/orderHelpers');
+    const products = normalizeOrderProducts([
+      { id: 'a', ma_amis: 'STS02-11S-XANH-0.555li-NP2', ten_sp: 'Nhựa sóng', ten_san_xuat: 'NHỰA SÓNG XDT-11 SÓNG (đm 4.8 kg/6m)-2m-Giá rẻ', don_vi: 'Tấm', nhom_vthh: 'TP; PX Sóng' },
+      { id: 'b', ma_amis: 'STS02-0.8li', ten_sp: 'Nhựa sóng', ten_san_xuat: 'NHỰA SÓNG 8ZEM', don_vi: 'Tấm', nhom_vthh: 'TP; PX Sóng' }
+    ]);
+    assert.equal(products.find(p => p.id === 'a')?.doLi, '0.555li');
+    assert.equal(products.find(p => p.id === 'b')?.doLi, '');
+  });
+
   it('buildMaAmisMoi sinh mã đúng với màng', async () => {
     const { buildMaAmisMoi } = await import('../../src/utils/productProductionName');
     const code = buildMaAmisMoi({

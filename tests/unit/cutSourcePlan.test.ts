@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CutTarget } from '../../src/utils/cutTarget';
 import { cutStockKey, type CutStockRow } from '../../src/features/lenh-cat-le/stockSuggestions';
-import { planCutSources, reserveByKey, type CutSourceCandidate } from '../../src/features/lenh-cat-le/sourcePlan';
+import { cutTargetMismatch, planCutSources, reserveByKey, type CutSourceCandidate } from '../../src/features/lenh-cat-le/sourcePlan';
 
 const target: CutTarget = {
   originCode: 'GOC-01', productId: '', productionName: '', width: '1.22', length: '10',
@@ -25,6 +25,27 @@ const cand = (r: CutStockRow, region?: string): CutSourceCandidate => ({ key: cu
 const totalSheets = (plan: ReturnType<typeof planCutSources>) => plan.allocations.reduce((s, a) => s + a.sheets, 0);
 
 describe('gợi ý tấm nguồn tự động', () => {
+  it('nhận mã gốc từ mã đích có quy cách khổ, không ghép mã tiền tố khác', () => {
+    const plan = planCutSources({ ...target, originCode: 'GOC-01*1.22m-10m' }, [cand(row(10, 5))]);
+    assert.equal(plan.allocations.length, 1);
+    const wrong = planCutSources({ ...target, originCode: 'GOC-010*1.22m-10m' }, [cand(row(10, 5))]);
+    assert.equal(wrong.allocations.length, 0);
+  });
+
+  it('chỉ chọn nguồn cùng màng và định mức li của SP đích', () => {
+    const desired = { ...target, mang: 'ECO', doLiDm: '4.7' };
+    const valid = cand(row(10, 5, { mang: 'ECO', do_li_dm: '(đm 4.7 li)' }));
+    const otherFilm = cand(row(12, 5, { mang: 'STD', do_li_dm: '(đm 4.7 li)' }));
+    const otherGrade = cand(row(15, 5, { mang: 'ECO', do_li_dm: '(đm 4.8 li)' }));
+    const result = planCutSources(desired, [valid, otherFilm, otherGrade]);
+    assert.equal(result.allocations.length, 1);
+    assert.equal(result.allocations[0].row.mang, 'ECO');
+    assert.equal(result.skipped['khác định mức li'], 1);
+    assert.equal(cutTargetMismatch(desired, valid), null);
+    assert.equal(cutTargetMismatch(desired, otherFilm), 'khác màng');
+    assert.equal(cutTargetMismatch(desired, otherGrade), 'khác định mức li');
+    assert.equal(cutTargetMismatch(desired, cand(row(10, 5, { ma_sp_cu: 'MÃ-KHÁC', mang: 'ECO', do_li_dm: '4.7' }))), 'khác mã gốc');
+  });
   it('đủ tồn tấm nguyên đúng quy cách: xuất đúng số tấm, không thừa', () => {
     const plan = planCutSources(target, [cand(row(10, 5)), cand(row(20, 5))]);
     assert.equal(plan.status, 'exact');
@@ -140,6 +161,12 @@ describe('gợi ý tấm nguồn tự động', () => {
     assert.equal(noWeight.skipped['thiếu thông số nguồn'], 1);
     const noKho = planCutSources(target, [cand(row(10, 5, { ten_kho: '' }))]);
     assert.equal(noKho.skipped['thiếu kho'], 1);
+  });
+
+  it('cho phép gợi ý nháp từ tồn chưa phân kho khi được yêu cầu và cảnh báo', () => {
+    const plan = planCutSources(target, [cand(row(10, 5, { ten_kho: '' }))], { allowUnassigned: true });
+    assert.equal(plan.allocations.length, 1);
+    assert.ok(plan.warnings.some(message => message.includes('chưa phân kho')));
   });
 
   it('tấm nhỏ hơn đích không cắt được bị loại', () => {

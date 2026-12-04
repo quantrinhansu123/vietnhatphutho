@@ -505,7 +505,7 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
     appTab: 'inventory-catalog | warehouse-slip',
     appLines: 'src/features/kho-hang/ThanhPhamStockPanel.tsx, src/features/kho-hang/index.tsx, src/features/kho-hang/MienKhoHangPanel.tsx',
     components: [],
-    utils: ['src/features/phieu-xuat-nhap-kho/thanhPham.ts', 'src/features/kho-hang/mienStock.ts']
+    utils: ['src/features/phieu-xuat-nhap-kho/thanhPham.ts', 'src/features/kho-hang/mienStock.ts', 'src/features/kho-hang/warehouseTabs.ts']
   },
   xuat_kho: {
     table: 'xuat_kho',

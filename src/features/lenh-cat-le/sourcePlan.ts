@@ -69,9 +69,41 @@ export interface CutSourcePlanOptions {
   regions?: string[];
   /** Mã gốc chấp nhận thêm ngoài `target.originCode` (vd mã AMIS của đơn). */
   originCodes?: string[];
+  /** Cho phép dự kiến từ tồn danh mục chưa phân kho; chỉ dùng khi lập nháp. */
+  allowUnassigned?: boolean;
 }
 
 const norm = (value: unknown) => String(value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi');
+const nominalThickness = (value: unknown): number | null => {
+  const match = String(value ?? '').match(/\d+(?:[.,]\d+)?/);
+  return match ? Number(match[0].replace(',', '.')) : null;
+};
+/** Mã đích biến thể có thể thêm khổ sau dấu *, ví dụ GOC*1.01m-1m. */
+export function matchesCutOrigin(origin: string, targetOrigins: Iterable<string>): boolean {
+  const candidate = norm(origin);
+  if (!candidate) return false;
+  for (const value of targetOrigins) {
+    const target = norm(value);
+    if (candidate === target) return true;
+    if (target.startsWith(`${candidate}*`) && /^\*\d+(?:[.,]\d+)?\s*m(?:\b|[- ])/u.test(target.slice(candidate.length))) return true;
+  }
+  return false;
+}
+/** Cùng điều kiện nhận diện nguồn cho bảng tra cứu và phương án cắt. */
+export function cutTargetMismatch(target: CutTarget, cand: CutSourceCandidate, options: CutSourcePlanOptions = {}): string | null {
+  const row = cand.row;
+  const origins = [target.originCode, ...(options.originCodes || [])].map(norm).filter(Boolean);
+  const origin = String(row.ma_sp_cu || row.ma_amis_cu || row.ma_sp || '').trim();
+  if (!matchesCutOrigin(origin, origins)) return 'khác mã gốc';
+  if (target.unit && norm(row.don_vi) !== norm(target.unit)) return 'khác đơn vị';
+  if (target.mang && norm(row.mang) !== norm(target.mang)) return 'khác màng';
+  if (target.hangPhe && norm(row.hang_phe) !== norm(target.hangPhe)) return 'khác hàng phế';
+  const dm = nominalThickness(target.doLiDm);
+  if (dm !== null && nominalThickness(row.do_li_dm) !== dm) return 'khác định mức li';
+  const regions = (options.regions || []).map(norm).filter(Boolean);
+  if (regions.length && cand.region && !regions.includes(norm(cand.region))) return 'khác miền';
+  return null;
+}
 const round3 = (value: number) => Math.round((value + Math.sign(value) * 1e-12) * 1000) / 1000;
 const EPS = 1e-9;
 const SOURCE_PENALTY = 1e-6;
@@ -111,8 +143,6 @@ export function planCutSources(
   ].filter(Boolean);
   if (lacking.length) return empty('missing_input', needed, `Thiếu thông số đích: ${lacking.join(', ')}.`);
 
-  const origins = new Set([target.originCode, ...(options.originCodes || [])].map(norm).filter(Boolean));
-  const regions = new Set((options.regions || []).map(norm).filter(Boolean));
   const reserved = options.reserved || new Map<string, number>();
   const seen = new Set<string>();
   const targetArea = width! * length!;
@@ -122,13 +152,9 @@ export function planCutSources(
     const row = cand.row;
     if (seen.has(cand.key)) { skip('trùng dòng tồn'); continue; }
     seen.add(cand.key);
-    const origin = String(row.ma_sp_cu || row.ma_amis_cu || row.ma_sp || '').trim();
-    if (!origins.has(norm(origin))) { skip('khác mã gốc'); continue; }
-    if (target.unit && norm(row.don_vi) !== norm(target.unit)) { skip('khác đơn vị'); continue; }
-    if (target.mang && norm(row.mang) !== norm(target.mang)) { skip('khác màng'); continue; }
-    if (target.hangPhe && norm(row.hang_phe) !== norm(target.hangPhe)) { skip('khác hàng phế'); continue; }
-    if (regions.size && cand.region && !regions.has(norm(cand.region))) { skip('khác miền'); continue; }
-    if (!String(row.ten_kho || '').trim()) { skip('thiếu kho'); continue; }
+    const mismatch = cutTargetMismatch(target, cand, options);
+    if (mismatch) { skip(mismatch); continue; }
+    if (!String(row.ten_kho || '').trim() && !options.allowUnassigned) { skip('thiếu kho'); continue; }
     const stock = Number(row.ton_cuoi?.sl);
     const available = Number.isFinite(stock) ? Math.floor(stock - (reserved.get(cand.key) || 0) + EPS) : 0;
     if (!(available > 0)) { skip('hết tồn'); continue; }
@@ -199,6 +225,9 @@ export function planCutSources(
 
   const missing = Math.max(0, needed - covered);
   const usesLarger = allocations.some(a => a.larger);
+  if (allocations.some(a => !String(a.row.ten_kho || '').trim())) {
+    warnings.push('Có nguồn từ tồn danh mục chưa phân kho; cần xác định kho và kiểm tra tồn trước khi ghi kho.');
+  }
   const exactStock = viable.filter(v => v.exactFit && !v.larger).reduce((s, v) => s + v.max * v.pieces, 0);
   if (usesLarger && exactStock < needed) {
     warnings.push(exactStock > 0

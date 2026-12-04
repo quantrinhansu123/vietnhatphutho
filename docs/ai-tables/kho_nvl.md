@@ -5,6 +5,7 @@
 | **Bảng** | `kho_nvl` |
 | **Tab** | `materials` → `/kho-nvl` (danh mục); tồn theo kho/ngày qua `inventory-catalog` → `/kho-hang` |
 | **SQL** | `supabase-kho-nvl.sql`, `supabase-kho-nvl-ten-kho.sql` (`ten_kho`), `supabase-kho-nvl-loai-kho.sql` (`loai_kho` = mã kho, backfill từ `quan_ly_kho`), `supabase-kho-nvl-unique-ma-ten-sx-kho.sql` (unique bộ 4 `ma_npl, ten_npl, ten_nvl_sx, ten_kho`) |
+| **Mã tổng** | `supabase-kho-nvl-ma-nhom.sql` — cột `ma_nhom` (mã tổng/nhóm, vd `SX06-D`); `ma_npl` là **mã con** (vd `BXA3 - Đ06`). UI `/kho-nvl`: cột "Mã tổng" + "Mã con". Đã nạp lại 261 dòng từ `N-X-T vật tư theo đợt sản xuất T12-CN2.xls` (sheet `NXT VAT TU`, chỉ ghi `ton_dau_ky`), giữ `id` cũ khi trùng tên |
 | **Fix precision** | `supabase-kho-nvl-precision.sql` (giữ số lẻ, không bị làm tròn) |
 | **Ảnh thực tế** | `supabase-kho-nvl-anh-thuc-te.sql` — link Cloudinary số cân / số bao thực tế |
 | **QR đã cấp** | `supabase-ma-qr-nvl.sql` — cấp một mã QR cho mỗi đơn vị nhập kho, lưu lịch sử in và trạng thái |

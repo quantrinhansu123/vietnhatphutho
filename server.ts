@@ -5394,6 +5394,10 @@ function parseMaterialBody(body: unknown): { error: string } | MaterialWritePayl
     ma_npl: code,
     ten_npl: null,
     ten_nvl_sx: productionName,
+    // Mã tổng (nhóm, vd SX06-D). Chỉ ghi khi payload có gửi để Excel cũ không xóa mất mã tổng.
+    ...('maNhom' in source || 'ma_nhom' in source
+      ? { ma_nhom: parseMaterialText(source.maNhom ?? source.ma_nhom) || null }
+      : {}),
     don_vi: parseMaterialText(source.unit) || null,
     tong_trong_luong: parseOptionalMaterialDecimalText(source.totalWeight),
     trong_luong_nhua: parseOptionalMaterialDecimalText(source.plasticWeight),
