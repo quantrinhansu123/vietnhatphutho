@@ -2818,9 +2818,6 @@ export function ProductionPlanModal({
   const [isLoadingStaffAssignments, setIsLoadingStaffAssignments] = useState(false);
   const [planHeaderNote, setPlanHeaderNote] = useState('');
   const [planMaSo, setPlanMaSo] = useState('');
-  const maSoEditedRef = useRef(false);
-  const [planNgayLienLac, setPlanNgayLienLac] = useState('');
-  const [planDacTa, setPlanDacTa] = useState('');
   const [soTronHints, setSoTronHints] = useState<SoTronProductQtyHint[]>([]);
   const [ptdmOptions, setPtdmOptions] = useState<Array<{ id: string; ten_phieu: string; ma_lenh_sx: string }>>([]);
   const [ptdmDetailAttachments, setPtdmDetailAttachments] = useState<PlanPtdmRef[]>([]);
@@ -2973,9 +2970,6 @@ export function ProductionPlanModal({
     setPlanWorkerSubTab('allocation');
     setPlanHeaderNote(initialHeaderNote);
     setPlanMaSo(initialMaSo || '');
-    maSoEditedRef.current = false;
-    setPlanNgayLienLac(initialNgayLienLac || '');
-    setPlanDacTa(initialDacTa || '');
     setPendingPlanMatrixPrint(false);
     setIsLoadingRelatedPrint(false);
     setIsLoadingAllPrint(false);
@@ -3002,7 +2996,7 @@ export function ProductionPlanModal({
       .then(res => (res.ok ? res.json() : null))
       .then(data => setRelatedShiftOptions(data ? getProductionShiftOptions(normalizeShiftSettings(data)) : []))
       .catch(() => setRelatedShiftOptions([]));
-  }, [open, productionOrders, machines, editPlanId, initialLines, initialPlanDate, initialNote, initialMaSo, initialNgayLienLac, initialDacTa, printOnly]);
+  }, [open, productionOrders, machines, editPlanId, initialLines, initialPlanDate, initialNote, initialMaSo, printOnly]);
 
   useEffect(() => {
     if (!open || printOnly || !parseDateStr(planDate)) return;
@@ -3038,10 +3032,10 @@ export function ProductionPlanModal({
       .then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Không thể lấy mã số tiếp theo.');
-        if (!cancelled && !maSoEditedRef.current) setPlanMaSo(String(data.ma_so || '1'));
+        if (!cancelled) setPlanMaSo(String(data.ma_so || '1'));
       })
       .catch(error => {
-        if (!cancelled) setFormError(error.message || 'Không thể lấy mã số tiếp theo. Bạn có thể nhập mã số thủ công.');
+        if (!cancelled) setFormError(error.message || 'Không thể lấy mã số tiếp theo.');
       });
     return () => { cancelled = true; };
   }, [open, editPlanId, printOnly, initialMaSo, productionOrders, machines]);
@@ -3305,8 +3299,8 @@ export function ProductionPlanModal({
       setFormError('Mỗi công việc phải chọn đúng một ca làm việc.');
       return;
     }
-    if (!parseDateStr(planDate) || (planNgayLienLac && !parseDateStr(planNgayLienLac))) {
-      setFormError('Ngày kế hoạch / ngày liên lạc không hợp lệ.');
+    if (!parseDateStr(planDate)) {
+      setFormError('Ngày kế hoạch không hợp lệ.');
       return;
     }
 
@@ -3322,8 +3316,8 @@ export function ProductionPlanModal({
           ngay_ke_hoach: planDate,
           ghi_chu: planHeaderNote.trim(),
           ma_so: planMaSo.trim(),
-          ngay_lien_lac: planNgayLienLac,
-          dac_ta: planDacTa.trim(),
+          ngay_lien_lac: initialNgayLienLac ?? '',
+          dac_ta: initialDacTa ?? '',
           items: buildProductionPlanSaveItems(selectedLines)
         })
       });
@@ -4074,26 +4068,10 @@ export function ProductionPlanModal({
             )}
 
             {!printOnly && <div className="mb-4 space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid items-end gap-3 sm:grid-cols-2">
                 <label className="space-y-1.5">
                   <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày kế hoạch</span>
                   <VnCalendarPicker value={planDate} onChange={setPlanDate} />
-                </label>
-                <label className="space-y-1.5">
-                  <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày liên lạc</span>
-                  <VnCalendarPicker value={planNgayLienLac} onChange={setPlanNgayLienLac} alignRight />
-                </label>
-              </div>
-              <div className="grid items-end gap-3 sm:grid-cols-2">
-                <label className="space-y-1.5">
-                  <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã số</span>
-                  <input
-                    type="text"
-                    value={planMaSo}
-                    onChange={event => { maSoEditedRef.current = true; setPlanMaSo(event.target.value); }}
-                    placeholder="Nhập mã số"
-                    className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-                  />
                 </label>
                 <label className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -4115,16 +4093,6 @@ export function ProductionPlanModal({
                   />
                 </label>
               </div>
-              <label className="space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Đặc tả</span>
-                <textarea
-                  value={planDacTa}
-                  onChange={event => setPlanDacTa(event.target.value)}
-                  placeholder="Nhập đặc tả"
-                  rows={2}
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-                />
-              </label>
             </div>}
 
             {!printOnly && <section className="mb-4 rounded-xl border border-zinc-200 bg-white p-3">

@@ -5,7 +5,7 @@
 | **SQL** | `supabase-ke-hoach-sx.sql`, `supabase-ke-hoach-san-xuat.sql`, `supabase-ke-hoach-san-xuat-dong-ptdm-sl.sql`, `supabase-ke-hoach-san-xuat-cong-viec.sql`, `supabase-ke-hoach-san-xuat-chi-tiet-cong-viec.sql` |
 
 **API:** `server.ts` — `GET/PUT/DELETE /api/ke-hoach-sx`
-**Mã số:** `GET /api/ke-hoach-sx/next-ma-so` gợi ý số nguyên lớn nhất trong `ma_so` + 1 (khởi đầu 1, giữ số 0 đầu); tạo mới tự điền nhưng cho sửa tay, sửa kế hoạch giữ nguyên mã. Mã có chữ không tham gia tính; đây là gợi ý, không khóa số khi nhiều người tạo đồng thời.
+**Thông tin đầu form:** Form Kế hoạch sản xuất hiển thị Ngày kế hoạch và Ghi chú kế hoạch. Khi tạo mới, `GET /api/ke-hoach-sx/next-ma-so` gợi ý mã bằng số nguyên lớn nhất trong `ma_so` + 1 (khởi đầu 1, giữ số 0 đầu, bỏ qua mã có chữ). Khi sửa, form gửi lại mã số, ngày liên lạc và đặc tả đã lưu để bảo toàn dữ liệu.
 **UI:** `src/features/ke-hoach-san-xuat/index.tsx` — kế hoạch, SL ngày, PTĐM, in QR, lịch sử  
 **Helpers:** `src/features/ke-hoach-san-xuat/ptdmPlanHelpers.ts`  
 **Components:** `ProductionPlanNvlPrintSheet.tsx`, `ProductionPlanMatrixPrintSheet.tsx`, `ProductionPlanNotesTab.tsx`, `StaffAssignmentPrintSheet.tsx`, `ControlBoardShiftSummaryTable.tsx`  
