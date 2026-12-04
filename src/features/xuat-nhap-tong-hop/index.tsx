@@ -152,7 +152,7 @@ function bindMaterialInWarehouse<T extends {
   const id = line.materialId.trim();
   if (id && pool.some(item => String(item.id || '').trim() === id)) return line;
   const code = line.maHang.trim();
-  if (!code || !pool.length) return id ? { ...line, materialId: '' } : line;
+  if (!code || !pool.length) return line;
   const name = line.tenHang.trim();
   const sx = line.tenSanXuat.trim();
   const matches = pool.filter(item => {
@@ -161,10 +161,10 @@ function bindMaterialInWarehouse<T extends {
     if (sx && !sameWarehouseText(String(item.productionName || ''), sx)) return false;
     return true;
   });
-  if (matches.length !== 1) return { ...line, materialId: '' };
+  if (matches.length !== 1) return line;
   const hit = matches[0];
   const nextId = String(hit.id || '').trim();
-  if (!nextId) return { ...line, materialId: '' };
+  if (!nextId) return line;
   return {
     ...line,
     materialId: nextId,
@@ -394,13 +394,6 @@ export function TongHopPanel({
     return {
       ...line,
       khoId,
-      // Một mã danh mục thuộc một kho cụ thể; đổi kho phải chọn lại mã cho đúng kho.
-      materialId: '',
-      maHang: '',
-      tenHang: '',
-      tenSanXuat: '',
-      donVi: '',
-      donGia: '',
       ton: null
     };
   }
@@ -1396,16 +1389,22 @@ export function TongHopPanel({
     }
     setError('');
     const nextLines = merged.map(line => {
-      const matched = materials.find(item => String(item.id || '').trim() === line.materialId.trim());
-      const srcId = String(matched?.tenKho || '').trim();
+      const identityMatches = materials.filter(item =>
+        normNvlIdentityText(item.code) === normNvlIdentityText(line.code) &&
+        (!line.productionName || normNvlIdentityText(item.productionName || '') === normNvlIdentityText(line.productionName))
+      );
+      const uniqueSource = identityMatches.length === 1 ? identityMatches[0] : undefined;
+      const srcId = String(uniqueSource?.tenKho || '').trim();
+      const sourceWarehouse = warehouses.find(item => normalizeWarehouseName(item.label) === normalizeWarehouseName(srcId));
+      const sourceId = sourceWarehouse?.id || '';
       return bindMaterialInWarehouse({
         ...emptyLine(),
         srcLoai: 'kho' as const,
-        srcId,
+        srcId: sourceId,
         sourceLoai: 'kho' as const,
         khoLoai: 'kho' as const,
-        khoId: '',
-        materialId: line.materialId,
+        khoId: sourceId,
+        materialId: uniqueSource?.id ? String(uniqueSource.id) : line.materialId,
         maHang: line.code,
         tenHang: line.name,
         tenSanXuat: line.productionName,
@@ -1415,12 +1414,12 @@ export function TongHopPanel({
         nhomVthh: line.nhomVthh || '',
         auxiliaryGroup: line.auxiliaryGroup || '',
         normPerKg: isWarehouseKgUnit(line.unit) ? 1 : line.normWeightPerUnitKg
-      }, srcId ? materialsForSource(srcId) : materials);
+      }, sourceId ? materialsForSource(sourceId) : []);
     });
     const unbound = nextLines.filter(line => line.maHang.trim() && !line.materialId.trim()).length;
     setInfo(
       unbound
-        ? `Đã điền ${nextLines.length} dòng NVL từ ${selected.length} phiếu trộn định mức. ${unbound} dòng chưa khớp kho — chọn Xuất từ rồi chọn lại NVL.`
+        ? `Đã điền ${nextLines.length} dòng NVL từ ${selected.length} phiếu trộn định mức. ${unbound} dòng chưa khớp kho; mã và tên được giữ để đối chiếu.`
         : `Đã điền ${nextLines.length} dòng NVL từ ${selected.length} phiếu trộn định mức.`
     );
     setLines(current => {
