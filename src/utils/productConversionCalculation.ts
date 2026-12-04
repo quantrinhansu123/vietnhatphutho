@@ -31,6 +31,22 @@ const positive = (value: number | null) => Number.isFinite(value) && (value as n
 export const roundProductConversion = (value: number) =>
   Math.round((value + Number.EPSILON) * 100) / 100;
 
+export function resolveProductConversionArea(
+  input: Pick<ProductConversionCalculationInput, 'sheetWidthM' | 'sheetLengthM' | 'rollWidthM' | 'rollLengthM'>,
+  unit?: string
+): number | null {
+  const sheetWidth = positive(input.sheetWidthM);
+  const sheetLength = positive(input.sheetLengthM);
+  const rollWidth = positive(input.rollWidthM);
+  const rollLength = positive(input.rollLengthM);
+  const sheetArea = sheetWidth && sheetLength ? sheetWidth * sheetLength : null;
+  const rollArea = rollWidth && rollLength ? rollWidth * rollLength : null;
+  const area = unit?.trim().toLocaleLowerCase('vi') === 'cuộn'
+    ? rollArea ?? sheetArea
+    : sheetArea ?? rollArea;
+  return area === null ? null : roundProductConversion(area);
+}
+
 /**
  * Import Bảng quy đổi: giữ nguyên giá trị file (không làm tròn, không cắt số).
  * Parse số đã đổi `,` → `.` ở lớp đọc Excel/CSV; hàm này chỉ passthrough.

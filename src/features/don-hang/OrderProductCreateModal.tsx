@@ -119,6 +119,7 @@ export function OrderProductCreateModal({ source, projection, specs, region, sou
       openingStock: '', inbound: '', outbound: '', stock: '',
       conversions: form.conversions.map(row => variantConversion(row, {
         width: specs.width, length: specs.length,
+        unit: form.unit,
         weightScale: noZem && specs.doLiDm && specs.doLiDm !== form.doLiDm
           ? doLiDmWeightScale(specs.doLiDm, form.doLiDm) : 1,
         kgPerSheet: specs.kgPerSheet
@@ -156,7 +157,8 @@ export function OrderProductCreateModal({ source, projection, specs, region, sou
       ? base.conversions.map(row => variantConversion(row, {
           width: next.doDayM,
           length: next.doDaiM,
-          weightScale
+          weightScale,
+          unit: next.unit
         }))
       : next.conversions;
     const doLiDm = next.doLiDm.trim() && !/\bkg\b/iu.test(next.doLiDm)
@@ -293,7 +295,7 @@ export function OrderProductCreateModal({ source, projection, specs, region, sou
         />
       </div>}
       hideAmisOldCode
-      calculateConversion={(row, key) => { editedConversion.current = true; return key ? editVariantConversion(row, key, row[key]) : row; }}
+      calculateConversion={(row, key, unit) => { editedConversion.current = true; return key ? editVariantConversion(row, key, row[key], unit) : row; }}
       overlayClassName="fixed inset-0 z-[100] flex items-end justify-center bg-zinc-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       isSaving={isSaving || isSelectingSource || Boolean(duplicate)} formError={error}
       isReadOnly={Boolean(pendingId)} saveLabel={pendingId ? 'Đọc lại quy đổi đã lưu' : undefined}

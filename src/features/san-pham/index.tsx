@@ -42,7 +42,7 @@ import {
 } from '../../utils/productConversionExcel';
 import { convertProductQuantity, normalizeProductUnit, type ProductConversionFactors } from '../../utils/productUnitConversion';
 import { buildMienCatalogIndex, matchMienMovement, type MienCatalogProduct, type MienMovement } from '../kho-hang/mienStock';
-import { calculateProductConversionFormulas } from '../../utils/productConversionCalculation';
+import { calculateProductConversionFormulas, resolveProductConversionArea } from '../../utils/productConversionCalculation';
 import { productApiHeaders } from '../../utils/productActorHeaders';
 import {
   FILM_OPTIONS,
@@ -2691,7 +2691,8 @@ export function defaultProductWastePercent(group: string): string {
 }
 export function autoCalculateProductConversion(
   rawForm: ProductConversionForm,
-  changedKey?: keyof ProductConversionForm
+  changedKey?: keyof ProductConversionForm,
+  unit?: string
 ): ProductConversionForm {
   const parseNum = (val: unknown) => {
     if (val === null || val === undefined || val === '') return null;
@@ -2710,18 +2711,23 @@ export function autoCalculateProductConversion(
     kgPerM2: parseNum(updated.trongLuongKgM2)
   });
 
-  // Diện tích vẫn là ô nhập. Chỉ tự điền khi trống hoặc khi kích thước cuộn thay đổi.
-  const initialFormulas = calculateProductConversionFormulas(formulaInput());
-  const areaDependencyChanged = changedKey === 'khoCuonRongM'
-    || changedKey === 'khoCuonDaiM'
-    || changedKey === 'khoTamRongM';
-  if (initialFormulas.areaM2 !== null && (areaDependencyChanged || !updated.dienTichM2.trim())) {
-    updated.dienTichM2 = String(initialFormulas.areaM2);
-  } else if (changedKey === 'khoCuonDaiM' && initialFormulas.areaM2 === null) {
-    updated.dienTichM2 = '';
+  const areaDependencyChanged = changedKey === 'khoTamRongM' || changedKey === 'khoTamDaiM'
+    || changedKey === 'khoCuonRongM' || changedKey === 'khoCuonDaiM';
+  if (changedKey !== 'dienTichM2' && (areaDependencyChanged || !updated.dienTichM2.trim())) {
+    const area = resolveProductConversionArea(formulaInput(), unit);
+    updated.dienTichM2 = area === null ? '' : String(area);
   }
 
-  const formulas = calculateProductConversionFormulas(formulaInput());
+  const input = formulaInput();
+  const rollArea = input.rollLengthM && (input.rollWidthM || input.sheetWidthM)
+    ? input.rollLengthM * (input.rollWidthM || input.sheetWidthM)!
+    : null;
+  const formulas = calculateProductConversionFormulas({
+    ...input,
+    areaM2: changedKey === 'dienTichM2' || unit?.toLocaleLowerCase('vi') === 'cuộn'
+      ? input.areaM2
+      : rollArea ?? (unit ? null : input.areaM2)
+  });
   const kgPerLinearDependencyChanged = changedKey === 'khoTamRongM' || changedKey === 'trongLuongKgM2';
   if (
     changedKey !== 'trongLuongKgMDai'
@@ -3042,13 +3048,13 @@ export function ProductEditModal({
   enableProductionFields = false,
   productConversions = [],
   initialForm,
+  sourcePicker,
   overlayClassName,
   transformProductionForm,
   calculateConversion = autoCalculateProductConversion,
   hideAmisOldCode = false,
   isReadOnly = false,
   saveLabel,
-  sourcePicker,
   isSaving,
   formError,
   onClose,
@@ -3064,13 +3070,13 @@ export function ProductEditModal({
   enableProductionFields?: boolean;
   productConversions?: ProductConversionFactors[];
   initialForm?: ProductFormState;
+  sourcePicker?: React.ReactNode;
   overlayClassName?: string;
   transformProductionForm?: (next: ProductFormState, previous: ProductFormState) => ProductFormState;
-  calculateConversion?: (row: ProductConversionForm, key?: keyof ProductConversionForm) => ProductConversionForm;
+  calculateConversion?: (row: ProductConversionForm, key?: keyof ProductConversionForm, unit?: string) => ProductConversionForm;
   /** Modal thêm SP từ đơn hàng: không hiện / không bắt Mã AMIS cũ. */
   hideAmisOldCode?: boolean;
   isReadOnly?: boolean;
-  sourcePicker?: React.ReactNode;
   saveLabel?: string;
   isSaving: boolean;
   formError: string;
@@ -3162,7 +3168,7 @@ export function ProductEditModal({
       return {
         ...prev,
         conversions: [
-          autoCalculateProductConversion({ ...conv, khoTamDaiM: nextValue }, 'khoTamDaiM'),
+          autoCalculateProductConversion({ ...conv, khoTamDaiM: nextValue }, 'khoTamDaiM', prev.unit),
           ...prev.conversions.slice(1)
         ]
       };
@@ -3189,7 +3195,7 @@ export function ProductEditModal({
             ...conv,
             khoTamRongM: nextValue,
             ...(conv.khoCuonRongM.trim() ? { khoCuonRongM: nextValue } : {})
-          }, 'khoTamRongM'),
+          }, 'khoTamRongM', prev.unit),
           ...prev.conversions.slice(1)
         ]
       };
@@ -3217,7 +3223,8 @@ export function ProductEditModal({
         variantConversion(row, {
           width: prev.doDayM || undefined,
           length: prev.doDaiM || undefined,
-          weightScale: scale
+          weightScale: scale,
+          unit: prev.unit
         })
       );
       const first = conversions[0];
@@ -3311,7 +3318,7 @@ export function ProductEditModal({
       ...prev,
       conversions: prev.conversions.map((item, itemIndex) => {
         if (itemIndex !== index) return item;
-        return calculateConversion({ ...item, [key]: value }, key);
+        return calculateConversion({ ...item, [key]: value }, key, prev.unit);
       })
       };
       if (transformProductionForm && (key === 'khoTamRongM' || key === 'khoTamDaiM')) {
@@ -3344,7 +3351,11 @@ export function ProductEditModal({
     });
   };
 
-  const updateCustomUnit = (unit: string) => setForm(prev => ({ ...prev, unit }));
+  const updateCustomUnit = (unit: string) => setForm(prev => ({
+    ...prev,
+    unit,
+    conversions: prev.conversions.map(row => calculateConversion({ ...row, dienTichM2: '' }, 'khoTamDaiM', unit))
+  }));
 
   const composedName = composeProductFormProductionName(form);
 

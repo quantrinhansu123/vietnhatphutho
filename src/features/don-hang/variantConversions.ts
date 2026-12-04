@@ -1,5 +1,6 @@
 import type { ProductConversionForm } from '../san-pham';
 import { truncateTo4Decimals } from '../../utils/weightTruncate';
+import { resolveProductConversionArea, roundProductConversion } from '../../utils/productConversionCalculation';
 
 export const conversionKeys = ['khoTamRongM', 'khoTamDaiM', 'khoCuonRongM', 'khoCuonDaiM', 'dienTichM2', 'trongLuongKgMDai', 'trongLuongKgM2', 'trongLuongKgTam', 'trongLuongKgCuon'] as const;
 export const positiveNumber = (value: unknown): number | null => {
@@ -7,19 +8,27 @@ export const positiveNumber = (value: unknown): number | null => {
   return Number.isFinite(number) && number > 0 ? number : null;
 };
 const kg = (value: number | null) => value === null ? '' : String(truncateTo4Decimals(value));
-const area = (value: number | null) => value === null ? '' : String(Math.round((value + Number.EPSILON) * 100) / 100);
+const area = (row: ProductConversionForm, unit?: string) => {
+  const value = resolveProductConversionArea({
+    sheetWidthM: positiveNumber(row.khoTamRongM), sheetLengthM: positiveNumber(row.khoTamDaiM),
+    rollWidthM: positiveNumber(row.khoCuonRongM), rollLengthM: positiveNumber(row.khoCuonDaiM)
+  }, unit);
+  return value === null ? '' : String(value);
+};
 
 /** Tính lại từ suất trọng lượng gốc, không dùng tổng KG/số lượng đơn hàng. */
 export function variantConversion(
   source: ProductConversionForm,
-  specs: { width?: string; length?: string; weightScale?: number | null; kgPerSheet?: string }
+  specs: { width?: string; length?: string; weightScale?: number | null; kgPerSheet?: string; unit?: string }
 ): ProductConversionForm {
   const oldWidth = positiveNumber(source.khoTamRongM);
   const oldLength = positiveNumber(source.khoTamDaiM);
   if ((!specs.width || positiveNumber(specs.width) === oldWidth)
     && (!specs.length || positiveNumber(specs.length) === oldLength)
     && (specs.weightScale === undefined || specs.weightScale === 1)
-    && !positiveNumber(specs.kgPerSheet)) return { ...source };
+    && !positiveNumber(specs.kgPerSheet)) {
+    return { ...source, dienTichM2: (specs.unit ? area(source, specs.unit) : '') || source.dienTichM2 || area(source) };
+  }
   const width = positiveNumber(specs.width) ?? oldWidth;
   const length = positiveNumber(specs.length) ?? oldLength;
   const next = { ...source, khoTamRongM: width ? String(width) : '', khoTamDaiM: length ? String(length) : '' };
@@ -58,7 +67,7 @@ export function variantConversion(
   const nextArea = rollWidth && rollLength ? rollWidth * rollLength : null;
   return {
     ...next,
-    dienTichM2: area(nextArea),
+    dienTichM2: area(next, specs.unit),
     trongLuongKgM2: kg(m2Weight),
     trongLuongKgMDai: kg(linear),
     trongLuongKgTam: kg(directSheet ?? scaledSheetFromLength ?? (linear && length ? linear * length : null)),
@@ -67,7 +76,7 @@ export function variantConversion(
 }
 
 /** Đổi ô nguồn trong modal: xóa giá trị dẫn xuất cũ nếu không còn đủ căn cứ. */
-export function editVariantConversion(row: ProductConversionForm, key: keyof ProductConversionForm, value: string): ProductConversionForm {
+export function editVariantConversion(row: ProductConversionForm, key: keyof ProductConversionForm, value: string, unit?: string): ProductConversionForm {
   const next = { ...row, [key]: value };
   if (key === 'trongLuongKgTam' || key === 'trongLuongKgCuon') return next;
   const width = positiveNumber(next.khoTamRongM);
@@ -76,9 +85,11 @@ export function editVariantConversion(row: ProductConversionForm, key: keyof Pro
   const rollLength = positiveNumber(next.khoCuonDaiM);
   const m2 = positiveNumber(next.trongLuongKgM2);
   if (key === 'khoTamRongM' || key === 'trongLuongKgM2') next.trongLuongKgMDai = kg(width && m2 ? width * m2 : null);
-  if (['khoTamRongM', 'khoCuonRongM', 'khoCuonDaiM'].includes(key)) next.dienTichM2 = area(rollWidth && rollLength ? rollWidth * rollLength : null);
+  if (['khoTamRongM', 'khoTamDaiM', 'khoCuonRongM', 'khoCuonDaiM'].includes(key)) next.dienTichM2 = area(next, unit);
   const linear = positiveNumber(next.trongLuongKgMDai);
-  const surface = positiveNumber(next.dienTichM2);
+  const surface = key === 'dienTichM2' || unit?.toLocaleLowerCase('vi') === 'cuộn'
+    ? positiveNumber(next.dienTichM2)
+    : rollWidth && rollLength ? roundProductConversion(rollWidth * rollLength) : null;
   next.trongLuongKgTam = kg(linear && length ? linear * length : null);
   next.trongLuongKgCuon = kg(m2 && surface ? m2 * surface : linear && rollLength ? linear * rollLength : null);
   return next;
