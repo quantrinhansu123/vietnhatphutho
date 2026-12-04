@@ -54,6 +54,7 @@ import {
   extractDoLiDm,
   extractDoLiDmLi,
   extractDoLiDmNumber,
+  getProductionNameStructureWarnings,
   hasZemInName,
   isDiscontinuedWhiteSuProduct,
   normalizeDinhMucKg,
@@ -3358,6 +3359,12 @@ export function ProductEditModal({
   }));
 
   const composedName = composeProductFormProductionName(form);
+  const productionNameBeingCreated = form.productionNameOverride !== undefined
+    ? form.productionNameOverride
+    : composedName || form.productionName;
+  const productionNameStructureWarnings = mode === 'add'
+    ? getProductionNameStructureWarnings(productionNameBeingCreated, form.group)
+    : [];
 
   const amisOptions = products.filter(item => item.amisCode.trim());
   const amisQuery = parseSearchQuery(form.amisCode);
@@ -3790,6 +3797,12 @@ export function ProductEditModal({
                         className="text-xs font-semibold text-blue-700">
                         Dùng tên tự ghép
                       </button>
+                    )}
+                    {productionNameStructureWarnings.length > 0 && (
+                      <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+                        {productionNameStructureWarnings.map(warning => <p key={warning}>Kiểm tra cấu trúc tên: {warning}</p>)}
+                        <p className="text-amber-800">Thông số chưa nhập được bỏ qua; bạn vẫn có thể lưu sản phẩm.</p>
+                      </div>
                     )}
                   </label>
                 </div>

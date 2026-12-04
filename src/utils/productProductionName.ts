@@ -1520,6 +1520,49 @@ export function reorderProductionNameQualifiers(name: string, mangValue?: string
   return [...core, ...mang, ...hangPhe, ...giaRe].join(' - ');
 }
 
+/**
+ * Kiểm tra cấu trúc tên sản xuất khi tạo sản phẩm.
+ * Các thông số là tùy chọn: chỉ kiểm tra phần đã nhập, không bắt buộc phải có đủ token.
+ */
+export function getProductionNameStructureWarnings(name: string, nhomVthh: string): string[] {
+  const source = String(name || '').trim();
+  const group = classifyProductPxGroup(nhomVthh);
+  if (!source || group === 'other') return [];
+
+  const warnings: string[] = [];
+  if (/[-–—]\s*[-–—]/u.test(source)) {
+    warnings.push('Có dấu gạch nối bị lặp; giữa các phần chỉ để một dấu “-”.');
+  }
+
+  const expectedHead = group === 'dac'
+    ? /^tấm\s+nhựa\s+đặc\b/iu
+    : group === 'rong'
+      ? /^tấm\s+nhựa\s+rỗng\b/iu
+      : /^(?:nhựa\s+sóng|tấm\s+nhựa\s+sóng)\b/iu;
+  if (!expectedHead.test(source)) {
+    const label = group === 'dac' ? 'Tấm nhựa đặc' : group === 'rong' ? 'Tấm nhựa rỗng' : 'Nhựa sóng';
+    warnings.push(`Tên chưa bắt đầu theo cấu trúc nhóm ${label}.`);
+  }
+
+  const normalized = (value: string) => value
+    .replace(/\s*[-–—]\s*/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLocaleLowerCase('vi');
+  const reordered = reorderProductionNameQualifiers(source);
+  if (normalized(reordered) !== normalized(source)) {
+    warnings.push('Thứ tự phần cuối nên là Màng → Hàng phế/NP/OFF → Giá rẻ.');
+  }
+
+  const segments = source.split(/\s*[-–—]\s*/u).map(segment => segment.trim()).filter(Boolean);
+  const countMatching = (pattern: RegExp) => segments.filter(segment => pattern.test(segment)).length;
+  if (countMatching(NAME_MANG_SEGMENT_RE) > 1) warnings.push('Tên có nhiều hơn một phần Màng.');
+  if (countMatching(NAME_HANG_PHE_QUALIFIER_RE) > 1) warnings.push('Tên có nhiều hơn một phần Hàng phế/NP/OFF.');
+  if (segments.filter(segment => /^giá\s+rẻ$/iu.test(segment)).length > 1) warnings.push('Tên có phần Giá rẻ bị lặp.');
+
+  return warnings;
+}
+
 function normalizeMangQualifier(value: string): string {
   const normalized = String(value || '').replace(/^màng\s+/iu, '').replace(/\s+/g, '').toLocaleUpperCase('vi');
   return normalized === 'STANDA' ? 'STD' : normalized === 'SUNPC' ? 'SUNPC' : normalized;
