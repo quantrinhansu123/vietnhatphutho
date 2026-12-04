@@ -132,7 +132,7 @@ describe('API parseOrderBody dùng chung quy tắc miền', () => {
   const start = source.indexOf('function parseOrderBody(');
   const end = source.indexOf('function orderWriteErrorMessage(', start);
   const compiled = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-  const context = vm.createContext({ ...scope, parseOrderProductsInput: (body: any) => ({ products: body.products || [] }), parseOrderQuantity: Number });
+  const context = vm.createContext({ ...scope, isRetailCutOrderTypeServer: scope.isRetailCutOrderType, parseOrderProductsInput: (body: any) => ({ products: body.products || [] }), parseOrderQuantity: Number });
   vm.runInContext(compiled, context);
 
   it('chặn cặp sai miền, lưu đúng khu_vuc cho sáu loại đơn', () => {

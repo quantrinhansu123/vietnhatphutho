@@ -3027,9 +3027,9 @@ function productAuditIdentity(row: Record<string, unknown> | null | undefined) {
 }
 
 function productScope(value: unknown) {
-  if (value === undefined) return { products: SUPABASE_PRODUCTS_TABLE, conversions: SUPABASE_PRODUCT_CONVERSIONS_TABLE, audit: SUPABASE_PRODUCT_AUDIT_LOG_TABLE };
-  if (value === 'mb') return { products: 'san_pham_mb', conversions: 'san_pham_quy_doi_mb', audit: 'san_pham_audit_log_mb' };
-  if (value === 'mn') return { products: 'san_pham_mn', conversions: 'san_pham_quy_doi_mn', audit: 'san_pham_audit_log_mn' };
+  if (value === undefined) return { products: SUPABASE_PRODUCTS_TABLE, conversions: SUPABASE_PRODUCT_CONVERSIONS_TABLE, audit: SUPABASE_PRODUCT_AUDIT_LOG_TABLE, directConversions: false };
+  if (value === 'mb') return { products: 'san_pham_mb', conversions: 'san_pham_quy_doi_mb', audit: 'san_pham_audit_log_mb', directConversions: true };
+  if (value === 'mn') return { products: 'san_pham_mn', conversions: 'san_pham_quy_doi_mn', audit: 'san_pham_audit_log_mn', directConversions: true };
   throw new Error('Miền sản phẩm không hợp lệ.');
 }
 
@@ -3376,6 +3376,66 @@ function normalizeProductConversionRow(raw: Record<string, unknown>) {
     createdAt: String(raw.created_at ?? ''),
     updatedAt: String(raw.updated_at ?? '')
   };
+}
+
+const DIRECT_PRODUCT_CONVERSION_COLUMNS: Record<string, string> = {
+  kho_tam_rong_m: 'kho_tam_rong',
+  kho_tam_dai_m: 'kho_tam_dai',
+  kho_cuon_rong_m: 'kho_cuon_rong',
+  kho_cuon_dai_m: 'kho_cuon_dai',
+  dien_tich_m2: 'kho_dien_tich',
+  trong_luong_kg_m_dai: 'trong_luong_kg_1_m_dai',
+  trong_luong_kg_m2: 'trong_luong_kg_m2',
+  trong_luong_kg_tam: 'trong_luong_kg_tam',
+  trong_luong_kg_cuon: 'trong_luong_kg_cuon'
+};
+
+function directProductConversionValues(product: Record<string, unknown>, productTable: string) {
+  const asNumberOrNull = (value: unknown) => {
+    const number = value == null || String(value).trim() === '' ? Number.NaN : Number(value);
+    return Number.isFinite(number) && number >= 0 ? number : null;
+  };
+  const southSheetWidth = (() => {
+    const text = String(product.kho_rong ?? '').trim().replace(/\s/g, '').replace(/m$/i, '').replace(',', '.');
+    const value = Number(text);
+    return Number.isFinite(value) && value > 0 ? value : null;
+  })();
+  return {
+    id: 'direct',
+    san_pham_id: String(product.id ?? ''),
+    ma_sp: product.ma_sp,
+    ma_amis: product.ma_amis,
+    ten_sp: product.ten_sp,
+    don_vi: product.don_vi,
+    kho_tam_rong_m: asNumberOrNull(product.kho_tam_rong) ?? (productTable === 'san_pham_mn' ? southSheetWidth : null) ?? asNumberOrNull(product.kho_cuon_rong),
+    kho_tam_dai_m: asNumberOrNull(product.kho_tam_dai),
+    kho_cuon_rong_m: asNumberOrNull(product.kho_cuon_rong),
+    kho_cuon_dai_m: asNumberOrNull(product.kho_cuon_dai),
+    dien_tich_m2: asNumberOrNull(product.kho_dien_tich),
+    trong_luong_kg_m_dai: asNumberOrNull(product.trong_luong_kg_1_m_dai),
+    trong_luong_kg_m2: asNumberOrNull(product.trong_luong_kg_m2),
+    trong_luong_kg_tam: asNumberOrNull(product.trong_luong_kg_tam),
+    trong_luong_kg_cuon: asNumberOrNull(product.trong_luong_kg_cuon),
+    created_at: product.created_at,
+    updated_at: product.updated_at
+  };
+}
+
+function productConversionFieldsFromRecord(
+  record: Record<string, string | number | null>,
+  productTable: string
+) {
+  const fields: Record<string, string | number | null> = {};
+  for (const [conversionField, productField] of Object.entries(DIRECT_PRODUCT_CONVERSION_COLUMNS)) {
+    const value = record[conversionField];
+    if (productTable === 'san_pham_mn' && conversionField === 'kho_tam_rong_m') {
+      // South stores its sheet width in kho_rong; avoid clearing this product spec when conversion width is blank.
+      if (value != null) fields.kho_rong = value;
+      continue;
+    }
+    fields[productField] = value ?? null;
+  }
+  return fields;
 }
 
 async function findProductRecordAcrossCatalogs(productId: string, select: string) {
@@ -7974,10 +8034,13 @@ function parseOrderProductsInput(
     const san_pham_id = pickRowField(row, ['san_pham_id', 'productId', 'product_id']);
     const ma_sp = pickRowField(row, ['ma_sp', 'ma_hang', 'productCode', 'code']);
     const ten_sp = pickRowField(row, ['ten_sp', 'ten_hang', 'productName', 'name']);
-    const ten_san_xuat = pickRowField(row, ['ten_san_xuat', 'productionName']);
     const production_display_name_raw = pickRowField(row, ["ten_san_xuat", "productionName"]);
     const don_vi = pickRowField(row, ['don_vi', 'unit']);
     const so_luong_bac = parseOrderQuantity(row.so_luong_bac ?? row.sl_bac ?? row.slsx_bac ?? row.bac ?? row.slBac);
+    const orderProductGroup = classifyProductPxGroup(pickRowField(row, ['nhom_vthh', 'nhomVthh', 'group']));
+    const blockTem = orderProductGroup === 'rong' || orderProductGroup === 'song'
+      || (orderProductGroup === 'other' && /^(?:Tấm nhựa (?:rỗng|sóng)|Nhựa sóng)(?=\s|[-–—]|$)/iu.test(production_display_name_raw));
+    const ten_san_xuat = blockTem ? stripSouthTemSuffixServer(production_display_name_raw) : production_display_name_raw;
     const so_luong_trung = parseOrderQuantity(row.so_luong_trung ?? row.sl_trung ?? row.slsx_trung ?? row.trung ?? row.slTrung);
     const so_luong_nam = parseOrderQuantity(row.so_luong_nam ?? row.sl_nam ?? row.slsx_nam ?? row.nam ?? row.slNam);
     // Đơn có Bắc/Trung/Nam: SL tổng chỉ bằng tổng ba miền. Không nhận SL tổng gõ tay.
@@ -7996,8 +8059,8 @@ function parseOrderProductsInput(
     const kho = parseOrderQuantity(row.kho);
     const dai_m = parseOrderQuantity(row.dai_m ?? row.daiM);
     const ghi_chu = pickRowField(row, ['ghi_chu', 'note']);
-    const tem = pickRowField(row, ['tem', 'tem_dan', 'dan_tem']);
-    const mau_tem_raw = pickRowField(row, ['mau_tem', 'mauTem', 'mau']);
+    const tem = blockTem ? '' : pickRowField(row, ['tem', 'tem_dan', 'dan_tem']);
+    const mau_tem_raw = blockTem ? '' : pickRowField(row, ['mau_tem', 'mauTem', 'mau']);
     const isCutLikeSpecOrder = isCutLikeOrderTypeServer(String(source.orderType ?? ''));
     const mau_tem = mau_tem_raw || '';
     const dan_tem_2_dau_raw = row.dan_tem_2_dau ?? row.danTem2Dau ?? row.dan_tem_hai_dau;
@@ -8011,7 +8074,7 @@ function parseOrderProductsInput(
       const match = quy_cach.match(/(\d+(?:[.,]\d+)?)/);
       if (match) parsedQuyCachMDai = Number(match[1].replace(',', '.'));
     }
-    // Server giữ nguyên ten_san_xuat do FE gửi: không ghép lại, không bóc/thêm hậu tố tem, không suy từ ten_sp.
+    // Tên sản xuất do FE ghép; Rỗng và Sóng đã được bỏ hậu tố tem ở trên.
     const lineNhomVthh = pickRowField(row, ['nhom_vthh', 'nhomVthh', 'group']);
     const temLiNumber = String(tem || '').match(/[\d.,]+/)?.[0] || '';
     const dmLiNumber = /\bkg\b/iu.test(do_li_dm) ? '' : (String(do_li_dm || '').match(/[\d.,]+/)?.[0] || '');
@@ -8019,10 +8082,10 @@ function parseOrderProductsInput(
       temLiNumber && dmLiNumber
       && Number(temLiNumber.replace(',', '.')) === Number(dmLiNumber.replace(',', '.'))
     );
-    const isSongLine = classifyProductPxGroup(lineNhomVthh) === 'song'
+    const isSongLine = orderProductGroup === 'song'
       || /\bSÓNG\b/iu.test(String(ten_san_xuat || production_display_name_raw || ''))
       || /\bkg\b/iu.test(String(do_li_dm || ''));
-    const mo_ta_tem = isCutLikeSpecOrder
+    const mo_ta_tem = isCutLikeSpecOrder && !blockTem
       ? buildSouthTemSuffixServer(tem, mau_tem, dan_tem_2_dau, temAlreadyInDoLiDm || isSongLine).trim()
       : '';
     const kg_1_sp = parseOrderQuantity(row.kg_1_sp ?? row.kg1Sp);
@@ -8049,7 +8112,7 @@ function parseOrderProductsInput(
       ...(ghi_chu ? { ghi_chu } : {}),
       ...(tem ? { tem } : {}),
       ...(mau_tem ? { mau_tem } : {}),
-      ...(dan_tem_2_dau ? { dan_tem_2_dau } : {}),
+      ...(!blockTem && dan_tem_2_dau ? { dan_tem_2_dau } : {}),
       ...(pickRowField(row, ['mang']) ? { mang: pickRowField(row, ['mang']) } : {}),
       ...(mo_ta_tem ? { mo_ta_tem } : {}),
       ...(parsedQuyCachMDai !== null && parsedQuyCachMDai > 0 ? { quy_cach_m_dai: parsedQuyCachMDai } : {}),
@@ -8308,30 +8371,66 @@ async function fetchConversionMapBySanPhamIds(
     }
 
     const conversionMap = new Map<string, OrderProductConversionRecord>();
-    if (conversions) {
-      conversions.forEach(row => {
-        const spId = String(row.san_pham_id || '');
-        if (spId) {
-          conversionMap.set(spId, {
-            kho_tam_rong_m: Number(row.kho_tam_rong_m) || null,
-            kho_tam_dai_m: Number(row.kho_tam_dai_m) || null,
-            kho_cuon_rong_m: Number(row.kho_cuon_rong_m) || null,
-            kho_cuon_dai_m: Number(row.kho_cuon_dai_m) || null,
-            trong_luong_kg_m_dai: Number(row.trong_luong_kg_m_dai) || null,
-            trong_luong_kg_m2: Number(row.trong_luong_kg_m2) || null,
-            // TL/tấm thiếu thì suy ra kg/m² × khổ × dài (cùng quy tắc với FE).
-            trong_luong_kg_tam: resolveSheetKgPerUnit({
-              trongLuongKgTam: row.trong_luong_kg_tam,
-              trongLuongKgM2: row.trong_luong_kg_m2,
-              khoTamRongM: row.kho_tam_rong_m,
-              khoTamDaiM: row.kho_tam_dai_m,
-              khoCuonRongM: row.kho_cuon_rong_m,
-              khoCuonDaiM: row.kho_cuon_dai_m
-            }),
-            trong_luong_kg_cuon: Number(row.trong_luong_kg_cuon) || null
-          });
-        }
+    const addConversion = (row: Record<string, unknown>) => {
+      const spId = String(row.san_pham_id || '');
+      if (!spId) return;
+      conversionMap.set(spId, {
+        kho_tam_rong_m: Number(row.kho_tam_rong_m) || null,
+        kho_tam_dai_m: Number(row.kho_tam_dai_m) || null,
+        kho_cuon_rong_m: Number(row.kho_cuon_rong_m) || null,
+        kho_cuon_dai_m: Number(row.kho_cuon_dai_m) || null,
+        trong_luong_kg_m_dai: Number(row.trong_luong_kg_m_dai) || null,
+        trong_luong_kg_m2: Number(row.trong_luong_kg_m2) || null,
+        // TL/tấm thiếu thì suy ra kg/m² × khổ × dài (cùng quy tắc với FE).
+        trong_luong_kg_tam: resolveSheetKgPerUnit({
+          trongLuongKgTam: row.trong_luong_kg_tam,
+          trongLuongKgM2: row.trong_luong_kg_m2,
+          khoTamRongM: row.kho_tam_rong_m,
+          khoTamDaiM: row.kho_tam_dai_m,
+          khoCuonRongM: row.kho_cuon_rong_m,
+          khoCuonDaiM: row.kho_cuon_dai_m
+        }),
+        trong_luong_kg_cuon: Number(row.trong_luong_kg_cuon) || null
       });
+    };
+    (conversions || []).forEach(row => addConversion(row as unknown as Record<string, unknown>));
+
+    const [mb, mn] = await Promise.all([
+      supabase.from('san_pham_mb')
+        .select('id, kho_tam_rong, kho_tam_dai, kho_cuon_rong, kho_cuon_dai, kho_dien_tich, trong_luong_kg_1_m_dai, trong_luong_kg_m2, trong_luong_kg_tam, trong_luong_kg_cuon')
+        .in('id', uniqueIds),
+      supabase.from('san_pham_mn')
+        .select('id, kho_rong, kho_tam_dai, kho_cuon_rong, kho_cuon_dai, kho_dien_tich, trong_luong_kg_1_m_dai, trong_luong_kg_m2, trong_luong_kg_tam, trong_luong_kg_cuon')
+        .in('id', uniqueIds)
+    ]);
+    if (mb.error) throw new Error(`Error fetching direct conversions from san_pham_mb: ${mb.error.message}`);
+    if (mn.error) throw new Error(`Error fetching direct conversions from san_pham_mn: ${mn.error.message}`);
+    for (const row of mb.data || []) {
+      addConversion({
+        san_pham_id: row.id,
+        kho_tam_rong_m: row.kho_tam_rong,
+        kho_tam_dai_m: row.kho_tam_dai,
+        kho_cuon_rong_m: row.kho_cuon_rong,
+        kho_cuon_dai_m: row.kho_cuon_dai,
+        trong_luong_kg_m_dai: row.trong_luong_kg_1_m_dai,
+        trong_luong_kg_m2: row.trong_luong_kg_m2,
+        trong_luong_kg_tam: row.trong_luong_kg_tam,
+        trong_luong_kg_cuon: row.trong_luong_kg_cuon
+      } as Record<string, unknown>);
+    }
+    for (const row of mn.data || []) {
+      const width = String(row.kho_rong ?? '').trim().replace(/\s/g, '').replace(/m$/i, '').replace(',', '.');
+      addConversion({
+        san_pham_id: row.id,
+        kho_tam_rong_m: Number(width) > 0 ? width : row.kho_cuon_rong,
+        kho_tam_dai_m: row.kho_tam_dai,
+        kho_cuon_rong_m: row.kho_cuon_rong,
+        kho_cuon_dai_m: row.kho_cuon_dai,
+        trong_luong_kg_m_dai: row.trong_luong_kg_1_m_dai,
+        trong_luong_kg_m2: row.trong_luong_kg_m2,
+        trong_luong_kg_tam: row.trong_luong_kg_tam,
+        trong_luong_kg_cuon: row.trong_luong_kg_cuon
+      } as Record<string, unknown>);
     }
 
     return conversionMap;
@@ -10184,10 +10283,10 @@ export function createApp() {
   app.get('/api/san-pham/:id/with-conversions', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     try {
-      const [product, conversions] = await Promise.all([
-        findProductRecordAcrossCatalogs(req.params.id, '*'),
-        supabase.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).select('*').eq('san_pham_id', req.params.id).order('id', { ascending: false })
-      ]);
+      const product = await findProductRecordAcrossCatalogs(req.params.id, '*');
+      const conversions = product.data && product.sourceTable !== SUPABASE_PRODUCTS_TABLE
+        ? { data: [directProductConversionValues(product.data, String(product.sourceTable))], error: null }
+        : await supabase.from(SUPABASE_PRODUCT_CONVERSIONS_TABLE).select('*').eq('san_pham_id', req.params.id).order('id', { ascending: false });
       if (product.error || conversions.error) {
         console.error('Error fetching product snapshot with conversions:', {
           productSource: product.sourceTable,
@@ -10197,7 +10296,7 @@ export function createApp() {
         return res.status(500).json({ error: 'Không thể đọc đầy đủ sản phẩm và quy đổi đã lưu.' });
       }
       if (!product.data) return res.status(404).json({ error: 'Không tìm thấy sản phẩm trong danh mục.' });
-      return res.json({ product: product.data, conversions: (conversions.data || []).map(row => normalizeProductConversionRow(row)) });
+      return res.json({ product: product.data, conversions: (conversions.data || []).map(row => normalizeProductConversionRow(row as Record<string, unknown>)) });
     } catch (error: any) {
       return res.status(500).json({ error: error.message || 'Không thể đọc sản phẩm và quy đổi.' });
     }
@@ -10211,7 +10310,7 @@ export function createApp() {
     }
 
     if (req.query.scope !== undefined) {
-      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      const checks = await Promise.all([...(scope.directConversions ? [] : [supabase.from(scope.conversions).select('id').limit(1)]), supabase.from(scope.audit).select('id').limit(1)]);
       if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
     }
     try {
@@ -10231,6 +10330,9 @@ export function createApp() {
         actor,
         'create'
       );
+      if (scope.directConversions && parsedConversions.provided && parsedConversions.records[0]) {
+        Object.assign(insertRecord, productConversionFieldsFromRecord(parsedConversions.records[0], scope.products));
+      }
       if (createOrReuse) {
         if (!insertRecord.ma_amis || !insertRecord.ten_sp || !insertRecord.ten_san_xuat) return res.status(400).json({ error: 'Cần nhập đủ Mã AMIS, Tên sản phẩm và Tên sản xuất.' });
         const conversion = parsedConversions.records[0];
@@ -10292,7 +10394,7 @@ export function createApp() {
               stamped, scope.products
             );
             if (!updateError && updated) {
-              if (parsedConversions.provided) {
+              if (parsedConversions.provided && !scope.directConversions) {
                 const conversionError = await syncProductConversions(String(updated.id), parsedConversions.records, scope.conversions);
                 if (conversionError) return res.status(500).json({ error: `Không thể lưu quy đổi sản phẩm. ${conversionError.message}` });
               }
@@ -10317,10 +10419,10 @@ export function createApp() {
         return res.status(500).json({ error: productWriteErrorMessage(error) });
       }
 
-      if (parsedConversions.provided) {
+      if (parsedConversions.provided && !scope.directConversions) {
         const conversionError = await syncProductConversions(String(data.id), parsedConversions.records, scope.conversions);
         if (conversionError) {
-          const removedConversions = await supabase.from(scope.conversions).delete().eq('san_pham_id', data.id);
+          const removedConversions = scope.directConversions ? { error: null } : await supabase.from(scope.conversions).delete().eq('san_pham_id', data.id);
           const removedProduct = removedConversions.error ? null : await supabase.from(scope.products).delete().eq('id', data.id);
           const rollbackFailed = removedConversions.error || removedProduct?.error;
           return res.status(500).json({ error: `Không thể lưu quy đổi sản phẩm. ${rollbackFailed ? 'Hoàn tác chưa thành công, vui lòng tải lại danh mục để kiểm tra.' : 'Đã hoàn tác sản phẩm mới.'} ${conversionError.message}` });
@@ -10348,7 +10450,7 @@ export function createApp() {
     }
 
     if (req.query.scope !== undefined) {
-      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      const checks = await Promise.all([...(scope.directConversions ? [] : [supabase.from(scope.conversions).select('id').limit(1)]), supabase.from(scope.audit).select('id').limit(1)]);
       if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
     }
     try {
@@ -10538,7 +10640,7 @@ export function createApp() {
     }
 
     if (req.query.scope !== undefined) {
-      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      const checks = await Promise.all([...(scope.directConversions ? [] : [supabase.from(scope.conversions).select('id').limit(1)]), supabase.from(scope.audit).select('id').limit(1)]);
       if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
     }
     try {
@@ -10596,7 +10698,7 @@ export function createApp() {
     }
 
     if (req.query.scope !== undefined) {
-      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      const checks = await Promise.all([...(scope.directConversions ? [] : [supabase.from(scope.conversions).select('id').limit(1)]), supabase.from(scope.audit).select('id').limit(1)]);
       if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
     }
     try {
@@ -10612,6 +10714,9 @@ export function createApp() {
       const nplInput = body.npl_phan_tram ?? body.nplPhanTram ?? body.nplItems;
       const hasNplInput = nplInput !== undefined && nplInput !== null;
       const updateRecord: Record<string, unknown> = {};
+      if (scope.directConversions && parsedConversions.provided && parsedConversions.records[0]) {
+        Object.assign(updateRecord, productConversionFieldsFromRecord(parsedConversions.records[0], scope.products));
+      }
 
       // Note: ty_le_hao_hut được xử lý trong parseProductPatchBody, không xử lý riêng ở đây để tránh xung đột
 
@@ -10680,7 +10785,7 @@ export function createApp() {
         return res.status(404).json({ error: 'Không tìm thấy sản phẩm cần cập nhật.' });
       }
 
-      if (parsedConversions.provided) {
+      if (parsedConversions.provided && !scope.directConversions) {
         const conversionError = await syncProductConversions(id, parsedConversions.records, scope.conversions);
         if (conversionError) {
           if (Object.keys(updateRecord).length) await supabase.from(scope.products).update(currentResult.data).eq('id', id);
@@ -10897,6 +11002,18 @@ export function createApp() {
       const sanPhamId = String(req.query.sanPhamId ?? req.query.san_pham_id ?? '').trim();
       const page = Math.max(1, Number(req.query.page) || 1);
       const pageSize = Math.min(1000, Math.max(1, Number(req.query.pageSize) || 50));
+      if (scope.directConversions) {
+        let query = supabase.from(scope.products).select('*', { count: 'exact' });
+        if (sanPhamId) query = query.eq('id', sanPhamId);
+        if (key) {
+          const escaped = key.replace(/[,%()]/g, '');
+          query = query.or(`ma_sp.ilike.%${escaped}%,ma_amis.ilike.%${escaped}%,ten_sp.ilike.%${escaped}%`);
+        }
+        const from = (page - 1) * pageSize;
+        const { data, error, count } = await query.order('id', { ascending: false }).range(from, from + pageSize - 1);
+        if (error) return respondSupabaseReadError(res, error, scope.products, { items: [], page, pageSize, total: 0 });
+        return res.json({ items: (data || []).map(row => normalizeProductConversionRow(directProductConversionValues(row as Record<string, unknown>, scope.products))), page, pageSize, total: count || 0 });
+      }
       let productIds: string[] = [];
       if (sanPhamId) {
         // Chỉ search theo san_pham_id
@@ -10972,7 +11089,7 @@ export function createApp() {
     try { scope = productScope(req.query.scope); } catch (error: any) { return res.status(400).json({ error: error.message }); }
     if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     if (req.query.scope !== undefined) {
-      const checks = await Promise.all([supabase.from(scope.conversions).select('id').limit(1), supabase.from(scope.audit).select('id').limit(1)]);
+      const checks = await Promise.all([...(scope.directConversions ? [] : [supabase.from(scope.conversions).select('id').limit(1)]), supabase.from(scope.audit).select('id').limit(1)]);
       if (checks.some(result => result.error)) return res.status(503).json({ error: 'Chưa có bảng quy đổi/nhật ký theo miền. Cần chạy migration supabase-san-pham-mien-quy-doi-audit.sql.' });
     }
     try {
@@ -10987,10 +11104,12 @@ export function createApp() {
         const rowNumber = Number(body.rowNumber) || index + 1;
         if ('error' in parsed) errors.push({ rowNumber, error: parsed.error });
         else {
-          parsed.record.trong_luong_kg_m_dai = roundImportedConversionWeight(parsed.record.trong_luong_kg_m_dai) as number | string | null;
-          parsed.record.trong_luong_kg_m2 = roundImportedConversionWeight(parsed.record.trong_luong_kg_m2) as number | string | null;
-          parsed.record.trong_luong_kg_tam = roundImportedConversionWeight(parsed.record.trong_luong_kg_tam) as number | string | null;
-          parsed.record.trong_luong_kg_cuon = roundImportedConversionWeight(parsed.record.trong_luong_kg_cuon) as number | string | null;
+          if (!scope.directConversions) {
+            parsed.record.trong_luong_kg_m_dai = roundImportedConversionWeight(parsed.record.trong_luong_kg_m_dai) as number | string | null;
+            parsed.record.trong_luong_kg_m2 = roundImportedConversionWeight(parsed.record.trong_luong_kg_m2) as number | string | null;
+            parsed.record.trong_luong_kg_tam = roundImportedConversionWeight(parsed.record.trong_luong_kg_tam) as number | string | null;
+            parsed.record.trong_luong_kg_cuon = roundImportedConversionWeight(parsed.record.trong_luong_kg_cuon) as number | string | null;
+          }
           valid.push({ rowNumber, record: parsed.record });
         }
       });
@@ -11000,6 +11119,18 @@ export function createApp() {
       for (const item of valid) deduped.set(String(item.record.san_pham_id), item);
       const records = [...deduped.values()];
       const productIds = records.map(item => String(item.record.san_pham_id));
+      if (scope.directConversions) {
+        const errorsByRow = new Map(errors.map(error => [error.rowNumber, error]));
+        let created = 0, updated = 0;
+        for (const item of records) {
+          const fields = productConversionFieldsFromRecord(item.record as Record<string, string | number | null>, scope.products);
+          const result = await supabase.from(scope.products).update({ ...fields, updated_at: new Date().toISOString() }).eq('id', String(item.record.san_pham_id)).select('id').maybeSingle();
+          if (result.error || !result.data) errorsByRow.set(item.rowNumber, { rowNumber: item.rowNumber, error: result.error?.message || 'Không tìm thấy sản phẩm thuộc miền đã chọn.' });
+          else updated += 1;
+        }
+        const finalErrors = [...errorsByRow.values()];
+        return res.json({ success: true, processed: items.length, created, updated, failed: finalErrors.length, errors: finalErrors });
+      }
       // Check tồn tại theo chunk nhỏ: .in() quá nhiều ID làm URL dài → Supabase fetch failed.
       const existingIds = new Set<string>();
       const SELECT_CHUNK = 150;

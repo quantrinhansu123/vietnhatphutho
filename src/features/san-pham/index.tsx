@@ -452,6 +452,13 @@ export function parseProductSpecNumber(value: string) {
   return Number.isFinite(num) ? num : null;
 }
 
+function formatProductScreenNumber(value: unknown, maximumFractionDigits = 4) {
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue)
+    ? numericValue.toLocaleString('en-US', { useGrouping: true, maximumFractionDigits })
+    : String(value ?? '');
+}
+
 export function formatProductSpecDisplay(value: string) {
   const num = parseProductSpecNumber(value);
   if (num === null) return '-';
@@ -5717,7 +5724,7 @@ function ProductsPanelContent({
                 {paginatedProducts.map(product => {
                   const row = product as ProductRow;
                   const conversion = conversionByProductId.get(row.id);
-                  const stockCells = regionScope ? areaStockCells(row, conversion) : [row.openingStock, row.outbound, row.inbound, row.stock];
+                  const stockCells = regionScope ? areaStockCells(row, conversion) : [row.openingStock, row.outbound, row.inbound, row.stock].map(value => formatProductScreenNumber(value));
                   const rowSpan = 1;
                   /** Cột Tên sản xuất: ten_san_xuat canonical, fallback ten_san_xuat legacy / compose. */
                   const displayProductionName =
@@ -5800,8 +5807,8 @@ function ProductsPanelContent({
                           <td key={index} rowSpan={rowSpan} className="whitespace-nowrap px-3 py-3.5 text-center align-middle font-mono text-xs font-semibold text-zinc-700">
                             {value == null || String(value).trim() === ''
                               ? '—'
-                              : (index === 1 || index === 2 || index === 3 || index === 5 || index === 6 || index === 7 || index === 8) && Number.isFinite(Number(value))
-                                ? Number(value).toLocaleString('vi-VN', { maximumFractionDigits: index <= 3 ? 2 : 4 })
+                              : Number.isFinite(Number(value))
+                                ? formatProductScreenNumber(value, index <= 3 ? 2 : 4)
                                 : String(value)}
                           </td>
                         ))}

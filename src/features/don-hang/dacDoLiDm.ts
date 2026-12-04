@@ -1,5 +1,6 @@
 import {
   classifyProductPxGroup,
+  extractDoLiDmLiNumber,
   hasZemInName,
   normalizeDoLiDm,
   normalizeDoLiToken
@@ -76,7 +77,7 @@ export interface OrderDoLiDmFieldResult {
  * Không đọc ô này thành độ li thực và không đổi token độ li chính của tên.
  */
 export function resolveOrderDoLiDmField(input: OrderDoLiDmFieldInput): OrderDoLiDmFieldResult {
-  const fieldText = String(input.fieldText ?? '').trim();
+  const fieldText = extractDoLiDmLiNumber(input.fieldText);
   return {
     isDacField: false,
     fieldToken: '',

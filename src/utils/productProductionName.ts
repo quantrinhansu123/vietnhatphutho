@@ -415,7 +415,7 @@ export function parseAmisSpecs(maAmis: string): AmisSpecs {
 /** Sóng: mét dài = token `…m` cuối cùng trong tên (vd 3,5M trước ghi chú, hoặc 30M sau 1.2m). */
 export function parseSongLengthMeters(tenSanXuat: string): number | null {
   const text = String(tenSanXuat || '').trim();
-  const matches = [...text.matchAll(ANY_METER_RE)];
+  const matches = [...text.replace(KG_PER_STANDARD_LENGTH_RE, '').matchAll(ANY_METER_RE)];
   if (matches.length === 0) return null;
   return parseMeterNumber(matches[matches.length - 1][1]);
 }
@@ -668,6 +668,18 @@ export function extractDoLiDmNumber(value: string | null | undefined): string {
   const bare = t.match(/^([\d.,]+)\s*$/u);
   if (bare) return normalizeDecimalToken(bare[1]);
   return '';
+}
+
+/** Đọc giá trị cho ô Độ li ĐM. Chỉ nhận định mức li hoặc số trong trường độ li. */
+export function extractDoLiDmLiNumber(value: string | null | undefined): string {
+  const text = String(value ?? '').trim();
+  const explicitLi = text.match(/\(\s*đm\s*(\d+(?:[.,]\d+)?)\s*li\s*\)/iu);
+  if (explicitLi) return normalizeDecimalToken(explicitLi[1]);
+
+  // Giá trị rời có thể là số trần, 2.1li hoặc "đm 2.1 li".
+  // Không lấy số từ định mức kg, kể cả định mức kg theo chiều dài.
+  const field = text.match(/^(?:đm\s*)?(\d+(?:[.,]\d+)?)\s*(?:li)?$/iu);
+  return field ? normalizeDecimalToken(field[1]) : '';
 }
 
 /**
@@ -1198,21 +1210,29 @@ export function parseProductionNameParts(
     // Sóng: lấy đúng mét dài từ tên SX của dòng (không lấy max giữa các biến thể)
     const lengthM = parseSongLengthMeters(text);
     const doDaiM = lengthM != null ? formatMetersLabel(lengthM) : '';
+    // Sóng phẳng có thể ghi cả khổ và dài trong master (…-1.2m-50m-NP).
+    const flatDimensions = extra.songPhang ? [...text.matchAll(DASH_METER_RE)] : [];
+    const flatWidth = flatDimensions.length >= 2
+      ? parseMeterNumber(flatDimensions[flatDimensions.length - 2][1])
+      : null;
+    const doDayM = flatWidth != null ? formatMetersLabel(flatWidth) : '';
     const stripped = stripParsedSegmentsFromTenGoc(songTenGoc(text, lengthM), {
       hangPhe,
       mang,
       doLi,
       doLiDm,
       dinhMucKg,
-      doDaiM
+      doDaiM,
+      doDayM
     });
     // Độ li đã có field riêng. Tên lỗi có thể dính hai token (`1.5li` và `1li`) — bỏ hết rồi compose gắn một lần.
     const tenGoc = doLi ? stripLooseDoLiTokens(stripped) : stripped;
     return applyProductionIdentity({
       tenGoc,
       doLi,
-      doDayM: '',
+      doDayM,
       doDaiM,
+      doDaiTamTieuChuan: extractDoDaiTamTieuChuan(text),
       mang,
       hangPhe,
       doLiDm,
@@ -1432,7 +1452,7 @@ export function composeProductionDisplayName(
   const rawDayM = String(parts.doDayM || '').trim();
   const dayMNum = Number(normalizeDecimalToken(rawDayM.replace(/\s*m\s*$/iu, '')));
   const doDayM =
-    group === 'dac' && Number.isFinite(dayMNum) && dayMNum > 0
+    (group === 'dac' || (group === 'song' && songPhang)) && Number.isFinite(dayMNum) && dayMNum > 0
       ? formatMetersLabel(dayMNum)
       : group === 'rong' && Number.isFinite(dayMNum) && dayMNum > 0 && Math.abs(dayMNum - DEFAULT_RONG_WIDTH_M) > 1e-9
         ? formatMetersLabel(dayMNum)
@@ -1445,7 +1465,7 @@ export function composeProductionDisplayName(
 
   const segments =
     group === 'song'
-      ? [head, songSegment, tcmb, tcmn, doLi, doLiDm, dinhMucKg, doDaiM, mang, phe, displayHangPhe, giaRe]
+      ? [head, songSegment, tcmb, tcmn, doLi, doLiDm, dinhMucKg, doDayM, doDaiM, mang, phe, displayHangPhe, giaRe]
       : group === 'dac'
         ? [head, zem, tcmb, tcmn, doLi, doLiDm, doDayM, doDaiM, mang, phe, hangPhe, giaRe]
         : group === 'rong'
@@ -1553,7 +1573,7 @@ export function buildOrderProductionName(
   // Hàng ZEM không mang `(đm …)`. Sóng Miền Bắc luôn bỏ ZEM khi ghép (composeProductionDisplayName),
   // nên xét theo tên ĐẦU RA: nếu xét tên đầu vào thì lần lưu 1 bỏ ZEM + mất đm, lần 2 mới thêm đm.
   const isSongBac = classifyProductPxGroup(nhomVthh) === 'song' && options?.mien === 'Miền Bắc';
-  const keepsZemInOutput = hasZemInName(tenSanXuat, seeded.tenGoc) && !isSongBac;
+  const keepsZemInOutput = Boolean(seeded.zem || hasZemInName(tenSanXuat, seeded.tenGoc)) && !isSongBac;
   const dmOverride = normalizeDoLiDm(options?.doLiDm);
   if (dmOverride && /\bkg\b/iu.test(dmOverride)) {
     // Định mức kg → cột riêng, kể cả hàng ZEM.
@@ -1592,6 +1612,97 @@ export function buildOrderProductionName(
     return composeProductionDisplayName({ ...seeded, ...overrides }, nhomVthh);
   }
   return seeded.productionName;
+}
+
+/** Sửa từng phần của tên master trên đơn hàng, giữ chữ và khoảng trắng bên trong mỗi phần. */
+export function updateMasterOrderProductionName(
+  source: string,
+  options: NonNullable<Parameters<typeof buildOrderProductionName>[1]> & { addMissingWidth?: boolean }
+): string {
+  const group = classifyProductPxGroup(options.nhomVthh || '');
+  const north = options.mien === 'Miền Bắc';
+  const south = options.mien === 'Miền Nam';
+  const base = source.trim();
+  if (!base || (!north && !south) || !/^(?:Tấm nhựa (?:đặc|rỗng)|NHỰA SÓNG)\s+/iu.test(base)) {
+    return buildOrderProductionName(base, options);
+  }
+
+  const segments = base.split(/\s*[-–—]\s*(?![^()]*\))/u).filter(Boolean);
+  const core: string[] = [];
+  const qualifiers = { mang: [] as string[], phe: [] as string[], price: [] as string[], oldNorm: [] as string[] };
+  for (const segment of segments) {
+    if (NAME_MANG_SEGMENT_RE.test(segment)) qualifiers.mang.push(segment);
+    else if (NAME_HANG_PHE_QUALIFIER_RE.test(segment)) qualifiers.phe.push(segment);
+    else if (/^\(?giá\s+rẻ\)?$/iu.test(segment)) qualifiers.price.push(segment);
+    else if (/^đm\s+cũ$/iu.test(segment)) qualifiers.oldNorm.push(segment);
+    else core.push(segment);
+  }
+  if (options.mang !== undefined) {
+    const mang = String(options.mang ?? '').trim();
+    if (normalizeMangQualifier(mang) !== normalizeMangQualifier(qualifiers.mang[0] || '')) {
+      qualifiers.mang = mang ? [mang] : [];
+    }
+  }
+  if (group === 'song' && qualifiers.price.length) qualifiers.phe = [];
+
+  const meterToken = /^([\d.,]+)\s*m$/iu;
+  const dimensions = core.map((segment, index) => meterToken.test(segment) ? index : -1).filter(index => index >= 0);
+  const lengthIndex = dimensions[dimensions.length - 1] ?? core.length;
+  const widthIndex = dimensions[dimensions.length - 2];
+  const length = parseDoDaiMLength(String(options.cutLengthM ?? ''));
+  const width = parseDoDaiMLength(String(options.doDayM ?? ''));
+  let spec = core.slice(0, widthIndex ?? lengthIndex).join('-');
+  let dimensionsText = core.slice(widthIndex ?? lengthIndex);
+  if (length != null && parseDoDaiMLength(core[lengthIndex] || '') !== length) {
+    dimensionsText[lengthIndex - (widthIndex ?? lengthIndex)] = formatMetersLabel(length);
+  }
+  if (group !== 'song' && width != null) {
+    if (widthIndex === undefined && options.addMissingWidth !== false) dimensionsText = [formatMetersLabel(width), ...dimensionsText];
+    else if (widthIndex !== undefined && parseDoDaiMLength(core[widthIndex]) !== width) dimensionsText[0] = formatMetersLabel(width);
+  }
+
+  if (group === 'dac' || group === 'rong') {
+    spec = spec.replace(/^(Tấm nhựa (?:đặc|rỗng))\s+(?:màu\s+)?/iu, `$1 ${south ? 'màu ' : ''}`);
+  }
+  const dmToken = /\(\s*đm\s*([\d.,]+)(\s*)(li|kg)\b[^)]*\)/iu;
+  const oldDm = spec.match(dmToken);
+  const nextDm = normalizeDoLiDm(options.doLiDm).match(dmToken);
+  const songFlat = group === 'song' && /sóng\s+phẳng/iu.test(spec);
+  const forcedSongLi = group === 'song' && oldDm?.[3].toLowerCase() === 'kg' && [7.8, 8].includes(Number(oldDm[1].replace(',', '.')));
+  if (group === 'song') {
+    const sourceZem = extractZemToken(spec);
+    const zem = north || forcedSongLi ? '' : sourceZem || extractZemToken(options.maAmis || '');
+    if (!zem && sourceZem) spec = spec.replace(/(?:\s*-\s*|\s+)\d+(?:[.,]\d+)?\s*ZEM\b/iu, '');
+    if (zem && !sourceZem) {
+      const wave = songFlat ? /sóng\s+phẳng/iu : /\d+\s+SÓNG\b/iu;
+      spec = spec.replace(wave, token => `${token}${songFlat ? ' ' : '-'}${zem.replace(/ZEM$/iu, ' ZEM')}`);
+    }
+  }
+  const doLi = forcedSongLi ? '1li' : normalizeDoLiToken(String(options.doLi || ''));
+  if (doLi && !hasZemInName(spec)) {
+    const dmStart = spec.search(dmToken);
+    const beforeDm = dmStart < 0 ? spec : spec.slice(0, dmStart);
+    const realLi = /\b(\d+(?:[.,]\d+)?)\s*li\b/iu;
+    const oldLi = beforeDm.match(realLi);
+    if (oldLi && normalizeDoLiToken(oldLi[0]) !== doLi) {
+      spec = beforeDm.replace(realLi, doLi) + (dmStart < 0 ? '' : spec.slice(dmStart));
+    } else if (!oldLi) {
+      const separator = group === 'song' && (north || songFlat) ? ' ' : '-';
+      spec = `${beforeDm.trimEnd()}${separator}${doLi}${dmStart < 0 ? '' : ` ${spec.slice(dmStart)}`}`;
+    }
+  }
+  if (nextDm && (!hasZemInName(spec) || nextDm[3].toLowerCase() === 'kg')) {
+    const unit = nextDm[3].toLowerCase();
+    const currentDm = spec.match(dmToken);
+    if (currentDm?.[3].toLowerCase() === unit) {
+      if (Number(currentDm[1].replace(',', '.')) !== Number(nextDm[1].replace(',', '.'))) {
+        spec = spec.replace(dmToken, token => token.replace(currentDm[1], nextDm[1]));
+      }
+    } else if (!currentDm && unit === 'li' && group !== 'song') {
+      spec += ` (đm ${nextDm[1]}${north ? ' ' : ''}li)`;
+    }
+  }
+  return [spec, ...dimensionsText, ...qualifiers.mang, ...qualifiers.phe, ...qualifiers.price, ...qualifiers.oldNorm].filter(Boolean).join('-');
 }
 
 /**
