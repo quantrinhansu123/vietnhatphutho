@@ -1273,7 +1273,7 @@ export function orderProductLinesToPayload(
       const southKgPerMeter = isSouthOrder
         ? southOrderKgPerMeter(
             effectiveDinhMucTieuChuanKg,
-            conversion?.trongLuongKgTam ?? selectedProduct?.totalWeight,
+            conversion?.trongLuongKgTam ?? weightCatalogProduct?.totalWeight,
             conversion?.trongLuongKgMDai,
             line.doDaiTamTieuChuan,
             conversion?.khoTamDaiM
@@ -2063,9 +2063,8 @@ export function OrdersPanel({
    * Tên có ZEM không dùng hệ số độ li. Thiếu chuẩn danh mục thì không đổi gì.
    */
   const recomputeSouthStandard = (line: OrderProductFormLine): Partial<OrderProductFormLine> | null => {
-    const dai = parsePercentInput(String(line.daiM || ''));
-    if (!(dai > 0)) return null;
-    const product = resolveOrderLineProduct(productOptions, line);
+    const product = resolveOrderLineProduct(productOptions, line)
+      ?? findOrderProductById(productOptions, line.productId);
     if (!product) return null;
     const conversion = productConversions.find(item => item.sanPhamId === product.id);
     const stripM = (value: unknown) => String(value ?? '').replace(/m\s*$/iu, '').trim();
@@ -3213,7 +3212,7 @@ export function OrdersPanel({
                       const kgPerStandardMeter = isFormSouthOrder
                         ? southOrderKgPerMeter(
                             line.dinhMucTieuChuanKg,
-                            matchedConversion?.trongLuongKgTam ?? matchedLineProduct?.totalWeight,
+                            matchedConversion?.trongLuongKgTam ?? weightCatalogProduct?.totalWeight,
                             matchedConversion?.trongLuongKgMDai,
                             line.doDaiTamTieuChuan,
                             matchedConversion?.khoTamDaiM
@@ -3226,18 +3225,20 @@ export function OrdersPanel({
                         && !hasZemInName(line.productionName, line.productName, line.productCode)
                         ? (doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)) ?? 1)
                         : 1;
-                      const southScaledTotal = isFormSouthOrder && southQty > 0
+                      // Tính TL mỗi sản phẩm ngay cả khi chưa nhập số lượng.
+                      const southWeight = isFormSouthOrder
                         ? (kgPerStandardMeter !== null && southLengthM > 0
                             ? southOrderTlAndTotal({
                                 kgPerMeter: kgPerStandardMeter,
                                 daiM: southLengthM,
-                                quantity: southQty,
+                                quantity: southQty > 0 ? southQty : 1,
                                 scale: southFormScale,
                                 standardKg: line.dinhMucTieuChuanKg,
                                 doDaiTamTieuChuan: line.doDaiTamTieuChuan
-                              }).total
-                            : (southFallbackTlAndTotal(line.dinhMucTieuChuanKg, southQty, southFormScale)?.total ?? null))
+                              })
+                            : southFallbackTlAndTotal(line.dinhMucTieuChuanKg, southQty > 0 ? southQty : 1, southFormScale))
                         : null;
+                      const southScaledTotal = southQty > 0 ? southWeight?.total ?? null : null;
                       const southDinhMucTotal = isFormSouthOrder
                         ? southScaledTotal
                         : southDinhMucKgTotal(line.dinhMucKg, cutEffectiveQty);
@@ -3259,20 +3260,18 @@ export function OrdersPanel({
                         }
                         if (line.shouldRecalculateConversion) {
                           // TL/đơn vị không phụ thuộc SL → tính với SL = 1 để dòng mới (chưa nhập SL) vẫn tự fill.
-                          const perUnit = calculateCutOrderWeight(line.daiM, '1', matchedConversion, cutEffectiveUnit, line.productCode, matchedLineProduct?.name || line.productName, line.kho || '', doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)));
+                          const perUnit = calculateCutOrderWeight(line.daiM, '1', matchedConversion, cutEffectiveUnit, line.productCode, matchedLineProduct?.name || line.productName, isSongOrderLine ? '' : line.kho || '', doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)));
                           return positive(perUnit?.kg1Sp ?? Number.NaN);
                         }
                         return positive(parsePercentInput(String(cutEffectiveUnit === 'Cuộn' ? line.tlCuon || '' : line.tlTam || '')));
                       })();
-                      const cutWeightPerSp = isFormSouthOrder
-                        ? (southScaledTotal !== null && southQty > 0
-                            ? southScaledTotal / southQty
-                            : displayedCutWeight !== null && cutRegionTotal !== null && cutRegionTotal > 0
-                              ? displayedCutWeight / cutRegionTotal
-                              : autoDinhMucKg)
-                        : (!line.shouldRecalculateConversion && displayedCutWeight !== null && cutRegionTotal !== null && cutRegionTotal > 0
-                            ? displayedCutWeight / cutRegionTotal
-                            : autoDinhMucKg);
+                      let cutWeightPerSp = autoDinhMucKg;
+                      if (!line.shouldRecalculateConversion && displayedCutWeight !== null && cutRegionTotal !== null && cutRegionTotal > 0) {
+                        cutWeightPerSp = displayedCutWeight / cutRegionTotal;
+                      } else if (line.shouldRecalculateConversion && !line.manualTongKg) {
+                        const normPerSp = isFormSouthOrder ? southWeight?.tl : parseSouthDinhMucKg(line.dinhMucKg);
+                        cutWeightPerSp = normPerSp ?? autoDinhMucKg;
+                      }
                       const destinationLead = isRetailCutOrderType(orderForm.orderType)
                         ? retailCutDestinationLead({
                           daiM: line.daiM,

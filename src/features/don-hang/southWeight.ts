@@ -189,7 +189,7 @@ export function southOrderKgPerMeter(
     const catalogKg = parseSouthDinhMucKg(catalogSheetKg);
     const enteredLength = parsePercentInput(String(doDaiTamTieuChuan ?? ''));
     const catalogLength = parsePercentInput(String(catalogSheetLength ?? ''));
-    const kgChanged = enteredKg !== null && catalogKg !== null && enteredKg !== catalogKg;
+    const kgChanged = enteredKg !== null && enteredKg !== catalogKg;
     const lengthChanged = enteredLength > 0 && catalogLength > 0 && enteredLength !== catalogLength;
     if (kgChanged || lengthChanged) {
       return southKgPerStandardMeter(enteredStandardKg, doDaiTamTieuChuan) ?? catalogRate;
