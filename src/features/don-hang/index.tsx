@@ -139,6 +139,7 @@ const withResolvedSheetKg = (item: OrderProductConversion): OrderProductConversi
   return kg !== null && kg !== Number(item.trongLuongKgTam) ? { ...item, trongLuongKgTam: kg } : item;
 };
 import { productionNameAmisGrade } from '../../utils/productProductionName';
+import { formatOrderWaveProductionName } from '../../utils/productProductionName';
 import {
   parseOrderProductsFromRecord,
   summarizeOrderProducts,
@@ -1216,7 +1217,10 @@ export function orderProductLinesToPayload(
         });
       };
       const withOrderTem = (name: string) =>
-        isCutLikeOrder ? appendSouthTemToProductionName(name, temValue, mauTemValue, danTem2DauValue, temSuffixOptions) : name;
+        formatOrderWaveProductionName(
+          isCutLikeOrder ? appendSouthTemToProductionName(name, temValue, mauTemValue, danTem2DauValue, temSuffixOptions) : name,
+          productGroup
+        );
 
       if (!shouldRecalculateConversion) {
         const storedConversionResults = line.conversionResults
@@ -2010,7 +2014,7 @@ export function OrdersPanel({
   const renderProductionNameSelect = (line: OrderProductFormLine) => (
     <SearchableSelect
       value={line.productionName}
-      title={line.productionName || undefined}
+      title={formatOrderWaveProductionName(line.productionName) || undefined}
       onChange={productionName => pickProductionName(line.key, productionName)}
       options={getProductionNameOptions(line.productCode, line.productionName)}
       placeholder={line.productCode.trim() ? 'Chọn tên sản xuất' : 'Chọn mã AMIS trước'}
@@ -2024,7 +2028,8 @@ export function OrdersPanel({
       selectedOptionClassName="bg-yellow-50 font-black text-yellow-800 ring-2 ring-inset ring-yellow-400"
       inputClassName={`${orderFieldClass} h-auto min-h-[3.25rem] items-start py-1.5`}
       selectedTextClassName="line-clamp-2 whitespace-normal break-words text-left leading-snug"
-      getLabel={item => String(item)}
+      getLabel={item => formatOrderWaveProductionName(String(item))}
+      getSearchText={item => String(item)}
       getValue={item => String(item)}
       allowEmpty
     />
@@ -4101,7 +4106,7 @@ export function OrdersPanel({
                             <td className="px-2 py-2 font-black text-emerald-800">{destinationLead || '-'}</td>
                             <td className="whitespace-nowrap px-2 py-2 font-bold text-zinc-900">{line.productCode || '-'}</td>
                             <td className="px-2 py-2 font-bold text-zinc-900">{line.productName || '-'}</td>
-                            <td className="px-2 py-2 text-zinc-600">{line.productionName || line.productName || '-'}</td>
+                            <td className="px-2 py-2 text-zinc-600">{formatOrderWaveProductionName(line.productionName || '') || line.productName || '-'}</td>
                             <td className="px-2 py-2 font-bold text-zinc-700">{line.customer || '-'}</td>
                             <td className="px-2 py-2 text-zinc-600">
                               {line.mang ? <p>Màng: {line.mang}</p> : null}
@@ -4320,6 +4325,9 @@ export function OrdersPanel({
               return (
               <React.Fragment key={order.id}>
                 {lineRows.map((line, index) => {
+                  const displayProductionName = line
+                    ? formatOrderWaveProductionName(line.productionName || '') || line.productName
+                    : '';
                   const sizeText = line?.kho && line.daiM
                     ? `${line.kho} × ${line.daiM}m`
                     : line?.kho || line?.daiM
@@ -4387,9 +4395,9 @@ export function OrdersPanel({
                             </span>
                             <span
                               className="line-clamp-2 break-words leading-snug text-zinc-800"
-                              title={line.productionName || line.productName || undefined}
+                              title={displayProductionName || undefined}
                             >
-                              {line.productionName || line.productName || '-'}
+                              {displayProductionName || '-'}
                             </span>
                           </div>
                           <div className="grid grid-cols-[2.75rem_2.25rem_3rem] items-center gap-1.5">

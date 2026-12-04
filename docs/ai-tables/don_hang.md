@@ -61,6 +61,8 @@ Trang `/cat-le` có mục **Danh sách đơn cắt lẻ** (`/danh-sach-don-cat-l
 
 ### Tên sản xuất chuẩn
 
+- Với sản phẩm Sóng, ngưỡng hiện độ li thực là 7.8 kg trên tấm chuẩn 6 m. Định mức theo chiều dài khác được quy về 6 m trước khi so sánh. Tên sản xuất giữ nguyên thông tin định mức, khổ, chiều dài và các hậu tố.
+
 - Khi lưu đơn, `updateMasterOrderProductionName` cập nhật từng phần trong tên từ danh mục. Dấu `-` viết liền theo master, giữ nhãn `đm cũ`, ĐM kg của Sóng và ngoại lệ `(đm 10kg)` của Rỗng. Độ li thực không hiển thị trên form đơn; dữ liệu hiện có vẫn được giữ để ghép tên. Ô Độ li ĐM và tem nhóm Đặc sửa cụm `(đm n li)`. Hậu tố tem, màu và 2 Đầu được gắn một lần sau phần tên sản xuất.
 
 - Khi hạ khổ/li/mét dài chỉ cập nhật **một** `ten_san_xuat`, không tạo/lưu/đọc `ten_ghep`. Dữ liệu cũ đã dọn riêng bằng script có sao lưu; in giữ tên cuối trên snapshot, không tự ghép lại.

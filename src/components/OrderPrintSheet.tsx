@@ -3,6 +3,7 @@ import { formatNumber, parsePercentInput } from '../utils';
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from './layout/constants';
 import { isSouthOrderType, duplicateLineStt, getAllocatedQtyFromMap, isRetailCutOrderType } from '../features/_shared/orderHelpers';
 import { getOrderProductLines, orderUsesMultipleCustomers, type OrderRow } from '../features/_shared/orderRecordHelpers';
+import { formatOrderWaveProductionName } from '../utils/productProductionName';
 import {
   CUT_ORDER_COMPANY_ADDRESS,
   CUT_ORDER_COMPANY_HOTLINE,
@@ -238,7 +239,7 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                   <td className="order-print-center">{line.stt || idx + 1}</td>
                   <td className="order-print-mono">{displayCell(line.productCode)}</td>
                   <td className="order-print-product-name">
-                    {displayCell(line.productionName)}
+                    {displayCell(formatOrderWaveProductionName(line.productionName || ''))}
                     {multipleCustomers && line.customer && (
                       <div>Khách hàng: {displayCell(line.customer)}</div>
                     )}

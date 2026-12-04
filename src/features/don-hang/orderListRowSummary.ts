@@ -1,5 +1,6 @@
 import { formatNumber } from '../../utils';
 import { isRetailCutOrderType } from '../../utils/orderScope';
+import { formatOrderWaveProductionName } from '../../utils/productProductionName';
 import type { OrderProductLine, OrderRow } from '../_shared/orderRecordHelpers';
 
 /** Hiển thị khách hàng trên 1 dòng: đơn cắt lẻ ưu tiên tên khách từng dòng (không trùng), fallback khách chung. */
@@ -32,11 +33,13 @@ export function formatOrderRowProducts(productLines: OrderProductLine[]): {
   if (count === 0) return { count: 0, preview: '-', tooltip: '' };
 
   const first = productLines[0];
-  const preview = String(first.productionName || first.productName || first.productCode || '-').trim() || '-';
+  const displayName = (line: OrderProductLine) =>
+    String(formatOrderWaveProductionName(line.productionName || '') || line.productName || line.productCode || '-').trim() || '-';
+  const preview = displayName(first);
   const tooltip = productLines
     .map((line, index) => {
       const stt = line.stt || index + 1;
-      const name = String(line.productionName || line.productName || line.productCode || '-').trim() || '-';
+      const name = displayName(line);
       const code = String(line.productCode || '').trim();
       const codePrefix = code && code !== '-' && code !== name ? `${code} - ` : '';
       const qty = line.quantity && line.quantity !== '-' ? String(line.quantity).trim() : '';

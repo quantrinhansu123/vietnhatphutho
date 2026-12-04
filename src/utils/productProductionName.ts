@@ -1140,6 +1140,19 @@ function stripLooseDoLiTokens(text: string): string {
     .trim();
 }
 
+/** Trên đơn hàng, Sóng hiện độ li từ định mức 7.8 kg trên tấm chuẩn 6 m. */
+export function formatOrderWaveProductionName(name: string, nhomVthh = ''): string {
+  const group = classifyProductPxGroup(nhomVthh);
+  const isWave = group === 'song'
+    || (group === 'other' && /(?:nhựa\s+sóng|sóng\s+phẳng|\d+\s+sóng)\b/iu.test(name));
+  if (!isWave) return name;
+  const normKg = Number(extractDoLiDmNumber(extractDinhMucKg(name)).replace(',', '.'));
+  const normLength = parseDoDaiMLength(extractDoDaiTamTieuChuan(name)) ?? SONG_STANDARD_LENGTH_M;
+  return normKg > 0 && normKg * SONG_STANDARD_LENGTH_M < 7.8 * normLength
+    ? stripLooseDoLiTokens(name)
+    : name;
+}
+
 /** Tên sản xuất chuẩn; không có tên hiển thị thứ hai. */
 export function resolveProductProductionDisplayName(input: {
   tenSanXuat?: string | null;
