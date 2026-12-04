@@ -585,7 +585,7 @@ function matchNhapKhoSeed(
   return best;
 }
 
-function nhapKhoBalanceKey(row: {
+export function nhapKhoBalanceKey(row: {
   ma_sp: string;
   ten_sp: string;
   trong_luong_kg_mot_sp?: number;

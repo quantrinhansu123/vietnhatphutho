@@ -1778,6 +1778,9 @@ export default function App() {
                 <WarehouseHistoryPanel
                   onBack={() => goBack('factory-kho')}
                   onOpenSlip={() => navigateToTab('warehouse-slip')}
+                  standaloneSlipCode={locationPath.replace(/\/+$/, '') === '/lich-su-xuat-nhap-kho/phieu'
+                    ? new URLSearchParams(window.location.search).get('ma_phieu')?.trim() || undefined
+                    : undefined}
                 />
               </motion.div>
             ) : activeTab === 'lenh-cat-le' ? (

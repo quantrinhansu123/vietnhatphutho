@@ -29,6 +29,7 @@ export type ThanhPhamStockRow = {
   nhap: ThanhPhamStockMetric;
   xuat: ThanhPhamStockMetric;
   ton_cuoi: ThanhPhamStockMetric;
+  movement_details?: Array<{ id?: string; ma_phieu?: string; ngay_phieu?: string; ten_kho?: string; khach_hang?: string; loai_phieu?: string; so_luong?: number; don_vi?: string; thanh_tien?: number }>;
 };
 
 function formatQty(value: number | undefined) {
@@ -138,6 +139,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [detail, setDetail] = useState<{ row: ThanhPhamStockRow; type: 'nhap' | 'xuat' } | null>(null);
 
   const canLoad = Boolean(fromDate && toDate);
 
@@ -351,7 +353,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                       key={id}
                       className={`px-3 py-2.5 text-center font-mono tabular-nums ${quantityClass(id, muted)}`}
                     >
-                      {formatQty(metricAmount(metric, line.kind))}
+                      {id === 'nhap' || id === 'xuat' ? <button type="button" className="underline" onClick={() => setDetail({ row, type: id })} aria-label={`Xem chi tiết ${id === 'nhap' ? 'nhập' : 'xuất'} ${row.ma_sp}`}>{formatQty(metricAmount(metric, line.kind))}</button> : formatQty(metricAmount(metric, line.kind))}
                     </td>
                   ));
                 return (
@@ -428,6 +430,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           </tfoot>
         </table>
       </div>
+      {detail && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDetail(null)}><section role="dialog" aria-modal="true" aria-label="Chi tiết phiếu kho" className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={event => event.stopPropagation()}><header className="flex justify-between gap-4 border-b p-5"><div><h2 className="text-lg font-black">Chi tiết {detail.type === 'nhap' ? 'nhập kho' : 'xuất kho'}</h2><p className="text-sm text-zinc-600">{detail.row.ma_sp} · {detail.row.ten_sp}</p></div><button type="button" onClick={() => setDetail(null)} className="rounded-lg border px-3 py-2 font-bold">Đóng</button></header><div className="overflow-auto"><table className="w-full min-w-[720px] text-sm"><thead className="bg-zinc-100 text-left"><tr>{['Ngày', 'Mã phiếu', 'Kho', 'Khách hàng', 'Số lượng', 'Đơn vị', 'Thành tiền'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody>{(detail.row.movement_details || []).filter(item => (String(item.loai_phieu || '').toLowerCase() === 'xuat' ? 'xuat' : 'nhap') === detail.type).map((item, i) => <tr key={`${item.id || i}-${i}`} className="border-t"><td className="px-4 py-3">{item.ngay_phieu?.slice(0, 10).split('-').reverse().join('/') || '—'}</td><td className="px-4 py-3 font-bold">{item.ma_phieu || '—'}</td><td className="px-4 py-3">{item.ten_kho || '—'}</td><td className="px-4 py-3">{item.khach_hang || '—'}</td><td className="px-4 py-3">{formatQty(item.so_luong)}</td><td className="px-4 py-3">{item.don_vi || '—'}</td><td className="px-4 py-3">{formatTien(item.thanh_tien)}</td></tr>)}</tbody></table></div></section></div>}
     </div>
   );
 }

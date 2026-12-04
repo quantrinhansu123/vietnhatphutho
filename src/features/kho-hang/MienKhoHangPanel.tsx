@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatMoney, formatQty } from '../../utils';
 import {
   KHO_HANG_MIEN_TABS,
+  buildMienCatalogIndex,
+  matchMienMovement,
   computeMienStock,
   type KhoHangRegion,
   type MienCatalogProduct,
-  type MienMovement
+  type MienMovement,
+  type MienStockRow
 } from './mienStock';
 
 const PAGE_SIZE = 200;
@@ -71,6 +74,7 @@ export function MienKhoHangPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const [detail, setDetail] = useState<{ row: MienStockRow; type: 'nhap' | 'xuat' } | null>(null);
 
   const load = useCallback(async () => {
     const nextPeriod = currentStockPeriod();
@@ -108,6 +112,17 @@ export function MienKhoHangPanel({
   );
 
   const regionRows = stock.rows[region];
+  const detailRows = useMemo(() => {
+    if (!detail) return [];
+    const index = buildMienCatalogIndex(catalogs);
+    return movements.filter(movement => {
+      const day = String(movement.ngay_phieu || '').slice(0, 10);
+      const type = String(movement.loai_phieu || '').trim().toLowerCase() === 'xuat' ? 'xuat' : 'nhap';
+      if (!day || day < period.from || day > period.to || type !== detail.type) return false;
+      const match = matchMienMovement(index, movement);
+      return match.kind === 'ok' && match.entry.region === detail.row.region && String(match.entry.product.id) === detail.row.id;
+    });
+  }, [detail, catalogs, movements, period]);
   const filtered = useMemo(() => {
     const q = keyword.trim().toLocaleLowerCase('vi');
     return regionRows.filter(row => {
@@ -219,8 +234,8 @@ export function MienKhoHangPanel({
                   <td className="px-3 py-2 text-zinc-700">{row.kho.join(', ') || '—'}</td>
                   <td className="px-3 py-2 text-center font-bold text-zinc-800">{row.don_vi || '—'}</td>
                   <td className="px-3 py-2 text-center font-mono font-bold tabular-nums">{num(row.ton_dau.sl)}</td>
-                  <td className="px-3 py-2 text-center font-mono font-bold tabular-nums text-emerald-700">{num(row.nhap.sl)}</td>
-                  <td className="px-3 py-2 text-center font-mono font-bold tabular-nums text-rose-700">{num(row.xuat.sl)}</td>
+                  <td className="px-3 py-2 text-center font-mono font-bold tabular-nums text-emerald-700"><button type="button" className="underline hover:text-emerald-900" onClick={() => setDetail({ row, type: 'nhap' })} aria-label={`Xem chi tiết nhập ${row.ma_sp}`}>{num(row.nhap.sl)}</button></td>
+                  <td className="px-3 py-2 text-center font-mono font-bold tabular-nums text-rose-700"><button type="button" className="underline hover:text-rose-900" onClick={() => setDetail({ row, type: 'xuat' })} aria-label={`Xem chi tiết xuất ${row.ma_sp}`}>{num(row.xuat.sl)}</button></td>
                   <td className="px-3 py-2 text-center font-mono font-bold tabular-nums text-zinc-950">{num(row.ton_cuoi.sl)}</td>
                   <td className="px-3 py-2 text-center font-mono font-bold tabular-nums text-emerald-800">{num(row.ton_cuoi.kg)}</td>
                   <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-zinc-950">{formatMoney(row.ton_cuoi.tien, 0)}</td>
@@ -242,6 +257,14 @@ export function MienKhoHangPanel({
           </div>
         ) : null}
       </div>
+      {detail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDetail(null)}>
+          <section role="dialog" aria-modal="true" aria-label="Chi tiết phiếu kho" className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
+            <header className="flex items-start justify-between gap-4 border-b p-5"><div><h2 className="text-lg font-black">Chi tiết {detail.type === 'nhap' ? 'nhập kho' : 'xuất kho'}</h2><p className="text-sm text-zinc-600">{detail.row.ma_sp} · {detail.row.ten_san_xuat || detail.row.ten_sp} · {period.from.split('-').reverse().join('/')} – {period.to.split('-').reverse().join('/')}</p></div><button type="button" onClick={() => setDetail(null)} className="rounded-lg border px-3 py-2 font-bold" aria-label="Đóng">Đóng</button></header>
+            <div className="overflow-auto"><table className="w-full min-w-[720px] text-sm"><thead className="bg-zinc-100 text-left"><tr>{['Ngày', 'Mã phiếu', 'Kho', 'Khách hàng', 'Số lượng', 'Đơn vị', 'Thành tiền'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody>{detailRows.length ? detailRows.map((item, index) => <tr key={`${item.id || index}-${index}`} className="border-t"><td className="px-4 py-3">{item.ngay_phieu.slice(0, 10).split('-').reverse().join('/')}</td><td className="px-4 py-3 font-bold">{item.ma_phieu || '—'}</td><td className="px-4 py-3">{item.ten_kho || '—'}</td><td className="px-4 py-3">{item.khach_hang || '—'}</td><td className="px-4 py-3">{num(Number(item.so_luong) || 0)}</td><td className="px-4 py-3">{item.don_vi || detail.row.don_vi || '—'}</td><td className="px-4 py-3">{formatMoney(Number(item.thanh_tien) || 0, 0)}</td></tr>) : <tr><td colSpan={7} className="p-8 text-center text-zinc-500">Không có dòng phiếu trong kỳ.</td></tr>}</tbody></table></div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

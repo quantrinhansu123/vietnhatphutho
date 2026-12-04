@@ -52,6 +52,8 @@ import {
   aggregateNhapKhoProducts,
   computeThanhPhamPeriodBalances,
   mergeNhapKhoCatalogWithPeriodBalances,
+  nhapKhoBalanceKey,
+  thanhPhamMergeKey,
   NHAP_KHO_LOAI_LIST,
   nhapKhoLoaiForKho,
   nhapKhoSeedMatchesKho,
@@ -6492,6 +6494,7 @@ function parseWarehouseSlipBody(body: unknown): {
   caList: string[];
   tenKho: string | null;
   nguoiGiao: string | null;
+  khachHang?: string | null;
   diaDiem: string | null;
   /** Module 1: chi dung cho phieu nhap (tu nhap tu do). */
   loaiNhapKho: string | null;
@@ -6598,6 +6601,7 @@ function parseWarehouseSlipBody(body: unknown): {
     caList,
     tenKho,
     nguoiGiao,
+    khachHang: String(source.khachHang ?? source.khach_hang ?? '').trim() || null,
     diaDiem,
     loaiNhapKho,
     may: mayHeader,
@@ -6634,6 +6638,7 @@ function buildWarehouseSlipInsertRecords(
     caList: string[];
     tenKho: string | null;
     nguoiGiao: string | null;
+    khachHang?: string | null;
     diaDiem: string | null;
     loaiNhapKho: string | null;
     may: string | null;
@@ -6669,6 +6674,7 @@ function buildWarehouseSlipInsertRecords(
       ca_list: parsed.caList.length > 0 ? parsed.caList : null,
       ten_kho: parsed.tenKho || null,
       nguoi_giao: parsed.nguoiGiao || null,
+      ...(parsed.khachHang ? { khach_hang: parsed.khachHang } : {}),
       dia_diem: parsed.diaDiem || null,
       dia_chi: parsed.loaiPhieu === 'nhap' ? parsed.diaChi || null : null,
       loai_nhap_kho: parsed.loaiPhieu === 'nhap' ? parsed.loaiNhapKho : null,
@@ -7562,8 +7568,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     }))
   );
 
-  const selectFull =
-    'id, ma_phieu, ma_sp, ten_sp, ma_npl, ten_npl, don_vi, nhom_vthh, ten_kho, loai_phieu, ngay_phieu, so_luong, trong_luong_kg, so_m2, so_m_dai, thanh_tien, don_gia';
+  const selectFull = '*';
   const selectCompat =
     'id, ma_phieu, ma_sp, ten_sp, ma_npl, ten_npl, don_vi, nhom_vthh, ten_kho, loai_phieu, ngay_phieu, so_luong, trong_luong_kg, thanh_tien, don_gia';
 
@@ -7665,12 +7670,33 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     }
   }
 
+  const detailsByKey = new Map<string, Array<Record<string, unknown>>>();
+  const detailCatalog = new Map<string, typeof catalog>();
+  for (const seed of catalog) {
+    const key = thanhPhamMergeKey(seed.ma_sp, seed.ten_sp);
+    const list = detailCatalog.get(key) || [];
+    list.push(seed);
+    detailCatalog.set(key, list);
+  }
+  mapped.forEach((movement, index) => {
+    const day = String(movement.ngay_phieu || '').slice(0, 10);
+    if (day < tuNgay || day > denNgay) return;
+    const balance = computeThanhPhamPeriodBalances([movement], { from: tuNgay, to: denNgay, ...(strictKho ? { tenKho: normKhoFilter } : {}), catalog: detailCatalog.get(thanhPhamMergeKey(movement.ma_sp, movement.ten_sp)) || [] })[0];
+    if (!balance) return;
+    const key = nhapKhoBalanceKey(balance);
+    const raw = movements[index] as Record<string, unknown>;
+    const detail = { id: raw.id, ma_phieu: raw.ma_phieu, ngay_phieu: movement.ngay_phieu, ten_kho: raw.ten_kho, khach_hang: raw.khach_hang || raw.ten_khach_hang || '', loai_phieu: movement.loai_phieu, so_luong: movement.so_luong, don_vi: movement.don_vi, thanh_tien: movement.thanh_tien };
+    const entries = detailsByKey.get(key) || [];
+    entries.push(detail);
+    detailsByKey.set(key, entries);
+  });
   const displayLoaiKho = await resolveMaKho(displayKho);
   const enriched = rows.map(row => {
     const split = splitThanhPhamCodeAndQr(row.ma_sp);
     const productMeta = catalogByMa.get(split.maSp);
     return {
       ...row,
+      movement_details: detailsByKey.get(nhapKhoBalanceKey(row)) || [],
       ma_sp: split.maSp || row.ma_sp,
       ma_sp_full: row.ma_sp,
       ma_qr: split.maQr,
@@ -15271,6 +15297,12 @@ export function createApp() {
         return res.status(400).json({ error: 'Không được đổi phiếu nhập thành phiếu xuất (và ngược lại).' });
       }
 
+      if (parsed.khachHang) {
+        const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
+        const schemaCheck = await supabase.from(target).select('khach_hang').limit(1);
+        if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu khách hàng. Cần chạy migration supabase-phieu-kho-khach-hang.sql. ${schemaCheck.error.message}` });
+      }
+
       // Snapshot toàn bộ dòng cũ để lưu lịch sử sửa (chỉ áp dụng phiếu xuất kho NVL).
       const snapshotCu = Array.isArray(existing) ? existing : [];
 
@@ -19192,8 +19224,7 @@ async function loadKiemKhoLiveTongHopForDot(
       if (rawTo && !denNgay) return res.status(400).json({ error: 'Đến ngày không hợp lệ.', movements: [], total: 0 });
 
       const { san_pham: spLoaiKhos } = await loaiKhoLists();
-      const fullCols =
-        'id, ma_sp, ten_sp, ten_san_xuat, id_danh_muc, loai_danh_muc, loai_phieu, ngay_phieu, ten_kho, so_luong, trong_luong_kg, so_m2, so_m_dai, thanh_tien, don_gia';
+      const fullCols = '*';
       const compatCols = 'id, ma_sp, ten_sp, loai_phieu, ngay_phieu, ten_kho, so_luong, trong_luong_kg, thanh_tien, don_gia';
       const PAGE_SIZE = 1000;
       const lists: any[][] = [];
@@ -19229,6 +19260,9 @@ async function loadKiemKhoLiveTongHopForDot(
       }
       const movements = mergeWarehouseMovementRows(...lists).map((row: any, index: number) => ({
         id: String(row.id ?? `row-${index}`),
+        ma_phieu: String(row.ma_phieu ?? '').trim(),
+        khach_hang: String(row.khach_hang ?? row.ten_khach_hang ?? '').trim(),
+        don_vi: String(row.don_vi ?? '').trim(),
         ma_sp: String(row.ma_sp ?? '').trim(),
         ten_sp: String(row.ten_sp ?? '').trim(),
         ten_san_xuat: String(row.ten_san_xuat ?? '').trim(),

@@ -200,6 +200,7 @@ export interface WarehouseMovementRow {
   soTronIds?: string[];
   /** nguoi giao / dia diem / loai nhap kho (phieu nhap). */
   deliverer?: string;
+  customer?: string;
   warehouseLocation?: string;
   inboundKind?: string;
   sourceInboundLineId?: string;
@@ -348,6 +349,7 @@ export type WarehouseSlipPrefillDraft = {
   shift?: string;
   recipient?: string;
   deliverer?: string;
+  customer?: string;
   warehouseLocation?: string;
   /** loai nhap kho NVL. */
   loaiNhapKho?: string;
@@ -479,6 +481,7 @@ export function buildWarehouseSlipDraftFromHistoryRows(
         : parseWarehouseShiftSelection(header.shift)
     ),
     deliverer: header.deliverer || '',
+    customer: header.customer || '',
     warehouseLocation: header.warehouseLocation || '',
     loaiNhapKho: header.inboundKind || '',
     deliveryAddress: header.deliveryAddress || '',
@@ -1125,7 +1128,7 @@ export function buildWarehouseSlipPrintData(
       code: item.code,
       name:
         options.slipType !== 'xuat' &&
-        (options.warehouseKind === 'nvl' || options.warehouseKind === 'tai_che')
+        (options.warehouseKind === 'nvl' || options.warehouseKind === 'tai_che' || options.warehouseKind === 'san_pham')
           ? item.productionName || item.name
           : item.name,
       unit: item.unit,
@@ -1575,7 +1578,7 @@ export function normalizeWarehouseMovements(data: unknown): WarehouseMovementRow
         materialClass: String(record.phan_loai_nvl ?? record.materialClass ?? record.warehouseClass ?? '').trim() || undefined,
         itemCode,
         itemName,
-        itemProductionName: String(record.ten_nvl_sx ?? record.productionName ?? '').trim() || undefined,
+        itemProductionName: String(record.ten_san_xuat || record.ten_nvl_sx || record.productionName || '').trim() || undefined,
         unit: String(record.don_vi ?? record.unit ?? '').trim() || '-',
         quantity: Number.isFinite(quantity) ? quantity : 0,
         documentQuantity: Number.isFinite(documentQuantity) && documentQuantity > 0 ? documentQuantity : undefined,
@@ -1591,6 +1594,7 @@ export function normalizeWarehouseMovements(data: unknown): WarehouseMovementRow
         createdBy: String(record.nguoi_lap ?? record.nhan_su ?? record.createdBy ?? '').trim(),
         createdAt: String(record.created_at ?? record.createdAt ?? '').trim(),
         deliverer: String(record.nguoi_giao ?? record.deliverer ?? '').trim() || undefined,
+        customer: String(record.khach_hang ?? record.ten_khach_hang ?? '').trim() || undefined,
         warehouseLocation: String(record.dia_diem ?? record.warehouseLocation ?? '').trim() || undefined,
         deliveryAddress: String(record.dia_chi ?? record.deliveryAddress ?? '').trim() || undefined,
         soTronIds: parseWarehouseSoTronIds(record.so_tron_ids ?? record.soTronIds),
@@ -1968,6 +1972,7 @@ export function WarehouseSlipPanel({
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [recipient, setRecipient] = useState('');
   const [deliverer, setDeliverer] = useState('');
+  const [customer, setCustomer] = useState('');
   const [warehouseLocation, setWarehouseLocation] = useState('Phú Thọ');
   /** Thành phẩm: địa chỉ phiếu nhập TP (tách với địa điểm). */
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -2320,6 +2325,7 @@ export function WarehouseSlipPanel({
     setSelectedShifts(parseWarehouseShiftSelection(draft.shift));
     setRecipient(draft.recipient || '');
     setDeliverer(draft.deliverer || draft.recipient || '');
+    setCustomer(draft.customer || '');
     setWarehouseLocation(draft.warehouseLocation || 'Phú Thọ');
     setLoaiNhapKho(draft.loaiNhapKho || '');
     if (resolvedKind === 'san_pham' && nextSlipType === 'nhap') {
@@ -2884,6 +2890,7 @@ export function WarehouseSlipPanel({
     setSelectedShifts([]);
     setRecipient('');
     setDeliverer('');
+    setCustomer('');
     setLoaiNhapKho('');
     setAvgInboundPriceByKey({});
     setFormError('');
@@ -2932,6 +2939,7 @@ export function WarehouseSlipPanel({
     shift: formatWarehouseShiftSelection(selectedShifts),
     recipient,
     deliverer,
+    customer,
     warehouseLocation,
     loaiNhapKho: loaiNhapKho.trim() || undefined,
     createdAt: updatedAt,
@@ -2994,6 +3002,7 @@ export function WarehouseSlipPanel({
     setSelectedShifts(parseWarehouseShiftSelection(draft.shift));
     setRecipient(draft.recipient || '');
     setDeliverer(draft.deliverer || '');
+    setCustomer(draft.customer || '');
     setWarehouseLocation(draft.warehouseLocation || 'Phú Thọ');
     setLoaiNhapKho(draft.loaiNhapKho || '');
     const restoredLines = draft.lines.map(createWarehouseLineDraftFromPrefill);
@@ -4627,6 +4636,7 @@ export function WarehouseSlipPanel({
       ghiChu: note.trim(),
       nguoiLap: createdBy.trim(),
       nguoiGiao: null,
+      khachHang: customer.trim(),
       diaDiem: slipType === 'nhap' ? warehouseLocation.trim() || null : null,
       diaChi: null,
       soTronIds: isTpInbound ? selectedSoTronIds : [],
@@ -4778,6 +4788,7 @@ export function WarehouseSlipPanel({
       setReason('');
       setNote('');
       setDeliverer('');
+      setCustomer('');
       setLoaiNhapKho('');
       setCreatedBy(loginName);
       setProductionOrderCodes([]);
@@ -5164,6 +5175,10 @@ export function WarehouseSlipPanel({
             </label>
           ) : null}
 
+          <label className="block min-w-0 space-y-1.5">
+            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Khách hàng</span>
+            <input value={customer} onChange={event => setCustomer(event.target.value)} className={warehouseFieldClass} placeholder="Nhập tên khách hàng" />
+          </label>
           {slipType === 'nhap' ? (
             <>
               <label className="block min-w-0 space-y-1.5">
@@ -6854,7 +6869,7 @@ export function WarehouseHistoryPanel({
       code: row.itemCode,
       name:
         header.slipType === 'nhap' &&
-        (header.warehouseKind === 'nvl' || header.warehouseKind === 'tai_che')
+        (header.warehouseKind === 'nvl' || header.warehouseKind === 'tai_che' || header.warehouseKind === 'san_pham')
           ? row.itemProductionName || row.itemName
           : row.itemName,
       unit: row.unit,
@@ -7534,6 +7549,7 @@ export function WarehouseHistoryPanel({
                   ['Ghi chú', viewingRows[0].note || '-'],
                   ['Người lập', viewingRows[0].createdBy || '-'],
                   ...(viewingRows[0].deliverer ? [['Người giao hàng', viewingRows[0].deliverer] as [string, string]] : []),
+                  ...(viewingRows[0].customer ? [['Khách hàng', viewingRows[0].customer] as [string, string]] : []),
                   ...(viewingRows[0].warehouseLocation ? [['Địa điểm', viewingRows[0].warehouseLocation] as [string, string]] : []),
                   ...(viewingRows[0].inboundKind ? [['Loại nhập kho', viewingRows[0].inboundKind] as [string, string]] : [])
                 ].map(([label, value]) => (

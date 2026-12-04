@@ -112,6 +112,7 @@ PATH_TO_TAB.set('/danh-sach-phieu-can-ca', 'weighing-summary-list');
 PATH_TO_TAB.set('/phieu-nhap-tong-hop', 'phieu-nhap-xuat-tong-hop');
 PATH_TO_TAB.set('/phieu-xuat-tong-hop', 'phieu-nhap-xuat-tong-hop');
 PATH_TO_TAB.set('/sap-xep-lich-lam-viec', 'production-plan-history');
+PATH_TO_TAB.set('/lich-su-xuat-nhap-kho/phieu', 'warehouse-history');
 
 export function tabFromPath(pathname: string): AppTab {
   const normalized = pathname.replace(/\/+$/, '') || '/';

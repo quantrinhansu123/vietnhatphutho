@@ -624,6 +624,7 @@ export interface MaterialMovementRow {
   itemName?: string;
   productionName?: string;
   warehouse?: string;
+  customer?: string;
   slipCode: string;
   slipType: 'nhap' | 'xuat';
   slipDate: string;
@@ -650,6 +651,7 @@ export function parseMaterialMovements(data: unknown): MaterialMovementRow[] {
         itemName: String(record.ten_npl ?? '').trim(),
         productionName: String(record.ten_nvl_sx ?? '').trim(),
         warehouse: String(record.ten_kho ?? '').trim(),
+        customer: String(record.khach_hang ?? record.ten_khach_hang ?? '').trim(),
         slipCode: String(record.ma_phieu ?? record.slipCode ?? '').trim(),
         slipType: slipTypeRaw === 'xuat' ? 'xuat' : 'nhap',
         slipDate: String(record.ngay_phieu ?? record.slipDate ?? '').trim(),
@@ -674,6 +676,8 @@ export function MaterialViewModal({
   onDelete,
   onPrintIssuedQrCodes,
   canEditQrCodes = false,
+  initialTab = 'detail',
+  period,
   isDeleting
 }: {
   material: MaterialRow;
@@ -682,9 +686,11 @@ export function MaterialViewModal({
   onDelete?: (material: MaterialRow) => void;
   onPrintIssuedQrCodes?: (codes: MaterialIssuedQrCode[]) => Promise<void>;
   canEditQrCodes?: boolean;
+  initialTab?: MaterialViewTab;
+  period?: { from: string; to: string };
   isDeleting: boolean;
 }) {
-  const [tab, setTab] = useState<MaterialViewTab>('detail');
+  const [tab, setTab] = useState<MaterialViewTab>(initialTab);
   const [movements, setMovements] = useState<MaterialMovementRow[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -706,6 +712,8 @@ export function MaterialViewModal({
         const params = new URLSearchParams();
         params.set('loai_kho', 'nvl');
         params.set('ma_npl', material.code);
+        if (period?.from) params.set('from', period.from);
+        if (period?.to) params.set('to', period.to);
         const res = await fetch(`/api/phieu-xuat-nhap-kho?${params.toString()}`);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Không thể tải lịch sử xuất nhập.');
@@ -957,6 +965,8 @@ export function MaterialViewModal({
                       <TableHead>
                         <TableHeadCell>Ngày</TableHeadCell>
                         <TableHeadCell>Phiếu</TableHeadCell>
+                        <TableHeadCell>Kho</TableHeadCell>
+                        <TableHeadCell>Khách hàng</TableHeadCell>
                         <TableHeadCell align="center">SL</TableHeadCell>
                         <TableHeadCell>Đơn giá</TableHeadCell>
                         <TableHeadCell>Diễn giải</TableHeadCell>
@@ -967,6 +977,8 @@ export function MaterialViewModal({
                             <TableRow>
                               <td className="px-4 py-3 font-semibold text-zinc-700">{row.slipDate ? row.slipDate.slice(0, 10).split('-').reverse().join('/') : '—'}</td>
                               <td className="px-4 py-3 font-bold text-zinc-900">{row.slipCode || '-'}</td>
+                              <td className="px-4 py-3">{row.warehouse || '—'}</td>
+                              <td className="px-4 py-3">{row.customer || '—'}</td>
                               <td className={`px-4 py-3 text-right font-mono font-bold ${
                                 tab === 'inbound-history' ? 'text-emerald-700' : 'text-amber-800'
                               }`}>
@@ -1193,6 +1205,7 @@ export function MaterialsInventoryPanel({
   const [formMode, setFormMode] = useState<'add' | 'edit' | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingMaterial, setViewingMaterial] = useState<MaterialRow | null>(null);
+  const [viewingMaterialTab, setViewingMaterialTab] = useState<MaterialViewTab>('detail');
   const [deletingMaterialId, setDeletingMaterialId] = useState<string | null>(null);
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<Set<string>>(() => new Set());
   const [isDeletingMaterials, setIsDeletingMaterials] = useState(false);
@@ -2255,6 +2268,8 @@ export function MaterialsInventoryPanel({
       {viewingMaterial && (
         <MaterialViewModal
           material={viewingMaterial}
+          initialTab={viewingMaterialTab}
+          period={viewingMaterialTab === 'detail' ? undefined : { from: fromDate, to: toDate }}
           onClose={() => {
             setViewingMaterial(null);
             loadMaterials();
@@ -2463,8 +2478,8 @@ export function MaterialsInventoryPanel({
                 <td className="px-4 py-3 text-zinc-700">{material.unit}</td>
                 <td className="px-4 py-3 text-right font-mono font-bold text-zinc-800">{material.totalWeight}</td>
                 <td className="px-4 py-3 font-mono font-bold text-zinc-700">{material.openingStock}</td>
-                <td className="px-4 py-3 font-mono font-bold text-zinc-700">{material.inbound}</td>
-                <td className="px-4 py-3 font-mono font-bold text-zinc-700">{material.outbound}</td>
+                <td className="px-4 py-3 font-mono font-bold text-zinc-700"><button type="button" className="underline text-emerald-700" onClick={() => { setViewingMaterialTab('inbound-history'); setViewingMaterial(material); }}>{material.inbound}</button></td>
+                <td className="px-4 py-3 font-mono font-bold text-zinc-700"><button type="button" className="underline text-rose-700" onClick={() => { setViewingMaterialTab('outbound-history'); setViewingMaterial(material); }}>{material.outbound}</button></td>
                 <td className="px-4 py-3 font-mono font-bold text-zinc-900">
                   {material.openingStock === '—'
                     ? '—'
@@ -2483,6 +2498,7 @@ export function MaterialsInventoryPanel({
                       type="button"
                       onClick={() => {
                         const catalogRow = materials.find(row => row.id === material.id);
+                        setViewingMaterialTab('detail');
                         setViewingMaterial(
                           periodReady || material.inventoryBalanceOnly ? material : catalogRow ?? material
                         );
