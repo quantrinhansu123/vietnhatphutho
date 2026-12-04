@@ -3138,7 +3138,7 @@ function stripMissingProductActorColumns(
 }
 
 const DROPPED_SAN_PHAM_COLUMNS = [
-  "ten_san_xuat",
+  'ten_ghep',
   'ma_sp_moi',
   'np',
   'off',
@@ -3167,6 +3167,10 @@ function stripDroppedSanPhamColumns(record: Record<string, unknown>) {
 
 async function insertSanPhamWithActorCompat(record: Record<string, unknown>, table = SUPABASE_PRODUCTS_TABLE) {
   let payload = stripDroppedSanPhamColumns(record);
+  // Các bảng theo miền được tạo bằng CREATE TABLE AS nên có thể thiếu default cho id.
+  if ((table === 'san_pham_mb' || table === 'san_pham_mn') && !payload.id) {
+    payload.id = crypto.randomUUID();
+  }
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const { data, error } = await supabase!
       .from(table)
@@ -3233,17 +3237,17 @@ async function findDuplicateProductIdentity(record: Record<string, unknown>, exc
   return {};
 }
 
-function productWriteErrorMessage(error: { code?: string; message?: string; details?: string }) {
+function productWriteErrorMessage(error: { code?: string; message?: string; details?: string }, table = SUPABASE_PRODUCTS_TABLE) {
   if (isMissingTableError(error)) {
-    return `Bảng ${SUPABASE_PRODUCTS_TABLE} chưa tồn tại trên Supabase.`;
+    return `Bảng ${table} chưa tồn tại trên Supabase.`;
   }
   if (isMissingColumnError(error)) {
-    return `Bảng ${SUPABASE_PRODUCTS_TABLE} đang thiếu cột (${error.message}). Hãy chạy migration san_pham tương ứng trong Supabase SQL Editor.`;
+    return `Bảng ${table} đang thiếu cột (${error.message}). Hãy chạy migration san_pham tương ứng trong Supabase SQL Editor.`;
   }
   if (productUniqueViolationColumn(error) === 'ma_amis') {
     return `Bảng ${SUPABASE_PRODUCTS_TABLE} đang chặn trùng mã AMIS. Hãy chạy supabase-san-pham-ma-amis-khong-unique.sql trong Supabase SQL Editor rồi tải Excel lại.`;
   }
-  return `Không thể lưu sản phẩm vào ${SUPABASE_PRODUCTS_TABLE}. ${error.message}${error.details ? ` (${error.details})` : ''}`;
+  return `Không thể lưu sản phẩm vào ${table}. ${error.message}${error.details ? ` (${error.details})` : ''}`;
 }
 
 const PRODUCT_CONVERSION_SELECT = `*`;
@@ -10372,7 +10376,7 @@ export function createApp() {
         if (createOrReuse) {
           const concurrent = await findDuplicateProductIdentity(insertRecord, undefined, scope.products);
           if (concurrent.duplicateId) return res.json({ success: true, reused: true, product: { id: concurrent.duplicateId } });
-          return res.status(409).json({ error: productWriteErrorMessage(error) });
+          return res.status(409).json({ error: productWriteErrorMessage(error, scope.products) });
         }
         const uniqueColumn = productUniqueViolationColumn(error);
         const existingCode = String(insertRecord.ma_sp ?? '').trim();
@@ -10412,7 +10416,7 @@ export function createApp() {
           }
         }
         console.error('Supabase san_pham insert error:', error);
-        return res.status(500).json({ error: productWriteErrorMessage(error) });
+        return res.status(500).json({ error: productWriteErrorMessage(error, scope.products) });
       }
 
       if (parsedConversions.provided && !scope.directConversions) {
@@ -10520,7 +10524,11 @@ export function createApp() {
       if (parsedCreates.records.length > 0) {
         const createRows = parsedCreates.records.map(row =>
           compatLegacyProductColumns(
-            withProductActorStamp(row as Record<string, unknown>, actor, 'create') as Record<
+            withProductActorStamp(
+              scope.directConversions ? { ...row, id: crypto.randomUUID() } : row,
+              actor,
+              'create'
+            ) as Record<
               string,
               string | number | boolean | null
             >
