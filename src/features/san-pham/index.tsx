@@ -2616,6 +2616,7 @@ export type ProductFormState = {
   amisOldCode: string;
   name: string;
   productionName: string;
+  productionNameOverride?: string;
   tenGoc: string;
   mau: string;
   np: boolean;
@@ -2998,7 +2999,7 @@ export function productFormToPayload(
   return {
     ...base,
     code: form.amisCode.trim() || form.code.trim(),
-    productionName: composed || form.productionName.trim(),
+    productionName: form.productionNameOverride?.trim() || composed || form.productionName.trim(),
     tenGoc: form.tenGoc.trim(),
     mau: form.mau.trim(),
     np: np ? 'NP' : '',
@@ -3047,6 +3048,7 @@ export function ProductEditModal({
   hideAmisOldCode = false,
   isReadOnly = false,
   saveLabel,
+  sourcePicker,
   isSaving,
   formError,
   onClose,
@@ -3068,6 +3070,7 @@ export function ProductEditModal({
   /** Modal thêm SP từ đơn hàng: không hiện / không bắt Mã AMIS cũ. */
   hideAmisOldCode?: boolean;
   isReadOnly?: boolean;
+  sourcePicker?: React.ReactNode;
   saveLabel?: string;
   isSaving: boolean;
   formError: string;
@@ -3346,12 +3349,13 @@ export function ProductEditModal({
   const composedName = composeProductFormProductionName(form);
 
   const amisOptions = products.filter(item => item.amisCode.trim());
+  const amisQuery = parseSearchQuery(form.amisCode);
   const filteredAmisOptions = amisOptions
-    .filter(item =>
-      `${item.amisCode} ${item.amisOldCode || ''} ${item.name} ${item.productionName || ''}`
-        .toLocaleLowerCase('vi')
-        .includes(form.amisCode.trim().toLocaleLowerCase('vi'))
-    )
+    .filter(item => !amisQuery.tokens.length || matchSearchIndex(
+      buildSearchIndex(`${item.amisCode} ${item.amisOldCode || ''} ${item.name} ${item.productionName || ''}`),
+      amisQuery,
+      'strict'
+    ))
     .slice(0, 20);
   const selectedGroupRule = PRODUCT_GROUP_RULES[form.group as ProductGroup];
   const displayedUnit = selectedGroupRule?.units.length
@@ -3380,7 +3384,11 @@ export function ProductEditModal({
   ];
 
   const handleSave = async () => {
-    await onSave(form);
+    const automaticName = transformProductionForm ? form.productionName : composedName || form.productionName;
+    const productionName = form.productionNameOverride?.trim() || automaticName;
+    await onSave(mode === 'add'
+      ? { ...form, productionName, productionNameOverride: productionName }
+      : form);
   };
 
   return (
@@ -3411,6 +3419,7 @@ export function ProductEditModal({
         <fieldset disabled={isSaving || isReadOnly} className="grid min-w-0 grid-cols-1 gap-3 p-4 sm:grid-cols-2">
           {enableProductionFields ? (
             <>
+              {sourcePicker}
               <label className="relative block space-y-1.5">
                 <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã AMIS</span>
                 <input
@@ -3422,7 +3431,7 @@ export function ProductEditModal({
                   }}
                   onFocus={() => setAmisOpen(true)}
                   onBlur={() => window.setTimeout(() => setAmisOpen(false), 150)}
-                  placeholder="Tìm hoặc nhập Mã AMIS"
+                  placeholder="Tìm theo Mã AMIS hoặc tên sản xuất"
                   className={productFieldClass}
                 />
                 {amisOpen && filteredAmisOptions.length > 0 ? (
@@ -3471,6 +3480,7 @@ export function ProductEditModal({
                             const grade = deriveNpOffFromHangPhe(hangPhe);
                             const seededForm = {
                               ...prev,
+                              productionNameOverride: undefined,
                               amisCode: item.amisCode,
                               name: item.name,
                               group: nextGroup,
@@ -3751,16 +3761,25 @@ export function ProductEditModal({
                     <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">
                       Tên sản xuất *{' '}
                       <span className="font-semibold normal-case tracking-normal text-zinc-400">
-                        (tự ghép theo thông số)
+                        {mode === 'add' ? '(tự ghép, có thể sửa)' : '(tự ghép theo thông số)'}
                       </span>
                     </span>
                     <input
-                      value={composedName || form.productionName}
-                      readOnly
+                      value={mode === 'add' && form.productionNameOverride !== undefined
+                        ? form.productionNameOverride
+                        : transformProductionForm ? form.productionName : composedName || form.productionName}
+                      readOnly={mode !== 'add'}
+                      onChange={event => setForm(prev => ({ ...prev, productionNameOverride: event.target.value }))}
                       className={`${productFieldClass} bg-white font-semibold text-zinc-800`}
                       placeholder="Tự ghép khi đủ thông số"
-                      title="Tự động ghép từ thông số sản xuất — không nhập tay"
+                      title={mode === 'add' ? 'Có thể sửa tên sẽ lưu hoặc dùng lại tên tự ghép' : 'Tự động ghép từ thông số sản xuất'}
                     />
+                    {mode === 'add' && form.productionNameOverride !== undefined && (
+                      <button type="button" onClick={() => setForm(prev => ({ ...prev, productionNameOverride: undefined }))}
+                        className="text-xs font-semibold text-blue-700">
+                        Dùng tên tự ghép
+                      </button>
+                    )}
                   </label>
                 </div>
               </section>

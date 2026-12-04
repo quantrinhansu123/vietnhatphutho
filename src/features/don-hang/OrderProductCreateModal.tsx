@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import {
   ProductEditModal,
   productToForm,
@@ -11,7 +12,7 @@ import {
   type ProductRow
 } from '../san-pham';
 import { appendSouthTemToProductionName } from '../_shared/orderHelpers';
-import type { OrderProductConversion } from '../_shared/orderHelpers';
+import type { OrderProductConversion, OrderProductOption, OrderRegion } from '../_shared/orderHelpers';
 import {
   classifyProductPxGroup,
   doLiDmWeightScale,
@@ -22,7 +23,8 @@ import {
   rewriteOrderVariantProductName,
   songStandardDinhMucKg,
   seedProductionSpecs,
-  stripBareKgToken
+  stripBareKgToken,
+  updateMasterOrderProductionName
 } from '../../utils/productProductionName';
 import { productApiHeaders } from '../../utils/productActorHeaders';
 import { editVariantConversion, positiveNumber, validateVariantConversions, variantConversion } from './variantConversions';
@@ -54,15 +56,19 @@ export async function fetchProductSnapshot(id: string): Promise<ProductSnapshot>
   return { product, conversions: data.conversions };
 }
 
-export function OrderProductCreateModal({ source, projection, specs, projectCode, onClose, onSaved }: {
+export function OrderProductCreateModal({ source, projection, specs, region, sourceOptions, onSelectSource, projectCode, onClose, onSaved }: {
   source: ProductSnapshot;
   projection: { code: string; name: string; productionName: string };
   specs: { width: string; length: string; doLi: string; doLiDm: string; mang: string; tem: string; mauTem: string; danTem2Dau: boolean; kgPerSheet: string };
+  region: OrderRegion;
+  sourceOptions: OrderProductOption[];
+  onSelectSource: (option: OrderProductOption) => Promise<void>;
   projectCode: (form: ProductFormState) => string;
   onClose: () => void;
   onSaved: (saved: ProductSnapshot) => void;
 }) {
   const [isSaving, setIsSaving] = useState(false);
+  const [isSelectingSource, setIsSelectingSource] = useState(false);
   const [error, setError] = useState('');
   const [duplicate, setDuplicate] = useState<ProductSnapshot | null>(null);
   const [pendingId, setPendingId] = useState('');
@@ -122,7 +128,9 @@ export function OrderProductCreateModal({ source, projection, specs, projectCode
     const standardized = resolveSongCreateDinhMuc(next, first?.trongLuongKgTam || '', sourceHasKg, false);
     Object.assign(next, standardized);
     next.totalWeight = first?.trongLuongKgTam || '';
-    const productionName = appendSouthTemToProductionName(composeProductFormProductionName(next), '', '', false);
+    const productionName = appendSouthTemToProductionName(
+      projection.productionName || composeProductFormProductionName(next), '', '', false
+    );
     next.productionName = productionName;
     const grade = productionNameAmisGrade(next.productionName);
     if (grade && !new RegExp(`(^|[\\s-])${grade === 'NP' ? 'NP2?' : grade}(?=[\\s-]|$)`, 'iu').test(next.amisCode)) {
@@ -163,7 +171,25 @@ export function OrderProductCreateModal({ source, projection, specs, projectCode
       dmKgEdited.current
     );
     // Thêm SP từ đơn: tên SX/tên ghép không gắn Dán Tem / Màu tem / 2 Đầu.
-    const productionName = appendSouthTemToProductionName(composeProductFormProductionName(standardized), '', '', false);
+    const rebuildFromSpecs = (
+      ['tenGoc', 'mau', 'group', 'hangPhe', 'giaRe', 'tcmn', 'tcmb', 'soSong', 'zem', 'dinhMucKg'] as const
+    ).some(key => standardized[key] !== previous[key]);
+    const baseName = rebuildFromSpecs
+      ? composeProductFormProductionName(standardized)
+      : previous.productionName;
+    const width = positiveNumber(standardized.doDayM);
+    const isSong = classifyProductPxGroup(standardized.group) === 'song';
+    const productionName = appendSouthTemToProductionName(updateMasterOrderProductionName(baseName, {
+      nhomVthh: standardized.group,
+      maAmis: standardized.amisCode,
+      mien: region,
+      cutLengthM: positiveNumber(standardized.doDaiM) ?? undefined,
+      doDayM: isSong ? undefined : width ?? undefined,
+      addMissingWidth: standardized.doDayM !== previous.doDayM,
+      doLi: standardized.doLi || undefined,
+      doLiDm: standardized.doLiDm || undefined,
+      mang: standardized.mang
+    }), '', '', false);
     const name = rewriteOrderVariantProductName({
       name: withDm.name || source.product.name,
       group: withDm.group,
@@ -181,7 +207,7 @@ export function OrderProductCreateModal({ source, projection, specs, projectCode
       name,
       conversions,
       productionName,
-      amisCode: projectCode(withDm),
+      amisCode: projectCode({ ...withDm, productionName }),
       totalWeight
     };
   };
@@ -194,7 +220,7 @@ export function OrderProductCreateModal({ source, projection, specs, projectCode
   };
 
   const save = async (form: ProductFormState) => {
-    if (busy.current || duplicate) return;
+    if (busy.current || duplicate || isSelectingSource) return;
     const validation = validateVariantConversions(form.conversions, form.unit);
     if (!form.amisCode.trim() || !form.name.trim() || !form.productionName.trim() || !form.group.trim() || !form.unit.trim()) {
       setError('Vui lòng nhập đủ mã AMIS, tên sản phẩm, tên sản xuất, nhóm VTHH và đơn vị tính.'); return;
@@ -242,10 +268,34 @@ export function OrderProductCreateModal({ source, projection, specs, projectCode
     <ProductEditModal mode="add" product={null} warehouseOptions={[]} enableProductionFields
       productConversions={source.conversions}
       initialForm={initialForm} transformProductionForm={transformProductionForm}
+      sourcePicker={<div className="space-y-1.5 sm:col-span-2">
+        <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Sản phẩm gốc</span>
+        <SearchableSelect
+          value={source.product.id}
+          options={sourceOptions}
+          disabled={isSaving || isSelectingSource || Boolean(pendingId)}
+          placeholder="Tìm theo tên sản xuất hoặc mã AMIS"
+          searchPlaceholder="Tìm theo tên sản xuất hoặc mã AMIS"
+          getValue={option => option.id}
+          getLabel={option => option.productionName || option.code}
+          getOptionLabel={option => `${option.code} · ${option.productionName || option.name}`}
+          getSearchText={option => `${option.productionName} ${option.code} ${option.name}`}
+          showAllWhenQueryMatchesSelection
+          onChange={async id => {
+            const option = sourceOptions.find(item => item.id === id);
+            if (!option || id === source.product.id) return;
+            setIsSelectingSource(true);
+            setError('');
+            try { await onSelectSource(option); }
+            catch (err) { setError(err instanceof Error ? err.message : 'Không tải được sản phẩm gốc.'); }
+            finally { setIsSelectingSource(false); }
+          }}
+        />
+      </div>}
       hideAmisOldCode
       calculateConversion={(row, key) => { editedConversion.current = true; return key ? editVariantConversion(row, key, row[key]) : row; }}
       overlayClassName="fixed inset-0 z-[100] flex items-end justify-center bg-zinc-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      isSaving={isSaving || Boolean(duplicate)} formError={error}
+      isSaving={isSaving || isSelectingSource || Boolean(duplicate)} formError={error}
       isReadOnly={Boolean(pendingId)} saveLabel={pendingId ? 'Đọc lại quy đổi đã lưu' : undefined}
       onClose={() => { if (!busy.current) onClose(); }} onSave={save} />
     {duplicate && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4">

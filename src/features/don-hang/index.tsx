@@ -2323,11 +2323,11 @@ export function OrdersPanel({
     });
   };
 
-  const openCreateProduct = async (lineKey: string) => {
+  const openCreateProduct = async (lineKey: string, selectedSource?: OrderProductOption) => {
     if (!canCreateProduct || isPreparingProduct) return;
-    const line = orderForm.productLines.find(item => item.key === lineKey);
-    const match = line && (findOrderProductById(productOptions, line.productId) || resolveOrderLineProduct(productOptions, line));
-    if (!line || !match) { setFormError('Vui lòng chọn dòng có sản phẩm trước khi thêm sản phẩm biến thể.'); return; }
+    const originalLine = orderForm.productLines.find(item => item.key === lineKey);
+    const match = selectedSource || (originalLine && (findOrderProductById(productOptions, originalLine.productId) || resolveOrderLineProduct(productOptions, originalLine)));
+    if (!originalLine || !match) { setFormError('Vui lòng chọn dòng có sản phẩm trước khi thêm sản phẩm biến thể.'); return; }
     setSelectedProductLineKey(lineKey);
     setIsPreparingProduct(true); setFormError('');
     const preparation = ++productPreparation.current;
@@ -2335,6 +2335,14 @@ export function OrdersPanel({
       const source = await fetchProductSnapshot(match.id);
       if (preparation !== productPreparation.current) return;
       if (source.conversions.length > 1) throw new Error('Sản phẩm gốc có nhiều bộ quy đổi ngoài cấu trúc hiện tại. Vui lòng kiểm tra danh mục trước khi tạo biến thể.');
+      const line = selectedSource ? {
+        ...originalLine,
+        productId: match.id, productCode: match.code, productName: match.name, productionName: match.productionName,
+        unit: match.unit, kho: match.doDayM, daiM: match.doDaiM, doLi: match.doLi || '',
+        doLiDm: orderDoLiDmLiNumber(match.doLiDm), mang: match.mang || '',
+        tem: '', mauTem: '', danTem2Dau: false, dinhMucKg: '',
+        sourceProduct: undefined, shouldRecalculateConversion: true
+      } : originalLine;
       const options = normalizeOrderProducts([{
         id: source.product.id, ma_sp: source.product.code, ma_amis: source.product.amisCode, ma_amis_cu: source.product.amisOldCode,
         mien: match.mien,
@@ -2366,7 +2374,10 @@ export function OrdersPanel({
           mang: line.mang ?? source.product.mang ?? '',
           tem: line.tem || '', mauTem: line.mauTem || '', danTem2Dau: Boolean(line.danTem2Dau), kgPerSheet: line.dinhMucKg || '' }
       });
-    } catch (error: any) { setFormError(error.message || 'Không thể tải sản phẩm gốc.'); }
+    } catch (error: any) {
+      if (selectedSource) throw error;
+      setFormError(error.message || 'Không thể tải sản phẩm gốc.');
+    }
     finally { setIsPreparingProduct(false); }
   };
 
@@ -2938,6 +2949,10 @@ export function OrdersPanel({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white">
       {productCreation && <OrderProductCreateModal source={productCreation.source} projection={productCreation.projection}
+        key={productCreation.source.product.id}
+        region={formRegion}
+        sourceOptions={regionProductOptions}
+        onSelectSource={option => openCreateProduct(productCreation.line.key, option)}
         specs={productCreation.specs} projectCode={projectNewProductCode} onClose={() => setProductCreation(null)} onSaved={useCreatedProduct} />}
       {formMode && createPortal(
         <div
