@@ -5408,9 +5408,9 @@ input[type="number"] {
 }
 
 @media print {
-  /* PTĐM in A4 ngang (landscape) qua named @page và style động khi kích hoạt. */
+  /* PTĐM in A4 dọc (portrait) qua named @page và style động khi kích hoạt. */
   @page mixing-norm-ratio-page {
-    size: A4 landscape;
+    size: A4 portrait;
     margin: 4mm 6mm;
   }
   .mixing-norm-ratio-print-batch,

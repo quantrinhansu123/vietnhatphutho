@@ -1869,7 +1869,7 @@ export default function MixingNormMaterialsTab() {
     const style = document.createElement('style');
     style.id = styleId;
     style.media = 'print';
-    style.textContent = '@page { size: A4 landscape; margin: 5mm 6mm; }';
+    style.textContent = '@page { size: A4 portrait; margin: 5mm 6mm; }';
     document.head.appendChild(style);
     return () => {
       document.body.classList.remove('mixing-norm-ratio-print-active');
