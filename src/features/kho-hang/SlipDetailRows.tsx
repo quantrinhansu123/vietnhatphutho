@@ -9,6 +9,7 @@ type SlipLine = {
   ten_sp?: string;
   ten_npl?: string;
   ten_san_xuat?: string;
+  ten_nvl_sx?: string;
   khach_hang?: string;
   so_luong?: number | string;
   don_vi?: string;
@@ -100,6 +101,7 @@ export function SlipDetailRows({
   productCode,
   columnCount,
   expandable = true,
+  productionNameOnly = false,
   routeSummary,
   children
 }: {
@@ -110,6 +112,7 @@ export function SlipDetailRows({
   columnCount: number;
   /** false = chế độ "Xem theo SP": dòng thường, không mở chi tiết phiếu. */
   expandable?: boolean;
+  productionNameOnly?: boolean;
   /** Tóm tắt tuyến Kho đi → Kho tới / Khách hàng hiển thị ở header chi tiết phiếu. */
   routeSummary?: string;
   /** Các ô `<td>` của dòng phiếu. */
@@ -182,10 +185,11 @@ export function SlipDetailRows({
                     {lines.map((line, index) => {
                       const code = String(line.ma_sp || line.ma_npl || '').trim();
                       const mine = sameProduct(code, productCode);
+                      const productionName = line.ten_san_xuat?.trim() || line.ten_nvl_sx?.trim();
                       return (
                         <tr key={`${line.id || index}-${index}`} className={`border-t ${mine ? 'bg-yellow-50 font-bold' : 'bg-white'}`}>
                           <td className="px-3 py-2 font-bold text-zinc-900">{code || '—'}</td>
-                          <td className="px-3 py-2">{line.ten_san_xuat || line.ten_sp || line.ten_npl || '—'}</td>
+                          <td className="px-3 py-2">{productionName || (productionNameOnly ? '—' : line.ten_sp || line.ten_npl || '—')}</td>
                           <td className="px-3 py-2">{line.khach_hang || '—'}</td>
                           <td className="px-3 py-2 text-right tabular-nums">{formatQty(num(line.so_luong))}</td>
                           <td className="px-3 py-2">{line.don_vi || '—'}</td>

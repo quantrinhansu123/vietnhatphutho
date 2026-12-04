@@ -7635,6 +7635,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     // NVL lưu mã ở ma_npl/ten_npl, TP ở ma_sp/ten_sp — gộp về ma_sp/ten_sp để tính tồn chung.
     ma_sp: String(row.ma_sp ?? row.ma_npl ?? '').trim(),
     ten_sp: String(row.ten_sp ?? row.ten_npl ?? '').trim(),
+    ten_san_xuat: String(row.ten_san_xuat || row.ten_nvl_sx || '').trim(),
     don_vi: String(row.don_vi ?? '').trim(),
     nhom_vthh: String(row.nhom_vthh ?? '').trim(),
     // strictKho: chuẩn hóa kho trước để khớp alias (trống → Kho thành phẩm).
@@ -7664,10 +7665,11 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     ...new Set(rows.map(row => splitThanhPhamCodeAndQr(row.ma_sp).maSp).filter(Boolean))
   ];
   const catalogByMa = new Map<string, { tinh_chat: string; nhom_vthh: string }>();
+  const productionNamesByProduct = new Map<string, Set<string>>();
   if (baseCodes.length > 0) {
     const { data: products, error: productError } = await supabase
       .from(SUPABASE_PRODUCTS_TABLE)
-      .select('ma_sp, tinh_chat, nhom_vthh')
+      .select('ma_sp, ten_sp, ten_san_xuat, tinh_chat, nhom_vthh')
       .in('ma_sp', baseCodes.slice(0, 1000));
     if (productError) {
       console.warn('[nhap-kho] enrich san_pham skip:', productError.message);
@@ -7679,6 +7681,13 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
           tinh_chat: String((product as Record<string, unknown>).tinh_chat ?? '').trim(),
           nhom_vthh: String((product as Record<string, unknown>).nhom_vthh ?? '').trim()
         });
+        const productionName = String(product.ten_san_xuat ?? '').trim();
+        if (productionName) {
+          const key = thanhPhamMergeKey(code, String(product.ten_sp ?? ''));
+          const names = productionNamesByProduct.get(key) ?? new Set<string>();
+          names.add(productionName);
+          productionNamesByProduct.set(key, names);
+        }
       }
     }
   }
@@ -7789,8 +7798,10 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
   const enriched = rows.map(row => {
     const split = splitThanhPhamCodeAndQr(row.ma_sp);
     const productMeta = catalogByMa.get(split.maSp);
+    const catalogNames = productionNamesByProduct.get(thanhPhamMergeKey(split.maSp || row.ma_sp, row.ten_sp));
     return {
       ...row,
+      ten_san_xuat: row.ten_san_xuat || (catalogNames?.size === 1 ? [...catalogNames][0] : ''),
       movement_details: detailsByKey.get(nhapKhoBalanceKey(row)) || [],
       ma_sp: split.maSp || row.ma_sp,
       ma_sp_full: row.ma_sp,

@@ -24,6 +24,7 @@ export type ThanhPhamStockRow = {
   ma_qr?: string;
   ma_sp_full?: string;
   ten_sp: string;
+  ten_san_xuat?: string;
   tinh_chat?: string;
   don_vi: string;
   trong_luong_kg_mot_sp?: number;
@@ -229,6 +230,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           .toLocaleLowerCase('vi')
           .includes(q) ||
         row.ten_sp.toLocaleLowerCase('vi').includes(q) ||
+        String(row.ten_san_xuat || '').toLocaleLowerCase('vi').includes(q) ||
         row.nhom_vthh.toLocaleLowerCase('vi').includes(q) ||
         String(row.tinh_chat || '')
           .toLocaleLowerCase('vi')
@@ -313,7 +315,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
             <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] uppercase tracking-wider text-zinc-500">
               <th className="px-3 py-2">Mã SP</th>
               <th className="px-3 py-2">Mã QR</th>
-              <th className="px-3 py-2">Tên sản phẩm</th>
+              <th className="px-3 py-2">Tên sản xuất</th>
               <th className="px-3 py-2">Tính chất</th>
               <th className="px-3 py-2">Nhóm</th>
               <th className="px-3 py-2">Kho</th>
@@ -393,7 +395,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                         {row.ma_qr || '—'}
                       </td>
                       <td rowSpan={rowSpan} className="px-3 py-2.5 align-middle font-semibold text-zinc-800">
-                        {row.ten_sp || '—'}
+                        {row.ten_san_xuat || '—'}
                       </td>
                       <td rowSpan={rowSpan} className="px-3 py-2.5 align-middle text-zinc-700">
                         {row.tinh_chat || '—'}
@@ -467,7 +469,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
               <header className="flex justify-between gap-4 border-b p-5">
                 <div>
                   <h2 className="text-lg font-black">Chi tiết {detail.type === 'nhap' ? 'nhập kho' : 'xuất kho'}</h2>
-                  <p className="text-sm text-zinc-600">{detail.row.ma_sp} · {detail.row.ten_sp}</p>
+                  <p className="text-sm text-zinc-600">{detail.row.ma_sp || '—'} · {detail.row.ten_san_xuat || '—'}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <SlipViewModeToggle value={viewMode} onChange={setViewMode} />
@@ -494,6 +496,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                           productCode={detail.row.ma_sp}
                           columnCount={7}
                           expandable={viewMode === 'phieu'}
+                          productionNameOnly
                           routeSummary={route.summary}
                         >
                           <td className="px-4 py-3 whitespace-nowrap">{item.ngay_phieu?.slice(0, 10).split('-').reverse().join('/') || '—'}</td>

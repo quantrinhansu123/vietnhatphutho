@@ -24,7 +24,7 @@ SL và tổng kg / m² / mét dài của dòng phiếu nằm ở `phieu_xuat_nha
 `KHO_HANG_TAM_THOI_CHI_HAI_MIEN = false` (`src/features/kho-hang/index.tsx`). `/kho-hang` hiển thị 3 nhóm tab chuyển đổi trực tiếp:
 - **Theo miền (`MienKhoHangPanel`):** `Miền Bắc` (`san_pham_mb`) / `Miền Nam` (`san_pham_mn`).
 - **Kho NVL (`MaterialsInventoryPanel`):** `Kho NVL` (toàn bộ 4 kho lõi), `Kho NVL chính`, `Kho NVL phụ`, `Kho PC`.
-- **Kho TP & kho khác (`ThanhPhamStockPanel` + `TpOpeningStockImportModal`):** toàn bộ kho còn lại từ `quan_ly_kho` (`Kho Đặc`, `Kho Rỗng`, `Kho Sóng`, `Kho Nẹp`, `Kho thành phẩm`, `Kho hàng hóa`, `Kho tái chế`, `Kho hàng Tồn`, `Kho hàng hỏng`, `Kho công cụ dụng cụ`, ...). Logic phân loại & thứ tự nằm tại `src/features/kho-hang/warehouseTabs.ts`.
+- **Kho TP & kho khác (`ThanhPhamStockPanel` + `TpOpeningStockImportModal`):** toàn bộ kho còn lại từ `quan_ly_kho` (`Kho Đặc`, `Kho Rỗng`, `Kho Sóng`, `Kho Nẹp`, `Kho thành phẩm`, `Kho hàng hóa`, `Kho tái chế`, `Kho hàng Tồn`, `Kho hàng hỏng`, `Kho công cụ dụng cụ`, ...). Bảng tồn và chi tiết nhập/xuất hiển thị mã SP và tên sản xuất. Báo cáo lấy tên từ sổ kho hoặc phiếu, rồi tra danh mục theo cặp mã và tên bán hàng nếu xác định được duy nhất một tên sản xuất. Logic phân loại & thứ tự nằm tại `src/features/kho-hang/warehouseTabs.ts`.
 
 - **Danh mục:** `GET /api/san-pham?format=table&mien=Miền Bắc|Miền Nam` → đúng một bảng `san_pham_mb` / `san_pham_mn` (`sourceTables` trong response; UI từ chối nếu khác). Không fallback `san_pham`.
 - **Phiếu:** `GET /api/kho-hang/phieu-san-pham?to=YYYY-MM-DD` (`server.ts`, ngay trước `/api/nhap-kho`) — chỉ đọc `phieu_nhap_kho` / `phieu_xuat_kho` (+ bảng cũ), phân trang 1000, lọc `loai_kho` thành phẩm. Không đọc `nhap_kho`/`san_pham`.

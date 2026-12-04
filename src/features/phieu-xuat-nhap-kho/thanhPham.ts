@@ -379,6 +379,7 @@ export function subTonKhoMetric(a: TonKhoMetric, b: TonKhoMetric): TonKhoMetric 
 export type ThanhPhamMovementRow = {
   ma_sp: string;
   ten_sp: string;
+  ten_san_xuat?: string;
   don_vi?: string;
   nhom_vthh?: string;
   ten_kho?: string;
@@ -435,6 +436,7 @@ export function computeThanhPhamPeriodBalances(
   type Acc = {
     ma_sp: string;
     ten_sp: string;
+    ten_san_xuat: string;
     don_vi: string;
     nhom_vthh: string;
     ten_kho: string;
@@ -473,6 +475,7 @@ export function computeThanhPhamPeriodBalances(
       acc = {
         ma_sp,
         ten_sp,
+        ten_san_xuat: String(row.ten_san_xuat || '').trim(),
         don_vi: String(row.don_vi || '').trim(),
         nhom_vthh: String(row.nhom_vthh || '').trim(),
         ten_kho,
@@ -486,6 +489,7 @@ export function computeThanhPhamPeriodBalances(
       map.set(key, acc);
     } else {
       if (!acc.don_vi && row.don_vi) acc.don_vi = String(row.don_vi).trim();
+      if (!acc.ten_san_xuat && row.ten_san_xuat) acc.ten_san_xuat = row.ten_san_xuat.trim();
       if (!acc.nhom_vthh && row.nhom_vthh) acc.nhom_vthh = String(row.nhom_vthh).trim();
     }
 
@@ -506,6 +510,7 @@ export function computeThanhPhamPeriodBalances(
     .map(acc => ({
       ma_sp: acc.ma_sp,
       ten_sp: acc.ten_sp,
+      ten_san_xuat: acc.ten_san_xuat,
       don_vi: acc.don_vi,
       nhom_vthh: acc.nhom_vthh,
       loai_kho: 'san_pham',
@@ -544,7 +549,7 @@ export type NhapKhoProductSeed = {
   /** Mã SP chuẩn gốc của biến thể cắt lẻ (nhap_kho.ma_sp_cu) — dùng tổng hợp về sau. */
   ma_sp_cu?: string;
   mo_ta_tem?: string;
-  /** Tên sản xuất của dòng hàng (NVL: tên NVL sản xuất; TP: để trống). */
+  /** Tên sản xuất lưu trên dòng hàng. */
   ten_san_xuat?: string;
   /** Id dòng sổ nhap_kho gốc (dòng cũ nhất trong nhóm). */
   id?: string;
@@ -717,6 +722,7 @@ export function mergeNhapKhoCatalogWithPeriodBalances(
     existing.xuat = addTonKhoMetric(existing.xuat, row.xuat);
     existing.ton_cuoi = subTonKhoMetric(addTonKhoMetric(existing.ton_dau, existing.nhap), existing.xuat);
     if (!existing.don_vi && row.don_vi) existing.don_vi = row.don_vi;
+    if (!existing.ten_san_xuat && row.ten_san_xuat) existing.ten_san_xuat = row.ten_san_xuat;
     if (!existing.nhom_vthh && row.nhom_vthh) existing.nhom_vthh = row.nhom_vthh;
   }
 
@@ -747,7 +753,7 @@ export function mergeNhapKhoCatalogWithPeriodBalances(
         ma_amis: seed.ma_amis || balance.ma_amis || '',
         ...(seed.ma_sp_cu ? { ma_sp_cu: seed.ma_sp_cu } : {}),
         mo_ta_tem: seed.mo_ta_tem || balance.mo_ta_tem || '',
-        ten_san_xuat: seed.ten_san_xuat || (balance as TonKhoThanhPhamPeriodRow).ten_san_xuat || '',
+        ten_san_xuat: seed.ten_san_xuat || balance.ten_san_xuat || '',
         id: seed.id || ''
       });
       continue;
