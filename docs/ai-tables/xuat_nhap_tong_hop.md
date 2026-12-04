@@ -64,4 +64,4 @@ API tests: `tests/api/nvlWarehouseFlow.test.ts` (opt-in integration test, 10 mã
 - Báo cáo kho cũ bỏ dòng `nhap_kho.ma_may` không rỗng.
 - Không sửa `phieu_chuyen_kho`.
 - Chi phí kèm theo **từng dòng**: nút «Chi phí» mở modal (`ChiPhiLineModal`) — chọn phiếu nhập + SL + giá theo phiếu, hoặc «Thêm chi phí khác». Lưu `chi_tiet[].chi_phi_kem_theo` (`ten`, `don_gia`, `thanh_tien`, tối đa 50 khoản). `thanh_tien` dòng hàng vẫn là SL × đơn giá. Mirror cột trên `phieu_nhap_kho` / `phieu_xuat_kho`.
-- Bố cục phiếu nhập: «Loại sản xuất» nằm cùng hàng với «Nguồn nhập» (Nguồn nhập | Loại SX | Kho nhập mặc định); phiếu xuất giữ ở hàng đầu. Nhập–xuất–tồn theo Đặc/Sóng: xem tab Thống kê NVL (bộ lọc Loại sản xuất), manifest 	hong_ke_nvl.md.
+- Bố cục phiếu nhập: «Loại sản xuất» nằm cùng hàng với «Nguồn nhập» (Nguồn nhập | Loại SX | Kho nhập mặc định); phiếu xuất giữ ở hàng đầu. Nhập–xuất–tồn theo Đặc/Sóng: xem tab Thống kê NVL (bộ lọc Loại sản xuất), manifest `thong_ke_nvl.md`.

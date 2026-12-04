@@ -177,7 +177,15 @@ export type TpInboundLenhSxOption = {
     kgPerUnit?: number | null;
     m2PerUnit?: number | null;
     mDaiPerUnit?: number | null;
+    /** Khách hàng của dòng (suy từ đơn hàng gốc của lệnh SX). */
+    customer?: string;
+    /** Mã đơn hàng của dòng lệnh SX (`san_pham[].ma_don_hang`). */
+    orderRef?: string;
+    /** `san_pham[].san_pham_id` — khớp đúng dòng trong đơn hàng. */
+    productId?: string;
   }>;
+  /** Mã đơn hàng ghi trên lệnh (`lenh_sx.ma_don_hang`, có thể nhiều mã). */
+  orderRefs?: string[];
 };
 
 /** Lọc lệnh SX theo ngày lọc + danh sách máy (ngày nằm trong [bắt đầu, kết thúc]). */
@@ -253,6 +261,7 @@ export function mergeProductsFromLenhSx(
   name: string;
   productionName: string;
   amisCode?: string;
+  customer: string;
   unit: string;
   quantity: number;
   weightKg: number;
@@ -269,6 +278,7 @@ export function mergeProductsFromLenhSx(
       name: string;
       productionName: string;
       amisCode?: string;
+      customer: string;
       unit: string;
       quantity: number;
       weightKg: number;
@@ -296,7 +306,12 @@ export function mergeProductsFromLenhSx(
       const kgPerUnit = Number(line.kgPerUnit) > 0 ? Number(line.kgPerUnit) : 0;
       const m2PerUnit = Number(line.m2PerUnit) > 0 ? Number(line.m2PerUnit) : 0;
       const mDaiPerUnit = Number(line.mDaiPerUnit) > 0 ? Number(line.mDaiPerUnit) : 0;
-      const key = tpInboundVariantKey({ code, productionName, unit, kgPerUnit, m2PerUnit, mDaiPerUnit });
+      const customer = String(line.customer || '').trim();
+      // Cùng SP nhưng khác khách hàng là 2 dòng phiếu riêng (mỗi dòng gắn đúng khách).
+      const key =
+        tpInboundVariantKey({ code, productionName, unit, kgPerUnit, m2PerUnit, mDaiPerUnit }) +
+        '|' +
+        normalizeVariantText(customer);
       const existing = merged.get(key);
       if (existing) {
         if (Number.isFinite(qty) && qty > 0) existing.quantity += qty;
@@ -309,6 +324,7 @@ export function mergeProductsFromLenhSx(
           name,
           productionName,
           amisCode,
+          customer,
           unit,
           quantity: Number.isFinite(qty) && qty > 0 ? qty : 0,
           weightKg,
@@ -342,4 +358,117 @@ export function mergeProductsFromLenhSx(
       (a, b) =>
         a.code.localeCompare(b.code, 'vi') || a.productionName.localeCompare(b.productionName, 'vi')
     );
+}
+
+/* ───────── Khách hàng theo dòng lệnh SX ─────────
+ * `lenh_sx` không lưu khách hàng; khách nằm ở đơn hàng gốc (`don_hang.khach_hang`,
+ * hoặc `san_pham[].khach_hang` khi một đơn có nhiều khách). Mỗi dòng `lenh_sx.san_pham[]`
+ * mang `ma_don_hang` + `san_pham_id` để tra đúng dòng/khách.
+ */
+
+export type OrderCustomerLine = { productId: string; productCode: string; customer: string };
+export type OrderCustomerEntry = { customer: string; lines: OrderCustomerLine[] };
+export type OrderCustomerIndex = Map<string, OrderCustomerEntry>;
+
+function orderKey(value: unknown): string {
+  return String(value || '').trim().toUpperCase();
+}
+
+/** Tách nhiều mã đơn hàng ghi trên một lệnh (`DH001, DH002`). */
+export function splitOrderRefs(value: unknown): string[] {
+  return String(value || '')
+    .split(/[,;|/\s]+/)
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
+function readJsonArray(value: unknown): Record<string, unknown>[] {
+  let raw = value;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(raw)
+    ? raw.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    : [];
+}
+
+/** Chỉ mục mã đơn hàng → khách hàng (đơn + từng dòng SP) từ `/api/don-hang`. */
+export function buildOrderCustomerIndex(orders: unknown[]): OrderCustomerIndex {
+  const index: OrderCustomerIndex = new Map();
+  for (const raw of Array.isArray(orders) ? orders : []) {
+    if (!raw || typeof raw !== 'object') continue;
+    const order = raw as Record<string, unknown>;
+    const code = orderKey(order.ma_don_hang);
+    if (!code) continue;
+    const lines = readJsonArray(order.san_pham).map(line => ({
+      productId: String(line.san_pham_id ?? '').trim(),
+      productCode: String(line.ma_sp ?? line.ma_hang ?? '').trim(),
+      customer: String(line.khach_hang ?? '').trim()
+    }));
+    index.set(code, { customer: String(order.khach_hang ?? '').trim(), lines });
+  }
+  return index;
+}
+
+/** Khách hàng của một dòng lệnh SX: ưu tiên khách ghi trên dòng, sau đó tra đơn hàng gốc. */
+export function resolveLenhSxLineCustomer(
+  line: { code?: string; customer?: string; orderRef?: string; productId?: string },
+  lenhOrderRefs: string[],
+  index: OrderCustomerIndex
+): string {
+  const own = String(line.customer || '').trim();
+  if (own) return own;
+  const refs = line.orderRef ? splitOrderRefs(line.orderRef) : lenhOrderRefs;
+  const productId = String(line.productId || '').trim();
+  const code = String(line.code || '').trim().toLowerCase();
+  for (const ref of refs) {
+    const entry = index.get(orderKey(ref));
+    if (!entry) continue;
+    const byId = productId ? entry.lines.find(item => item.productId === productId) : undefined;
+    if (byId) return byId.customer || entry.customer;
+    const byCode = code ? entry.lines.filter(item => item.productCode.toLowerCase() === code) : [];
+    if (byCode.length > 0) return byCode.find(item => item.customer)?.customer || entry.customer;
+    if (refs.length === 1) return entry.customer;
+  }
+  return '';
+}
+
+/** Điền `customer` cho từng dòng lệnh SX (không đổi dữ liệu gốc). */
+export function enrichLenhSxCustomers<T extends TpInboundLenhSxOption>(
+  orders: T[],
+  index: OrderCustomerIndex
+): T[] {
+  if (index.size === 0) return orders;
+  return orders.map(order => {
+    const refs = order.orderRefs && order.orderRefs.length > 0 ? order.orderRefs : [];
+    return {
+      ...order,
+      lines: order.lines.map(line => ({
+        ...line,
+        customer: resolveLenhSxLineCustomer(line, refs, index) || line.customer || ''
+      }))
+    };
+  });
+}
+
+/** Các khách hàng khác nhau của cùng một SP trong các lệnh đã chọn (ưu tiên khớp cả tên SX). */
+export function customersForTpLine(
+  orders: TpInboundLenhSxOption[],
+  line: { code: string; productionName?: string }
+): string[] {
+  const code = String(line.code || '').trim().toLowerCase();
+  if (!code) return [];
+  const sxName = normalizeVariantText(line.productionName);
+  const same = orders
+    .flatMap(order => order.lines)
+    .filter(item => String(item.code || '').trim().toLowerCase() === code);
+  const exact = sxName
+    ? same.filter(item => normalizeVariantText(item.productionName || item.name) === sxName)
+    : [];
+  const pool = exact.length > 0 ? exact : same;
+  return [...new Set(pool.map(item => String(item.customer || '').trim()).filter(Boolean))];
 }

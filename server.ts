@@ -5857,6 +5857,8 @@ type WarehouseSlipLineInput = {
   nhomVthh?: string;
   /** Mô tả tem đơn miền nam, ghi vào nhap_kho.mo_ta_tem. */
   moTaTem?: string;
+  /** Khách hàng của dòng (TP) — ghi khach_hang từng dòng; trống thì dùng khách đầu phiếu. */
+  khachHang?: string;
   sourceInboundLineId?: string;
   sourceInboundSlipCode?: string;
 };
@@ -6375,6 +6377,7 @@ function parseWarehouseSlipLines(
       record.mDaiPerUnit ?? record.m_dai_per_unit ?? record.so_m_dai_mot_sp
     );
     const moTaTem = String(record.moTaTem ?? record.mo_ta_tem ?? '').trim();
+    const khachHangDong = String(record.khachHang ?? record.khach_hang ?? '').trim().slice(0, 200);
 
     if (!code) {
       return { error: loaiKho === 'san_pham' ? 'Mỗi dòng cần có mã sản phẩm.' : 'Mỗi dòng cần có mã NPL.' };
@@ -6438,6 +6441,7 @@ function parseWarehouseSlipLines(
       ...(mDaiPerUnit !== null && mDaiPerUnit > 0 ? { mDaiPerUnit } : {}),
       ...(nhomVthh ? { nhomVthh } : {}),
       ...(moTaTem ? { moTaTem } : {}),
+      ...(khachHangDong && loaiKho === 'san_pham' ? { khachHang: khachHangDong } : {}),
       ...(sourceInboundLineId ? { sourceInboundLineId } : {}),
       ...(sourceInboundSlipCode ? { sourceInboundSlipCode } : {})
     });
@@ -6674,7 +6678,8 @@ function buildWarehouseSlipInsertRecords(
       ca_list: parsed.caList.length > 0 ? parsed.caList : null,
       ten_kho: parsed.tenKho || null,
       nguoi_giao: parsed.nguoiGiao || null,
-      ...(parsed.khachHang ? { khach_hang: parsed.khachHang } : {}),
+      // Khách theo từng dòng (TP) ưu tiên; thiếu thì dùng khách đầu phiếu.
+      ...((item.khachHang || parsed.khachHang) ? { khach_hang: item.khachHang || parsed.khachHang } : {}),
       dia_diem: parsed.diaDiem || null,
       dia_chi: parsed.loaiPhieu === 'nhap' ? parsed.diaChi || null : null,
       loai_nhap_kho: parsed.loaiPhieu === 'nhap' ? parsed.loaiNhapKho : null,
@@ -15297,7 +15302,7 @@ export function createApp() {
         return res.status(400).json({ error: 'Không được đổi phiếu nhập thành phiếu xuất (và ngược lại).' });
       }
 
-      if (parsed.khachHang) {
+      if (parsed.khachHang || parsed.items.some(item => item.khachHang)) {
         const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
         const schemaCheck = await supabase.from(target).select('khach_hang').limit(1);
         if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu khách hàng. Cần chạy migration supabase-phieu-kho-khach-hang.sql. ${schemaCheck.error.message}` });

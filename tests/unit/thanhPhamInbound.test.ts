@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  buildOrderCustomerIndex,
+  customersForTpLine,
+  enrichLenhSxCustomers,
   filterLenhSxForTpInbound,
   mergeProductsFromLenhSx,
   tpInboundMachineMatches
@@ -198,4 +201,37 @@ describe('tp inbound lệnh SX', () => {
     ]);
     assert.equal(merged.length, 2);
   });
+});
+
+it('khách hàng theo dòng lệnh SX: tra đơn hàng gốc, tách dòng cùng SP khác khách', () => {
+  const index = buildOrderCustomerIndex([
+    { ma_don_hang: 'DH070', khach_hang: 'CH Cường Loan', san_pham: [{ ma_sp: 'A1', san_pham_id: 'p1' }] },
+    {
+      ma_don_hang: 'DH071',
+      khach_hang: 'Nhiều khách',
+      san_pham: [
+        { ma_sp: 'A1', san_pham_id: 'p2', khach_hang: 'Anh Hoàn' },
+        { ma_sp: 'B1', san_pham_id: 'p3', khach_hang: 'Anh Nam' }
+      ]
+    }
+  ]);
+  const orders = enrichLenhSxCustomers(
+    [
+      {
+        orderCode: 'LSX-DH070-DH071', machine: 'M1', startDate: '2026-12-04', orderRefs: ['DH070', 'DH071'],
+        lines: [
+          { code: 'A1', name: 'A1', unit: 'Tấm', quantity: 5, orderRef: 'DH070', productId: 'p1' },
+          { code: 'A1', name: 'A1', unit: 'Tấm', quantity: 3, orderRef: 'DH071', productId: 'p2' },
+          { code: 'B1', name: 'B1', unit: 'Tấm', quantity: 2, orderRef: 'DH071' }
+        ]
+      }
+    ],
+    index
+  );
+  assert.deepEqual(orders[0].lines.map(line => line.customer), ['CH Cường Loan', 'Anh Hoàn', 'Anh Nam']);
+  const merged = mergeProductsFromLenhSx(orders);
+  assert.equal(merged.length, 3);
+  assert.deepEqual(merged.map(row => row.customer).sort(), ['Anh Hoàn', 'Anh Nam', 'CH Cường Loan']);
+  assert.deepEqual(customersForTpLine(orders, { code: 'A1' }).sort(), ['Anh Hoàn', 'CH Cường Loan']);
+  assert.deepEqual(customersForTpLine(orders, { code: 'B1' }), ['Anh Nam']);
 });
