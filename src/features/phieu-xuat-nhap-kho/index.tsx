@@ -4601,21 +4601,6 @@ export function WarehouseSlipPanel({
         return;
       }
     }
-    if (!editSlipCode && isTpInbound && !tpLenhSxFilterDate.trim()) {
-      setFormError(showSaveFailure('Vui lòng chọn ngày lọc lệnh sản xuất.'));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    if (!editSlipCode && isTpInbound && tpLenhSxMachines.length === 0) {
-      setFormError(showSaveFailure('Vui lòng chọn ít nhất một máy để lọc lệnh sản xuất.'));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-    if (!editSlipCode && isTpInbound && productionOrderCodes.length === 0) {
-      setFormError(showSaveFailure('Vui lòng chọn ít nhất một lệnh sản xuất để nhập kho thành phẩm.'));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
     const lenhSxDaChon = isNvlExport
       ? productionOrderCodes.flatMap(key => {
           const found = nvlExportInstances.find(item => item.key === key);
@@ -5285,7 +5270,7 @@ export function WarehouseSlipPanel({
             <div className="col-span-2 space-y-3 rounded-xl border-2 border-amber-400 bg-amber-50/60 p-3 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-black uppercase tracking-wider text-amber-800">
-                  Lọc lệnh sản xuất
+                  Lọc lệnh sản xuất (tùy chọn)
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -5327,7 +5312,7 @@ export function WarehouseSlipPanel({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <span className="text-[11px] font-black uppercase tracking-wider text-amber-900/70">
-                    Ngày lệnh SX *
+                    Ngày lệnh SX
                   </span>
                   <SoTronDatePicker
                     value={tpLenhSxFilterDate}
@@ -5340,9 +5325,9 @@ export function WarehouseSlipPanel({
                 </div>
                 <div className="space-y-1">
                   <span className="text-[11px] font-black uppercase tracking-wider text-amber-900/70">
-                    Máy *{' '}
+                    Máy{' '}
                     <span className="font-semibold normal-case tracking-normal text-amber-800/60">
-                      (chọn nhiều)
+                      (chọn nhiều, tùy chọn)
                     </span>
                   </span>
                   {machineSelectOptions.length === 0 ? (
@@ -5362,6 +5347,9 @@ export function WarehouseSlipPanel({
                   )}
                 </div>
               </div>
+              <p className="text-[10px] font-semibold text-amber-800/70">
+                Có thể bỏ trống bộ lọc và lệnh SX để nhập dòng sản phẩm thủ công; các mục này không bắt buộc khi lưu phiếu.
+              </p>
 
               <div className="space-y-2 border-t border-amber-300/70 pt-3">
                 <span className="text-[11px] font-black uppercase tracking-wider text-amber-900/70">
