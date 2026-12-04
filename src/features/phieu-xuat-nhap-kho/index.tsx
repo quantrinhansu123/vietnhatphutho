@@ -331,6 +331,8 @@ export type NvlInboundLotOption = {
   so_luong_con: number;
   ten_kho?: string;
   ten_nvl_sx?: string;
+  /** Dòng danh mục kho_nvl của lô (khớp lô kể cả khi mã NPL của danh mục đã đổi). */
+  id_danh_muc?: string;
 };
 
 export type WarehouseSlipPrefillDraft = {

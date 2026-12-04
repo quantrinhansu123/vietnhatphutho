@@ -6,7 +6,7 @@
 import { isIsoDate } from '../../utils/isoDate';
 import type { Express } from 'express';
 import { findExceededMachinePriceGroup, machinePriceGroupKey } from './machineReturnPriceGroups';
-import { parseNvlPrice, xuatPheMayKhongCanDot } from './model';
+import { isSxRelatedLoaiXuat, parseNvlPrice } from './model';
 
 type ChiPhiKemTheo = { ten: string; don_gia: number; thanh_tien: number };
 
@@ -631,12 +631,13 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         if (catalogSet.size > 1) return { error: 'Một phiếu xuất chỉ dùng một loại hàng (NVL hoặc thành phẩm).' };
         if (catalogSet.has('nvl')) {
           const loaiXuat = text(source.loai_xuat ?? source.loaiXuat);
-          if (!xuatPheMayKhongCanDot(loaiXuat)) {
+          // Đợt chỉ theo dõi ở xuất NVL cho sản xuất (đến máy); phế/trả NCC/xuất khác không cần đợt.
+          if (isSxRelatedLoaiXuat(loaiXuat)) {
             const dotRaw = text(source.dot_so ?? source.dotSo);
             const dotMatch = dotRaw.match(/(\d{1,2})/);
             const dotNumber = dotMatch ? Number(dotMatch[1]) : 0;
             if (!Number.isInteger(dotNumber) || dotNumber < 1 || dotNumber > 10) {
-              return { error: 'Phiếu xuất NVL phải có đợt sản xuất từ Đợt 1 đến Đợt 10.' };
+              return { error: 'Phiếu xuất NVL cho sản xuất phải có đợt sản xuất từ Đợt 1 đến Đợt 10.' };
             }
           }
           const foldedLoaiXuat = text(source.loai_xuat ?? source.loaiXuat)
@@ -699,7 +700,10 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         lines: parsedLines.lines,
         catalog,
         dotSanXuatId: text(source.dot_san_xuat_id ?? source.dotSanXuatId) || null,
-        dotSo: text(source.dot_so ?? source.dotSo).slice(0, 80) || null,
+        // Phiếu nhập không có đợt; chỉ xuất NVL cho sản xuất lưu đợt.
+        dotSo: loai === 'xuat' && catalog === 'nvl' && isSxRelatedLoaiXuat(text(source.loai_xuat ?? source.loaiXuat))
+          ? text(source.dot_so ?? source.dotSo).slice(0, 80) || null
+          : null,
         phanXuong: text(source.phan_xuong ?? source.phanXuong).slice(0, 40)
           || (dich.loai === 'phan_xuong' ? dich.id : '')
           || null,

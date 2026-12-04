@@ -24,6 +24,7 @@ import { fetchSoTronTonCuoiCaSlot, lookupSoTronPrevTon } from '../../utils/soTro
 import type { MaterialOption } from '../san-pham/types';
 import { normalizeWarehouseName } from '../kho-hang';
 import {
+  defaultNguonLoaiForLoaiNhap,
   formatTongHopDate,
   isNhapLaiTheoPhanXuong,
   isNhapCoreWarehouse,
@@ -36,6 +37,7 @@ import {
   LOAI_SAN_XUAT_LABEL,
   LOAI_SAN_XUAT_OPTIONS,
   LOAI_XUAT_OPTIONS,
+  needsDotSo,
   needsLoaiSanXuat,
   normalizeDotSo,
   pickNhapCoreWarehouses,
@@ -607,7 +609,8 @@ export function TongHopPanel({
       ly_do: lyDo,
       ghi_chu: ghiChu,
       dot_san_xuat_id: null,
-      dot_so: normalizeDotSo(dotSo) || null,
+      // Đợt chỉ theo dõi ở xuất NVL cho sản xuất; phiếu nhập không có đợt.
+      dot_so: needsDotSo(mode, loaiXuat) ? normalizeDotSo(dotSo) || null : null,
       phan_xuong: loaiSanXuat || null,
       phieu_xuat_goc_id: null,
       phieu_xuat_goc_ma: null,
@@ -662,8 +665,12 @@ export function TongHopPanel({
       setError(shiftError);
       return;
     }
+    if (mode === 'nhap' && isSxRelatedLoaiNhap(loaiNhap) && nguonLoai === 'kho') {
+      setError('Loại nhập này lấy hàng từ máy: đặt Nguồn nhập = Máy và chọn máy nguồn.');
+      return;
+    }
     if (mode === 'nhap' && nguonLoai === 'kho' && !nguonId) {
-      setError('Chọn đúng 1 kho nguồn (không để trống).');
+      setError('Nguồn nhập là Kho: chọn 1 kho nguồn (không để trống).');
       return;
     }
     if (mode === 'nhap') {
@@ -674,10 +681,6 @@ export function TongHopPanel({
       }
     }
     if (mode === 'nhap' && isSxRelatedLoaiNhap(loaiNhap)) {
-      if (!normalizeDotSo(dotSo)) {
-        setError('Chọn đợt sản xuất (Đợt 1 – Đợt 10) cho phiếu nhập SX.');
-        return;
-      }
       const foldedNhap = loaiNhap.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
       if (!loaiSanXuat.trim()) {
         setError(`Chọn ${LOAI_SAN_XUAT_LABEL} (Đặc / Sóng / Rỗng) cho phiếu nhập SX.`);
@@ -717,8 +720,8 @@ export function TongHopPanel({
         setError('Chọn loại xuất.');
         return;
       }
-      if (!normalizeDotSo(dotSo)) {
-        setError('Chọn đợt sản xuất (Đợt 1 – Đợt 10) cho phiếu xuất.');
+      if (needsDotSo(mode, loaiXuat) && !normalizeDotSo(dotSo)) {
+        setError('Chọn đợt sản xuất (Đợt 1 – Đợt 10) cho phiếu xuất NVL sản xuất.');
         return;
       }
       if (needsLoaiSanXuat('xuat', '', loaiXuat) && !loaiSanXuat.trim()) {
@@ -772,7 +775,10 @@ export function TongHopPanel({
         }
         if (line.srcLoai !== 'may') {
           if (!String(line.sourceInboundLineId || '').trim()) {
-            setError(`Dòng ${line.maHang}: không có lô tồn đủ số lượng tại kho đã chọn.`);
+            setError(
+              `Dòng ${line.maHang}: không có lô tồn đủ số lượng tại kho đã chọn. ` +
+              'Kho cần có phiếu nhập còn tồn cho đúng NVL này (tồn đầu kỳ trong danh mục chưa phải là lô nhập).'
+            );
             return;
           }
           if (line.lotTonCon !== null && qty > line.lotTonCon + 1e-9) {
@@ -1481,9 +1487,8 @@ export function TongHopPanel({
     return name ? `${name} (${code})` : item.label;
   }
 
-  const needsSxHeader =
-    mode === 'xuat' ||
-    (mode === 'nhap' && isSxRelatedLoaiNhap(loaiNhap));
+  // Đợt chỉ ở phiếu xuất NVL cho sản xuất (xuất đến máy); phiếu nhập không có đợt.
+  const needsDotHeader = needsDotSo(mode, loaiXuat);
   const showLoaiSanXuat = needsLoaiSanXuat(mode, loaiNhap, loaiXuat);
   const isNhapLai = mode === 'nhap' && /nhap lai/i.test(
     loaiNhap.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
@@ -1660,16 +1665,19 @@ export function TongHopPanel({
   }
 
   async function suggestKhoFromXuatGoc() {
-    if (!normalizeDotSo(dotSo) || !nguonId || mode !== 'nhap') return;
+    if (!nguonId || nguonLoai !== 'may' || mode !== 'nhap') return;
     try {
+      // Phiếu nhập không có đợt: lấy phiếu xuất NVL SX gần nhất (từ ngày phiếu trở về trước) của cùng máy + Loại SX.
       const res = await fetch(
-        `/api/xuat-nhap-tong-hop?loai=xuat&dot_so=${encodeURIComponent(normalizeDotSo(dotSo))}&limit=80`
+        `/api/xuat-nhap-tong-hop?loai=xuat&to=${encodeURIComponent(ngay)}&limit=300`
       );
       const data = await res.json().catch(() => ({}));
-      const rows: TongHopHeader[] = Array.isArray(data.records) ? data.records : Array.isArray(data) ? data : [];
+      const allRows: TongHopHeader[] = Array.isArray(data.records) ? data.records : Array.isArray(data) ? data : [];
+      const rows = allRows
+        .filter(row => row.trang_thai !== 'huy' && Boolean(normalizeDotSo(row.dot_so)) && (!loaiSanXuat || !row.phan_xuong || row.phan_xuong === loaiSanXuat))
+        .sort((a, b) => String(b.ngay || '').localeCompare(String(a.ngay || '')));
       const mayFold = (s: string) => s.trim().toLowerCase();
       const matched = rows.find(row => {
-        if (normalizeDotSo(row.dot_so) !== normalizeDotSo(dotSo)) return false;
         const detail = Array.isArray(row.chi_tiet) ? row.chi_tiet : [];
         return detail.some(item => {
           const destMay =
@@ -1679,7 +1687,7 @@ export function TongHopPanel({
         });
       });
       if (!matched) {
-        setInfo('Không tìm thấy phiếu xuất cùng đợt–máy để gợi ý kho nhập.');
+        setInfo('Không tìm thấy phiếu xuất của máy này để gợi ý kho nhập.');
         return;
       }
       const detail = Array.isArray(matched.chi_tiet) ? matched.chi_tiet : [];
@@ -1721,6 +1729,28 @@ export function TongHopPanel({
     staff.find(item => item.id === nguoiLap)?.label || '',
     diaDiem.trim()
   ].filter(Boolean).join(' · ');
+
+  // Phiếu nhập: Loại sản xuất nằm cùng hàng với Nguồn nhập; phiếu xuất: giữ ở hàng đầu.
+  const loaiSxTrenCung = showLoaiSanXuat && mode !== 'nhap';
+  const loaiSanXuatField = (
+    <label className="block min-w-0 space-y-0.5">
+      <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500" title="Đặc / Sóng / Rỗng — gõ tìm hoặc thêm mới">
+        {LOAI_SAN_XUAT_LABEL}
+      </span>
+      <SearchableSelect
+        value={loaiSanXuat}
+        onChange={viewOnly ? undefined : setLoaiSanXuat}
+        options={LOAI_SAN_XUAT_OPTIONS.filter(item => mode !== 'xuat' || item === 'Đặc' || item === 'Sóng' || item === loaiSanXuat).map(item => ({ id: item, label: item }))}
+        getValue={(item: unknown) => String((item as { id: string }).id)}
+        getLabel={(item: unknown) => String((item as { label: string }).label)}
+        placeholder={`Chọn ${LOAI_SAN_XUAT_LABEL}`}
+        inputClassName={fieldClass}
+        comboboxMode
+        comboboxSearchable
+        disabled={viewOnly}
+      />
+    </label>
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50">
@@ -1783,13 +1813,13 @@ export function TongHopPanel({
               {activeStep.description}
             </p>
           ) : null}
-          {(isNhapLai || isNhapPhe) && nguonLoai === 'may' && nguonId && normalizeDotSo(dotSo) ? (
+          {(isNhapLai || isNhapPhe) && nguonLoai === 'may' && nguonId ? (
             <button
               type="button"
               onClick={() => void suggestKhoFromXuatGoc()}
               className="mt-2 text-[11px] font-extrabold text-[#ef1b2d] hover:underline"
             >
-              Gợi ý kho nhập từ phiếu xuất cùng đợt–máy
+              Gợi ý kho nhập từ phiếu xuất gần nhất của máy
             </button>
           ) : null}
         </section>
@@ -1871,9 +1901,9 @@ export function TongHopPanel({
         <div className="grid grid-cols-2 gap-x-2 gap-y-1 border-t border-zinc-100 pt-2">
           <div
             className={`col-span-2 grid gap-x-2 gap-y-1 ${
-              showLoaiSanXuat && needsSxHeader
+              loaiSxTrenCung && needsDotHeader
                 ? 'grid-cols-5'
-                : showLoaiSanXuat || needsSxHeader
+                : loaiSxTrenCung || needsDotHeader
                   ? 'grid-cols-4'
                   : 'grid-cols-3'
             }`}
@@ -1889,8 +1919,10 @@ export function TongHopPanel({
                   value={loaiNhap}
                   onChange={value => {
                     setLoaiNhap(value);
-                    if (isNhapLaiTheoPhanXuong(value)) {
-                      setNguonLoai('may');
+                    // Loại nhập quyết định nguồn: nhập lại / phế / thành phẩm từ máy → Máy; từ NCC → NCC.
+                    const nguonMacDinh = defaultNguonLoaiForLoaiNhap(value);
+                    if (nguonMacDinh && nguonMacDinh !== nguonLoai) {
+                      setNguonLoai(nguonMacDinh);
                       setNguonId('');
                       setTonCuoiRef(null);
                       setLines(current => current.map(line => ({ ...line, ton: null })));
@@ -1937,26 +1969,8 @@ export function TongHopPanel({
                 />
               )}
             </label>
-            {showLoaiSanXuat ? (
-              <label className="block min-w-0 space-y-0.5">
-                <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500" title="Đặc / Sóng / Rỗng — gõ tìm hoặc thêm mới">
-                  {LOAI_SAN_XUAT_LABEL}
-                </span>
-                <SearchableSelect
-                  value={loaiSanXuat}
-                  onChange={viewOnly ? undefined : setLoaiSanXuat}
-                  options={LOAI_SAN_XUAT_OPTIONS.filter(item => mode !== 'xuat' || item === 'Đặc' || item === 'Sóng' || item === loaiSanXuat).map(item => ({ id: item, label: item }))}
-                  getValue={(item: unknown) => String((item as { id: string }).id)}
-                  getLabel={(item: unknown) => String((item as { label: string }).label)}
-                  placeholder={`Chọn ${LOAI_SAN_XUAT_LABEL}`}
-                  inputClassName={fieldClass}
-                  comboboxMode
-                  comboboxSearchable
-                  disabled={viewOnly}
-                />
-              </label>
-            ) : null}
-            {needsSxHeader ? (
+            {loaiSxTrenCung ? loaiSanXuatField : null}
+            {needsDotHeader ? (
               <label className="block min-w-0 space-y-0.5">
                 <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Đợt</span>
                 <select
@@ -1995,7 +2009,9 @@ export function TongHopPanel({
             <div className="col-span-2 space-y-0.5">
               <div
                 className={`grid gap-x-2 gap-y-1 ${
-                  nguonLoai === 'may' || nguonLoai === 'ncc' ? 'grid-cols-2' : 'grid-cols-1'
+                  nguonLoai === 'may' || nguonLoai === 'ncc'
+                    ? showLoaiSanXuat ? 'grid-cols-3' : 'grid-cols-2'
+                    : showLoaiSanXuat ? 'grid-cols-2' : 'grid-cols-1'
                 }`}
               >
                 <div className="min-w-0 space-y-0.5">
@@ -2053,6 +2069,7 @@ export function TongHopPanel({
                     />
                   </div>
                 </div>
+                {showLoaiSanXuat ? loaiSanXuatField : null}
                 {nguonLoai === 'may' || nguonLoai === 'ncc' ? (
                   <label className="block min-w-0 space-y-0.5">
                      <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Kho nhập · mặc định dòng mới</span>

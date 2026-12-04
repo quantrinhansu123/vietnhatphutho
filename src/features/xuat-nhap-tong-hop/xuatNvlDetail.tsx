@@ -26,11 +26,17 @@ const SHOW_NVL_ACTUAL_WEIGHT_IMAGE = false;
 
 export type { NvlInboundLotOption };
 
-export async function fetchNvlInboundLots(maNpl: string, excludeSlipCode?: string): Promise<NvlInboundLotOption[]> {
+export async function fetchNvlInboundLots(
+  maNpl: string,
+  excludeSlipCode?: string,
+  options?: { danhMucIds?: string[] }
+): Promise<NvlInboundLotOption[]> {
   const code = String(maNpl || '').trim();
   if (!code) return [];
   const params = new URLSearchParams({ ma_npl: code });
   if (excludeSlipCode) params.set('exclude_ma_phieu', excludeSlipCode);
+  const danhMucIds = [...new Set((options?.danhMucIds || []).map(id => String(id || '').trim()).filter(Boolean))];
+  if (danhMucIds.length) params.set('id_danh_muc', danhMucIds.join(','));
   const res = await fetch(`/api/phieu-xuat-kho/lo-ton?${params.toString()}`);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -281,12 +287,19 @@ export function XuatNvlDetail({
   const [chiPhiLineKey, setChiPhiLineKey] = useState<string | null>(null);
 
   function lotsFor(line: XuatNvlLine) {
-    return sortLotsFifo((lotsByCode[line.maHang.trim()] || []).filter(lot =>
-      Number(lot.so_luong_con) > 0 &&
-      fold(lot.ten_kho) === fold(line.srcId) &&
-      fold(lot.ten_npl) === fold(line.tenHang) &&
-      fold(lot.ten_nvl_sx) === fold(line.tenSanXuat)
-    ));
+    // Ưu tiên khớp theo dòng danh mục (id_danh_muc): vẫn đúng khi mã NPL trong danh mục đã đổi.
+    // Lô cũ chưa gắn danh mục thì khớp theo kho + tên + tên sản xuất.
+    return sortLotsFifo((lotsByCode[line.maHang.trim()] || []).filter(lot => {
+      if (Number(lot.so_luong_con) <= 0) return false;
+      if (lot.id_danh_muc && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(line.materialId || '')) {
+        return lot.id_danh_muc === line.materialId;
+      }
+      return (
+        fold(lot.ten_kho) === fold(line.srcId) &&
+        fold(lot.ten_npl) === fold(line.tenHang) &&
+        fold(lot.ten_nvl_sx) === fold(line.tenSanXuat)
+      );
+    }));
   }
 
   /** Phân bổ SL FIFO và tự điền giá — không gõ giá tay. */
@@ -353,21 +366,31 @@ export function XuatNvlDetail({
     onChange(next);
   }
 
-  const lotCodesKey = lines
-    .filter(line => line.srcLoai !== 'may' && line.maHang.trim())
-    .map(line => line.maHang.trim())
-    .sort()
-    .join('|');
+  // Mỗi mã kèm các dòng danh mục (id) đang chọn để lấy cả lô khớp theo id_danh_muc và Tồn đầu kỳ.
+  const lotCodesKey = [...new Set(
+    lines
+      .filter(line => line.srcLoai !== 'may' && line.maHang.trim())
+      .map(line => `${line.maHang.trim()}\u0001${line.materialId || ''}`)
+  )].sort().join('|');
 
   useEffect(() => {
-    const codes = [...new Set(lotCodesKey.split('|').map(code => code.trim()).filter(Boolean))];
+    const idsByCode = new Map<string, string[]>();
+    for (const entry of lotCodesKey.split('|')) {
+      const [rawCode, rawId = ''] = entry.split('\u0001');
+      const code = rawCode.trim();
+      if (!code) continue;
+      const ids = idsByCode.get(code) || [];
+      if (rawId.trim()) ids.push(rawId.trim());
+      idsByCode.set(code, ids);
+    }
+    const codes = [...idsByCode.keys()];
     if (codes.length === 0) return;
     let cancelled = false;
     (async () => {
       for (const code of codes) {
         if (cancelled) return;
         try {
-          const lots = await fetchNvlInboundLots(code);
+          const lots = await fetchNvlInboundLots(code, undefined, { danhMucIds: idsByCode.get(code) });
           if (cancelled) return;
           setLotsByCode(current => ({ ...current, [code]: lots }));
           setLotsError('');

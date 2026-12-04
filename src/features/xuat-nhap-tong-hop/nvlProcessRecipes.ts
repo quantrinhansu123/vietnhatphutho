@@ -28,7 +28,7 @@ export type NvlProcessStep = {
   mode: NvlProcessMode;
   /** Gợi ý loại nhập/xuất trên form. */
   loaiPhieu?: string;
-  /** Cần đợt + loại SX (phiếu SX). */
+  /** Cần loại SX (phiếu SX). Đợt chỉ bắt buộc ở phiếu xuất NVL cho sản xuất, không có ở phiếu nhập. */
   requiresSxMeta?: boolean;
   /** Cần chọn máy nguồn/đích. */
   requiresMay?: boolean;
@@ -309,7 +309,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
   {
     id: 'nhap-lai',
     title: '6. Nhập lại giữa / cuối đợt',
-    summary: 'Chọn ngày, đợt, máy, loại SX. Kho nhập = kho đã xuất ở bước 5.',
+    summary: 'Chọn ngày, máy, loại SX (không chọn đợt). Kho nhập = kho đã xuất ở bước 5.',
     steps: [
       {
         id: 'nhap-lai-giua',
@@ -320,7 +320,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         requiresSxMeta: true,
         requiresMay: true,
         nguonLoai: 'may',
-        note: 'Hệ thống gợi ý kho nhập từ phiếu xuất cùng đợt–máy.'
+        note: 'Hệ thống gợi ý kho nhập từ phiếu xuất gần nhất của máy.'
       },
       {
         id: 'nhap-lai-cuoi',
@@ -337,7 +337,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
   {
     id: 'nhap-phe',
     title: '7. Nhập phế từ sản xuất',
-    summary: 'SX01 → Kho PC; SX06 → Kho NVL Chính. Chọn ngày, đợt, máy, loại SX.',
+    summary: 'SX01 → Kho PC; SX06 → Kho NVL Chính. Chọn ngày, máy, loại SX.',
     steps: [
       {
         id: 'nhap-phe-sx',

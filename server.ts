@@ -5872,6 +5872,15 @@ type NvlInboundLot = {
   so_luong_con: number;
   ten_kho: string;
   ten_nvl_sx: string;
+  /** Dòng danh mục kho_nvl mà lô thuộc về (đổi mã NPL trong danh mục không làm mất lô). */
+  id_danh_muc?: string;
+};
+
+type NvlInboundLotQuery = {
+  /** Danh mục kho_nvl của các dòng đang xuất — lô nhập khớp theo id_danh_muc dù ma_npl đã đổi. */
+  danhMucIds?: string[];
+  /** Lô đã chọn trên dòng xuất (xác minh khi lưu). */
+  lotIds?: string[];
 };
 
 function roundWarehouseMoney(value: number) {
@@ -6012,9 +6021,30 @@ async function buildNvlInboundAvgPriceForMonth(
  * Lô tồn NVL — đường nhanh: đọc cột `so_luong_da_xuat` / `so_luong_con` do trigger duy trì
  * (supabase-nvl-lo-ton-counter.sql), không quét lịch sử xuất. Chưa chạy migration thì rơi về cách tính cũ.
  */
+function nvlLotUuidList(values: string[] | undefined) {
+  return [...new Set((values || []).map(value => String(value || '').trim()).filter(isUuidValue))];
+}
+
+/** Khớp lô nhập theo mã NPL, hoặc theo dòng danh mục (id_danh_muc) / id lô đã chọn khi có. */
+function applyNvlLotMatch<T extends { eq: (column: string, value: string) => T; or: (filters: string) => T }>(
+  query: T,
+  code: string,
+  lotQuery: NvlInboundLotQuery | undefined,
+  withStamp: boolean
+): T {
+  const danhMucIds = withStamp ? nvlLotUuidList(lotQuery?.danhMucIds) : [];
+  const lotIds = nvlLotUuidList(lotQuery?.lotIds);
+  if (!danhMucIds.length && !lotIds.length) return query.eq('ma_npl', code);
+  const parts = [`ma_npl.eq."${code.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`];
+  if (danhMucIds.length) parts.push(`id_danh_muc.in.(${danhMucIds.join(',')})`);
+  if (lotIds.length) parts.push(`id.in.(${lotIds.join(',')})`);
+  return query.or(parts.join(','));
+}
+
 async function buildNvlInboundLots(
   maNpl: string,
-  excludeSlipCode?: string
+  excludeSlipCode?: string,
+  lotQuery?: NvlInboundLotQuery
 ): Promise<{ error?: string; lots: NvlInboundLot[] }> {
   if (!supabase) return { lots: [] };
   const code = String(maNpl || '').trim();
@@ -6022,12 +6052,17 @@ async function buildNvlInboundLots(
   const exclude = String(excludeSlipCode || '').trim();
   const { nvl: nvlLoaiKhosFast } = await loaiKhoLists();
   const nvlOrFast = nvlLoaiKhoOrClause(nvlLoaiKhosFast);
+  const withStamp = nvlLotUuidList(lotQuery?.danhMucIds).length > 0 && (await warehouseSlipsHaveCatalogStamp());
 
-  const { data: fastRows, error: fastError } = await queryWarehouseSplitRows('nhap', table => {
-    let query = supabase
-      .from(table)
-      .select('id, ma_phieu, ngay_phieu, ma_npl, ten_npl, don_vi, don_gia, so_luong, so_luong_da_xuat, so_luong_con, loai_phieu, loai_kho, ten_kho, ten_nvl_sx')
-      .eq('ma_npl', code)
+  const { data: fastRows, error: fastError } = await queryWarehouseSplitRows<any>('nhap', table => {
+    let query = applyNvlLotMatch<any>(
+      (supabase as any)
+        .from(table)
+        .select(`id, ma_phieu, ngay_phieu, ma_npl, ten_npl, don_vi, don_gia, so_luong, so_luong_da_xuat, so_luong_con, loai_phieu, loai_kho, ten_kho, ten_nvl_sx${withStamp ? ', id_danh_muc' : ''}`),
+      code,
+      lotQuery,
+      withStamp
+    )
       .eq('loai_phieu', 'nhap')
       .or(nvlOrFast);
     // Sửa phiếu: lô đã hết có thể hiện lại sau khi trừ phần phiếu này giữ → không lọc theo còn tồn.
@@ -6035,7 +6070,7 @@ async function buildNvlInboundLots(
     return query.order('ngay_phieu', { ascending: true }).order('created_at', { ascending: true });
   });
   if (fastError) {
-    if (isMissingColumnError(fastError)) return buildNvlInboundLotsByScan(maNpl, excludeSlipCode);
+    if (isMissingColumnError(fastError)) return buildNvlInboundLotsByScan(maNpl, excludeSlipCode, lotQuery);
     console.error('Supabase lo-ton fast query error:', fastError);
     return { error: `Không thể tải lô nhập. ${fastError.message}`, lots: [] };
   }
@@ -6082,7 +6117,10 @@ async function buildNvlInboundLots(
       so_luong_da_xuat,
       so_luong_con,
       ten_kho: String(row.ten_kho || '').trim(),
-      ten_nvl_sx: String(row.ten_nvl_sx || '').trim()
+      ten_nvl_sx: String(row.ten_nvl_sx || '').trim(),
+      ...(String((row as { id_danh_muc?: unknown }).id_danh_muc || '').trim()
+        ? { id_danh_muc: String((row as { id_danh_muc?: unknown }).id_danh_muc).trim() }
+        : {})
     });
   }
   return { lots: fastLots };
@@ -6091,19 +6129,25 @@ async function buildNvlInboundLots(
 /** Cách tính cũ (quét toàn bộ dòng xuất của mã) — chỉ dùng khi chưa chạy migration counter. */
 async function buildNvlInboundLotsByScan(
   maNpl: string,
-  excludeSlipCode?: string
+  excludeSlipCode?: string,
+  lotQuery?: NvlInboundLotQuery
 ): Promise<{ error?: string; lots: NvlInboundLot[] }> {
   if (!supabase) return { lots: [] };
   const code = String(maNpl || '').trim();
   if (!code) return { lots: [] };
   const { nvl: nvlLoaiKhosLot } = await loaiKhoLists();
   const nvlOrLot = nvlLoaiKhoOrClause(nvlLoaiKhosLot);
+  const withStamp = nvlLotUuidList(lotQuery?.danhMucIds).length > 0 && (await warehouseSlipsHaveCatalogStamp());
 
-  const { data: inboundRows, error: inboundError } = await queryWarehouseSplitRows('nhap', table =>
-    supabase
-      .from(table)
-      .select('id, ma_phieu, ngay_phieu, ma_npl, ten_npl, don_vi, don_gia, so_luong, loai_phieu, loai_kho, ten_kho, ten_nvl_sx')
-      .eq('ma_npl', code)
+  const { data: inboundRows, error: inboundError } = await queryWarehouseSplitRows<any>('nhap', table =>
+    applyNvlLotMatch<any>(
+      (supabase as any)
+        .from(table)
+        .select(`id, ma_phieu, ngay_phieu, ma_npl, ten_npl, don_vi, don_gia, so_luong, loai_phieu, loai_kho, ten_kho, ten_nvl_sx${withStamp ? ', id_danh_muc' : ''}`),
+      code,
+      lotQuery,
+      withStamp
+    )
       .eq('loai_phieu', 'nhap')
       .or(nvlOrLot)
       .order('ngay_phieu', { ascending: true })
@@ -6115,15 +6159,22 @@ async function buildNvlInboundLotsByScan(
     return { error: `Không thể tải lô nhập. ${inboundError.message}`, lots: [] };
   }
 
-  const { data: outboundRows, error: outboundError } = await queryWarehouseSplitRows('xuat', table =>
-    supabase
-      .from(table)
-      .select('id, ma_phieu, so_luong, id_dong_nhap_nguon, loai_phieu, loai_kho')
-      .eq('ma_npl', code)
-      .eq('loai_phieu', 'xuat')
-      .or(nvlOrLot)
-      .not('id_dong_nhap_nguon', 'is', null)
-  );
+  // Xuất theo đúng id lô (không lọc theo mã: dòng xuất có thể ghi mã mới sau khi danh mục đổi mã).
+  const inboundIds = (inboundRows || []).map(row => String(row.id || '').trim()).filter(Boolean);
+  const outboundRows: Array<{ ma_phieu?: unknown; so_luong?: unknown; id_dong_nhap_nguon?: unknown }> = [];
+  let outboundError: { message?: string } | null = null;
+  for (let start = 0; start < inboundIds.length && !outboundError; start += 100) {
+    const chunk = inboundIds.slice(start, start + 100);
+    const result = await queryWarehouseSplitRows('xuat', table =>
+      supabase
+        .from(table)
+        .select('id, ma_phieu, so_luong, id_dong_nhap_nguon, loai_phieu, loai_kho')
+        .eq('loai_phieu', 'xuat')
+        .in('id_dong_nhap_nguon', chunk)
+    );
+    if (result.error) outboundError = result.error;
+    else outboundRows.push(...result.data);
+  }
 
   if (outboundError) {
     if (isMissingColumnError(outboundError)) {
@@ -6169,7 +6220,10 @@ async function buildNvlInboundLotsByScan(
       so_luong_da_xuat,
       so_luong_con,
       ten_kho: String(row.ten_kho || '').trim(),
-      ten_nvl_sx: String(row.ten_nvl_sx || '').trim()
+      ten_nvl_sx: String(row.ten_nvl_sx || '').trim(),
+      ...(String((row as { id_danh_muc?: unknown }).id_danh_muc || '').trim()
+        ? { id_danh_muc: String((row as { id_danh_muc?: unknown }).id_danh_muc).trim() }
+        : {})
     });
   }
 
@@ -6203,7 +6257,8 @@ async function validateNvlExportLots(
   }
 
   for (const [lotId, request] of requestedByLot) {
-    const built = await buildNvlInboundLots(request.code, excludeSlipCode);
+    // Tìm theo id lô đã chọn (không phụ thuộc mã NPL hiện tại của danh mục) + lô ảo Tồn đầu kỳ.
+    const built = await buildNvlInboundLots(request.code, excludeSlipCode, { lotIds: [lotId] });
     if (built.error) return { error: built.error };
     const lot = built.lots.find(item => item.id === lotId);
     if (!lot) {
@@ -14735,7 +14790,11 @@ export function createApp() {
         return res.status(400).json({ error: 'Thiếu mã NPL (ma_npl).' });
       }
 
-      const built = await buildNvlInboundLots(maNpl, excludeSlipCode || undefined);
+      const splitIds = (value: unknown) =>
+        String(value ?? '').split(',').map(item => item.trim()).filter(Boolean);
+      const built = await buildNvlInboundLots(maNpl, excludeSlipCode || undefined, {
+        danhMucIds: splitIds(req.query.id_danh_muc)
+      });
       if (built.error) {
         return res.status(500).json({ error: built.error });
       }

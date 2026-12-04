@@ -349,7 +349,7 @@ export function TongHopListPanel({
             />
           </div>
           <label className="block min-w-0 space-y-1">
-            <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Đợt sản xuất</span>
+            <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500" title="Chỉ phiếu xuất NVL sản xuất có đợt">Đợt sản xuất (phiếu xuất)</span>
             <select
               value={dotFilter}
               onChange={event => setDotFilter(event.target.value)}

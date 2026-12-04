@@ -22,7 +22,7 @@ export type TongHopHeader = {
   dia_diem: string | null;
   ly_do: string | null;
   ghi_chu: string | null;
-  /** Đợt SX (phiếu liên quan sản xuất). */
+  /** Đợt SX — chỉ phiếu xuất NVL cho sản xuất; phiếu nhập luôn null. */
   dot_san_xuat_id?: string | null;
   dot_so?: string | null;
   /**
@@ -215,7 +215,7 @@ export const LOAI_SAN_XUAT_OPTIONS = PHAN_XUONG_OPTIONS;
 export type LoaiSanXuat = PhanXuong;
 export const LOAI_SAN_XUAT_LABEL = 'Loại sản xuất';
 
-/** Đợt sản xuất cố định trên phiếu SX: Đợt 1 … Đợt 10 (lưu `dot_so` = "1"…"10"). */
+/** Đợt sản xuất cố định trên phiếu xuất NVL SX: Đợt 1 … Đợt 10 (lưu `dot_so` = "1"…"10"). */
 export const DOT_SAN_XUAT_OPTIONS = Array.from({ length: 10 }, (_, i) => String(i + 1));
 
 /** Chuẩn hóa snapshot đợt về "1"…"10" (chấp nhận "Đợt 3", "3", …). */
@@ -261,6 +261,16 @@ export function isSxRelatedLoaiNhap(loaiNhap: string) {
   );
 }
 
+/**
+ * Nguồn nhập mặc định theo loại nhập: nhập lại / phế / thành phẩm từ máy → Máy; nhập từ NCC → NCC.
+ * Trả '' khi loại nhập không quyết định nguồn (người dùng tự chọn).
+ */
+export function defaultNguonLoaiForLoaiNhap(loaiNhap: string): '' | 'may' | 'ncc' {
+  if (foldLoai(loaiNhap).includes('nha cung cap')) return 'ncc';
+  if (isSxRelatedLoaiNhap(loaiNhap) || isNhapLaiTheoPhanXuong(loaiNhap)) return 'may';
+  return '';
+}
+
 export function isNhapLaiTheoPhanXuong(loaiNhap: string) {
   return foldLoai(loaiNhap).includes('nhap lai theo phan xuong');
 }
@@ -276,6 +286,14 @@ export function isSxRelatedLoaiXuat(loaiXuat: string) {
   if (xuatPheMayKhongCanDot(loaiXuat)) return false;
   const kind = xuatDenKind(loaiXuat);
   return kind === 'may' || kind === 'may-ptdm' || kind === 'phan-xuong';
+}
+
+/**
+ * Đợt sản xuất (Đợt 1–10) chỉ theo dõi ở phiếu xuất NVL cho sản xuất (xuất đến máy).
+ * Phiếu nhập (kể cả nhập lại / phế / thành phẩm từ máy) và xuất khác / trả NCC / chuyển phế không có đợt.
+ */
+export function needsDotSo(mode: TongHopMode, loaiXuat: string) {
+  return mode === 'xuat' && isSxRelatedLoaiXuat(loaiXuat);
 }
 
 /** Chỉ loại xuất này mới hiện / bắt buộc ô Phân xưởng. */
