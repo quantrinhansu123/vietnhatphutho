@@ -1,6 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatMoney, formatQty } from '../../utils';
 import {
+  SLIP_DETAIL_HEADERS,
+  SlipDetailRows,
+  SlipRouteCells,
+  SlipViewModeToggle,
+  type SlipViewMode
+} from './SlipDetailRows';
+import {
+  buildCutOrderRouteMap,
+  buildTransferRouteMap,
+  extractCutOrderIdFromSlipCode,
+  resolveSlipRoute,
+  type CutOrderRouteRecord,
+  type TransferSlipRecord
+} from './slipRoute';
+import {
   KHO_HANG_MIEN_TABS,
   buildMienCatalogIndex,
   matchMienMovement,
@@ -75,6 +90,9 @@ export function MienKhoHangPanel({
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [detail, setDetail] = useState<{ row: MienStockRow; type: 'nhap' | 'xuat' } | null>(null);
+  const [viewMode, setViewMode] = useState<SlipViewMode>('sp');
+  const [transferRoutes, setTransferRoutes] = useState<TransferSlipRecord[] | null>(null);
+  const [cutOrderRoutes, setCutOrderRoutes] = useState<CutOrderRouteRecord[] | null>(null);
 
   const load = useCallback(async () => {
     const nextPeriod = currentStockPeriod();
@@ -123,6 +141,46 @@ export function MienKhoHangPanel({
       return match.kind === 'ok' && match.entry.region === detail.row.region && String(match.entry.product.id) === detail.row.id;
     });
   }, [detail, catalogs, movements, period]);
+
+  useEffect(() => {
+    if (!detail) return;
+    let cancelled = false;
+    if (transferRoutes === null) {
+      void fetch('/api/chuyen-kho')
+        .then(res => (res.ok ? res.json() : { records: [] }))
+        .then(data => {
+          if (!cancelled) {
+            setTransferRoutes(Array.isArray(data?.records) ? (data.records as TransferSlipRecord[]) : []);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setTransferRoutes([]);
+        });
+    }
+    const needsCutOrderLookup = detailRows.some(row => Boolean(extractCutOrderIdFromSlipCode(row.ma_phieu || '')));
+    if (needsCutOrderLookup && cutOrderRoutes === null) {
+      void fetch('/api/lenh-cat-le')
+        .then(res => (res.ok ? res.json() : { records: [] }))
+        .then(data => {
+          if (!cancelled) {
+            setCutOrderRoutes(Array.isArray(data?.records) ? (data.records as CutOrderRouteRecord[]) : []);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setCutOrderRoutes([]);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [detail, detailRows, transferRoutes, cutOrderRoutes]);
+
+  const routeByMaPhieu = useMemo(() => {
+    const map = buildCutOrderRouteMap(cutOrderRoutes || []);
+    const transferMap = buildTransferRouteMap(transferRoutes || []);
+    for (const [key, value] of transferMap) map.set(key, value);
+    return map;
+  }, [transferRoutes, cutOrderRoutes]);
   const filtered = useMemo(() => {
     const q = keyword.trim().toLocaleLowerCase('vi');
     return regionRows.filter(row => {
@@ -260,8 +318,47 @@ export function MienKhoHangPanel({
       {detail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDetail(null)}>
           <section role="dialog" aria-modal="true" aria-label="Chi tiết phiếu kho" className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
-            <header className="flex items-start justify-between gap-4 border-b p-5"><div><h2 className="text-lg font-black">Chi tiết {detail.type === 'nhap' ? 'nhập kho' : 'xuất kho'}</h2><p className="text-sm text-zinc-600">{detail.row.ma_sp} · {detail.row.ten_san_xuat || detail.row.ten_sp} · {period.from.split('-').reverse().join('/')} – {period.to.split('-').reverse().join('/')}</p></div><button type="button" onClick={() => setDetail(null)} className="rounded-lg border px-3 py-2 font-bold" aria-label="Đóng">Đóng</button></header>
-            <div className="overflow-auto"><table className="w-full min-w-[720px] text-sm"><thead className="bg-zinc-100 text-left"><tr>{['Ngày', 'Mã phiếu', 'Kho', 'Khách hàng', 'Số lượng', 'Đơn vị', 'Thành tiền'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody>{detailRows.length ? detailRows.map((item, index) => <tr key={`${item.id || index}-${index}`} className="border-t"><td className="px-4 py-3">{item.ngay_phieu.slice(0, 10).split('-').reverse().join('/')}</td><td className="px-4 py-3 font-bold">{item.ma_phieu || '—'}</td><td className="px-4 py-3">{item.ten_kho || '—'}</td><td className="px-4 py-3">{item.khach_hang || '—'}</td><td className="px-4 py-3">{num(Number(item.so_luong) || 0)}</td><td className="px-4 py-3">{item.don_vi || detail.row.don_vi || '—'}</td><td className="px-4 py-3">{formatMoney(Number(item.thanh_tien) || 0, 0)}</td></tr>) : <tr><td colSpan={7} className="p-8 text-center text-zinc-500">Không có dòng phiếu trong kỳ.</td></tr>}</tbody></table></div>
+            <header className="flex items-start justify-between gap-4 border-b p-5"><div><h2 className="text-lg font-black">Chi tiết {detail.type === 'nhap' ? 'nhập kho' : 'xuất kho'}</h2><p className="text-sm text-zinc-600">{detail.row.ma_sp} · {detail.row.ten_san_xuat || detail.row.ten_sp} · {period.from.split('-').reverse().join('/')} – {period.to.split('-').reverse().join('/')}</p></div><div className="flex items-center gap-2"><SlipViewModeToggle value={viewMode} onChange={setViewMode} /><button type="button" onClick={() => setDetail(null)} className="rounded-lg border px-3 py-2 font-bold" aria-label="Đóng">Đóng</button></div></header>
+            <div className="overflow-auto">
+              <table className="w-full min-w-[860px] text-sm">
+                <thead className="bg-zinc-100 text-left">
+                  <tr>
+                    {viewMode === 'phieu' ? <th className="w-8" /> : null}
+                    {SLIP_DETAIL_HEADERS.map(label => (
+                      <th key={label} className="px-4 py-3">{label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {detailRows.length ? detailRows.map((item, index) => {
+                    const route = resolveSlipRoute(item, routeByMaPhieu);
+                    return (
+                      <SlipDetailRows
+                        key={`${item.id || index}-${index}`}
+                        maPhieu={item.ma_phieu || ''}
+                        productCode={detail.row.ma_sp}
+                        columnCount={7}
+                        expandable={viewMode === 'phieu'}
+                        routeSummary={route.summary}
+                      >
+                        <td className="px-4 py-3 whitespace-nowrap">{item.ngay_phieu.slice(0, 10).split('-').reverse().join('/')}</td>
+                        <td className="px-4 py-3 font-bold whitespace-nowrap">{item.ma_phieu || '—'}</td>
+                        <SlipRouteCells route={route} />
+                        <td className="px-4 py-3 font-mono font-semibold tabular-nums">{num(Number(item.so_luong) || 0)}</td>
+                        <td className="px-4 py-3">{item.don_vi || detail.row.don_vi || '—'}</td>
+                        <td className="px-4 py-3 font-mono font-semibold tabular-nums">{formatMoney(Number(item.thanh_tien) || 0, 0)}</td>
+                      </SlipDetailRows>
+                    );
+                  }) : (
+                    <tr>
+                      <td colSpan={viewMode === 'phieu' ? 8 : 7} className="p-8 text-center text-zinc-500">
+                        Không có dòng phiếu trong kỳ.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </section>
         </div>
       )}

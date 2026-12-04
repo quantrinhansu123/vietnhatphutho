@@ -1,6 +1,14 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
 import { formatQty as formatQtyUs, formatMoney } from '../../utils';
+import {
+  SLIP_DETAIL_HEADERS,
+  SlipDetailRows,
+  SlipRouteCells,
+  SlipViewModeToggle,
+  type SlipViewMode
+} from './SlipDetailRows';
+import { resolveSlipRoute } from './slipRoute';
 
 export type ThanhPhamStockMetric = {
   sl: number;
@@ -29,7 +37,23 @@ export type ThanhPhamStockRow = {
   nhap: ThanhPhamStockMetric;
   xuat: ThanhPhamStockMetric;
   ton_cuoi: ThanhPhamStockMetric;
-  movement_details?: Array<{ id?: string; ma_phieu?: string; ngay_phieu?: string; ten_kho?: string; khach_hang?: string; loai_phieu?: string; so_luong?: number; don_vi?: string; thanh_tien?: number }>;
+  movement_details?: Array<{
+    id?: string;
+    ma_phieu?: string;
+    ngay_phieu?: string;
+    ten_kho?: string;
+    kho_di?: string;
+    kho_toi?: string;
+    ma_phieu_chuyen?: string;
+    khach_hang?: string;
+    may?: string;
+    ly_do?: string;
+    loai_nhap_kho?: string;
+    loai_phieu?: string;
+    so_luong?: number;
+    don_vi?: string;
+    thanh_tien?: number;
+  }>;
 };
 
 function formatQty(value: number | undefined) {
@@ -140,6 +164,8 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
   const [error, setError] = useState('');
   const [hasLoaded, setHasLoaded] = useState(false);
   const [detail, setDetail] = useState<{ row: ThanhPhamStockRow; type: 'nhap' | 'xuat' } | null>(null);
+  const [viewMode, setViewMode] = useState<SlipViewMode>('sp');
+  const [expandedUnits, setExpandedUnits] = useState<Set<string>>(() => new Set());
 
   const canLoad = Boolean(fromDate && toDate);
 
@@ -270,7 +296,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           Kho: <span className="text-zinc-800">{warehouseName || '—'}</span>
           {' · '}
           Danh sách SP lấy từ sổ nhập kho thành phẩm (không theo ngày). Chọn Từ ngày → Đến ngày để
-          tính Tồn đầu / Nhập / Xuất từ phiếu nhập xuất kho. Có m² hoặc m dài thì hiện thêm dòng đơn vị, giống danh sách sản phẩm.
+          tính Tồn đầu / Nhập / Xuất từ phiếu nhập xuất kho. Nhấn vào đơn vị kg để xem các đơn vị khác.
           Cột <strong>Giá trị</strong> = thành tiền trên phiếu (SL × đơn giá), Tồn = Tồn đầu + Nhập − Xuất.
         </p>
       </div>
@@ -330,9 +356,10 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
               </tr>
             ) : (
               filtered.map(row => {
-                const lines = stockUnitLines(row);
-                const rowSpan = lines.length;
                 const groupKey = `${row.ma_sp_full || row.ma_sp}||${row.ten_sp}||${row.trong_luong_kg_mot_sp || 0}|${row.so_m2_mot_sp || 0}|${row.so_m_dai_mot_sp || 0}||${row.ten_kho}`;
+                const otherLines = stockUnitLines(row).filter(line => line.kind !== 'kg' && !(line.kind === 'base' && isKgUnit(line.unit)));
+                const lines: StockUnitLine[] = [{ unit: 'kg', kind: isKgUnit(row.don_vi) ? 'base' : 'kg' }, ...(expandedUnits.has(groupKey) ? otherLines : [])];
+                const rowSpan = lines.length;
                 const quantityClass = (id: string, muted: boolean) => {
                   if (muted) return 'font-bold text-zinc-700';
                   if (id === 'nhap') return 'font-bold text-emerald-700';
@@ -377,7 +404,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                       <td rowSpan={rowSpan} className="px-3 py-2.5 align-middle text-zinc-700">
                         {row.ten_kho || warehouseName || '—'}
                       </td>
-                      <td className="px-3 py-2.5 text-center font-bold text-zinc-800">{lines[0].unit}</td>
+                      <td className="px-3 py-2.5 text-center font-bold text-zinc-800">{otherLines.length ? <button type="button" className="underline" aria-expanded={expandedUnits.has(groupKey)} aria-label={`${expandedUnits.has(groupKey) ? 'Ẩn' : 'Xem'} chi tiết đơn vị ${row.ma_sp}`} onClick={() => setExpandedUnits(previous => { const next = new Set(previous); if (next.has(groupKey)) next.delete(groupKey); else next.add(groupKey); return next; })}>kg {expandedUnits.has(groupKey) ? '▴' : '▾'}</button> : 'kg'}</td>
                       <td className="px-3 py-2.5 text-center font-mono font-bold tabular-nums text-emerald-800">
                         {formatKg(row.tong_tl_kg ?? row.ton_cuoi?.kg)}
                       </td>
@@ -430,7 +457,67 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           </tfoot>
         </table>
       </div>
-      {detail && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDetail(null)}><section role="dialog" aria-modal="true" aria-label="Chi tiết phiếu kho" className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={event => event.stopPropagation()}><header className="flex justify-between gap-4 border-b p-5"><div><h2 className="text-lg font-black">Chi tiết {detail.type === 'nhap' ? 'nhập kho' : 'xuất kho'}</h2><p className="text-sm text-zinc-600">{detail.row.ma_sp} · {detail.row.ten_sp}</p></div><button type="button" onClick={() => setDetail(null)} className="rounded-lg border px-3 py-2 font-bold">Đóng</button></header><div className="overflow-auto"><table className="w-full min-w-[720px] text-sm"><thead className="bg-zinc-100 text-left"><tr>{['Ngày', 'Mã phiếu', 'Kho', 'Khách hàng', 'Số lượng', 'Đơn vị', 'Thành tiền'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody>{(detail.row.movement_details || []).filter(item => (String(item.loai_phieu || '').toLowerCase() === 'xuat' ? 'xuat' : 'nhap') === detail.type).map((item, i) => <tr key={`${item.id || i}-${i}`} className="border-t"><td className="px-4 py-3">{item.ngay_phieu?.slice(0, 10).split('-').reverse().join('/') || '—'}</td><td className="px-4 py-3 font-bold">{item.ma_phieu || '—'}</td><td className="px-4 py-3">{item.ten_kho || '—'}</td><td className="px-4 py-3">{item.khach_hang || '—'}</td><td className="px-4 py-3">{formatQty(item.so_luong)}</td><td className="px-4 py-3">{item.don_vi || '—'}</td><td className="px-4 py-3">{formatTien(item.thanh_tien)}</td></tr>)}</tbody></table></div></section></div>}
+      {detail && (() => {
+        const detailRows = (detail.row.movement_details || []).filter(
+          item => (String(item.loai_phieu || '').toLowerCase() === 'xuat' ? 'xuat' : 'nhap') === detail.type
+        );
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDetail(null)}>
+            <section role="dialog" aria-modal="true" aria-label="Chi tiết phiếu kho" className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
+              <header className="flex justify-between gap-4 border-b p-5">
+                <div>
+                  <h2 className="text-lg font-black">Chi tiết {detail.type === 'nhap' ? 'nhập kho' : 'xuất kho'}</h2>
+                  <p className="text-sm text-zinc-600">{detail.row.ma_sp} · {detail.row.ten_sp}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <SlipViewModeToggle value={viewMode} onChange={setViewMode} />
+                  <button type="button" onClick={() => setDetail(null)} className="rounded-lg border px-3 py-2 font-bold">Đóng</button>
+                </div>
+              </header>
+              <div className="overflow-auto">
+                <table className="w-full min-w-[860px] text-sm">
+                  <thead className="bg-zinc-100 text-left">
+                    <tr>
+                      {viewMode === 'phieu' ? <th className="w-8" /> : null}
+                      {SLIP_DETAIL_HEADERS.map(label => (
+                        <th key={label} className="px-4 py-3">{label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailRows.length ? detailRows.map((item, i) => {
+                      const route = resolveSlipRoute(item);
+                      return (
+                        <SlipDetailRows
+                          key={`${item.id || i}-${i}`}
+                          maPhieu={item.ma_phieu || ''}
+                          productCode={detail.row.ma_sp}
+                          columnCount={7}
+                          expandable={viewMode === 'phieu'}
+                          routeSummary={route.summary}
+                        >
+                          <td className="px-4 py-3 whitespace-nowrap">{item.ngay_phieu?.slice(0, 10).split('-').reverse().join('/') || '—'}</td>
+                          <td className="px-4 py-3 font-bold whitespace-nowrap">{item.ma_phieu || '—'}</td>
+                          <SlipRouteCells route={route} />
+                          <td className="px-4 py-3 font-mono font-semibold tabular-nums">{formatQty(item.so_luong)}</td>
+                          <td className="px-4 py-3">{item.don_vi || '—'}</td>
+                          <td className="px-4 py-3 font-mono font-semibold tabular-nums">{formatTien(item.thanh_tien)}</td>
+                        </SlipDetailRows>
+                      );
+                    }) : (
+                      <tr>
+                        <td colSpan={viewMode === 'phieu' ? 8 : 7} className="p-8 text-center text-zinc-500">
+                          Không có dòng phiếu trong kỳ.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        );
+      })()}
     </div>
   );
 }

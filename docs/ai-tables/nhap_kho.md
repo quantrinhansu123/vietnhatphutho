@@ -50,4 +50,6 @@ SL và tổng kg / m² / mét dài của dòng phiếu nằm ở `phieu_xuat_nha
 | `src/features/kho-hang/warehouseTabs.ts` | Pure helper phân loại kho (`isNvlWarehouseName`, `warehouseCatalogKind`), sắp xếp & quản lý nhóm tab `/kho-hang` |
 | `src/features/kho-hang/MienKhoHangPanel.tsx` | Tab Miền Bắc / Miền Nam (danh mục `san_pham_mb`/`mn` + tồn từ phiếu) |
 | `src/features/kho-hang/mienStock.ts` | `computeMienStock`, `matchMienMovement` (ghép tồn theo định danh ổn định) |
+| `src/features/kho-hang/slipRoute.ts` | Pure helper suy diễn `Kho đi`, `Kho tới / Khách hàng` và tóm tắt luồng cho chi tiết phiếu |
+| `src/features/kho-hang/SlipDetailRows.tsx` | Bảng chi tiết phiếu nhập/xuất (`SLIP_DETAIL_HEADERS`, `SlipRouteCells`, mở rộng dòng phiếu) |
 | `src/features/phieu-xuat-nhap-kho/thanhPham.ts` | `aggregateNhapKhoProducts`, `mergeNhapKhoCatalogWithPeriodBalances` |

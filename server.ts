@@ -33,6 +33,14 @@ import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
 import { normalizeAssignablePositions } from './src/features/cai-dat-thoi-gian/staffAssignments';
 import { isExternalStaffCode, resolveScheduleStaffName } from './src/utils/externalStaff';
+import {
+  buildCutOrderRouteMap,
+  buildTransferRouteMap,
+  extractCutOrderIdFromSlipCode,
+  type CutOrderRouteRecord,
+  type TransferSlipRecord,
+  type TransferSlipRoute
+} from './src/features/kho-hang/slipRoute';
 import { calculateProductConversionFormulas, resolveSheetKgPerUnit, roundImportedConversionWeight } from './src/utils/productConversionCalculation';
 import { truncateTo4Decimals } from './src/utils/weightTruncate';
 import { northCutConversion } from './src/utils/northCutConversion';
@@ -7675,6 +7683,61 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     }
   }
 
+  /** Tra cứu tuyến Kho đi → Kho tới cho các mã phiếu phát sinh từ Chuyển kho hoặc Lệnh cắt lẻ. */
+  async function loadSlipWarehouseRouteMap(slipCodes: string[]): Promise<Map<string, TransferSlipRoute>> {
+    const map = new Map<string, TransferSlipRoute>();
+    if (!supabase) return map;
+    const uniqueCodes = Array.from(new Set(slipCodes.map(code => code.trim()).filter(Boolean)));
+    if (uniqueCodes.length === 0) return map;
+
+    const chuyenKhoTable = process.env.SUPABASE_CHUYEN_KHO_TABLE || 'phieu_chuyen_kho';
+    for (let i = 0; i < uniqueCodes.length; i += 100) {
+      const chunk = uniqueCodes.slice(i, i + 100);
+      const inList = chunk.map(code => `"${code.replace(/["\\]/g, '')}"`).join(',');
+      const { data, error } = await supabase
+        .from(chuyenKhoTable)
+        .select('ma_phieu, kho_nguon, kho_dich, ma_phieu_xuat, ma_phieu_nhap, ma_phieu_xuat_huy, ma_phieu_nhap_huy')
+        .or(
+          `ma_phieu_xuat.in.(${inList}),ma_phieu_nhap.in.(${inList}),ma_phieu_xuat_huy.in.(${inList}),ma_phieu_nhap_huy.in.(${inList})`
+        );
+      if (error) {
+        if (!isMissingTableError(error)) {
+          console.warn('[nhap-kho] skip phieu_chuyen_kho route lookup:', error.message);
+        }
+        continue;
+      }
+      const transferMap = buildTransferRouteMap((data || []) as TransferSlipRecord[]);
+      for (const [k, v] of transferMap) map.set(k, v);
+    }
+
+    const cutOrderIds = Array.from(
+      new Set(
+        uniqueCodes
+          .map(extractCutOrderIdFromSlipCode)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    for (let i = 0; i < cutOrderIds.length; i += 100) {
+      const idChunk = cutOrderIds.slice(i, i + 100);
+      const { data, error } = await supabase
+        .from(SUPABASE_LENH_CAT_LE_TABLE)
+        .select('id, ma_lenh, kho_nguon, kho_dich, kho_actions')
+        .in('id', idChunk);
+      if (error) {
+        if (!isMissingTableError(error) && !isMissingColumnError(error)) {
+          console.warn('[nhap-kho] skip lenh_cat_le route lookup:', error.message);
+        }
+        continue;
+      }
+      const cutMap = buildCutOrderRouteMap((data || []) as CutOrderRouteRecord[]);
+      for (const [k, v] of cutMap) {
+        if (!map.has(k)) map.set(k, v);
+      }
+    }
+
+    return map;
+  }
+
   const detailsByKey = new Map<string, Array<Record<string, unknown>>>();
   const detailCatalog = new Map<string, typeof catalog>();
   for (const seed of catalog) {
@@ -7683,6 +7746,8 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     list.push(seed);
     detailCatalog.set(key, list);
   }
+  const pendingDetails: Array<{ key: string; detail: Record<string, unknown> }> = [];
+  const periodSlipCodes: string[] = [];
   mapped.forEach((movement, index) => {
     const day = String(movement.ngay_phieu || '').slice(0, 10);
     if (day < tuNgay || day > denNgay) return;
@@ -7690,11 +7755,36 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     if (!balance) return;
     const key = nhapKhoBalanceKey(balance);
     const raw = movements[index] as Record<string, unknown>;
-    const detail = { id: raw.id, ma_phieu: raw.ma_phieu, ngay_phieu: movement.ngay_phieu, ten_kho: raw.ten_kho, khach_hang: raw.khach_hang || raw.ten_khach_hang || '', loai_phieu: movement.loai_phieu, so_luong: movement.so_luong, don_vi: movement.don_vi, thanh_tien: movement.thanh_tien };
+    const maPhieu = String(raw.ma_phieu ?? '').trim();
+    if (maPhieu) periodSlipCodes.push(maPhieu);
+    const detail: Record<string, unknown> = {
+      id: raw.id,
+      ma_phieu: raw.ma_phieu,
+      ngay_phieu: movement.ngay_phieu,
+      ten_kho: raw.ten_kho,
+      khach_hang: raw.khach_hang || raw.ten_khach_hang || '',
+      loai_phieu: movement.loai_phieu,
+      so_luong: movement.so_luong,
+      don_vi: movement.don_vi,
+      thanh_tien: movement.thanh_tien,
+      may: String(raw.may ?? raw.ma_may ?? raw.ten_may ?? '').trim(),
+      ly_do: String(raw.ly_do ?? '').trim(),
+      loai_nhap_kho: String(raw.loai_nhap_kho ?? '').trim()
+    };
+    pendingDetails.push({ key, detail });
+  });
+  const routeMap = await loadSlipWarehouseRouteMap(periodSlipCodes);
+  for (const { key, detail } of pendingDetails) {
+    const linked = routeMap.get(String(detail.ma_phieu ?? '').trim());
+    if (linked) {
+      detail.kho_di = linked.kho_di;
+      detail.kho_toi = linked.kho_toi;
+      if (linked.ma_phieu_chuyen) detail.ma_phieu_chuyen = linked.ma_phieu_chuyen;
+    }
     const entries = detailsByKey.get(key) || [];
     entries.push(detail);
     detailsByKey.set(key, entries);
-  });
+  }
   const displayLoaiKho = await resolveMaKho(displayKho);
   const enriched = rows.map(row => {
     const split = splitThanhPhamCodeAndQr(row.ma_sp);
@@ -19276,6 +19366,9 @@ async function loadKiemKhoLiveTongHopForDot(
         loai_phieu: String(row.loai_phieu ?? '').trim().toLowerCase() === 'xuat' ? 'xuat' : 'nhap',
         ngay_phieu: String(row.ngay_phieu ?? '').slice(0, 10),
         ten_kho: String(row.ten_kho ?? '').trim(),
+        may: String(row.may ?? row.ma_may ?? row.ten_may ?? '').trim(),
+        ly_do: String(row.ly_do ?? '').trim(),
+        loai_nhap_kho: String(row.loai_nhap_kho ?? '').trim(),
         so_luong: Number(row.so_luong) || 0,
         trong_luong_kg: Number(row.trong_luong_kg) || 0,
         so_m2: Number(row.so_m2) || 0,

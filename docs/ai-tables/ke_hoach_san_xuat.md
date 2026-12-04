@@ -30,7 +30,7 @@
 - Nút `+ Kế hoạch CV` tạo form dòng ngay trong bảng, mặc định **ca đầu tiên đang lọc** (tách chuỗi nhiều ca từ lệnh cũ thành đúng 1 ca), để dòng mới không bị ẩn khi lọc nhiều ca; không đổi bộ lọc/tab. Không lọc ca thì để trống ca như trước. Helper: `workLineDefaults.ts`; regression: `tests/unit/productionPlanWorkDefaults.test.ts`.
 - Danh sách chọn máy trong tab CV sắp xếp theo **mã máy tăng dần tự nhiên** (`MAY2` trước `MAY10`), không đổi tên/giá trị chọn hoặc danh mục máy gốc; helper `machineOptions.ts`.
 - Danh sách Nhân sự hiện ẩn người ở dòng khác **trùng ngày + có ca giao nhau + cùng máy** (Lệnh SX/CV/con); 12C1 vẫn chọn được ở 12C2 dù lọc cả hai. **Hành vi khác máy còn chờ xác nhận nghiệp vụ**, không coi là đã chốt. Tính dòng tick khớp lọc và đọc snapshot kế hoạch khác cùng ngày; loại bản lưu của kế hoạch đang sửa. Giữ người chính dòng kể cả trùng cũ; bỏ phân công/xóa con/bỏ tick thì hiện lại nếu không còn phân công cùng phạm vi khác. Chỉ lọc options, không sửa dữ liệu ngoài phạm vi; chưa chọn máy/ca không suy đoán. Cảnh báo khi không đọc đủ dữ liệu lưu (lỗi hoặc ≥500 bản/ngày); `staffOptions.ts`. Chưa loại trừ theo giao giờ của từng con.
-- Form chỉ lấy lệnh có ngày bắt đầu (`ngay_bat_dau`, fallback ngày giờ bắt đầu/ngày hiển thị) bằng **Ngày kế hoạch**, đồng thời khớp ca phía trên. Khi lưu chỉ lấy dòng đã tick **đang khớp bộ lọc**, không lưu dòng ẩn khác ngày/ca. CV nhập trực tiếp thuộc ngày kế hoạch hiện tại; xem/in snapshot đã lưu không lọc lại theo ngày của lệnh gốc.
+- Form lấy lệnh có ngày bắt đầu (`ngay_bat_dau`, fallback ngày giờ bắt đầu/ngày hiển thị) không sau **Ngày kế hoạch**, đồng thời khớp ca phía trên. Khi lưu chỉ lấy dòng đã tick **đang khớp bộ lọc**, không lưu dòng ẩn khác ngày/ca. CV nhập trực tiếp thuộc ngày kế hoạch hiện tại; xem/in snapshot đã lưu không lọc lại theo ngày của lệnh gốc.
 - Cột Nhân sự của dòng Lệnh SX cho tick chọn nhiều người ngay trong form; **Lưu kế hoạch** ghi cả snapshot và `lenh_sx.nhan_su`. Bỏ hết người = `Chưa phân công` trên lệnh. Không ghi lịch phân công chi tiết; client cũ không gửi `nhan_su` không bị ghi đè nhân sự lệnh.
 
 ## Tab 5. Nguyên Vật liệu (nguồn: sổ trộn)
@@ -54,6 +54,8 @@
 
 ## SL ngày + PTĐM
 
+- Màn xem "Chi tiết kế hoạch" → tab 1 Lệnh SX: dưới mỗi lệnh hiện luôn bảng SP (Mã SP, Tên sản xuất, ĐVT, SL kế hoạch, Đã SX) từ snapshot đã lưu.
+- Trong chi tiết lệnh có thể bỏ chọn từng sản phẩm và nhập SL kế hoạch ngày trực tiếp; snapshot chỉ lưu sản phẩm được chọn. Các ô phân bổ Bắc/Trung/Nam vẫn tự cộng vào SL khi chỉnh phân bổ. Bảng SP của mọi lệnh SX **mở sẵn** khi mở form; khi sửa kế hoạch đã lưu, SP đã bỏ chọn lúc lưu vẫn hiện lại (bỏ tick) để chọn lại (`mergeSavedPlanProducts`, `computeExcludedPlanProductKeys` trong `index.tsx`).
 - Mỗi dòng lệnh: JSON `san_pham[]` có `so_luong` (SL kế hoạch ngày), `so_luong_lenh`, `so_luong_da_sx`.
 - Form tạo chỉ hiện lệnh trạng thái `Chờ sx`, lọc theo ca; `so_luong` = tổng SLSX Bắc + Trung + Nam.
 - **Đã SX** gợi ý từ **sổ trộn** (`GET /api/so-tron?ngay=` → `bang_san_pham`), không dùng nhập kho / nghiệm thu. Nút «Lấy đã SX từ sổ trộn»; cho sửa tay.

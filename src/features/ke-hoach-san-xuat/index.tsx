@@ -388,6 +388,53 @@ export function buildInitialProductionPlanLines(
     .map((row, index) => productionOrderToPlanLine(row, index + 1, machines));
 }
 
+const planProductKey = (product: OrderProductLine) =>
+  `${String(product.productCode || '').trim().toLowerCase()}|${String(product.orderRef || '').trim().toLowerCase()}`;
+
+/**
+ * Sửa kế hoạch đã lưu: giữ SP/SL đã lưu, đồng thời liệt kê lại các SP khác của lệnh gốc
+ * (đã bỏ chọn lúc lưu) để người dùng có thể chọn lại.
+ */
+export function mergeSavedPlanProducts(
+  sourceProducts: OrderProductLine[],
+  savedProducts: OrderProductLine[]
+): OrderProductLine[] {
+  if (savedProducts.length === 0) return sourceProducts;
+  const unused = savedProducts.map((product, index) => ({ product, index }));
+  const take = (key: string) => {
+    const at = unused.findIndex(item => planProductKey(item.product) === key);
+    return at >= 0 ? unused.splice(at, 1)[0].product : null;
+  };
+  const merged = sourceProducts.map(source => take(planProductKey(source)) ?? source);
+  return [...merged, ...unused.map(item => item.product)];
+}
+
+/** Khóa `${lineId}:${productIndex}` của các SP trong lệnh mà bản đã lưu không chọn. */
+export function computeExcludedPlanProductKeys(
+  savedLines: ProductionPlanLine[],
+  mergedLines: ProductionPlanLine[]
+): Set<string> {
+  const excluded = new Set<string>();
+  const savedById = new Map(savedLines.map(line => [line.id, line]));
+  for (const line of mergedLines) {
+    if (line.nguon === 'ke_hoach_cv') continue;
+    const saved = savedById.get(line.id);
+    if (!saved || saved.products.length === 0) continue;
+    const savedKeys = new Map<string, number>();
+    saved.products.forEach(product => {
+      const key = planProductKey(product);
+      savedKeys.set(key, (savedKeys.get(key) || 0) + 1);
+    });
+    line.products.forEach((product, index) => {
+      const key = planProductKey(product);
+      const left = savedKeys.get(key) || 0;
+      if (left > 0) savedKeys.set(key, left - 1);
+      else excluded.add(`${line.id}:${index}`);
+    });
+  }
+  return excluded;
+}
+
 export function buildUpdateProductionPlanLines(
   savedLines: ProductionPlanLine[],
   productionOrders: ProductionOrderRow[],
@@ -403,7 +450,7 @@ export function buildUpdateProductionPlanLines(
       ...line,
       note: savedLine.note,
       danhSachPtdm: savedLine.danhSachPtdm || [],
-      products: savedLine.products.length > 0 ? savedLine.products : line.products,
+      products: mergeSavedPlanProducts(line.products, savedLine.products),
       quantity: savedLine.quantity || line.quantity
     };
   });
@@ -2556,7 +2603,8 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                       <td className="px-3 py-2 align-top text-zinc-600 min-w-[200px] max-w-[360px]"><ProductionPlanNoteCell note={task.note} /></td>
                     </tr>
                   )) : [(
-                    <tr key={line.id}>
+                    <React.Fragment key={line.id}>
+                    <tr>
                       <td className="px-3 py-2 font-black text-emerald-700">{line.priority}</td>
                       <td className="px-3 py-2">
                         <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${line.nguon === 'ke_hoach_cv' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}`}>{line.nguon === 'ke_hoach_cv' ? 'Kế hoạch CV' : 'Lệnh SX'}</span>
@@ -2572,6 +2620,36 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                         <ProductionPlanNoteCell note={line.note} />
                       </td>
                     </tr>
+                    {line.nguon !== 'ke_hoach_cv' && line.products.length > 0 ? (
+                      <tr className="bg-zinc-50/70">
+                        <td />
+                        <td colSpan={5} className="px-3 pb-3 pt-1">
+                          <table className="w-full text-xs">
+                            <thead className="text-[10px] uppercase tracking-wide text-zinc-500">
+                              <tr>
+                                <th className="px-2 py-1 text-left font-black">Mã SP</th>
+                                <th className="px-2 py-1 text-left font-black">Tên sản xuất</th>
+                                <th className="px-2 py-1 text-left font-black">ĐVT</th>
+                                <th className="px-2 py-1 text-right font-black">SL kế hoạch</th>
+                                <th className="px-2 py-1 text-right font-black">Đã SX</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {line.products.map((product, productIndex) => (
+                                <tr key={`${line.id}-${product.productCode}-${productIndex}`} className="border-t border-zinc-200/70">
+                                  <td className="px-2 py-1 font-mono font-bold text-zinc-900">{product.productCode || '-'}</td>
+                                  <td className="px-2 py-1 text-zinc-700">{product.productionName || product.productName || '-'}</td>
+                                  <td className="px-2 py-1 text-zinc-600">{product.unit || '-'}</td>
+                                  <td className="px-2 py-1 text-right font-black tabular-nums text-zinc-900">{formatNumber(parseProductionOrderQuantity(String(product.quantity || '')), 2)}</td>
+                                  <td className="px-2 py-1 text-right tabular-nums text-zinc-600">{formatNumber(parseProductionOrderQuantity(String(product.soLuongDaSx || '')), 2)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </td>
+                      </tr>
+                    ) : null}
+                    </React.Fragment>
                   )])}
                   {historyTabLines.length === 0 && (
                     <tr>
@@ -2708,6 +2786,7 @@ export function ProductionPlanModal({
   const { canCreate } = useTabAccess('production-plan-history');
   const [planLines, setPlanLines] = useState<ProductionPlanLine[]>([]);
   const [selectedLineIds, setSelectedLineIds] = useState<Set<string>>(new Set());
+  const [excludedProducts, setExcludedProducts] = useState<Set<string>>(new Set());
   const [initialFormSnapshot, setInitialFormSnapshot] = useState<ProductionPlanFormSnapshot | null>(null);
   const checkAllRef = useRef<HTMLInputElement>(null);
   const printPopupRef = useRef<HTMLDivElement>(null);
@@ -2785,7 +2864,7 @@ export function ProductionPlanModal({
             ? parseProductionOrderFilterDate(order.ngay_bat_dau || order.ngay_gio_bat_dau || order.startDate)
             : initialPlanDate;
           // Snapshot cũ mất lệnh gốc chỉ thuộc ngày đã lưu, không lan sang ngày khác.
-          if (orderDate !== planDate) return false;
+          if (!orderDate || orderDate > planDate) return false;
         }
         if (selectedRelatedShifts.length === 0) return true;
         return String(line.shift || '').split(',').some(shift => selectedRelatedShifts.some(selected => shiftNamesMatch(shift.trim(), selected)));
@@ -2814,8 +2893,8 @@ export function ProductionPlanModal({
   const selectedLines = useMemo(
     () => displayLines
       .filter(line => selectedLineIds.has(line.id))
-      .map((line, index) => ({ ...line, priority: index + 1 })),
-    [displayLines, selectedLineIds]
+      .map((line, index) => ({ ...line, priority: index + 1, products: line.nguon === 'ke_hoach_cv' ? line.products : line.products.filter((_, productIndex) => !excludedProducts.has(`${line.id}:${productIndex}`)) })),
+    [displayLines, selectedLineIds, excludedProducts]
   );
   const staffAssignments = useMemo(() => [
     ...expandWorkTaskLines(selectedLines).map(line => ({ ...line, planDate })),
@@ -2870,6 +2949,10 @@ export function ProductionPlanModal({
       setPlanLines(initialLinesSnapshot);
       setSelectedLineIds(new Set(initialIds));
     }
+    // Bản đã lưu chỉ chọn một phần SP của lệnh → các SP còn lại hiện bỏ tick, chọn lại được.
+    setExcludedProducts(isUpdateFlow ? computeExcludedPlanProductKeys(savedLines, initialLinesSnapshot) : new Set());
+    // Mở sẵn bảng SP của từng lệnh SX để chọn SP / nhập SL kế hoạch ngày ngay.
+    setExpandedPlanLineIds(new Set(initialLinesSnapshot.filter(line => line.nguon !== 'ke_hoach_cv').map(line => line.id)));
     setFormError('');
     setDragIndex(null);
     setPendingPrint(false);
@@ -3205,6 +3288,10 @@ export function ProductionPlanModal({
   const handleSave = async () => {
     if (selectedLines.length === 0) {
       setFormError('Vui lòng chọn ít nhất một lệnh SX hoặc kế hoạch CV.');
+      return;
+    }
+    if (selectedLines.some(line => line.nguon !== 'ke_hoach_cv' && line.products.length === 0)) {
+      setFormError('Mỗi lệnh SX được chọn cần có ít nhất một sản phẩm.');
       return;
     }
     for (const line of selectedLines.filter(line => line.nguon === 'ke_hoach_cv')) {
@@ -4388,6 +4475,7 @@ export function ProductionPlanModal({
                                 <table className="min-w-[1680px] w-full text-left text-xs">
                                   <thead className="bg-zinc-100 text-[10px] uppercase text-zinc-600">
                                     <tr>
+                                      <th className="px-2 py-1.5">Chọn</th>
                                       <th className="px-2 py-1.5">STT</th>
                                       <th className="px-2 py-1.5">Mã đơn hàng</th>
                                       <th className="px-2 py-1.5">Tên sản xuất</th>
@@ -4429,6 +4517,7 @@ export function ProductionPlanModal({
                                       const unitWeight = isCuon ? tlCuon : isTam ? tlTam : 0;
                                       return (
                                         <tr key={`${line.id}-${product.productCode}-${productIndex}`} className="border-t border-zinc-100">
+                                          <td className="px-2 py-1.5 text-center"><input type="checkbox" checked={!excludedProducts.has(`${line.id}:${productIndex}`)} aria-label={`Chọn sản phẩm ${product.productCode}`} onChange={event => setExcludedProducts(previous => { const next = new Set(previous); const key = `${line.id}:${productIndex}`; if (event.target.checked) next.delete(key); else next.add(key); return next; })} /></td>
                                           <td className="px-2 py-1.5 text-center">{productIndex + 1}</td>
                                           <td className="px-2 py-1.5 font-mono font-semibold">{product.orderRef || line.orderRef || '-'}</td>
                                           <td className="px-2 py-1.5">{product.productionName || product.productName || '-'}</td>
@@ -4444,7 +4533,7 @@ export function ProductionPlanModal({
                                           <td className="px-2 py-1.5 text-center">{product.unit || '-'}</td>
                                           <td className="px-2 py-1.5 text-center">—</td>
                                           <td className="px-2 py-1.5 text-right">{isCuon && tlCuon > 0 ? formatNumber(tlCuon, 2) : '—'}</td>
-                                          <td className="px-2 py-1.5 text-right font-bold">{formatNumber(planQty, 2)}</td>
+                                          <td className="px-2 py-1.5"><input type="text" inputMode="decimal" value={product.quantity} onChange={event => updateLineProductQty(line.id, productIndex, { quantity: event.target.value })} aria-label={`SL kế hoạch ${product.productCode}`} className="w-24 rounded border border-zinc-200 px-2 py-1 text-right font-bold" /></td>
                                           {(['soLuongBac', 'soLuongTrung', 'soLuongNam'] as const).map((field, regionIndex) => (
                                             <td key={field} className="px-2 py-1.5">
                                               <input
@@ -4458,11 +4547,7 @@ export function ProductionPlanModal({
                                             </td>
                                           ))}
                                           <td className="px-2 py-1.5 text-right">{isTam && tlTam > 0 ? formatNumber(tlTam, 2) : '—'}</td>
-                                          <td className="px-2 py-1.5 text-right font-semibold">{unitWeight > 0 ? formatNumber(unitWeight * (
-                                            parseProductionOrderQuantity(String(product.soLuongBac || '')) +
-                                            parseProductionOrderQuantity(String(product.soLuongTrung || '')) +
-                                            parseProductionOrderQuantity(String(product.soLuongNam || ''))
-                                          ), 2) : '—'}</td>
+                                          <td className="px-2 py-1.5 text-right font-semibold">{unitWeight > 0 ? formatNumber(unitWeight * planQty, 2) : '—'}</td>
                                           <td className="px-2 py-1.5">
                                             <input
                                               type="text"
