@@ -1,5 +1,4 @@
 import { parsePercentInput } from '../../utils';
-import { isRetailCutOrderType } from '../../utils/orderScope';
 import { pickText, formatCell } from './recordHelpers';
 import {
   expandMergedProductionProducts,
@@ -137,6 +136,7 @@ export function parseOrderProductsFromRecord(
           productId,
           customer: pickText(row, ['khach_hang', 'customer'], '') || undefined,
           customerId: pickText(row, ['khach_hang_id', 'customerId'], '') || undefined,
+          multipleCustomers: row.nhieu_khach_hang === true || undefined,
           productCode,
           productName,
           productionName: productionName || productionDisplayName,
@@ -218,10 +218,22 @@ export function summarizeOrderProducts(products: OrderProductLine[]) {
   };
 }
 
-export function getOrderProductLines(order: OrderRow): OrderProductLine[] {
+export function orderUsesMultipleCustomers(order: OrderRow): boolean {
+  return order.products.some(line => line.multipleCustomers || Boolean(line.customer?.trim()));
+}
+
+export function getOrderProductLines(
+  order: OrderRow,
+  { inheritCustomer = true }: { inheritCustomer?: boolean } = {}
+): OrderProductLine[] {
+  // Trong chế độ nhiều khách hàng, cấp đơn chứa tên tổng hợp, không phải khách hàng mặc định.
+  const defaultCustomer = order.customer && order.customer !== '-'
+    && !orderUsesMultipleCustomers(order)
+    ? order.customer
+    : undefined;
   if (order.products.length > 0) return sortOrderProductLines(order.products).map(line =>
-    isRetailCutOrderType(order.orderType) && line.customer === undefined
-      ? { ...line, customer: order.customer && order.customer !== '-' ? order.customer : '' }
+    inheritCustomer && line.customer === undefined
+      ? { ...line, customer: defaultCustomer }
       : line
   );
   if (!order.productCode && !order.productName) return [];
@@ -229,6 +241,7 @@ export function getOrderProductLines(order: OrderRow): OrderProductLine[] {
     {
       productCode: order.productCode,
       productName: order.productName,
+      ...(inheritCustomer && defaultCustomer ? { customer: defaultCustomer } : {}),
       unit: order.unit,
       quantity: order.quantity,
       stt: 1

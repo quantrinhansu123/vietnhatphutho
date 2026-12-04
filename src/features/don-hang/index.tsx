@@ -143,6 +143,7 @@ import {
   parseOrderProductsFromRecord,
   summarizeOrderProducts,
   getOrderProductLines,
+  orderUsesMultipleCustomers,
   formatOrderProductsSummary,
   withNormalizedProductStt,
   type OrderRow,
@@ -218,14 +219,9 @@ export { PRODUCTION_ORDER_TYPE };
 /** Dòng 1 đơn thường/SX: STT | Mã AMIS | Tên SP | Màng | Ghi chú | actions — Tên SX nằm riêng ngay trên hàng ĐVT/SL/KG. */
 const orderProductRow1GridClass =
   'grid-cols-[9.5rem_minmax(10rem,1.1fr)_minmax(14rem,1.6fr)_6.5rem_minmax(10rem,1.2fr)_5.5rem]';
-/** Đơn cắt lẻ: thêm ô khách hàng cùng hàng, sau Ghi chú và trước nút xóa. */
-const retailCutProductRow1GridClass =
-  'grid-cols-[9.5rem_minmax(9rem,1fr)_minmax(12rem,1.3fr)_6.5rem_minmax(9rem,1fr)_minmax(12rem,1.3fr)_5.5rem]';
 /** Form tạo mới ẩn tên bán hàng, dữ liệu productName vẫn được lấy và lưu theo sản phẩm. */
 const createOrderProductRow1GridClass =
   'grid-cols-[9.5rem_minmax(16rem,2fr)_6.5rem_minmax(14rem,1.6fr)_5.5rem]';
-const createRetailCutProductRow1GridClass =
-  'grid-cols-[9.5rem_minmax(12rem,1.4fr)_6.5rem_minmax(10rem,1.1fr)_minmax(12rem,1.3fr)_5.5rem]';
 /** Dòng qty đơn thường: indent | SL lệnh SX | ĐVT | SL | TL 1 SP | KG | M2 | M dài */
 const orderProductRow2GridClass =
   'grid-cols-[9.5rem_7.5rem_5.5rem_6.5rem_minmax(8rem,1fr)_7rem_5.5rem_5.5rem]';
@@ -519,6 +515,7 @@ export type OrderFormState = {
   orderType: string;
   staffName: string;
   customer: string;
+  multipleCustomers: boolean;
   productLines: OrderProductFormLine[];
   note: string;
   status: string;
@@ -532,6 +529,7 @@ const emptyOrderForm = (): OrderFormState => ({
   orderType: SALE_ORDER_TYPE,
   staffName: '',
   customer: '',
+  multipleCustomers: false,
   productLines: [newOrderProductFormLine()],
   note: '',
   status: ORDER_STATUS_DEFAULT,
@@ -1238,7 +1236,8 @@ export function orderProductLinesToPayload(
           recalculate_conversion: false,
           ...regionFields,
           ...specExtraFields,
-          ...(isRetailCutOrderType(orderType) ? { khach_hang: line.customer?.trim() || '', khach_hang_id: line.customerId || null } : {}),
+          khach_hang: line.customer?.trim() || undefined,
+          khach_hang_id: line.customer?.trim() ? line.customerId || undefined : undefined,
           ...variantExtraFields,
           ...(doLiStored ? { do_li: doLiStored } : {}),
           ...(!line.sourceProduct && line.kg1Sp ? { kg_1_sp: parsePercentInput(line.kg1Sp) } : {}),
@@ -1415,7 +1414,8 @@ export function orderProductLinesToPayload(
         recalculate_conversion: true,
         ...regionFields,
         ...specExtraFields,
-        ...(isRetailCutOrderType(orderType) ? { khach_hang: line.customer?.trim() || '', khach_hang_id: line.customerId || null } : {}),
+        khach_hang: line.customer?.trim() || undefined,
+        khach_hang_id: line.customer?.trim() ? line.customerId || undefined : undefined,
         ...variantExtraFields,
         ...(doLiStored ? { do_li: doLiStored } : {}),
         ...(isCutLikeOrder
@@ -1466,8 +1466,9 @@ export function orderHasProductionOrder(order: OrderRow) {
 
 export function orderToForm(order: OrderRow): OrderFormState {
   const orderType = normalizeOrderType(order.orderType) || ORDER_TYPE_OPTIONS[0];
+  const multipleCustomers = orderUsesMultipleCustomers(order);
 
-  const productLines = getOrderProductLines(order).map((line, lineIndex) => {
+  const productLines = getOrderProductLines(order, { inheritCustomer: false }).map((line, lineIndex) => {
     const fallbackTem = line.tem || line.mauTem || line.danTem2Dau ? null : parseSouthTemFromProductionName(line.productionName);
     const keepRegionQty = positiveRegionTotal(line.soLuongBac, line.soLuongTrung, line.soLuongNam) !== null;
     return {
@@ -1496,7 +1497,7 @@ export function orderToForm(order: OrderRow): OrderFormState {
     productId: line.productId || '',
     productCode: orderCellToInput(line.productCode),
     productName: orderCellToInput(line.productName),
-    customer: line.customer || (isRetailCutOrderType(orderType) ? orderCellToInput(order.customer) : ''),
+    customer: line.customer || '',
     customerId: line.customerId || '',
     productionName: orderCellToInput(line.productionName || ''),
 
@@ -1540,7 +1541,8 @@ export function orderToForm(order: OrderRow): OrderFormState {
     orderCode: orderCellToInput(order.orderCode),
     orderType,
     staffName: orderCellToInput(order.staffName),
-    customer: orderCellToInput(order.customer),
+    customer: multipleCustomers ? '' : orderCellToInput(order.customer),
+    multipleCustomers,
     productLines: productLines.length > 0 ? productLines : [newOrderProductFormLine()],
     note: orderCellToInput(order.note),
     status: (ORDER_STATUS_OPTIONS as readonly string[]).includes(order.status)
@@ -2464,22 +2466,10 @@ export function OrdersPanel({
       setFormError('Vui lòng chọn ngày tạo.');
       return;
     }
-    if (!isRetailCutOrderType(orderForm.orderType) && !orderForm.customer.trim()) {
-      setFormError('Vui lòng chọn khách hàng từ danh mục.');
-      return;
-    }
-
     const isSouthOrder = isSouthOrderType(orderForm.orderType);
     const isCutLikeOrder = isCutOrderType(orderForm.orderType) || isSouthOrder;
     const isRegionOrder = isCutLikeOrder || orderForm.orderType === PRODUCTION_ORDER_TYPE || orderForm.orderType === SALE_ORDER_TYPE;
     const activeProductLines = orderForm.productLines.filter(line => line.productCode.trim() || line.productName.trim());
-    if (isRetailCutOrderType(orderForm.orderType)) {
-      const missingCustomerIndex = activeProductLines.findIndex(line => !line.customer?.trim());
-      if (missingCustomerIndex >= 0) {
-        setFormError(`Vui lòng chọn khách hàng cho sản phẩm dòng ${missingCustomerIndex + 1}.`);
-        return;
-      }
-    }
     if (isSouthOrder) {
       for (const line of activeProductLines) {
         const nam = readOptionalRegionQty(line.slNam);
@@ -2699,10 +2689,15 @@ export function OrdersPanel({
       orderType: orderForm.orderType,
       khu_vuc: resolveOrderRegion(orderForm.orderType, orderForm.khu_vuc),
       staffName: orderForm.staffName,
-      customer: isRetailCutOrderType(orderForm.orderType)
-        ? [...new Set(activeProductLines.map(line => line.customer?.trim()).filter(Boolean))].join(' / ')
-        : orderForm.customer,
-      products: withNormalizedProductStt(productsWithConversion),
+      customer: orderForm.multipleCustomers ? '' : orderForm.customer.trim(),
+      products: withNormalizedProductStt(productsWithConversion.map(product => ({
+        ...product,
+        nhieu_khach_hang: orderForm.multipleCustomers || undefined,
+        khach_hang: orderForm.multipleCustomers ? product.khach_hang : undefined,
+        khach_hang_id: orderForm.multipleCustomers ? product.khach_hang_id : undefined,
+        customer: undefined,
+        customerId: undefined
+      }))),
       note: orderForm.note,
       status: orderForm.status,
       createdAt: orderForm.createdAt,
@@ -2844,9 +2839,10 @@ export function OrdersPanel({
     setDateTo(next.to);
   };
 
-  const customerCount = new Set(filteredOrders.flatMap(order => isRetailCutOrderType(order.orderType)
-    ? getOrderProductLines(order).map(line => line.customer)
-    : [order.customer]).filter(customer => customer && customer !== '-')).size;
+  const customerCount = new Set(filteredOrders.flatMap(order => {
+    const lines = getOrderProductLines(order);
+    return lines.length ? lines.map(line => line.customer) : [order.customer];
+  }).filter(customer => customer && customer !== '-')).size;
   const totalQuantity = filteredOrders.reduce((sum, order) => {
     const value = Number(order.quantity);
     return Number.isFinite(value) ? sum + value : sum;
@@ -2904,6 +2900,40 @@ export function OrdersPanel({
     return wrapGuide('sl-lenh-sx', cell);
   };
 
+  const renderLineCustomer = (line: OrderProductFormLine) => {
+    const customerKey = (option: CustomerOption) => String(option.dbId || option.id || option.code || option.name);
+    const selected = customerOptions.find(option => line.customerId
+      ? customerKey(option) === line.customerId
+      : option.name === line.customer);
+    const legacyValue = line.customer && !selected ? `legacy:${line.customer}` : '';
+    const options = legacyValue
+      ? [{ id: legacyValue, name: line.customer || '', code: '' }, ...customerOptions]
+      : customerOptions;
+    const customerLabel = (option: CustomerOption) => option.code ? `${option.code} · ${option.name}` : option.name;
+    return (
+      <OrderLineField label="Khách hàng sản phẩm">
+        <SearchableSelect
+          value={selected ? customerKey(selected) : legacyValue}
+          options={options}
+          isLoading={isLoadingLookups}
+          onChange={key => {
+            if (key && key === legacyValue) return;
+            const customer = customerOptions.find(option => customerKey(option) === key);
+            updateProductLine(line.key, { customer: customer?.name || '', customerId: customer ? customerKey(customer) : '' });
+          }}
+          placeholder="Chọn khách hàng (không bắt buộc)"
+          searchPlaceholder="Tìm theo tên hoặc mã khách hàng"
+          getLabel={option => customerLabel(option as CustomerOption)}
+          getValue={option => customerKey(option as CustomerOption)}
+          allowCustomValue={false}
+          allowEmpty
+          comboboxMode
+          inputClassName={orderFieldClass}
+        />
+      </OrderLineField>
+    );
+  };
+
   const renderProductLineShell = (
     line: OrderProductFormLine,
     index: number,
@@ -2923,7 +2953,10 @@ export function OrdersPanel({
       dragging={dragProductIndex === index}
       mismatched={mismatched}
       gridTemplateClass={gridTemplateClass}
-      nameRow={nameRow}
+      nameRow={orderForm.multipleCustomers ? <div className="grid min-w-0 gap-2 md:grid-cols-[minmax(0,2fr)_minmax(13rem,1fr)]">
+        {nameRow}
+        {renderLineCustomer(line)}
+      </div> : nameRow}
       secondRow={secondRow}
       secondRowGridClass={secondRowGridClass}
       onSelect={() => setSelectedProductLineKey(current => (current === line.key ? current : line.key))}
@@ -3107,11 +3140,25 @@ export function OrdersPanel({
                   />
                 </label>
               )}
-              {!isRetailCutOrderType(orderForm.orderType) && wrapGuide(
+              {wrapGuide(
                 'khach-hang',
-                <label className="min-w-0 col-span-2 sm:col-span-2 xl:col-span-3">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Khách hàng *</span>
-                  <Select2
+                <div className="min-w-0 col-span-2 sm:col-span-2 xl:col-span-3">
+                  <div className="mb-0.5 flex flex-wrap items-center justify-between gap-x-2">
+                    <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Khách hàng</span>
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-zinc-700">
+                      <input
+                        type="checkbox"
+                        checked={orderForm.multipleCustomers}
+                        onChange={event => {
+                          const multipleCustomers = event.target.checked;
+                          setOrderForm(prev => ({ ...prev, multipleCustomers }));
+                        }}
+                        className="accent-red-600"
+                      />
+                      Nhiều khách hàng
+                    </label>
+                  </div>
+                  {!orderForm.multipleCustomers && <Select2
                     value={orderForm.customer}
                     disabled={isLoadingLookups}
                     onValueChange={customer => setOrderForm(prev => ({ ...prev, customer }))}
@@ -3132,8 +3179,8 @@ export function OrdersPanel({
                         {customer.code ? `${customer.code} · ${customer.name}` : customer.name}
                       </option>
                     ))}
-                  </Select2>
-                </label>
+                  </Select2>}
+                </div>
               )}
 
               {wrapGuide(
@@ -3285,9 +3332,7 @@ export function OrdersPanel({
                       return renderProductLineShell(
                         line,
                         index,
-                        isRetailCutOrderType(orderForm.orderType)
-                          ? formMode === 'add' ? createRetailCutProductRow1GridClass : retailCutProductRow1GridClass
-                          : formMode === 'add' ? createOrderProductRow1GridClass : orderProductRow1GridClass,
+                        formMode === 'add' ? createOrderProductRow1GridClass : orderProductRow1GridClass,
                         <>
                           <OrderLineField label="Mã AMIS" required>
                             <SearchableSelect
@@ -3334,34 +3379,6 @@ export function OrdersPanel({
                               placeholder="Ghi chú"
                             />
                           </OrderLineField>
-                          {isRetailCutOrderType(orderForm.orderType) && (
-                            <OrderLineField label="Khách hàng" required>
-                              <Select2
-                                value={line.customer || ''}
-                                disabled={isLoadingLookups}
-                                onValueChange={customer => {
-                                  const selectedCustomer = customerOptions.find(option => option.name === customer);
-                                  updateProductLine(line.key, {
-                                    customer,
-                                    customerId: String(selectedCustomer?.dbId || selectedCustomer?.id || '')
-                                  });
-                                }}
-                                select2Options={customerSelect2Options}
-                                refreshKey={`${customerSelect2RefreshKey}::${line.key}`}
-                                dropdownParent={orderFormOverlayEl}
-                                className={orderFieldClass}
-                              >
-                                <option value="">Gõ tìm khách hàng</option>
-                                {line.customer && !customerOptions.some(option => option.name === line.customer)
-                                  ? <option value={line.customer}>{line.customer}</option> : null}
-                                {customerOptions.map(customer => (
-                                  <option key={customer.id || customer.code || customer.name} value={customer.name}>
-                                    {customer.code ? `${customer.code} · ${customer.name}` : customer.name}
-                                  </option>
-                                ))}
-                              </Select2>
-                            </OrderLineField>
-                          )}
                         </>,
                         <div className="space-y-2">
                           <div className={`grid items-start gap-2 ${isFormSouthOrder ? 'grid-cols-7' : 'grid-cols-5'}`}>
@@ -4075,7 +4092,7 @@ export function OrdersPanel({
                             <td className="whitespace-nowrap px-2 py-2 font-bold text-zinc-900">{line.productCode || '-'}</td>
                             <td className="px-2 py-2 font-bold text-zinc-900">{line.productName || '-'}</td>
                             <td className="px-2 py-2 text-zinc-600">{line.productionName || line.productName || '-'}</td>
-                            <td className="px-2 py-2 font-bold text-zinc-700">{isRetail ? (line.customer || '-') : '-'}</td>
+                            <td className="px-2 py-2 font-bold text-zinc-700">{line.customer || '-'}</td>
                             <td className="px-2 py-2 text-zinc-600">
                               {line.mang ? <p>Màng: {line.mang}</p> : null}
                               <p>Ghi chú: {line.note || '-'}</p>
@@ -4335,18 +4352,11 @@ export function OrdersPanel({
                   >
                     {order.staffName}
                   </td>
-                  {!isRetailCutOrderType(order.orderType) && <td
-                    rowSpan={rowSpan}
-                    className="px-3 py-2.5 align-top font-bold text-zinc-800"
-                    title={order.customer || undefined}
-                  >
-                    <span className="line-clamp-2 break-words leading-snug">{order.customer}</span>
-                  </td>}
                     </>
                   ) : null}
-                  {isRetailCutOrderType(order.orderType) && <td className="px-3 py-2.5 align-top font-bold text-zinc-800">
+                  <td className="px-3 py-2.5 align-top font-bold text-zinc-800">
                     {line?.customer || '-'}
-                  </td>}
+                  </td>
                   <td className="px-3 py-2.5 align-middle">
                     {line ? (
                       <div className="min-w-0 space-y-0.5">

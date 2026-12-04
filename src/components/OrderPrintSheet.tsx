@@ -2,7 +2,7 @@ import React from 'react';
 import { formatNumber, parsePercentInput } from '../utils';
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from './layout/constants';
 import { isSouthOrderType, duplicateLineStt, getAllocatedQtyFromMap, isRetailCutOrderType } from '../features/_shared/orderHelpers';
-import { getOrderProductLines, type OrderRow } from '../features/_shared/orderRecordHelpers';
+import { getOrderProductLines, orderUsesMultipleCustomers, type OrderRow } from '../features/_shared/orderRecordHelpers';
 import {
   CUT_ORDER_COMPANY_ADDRESS,
   CUT_ORDER_COMPANY_HOTLINE,
@@ -32,6 +32,7 @@ function displayCell(value: string | null | undefined) {
 
 export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: OrderRow; allocatedQtyMap?: Map<string, number> }) {
   const productLines = getOrderProductLines(order);
+  const multipleCustomers = orderUsesMultipleCustomers(order);
   const totalQuantity = productLines.reduce((sum, item) => sum + parsePercentInput(item.quantity), 0);
   const allocatedOf = (line: ReturnType<typeof getOrderProductLines>[number], index: number) =>
     allocatedQtyMap
@@ -238,6 +239,9 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                   <td className="order-print-mono">{displayCell(line.productCode)}</td>
                   <td className="order-print-product-name">
                     {displayCell(line.productionName)}
+                    {multipleCustomers && line.customer && (
+                      <div>Khách hàng: {displayCell(line.customer)}</div>
+                    )}
                   </td>
                   <td>{formatLineSpec(line)}</td>
                   <td className="order-print-center">{displayCell(line.unit)}</td>

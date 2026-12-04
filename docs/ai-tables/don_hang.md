@@ -36,11 +36,11 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 - **Danh sách `/don-hang`:** mỗi đơn hiển thị gọn trên **1 dòng duy nhất** (dùng helper `src/features/don-hang/orderListRowSummary.ts` tóm tắt khách hàng, số lượng dòng SP + tên SP đầu, tổng SL và tổng SL LSX); nhấn vào dòng đơn để mở modal `Chi tiết đơn hàng` (xem đầy đủ từng dòng sản phẩm và thao tác In/Sửa/Xóa/Khôi phục). Cột Thao tác chặn propagation để mở menu không bật modal chi tiết.
 
-### Khách hàng theo dòng của đơn cắt lẻ
+### Khách hàng của đơn
 
-- `Đơn cắt lẻ miền Bắc`, `Đơn cắt lẻ miền Nam` và nhãn cũ `Đơn cắt lẻ`: form ẩn ô khách chung, mỗi dòng sản phẩm có Select2 khách hàng bắt buộc trên hàng đầu, ngay sau Ghi chú. Thêm dòng để trống; nhân bản sao chép khách cùng dòng rồi cho sửa riêng; đổi sản phẩm/khổ/li/dài không xóa khách đã chọn.
-- Lưu `khach_hang` và `khach_hang_id` trong từng phần tử JSON `san_pham`; không cần thêm cột DB. API chặn lưu nếu dòng nào thiếu tên khách, không lấy khách chung để bù. Header `don_hang.khach_hang` chỉ là danh sách tên không trùng do API tổng hợp để tìm kiếm/tương thích.
-- Đọc đơn cũ chưa có khách trên dòng: hiển thị khách chung cũ cho từng dòng, không sửa DB khi đọc; khi lưu sẽ ghi khách riêng. Danh sách, chi tiết và bản in đơn cắt lẻ hiển thị khách đúng dòng. Các loại đơn khác giữ khách hàng chung.
+- Bỏ chọn **Nhiều khách hàng** để dùng một khách chung. Bật checkbox sẽ hiện ô khách hàng bên cạnh tên sản xuất của từng dòng. Khách hàng là tùy chọn ở cả hai chế độ.
+- Chế độ nhiều khách lưu `nhieu_khach_hang`, tên và ID khách riêng trong JSON `san_pham`. Cột `don_hang.khach_hang` chứa tên tổng hợp để tìm kiếm và hiển thị danh sách. Dòng trống giữ nguyên khi mở lại đơn.
+- Đơn cũ có khách hàng riêng trên dòng tự mở ở chế độ nhiều khách. Đơn cũ chỉ có khách chung tự mở ở chế độ một khách.
 
 | File | Nội dung |
 |------|----------|

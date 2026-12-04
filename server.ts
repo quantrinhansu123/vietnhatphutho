@@ -7801,6 +7801,7 @@ function stripSouthTemSuffixServer(productionDisplayName?: string | null) {
 type OrderProductRecord = {
   khach_hang?: string;
   khach_hang_id?: string;
+  nhieu_khach_hang?: boolean;
   san_pham_id?: string;
   ma_don_hang?: string;
   ma_sp: string;
@@ -8108,6 +8109,7 @@ function parseOrderProductsInput(
     const extraFields: Partial<OrderProductRecord> = {
       ...(pickRowField(row, ['khach_hang', 'customer']) ? { khach_hang: pickRowField(row, ['khach_hang', 'customer']) } : {}),
       ...(pickRowField(row, ['khach_hang_id', 'customerId']) ? { khach_hang_id: pickRowField(row, ['khach_hang_id', 'customerId']) } : {}),
+      ...(row.nhieu_khach_hang === true ? { nhieu_khach_hang: true } : {}),
       ...(do_li ? { do_li } : {}),
       ...(do_li_dm ? { do_li_dm } : {}),
       ...(lineNhomVthh ? { nhom_vthh: lineNhomVthh } : {}),
@@ -8275,6 +8277,7 @@ function parseOrderProductsFromRow(row: Record<string, unknown>): OrderProductRe
           ma_don_hang: pickRowField(record, ['ma_don_hang', 'orderRef', 'order_code']),
           ...(pickRowField(record, ['khach_hang', 'customer']) ? { khach_hang: pickRowField(record, ['khach_hang', 'customer']) } : {}),
           ...(pickRowField(record, ['khach_hang_id', 'customerId']) ? { khach_hang_id: pickRowField(record, ['khach_hang_id', 'customerId']) } : {}),
+          ...(record.nhieu_khach_hang === true ? { nhieu_khach_hang: true } : {}),
           ma_sp,
           ten_sp,
           ten_san_xuat: pickRowField(record, ['ten_san_xuat', 'productionName']) || pickRowField(record, ["ten_san_xuat", "productionName"]),
@@ -8640,10 +8643,8 @@ function parseOrderBody(
   }
 
   const { products } = parsedProducts;
-  if (isRetailCutOrderTypeServer(orderType)) {
-    const missingCustomerIndex = products.findIndex(product => !product.khach_hang?.trim());
-    if (missingCustomerIndex >= 0) return { error: `Vui lòng chọn khách hàng cho sản phẩm dòng ${missingCustomerIndex + 1}.` };
-  }
+  const defaultCustomer = typeof source.customer === 'string' ? source.customer.trim() : '';
+  const lineCustomerSummary = [...new Set(products.map(product => product.khach_hang?.trim()).filter(Boolean))].join(' / ');
 
   const DEFAULT_ORDER_STATUS = 'Chờ sx';
   const status = options?.isCreate
@@ -8657,9 +8658,7 @@ function parseOrderBody(
     loai_don_hang: orderType,
     trang_thai: status,
     nhan_vien: typeof source.staffName === 'string' ? source.staffName.trim() : '',
-    khach_hang: isRetailCutOrderTypeServer(orderType)
-      ? [...new Set(products.map(product => product.khach_hang?.trim()).filter(Boolean))].join(' / ')
-      : typeof source.customer === 'string' ? source.customer.trim() : '',
+    khach_hang: products.some(product => product.nhieu_khach_hang || product.khach_hang) ? lineCustomerSummary : defaultCustomer,
     san_pham: products,
     ghi_chu: typeof source.note === 'string' ? source.note.trim() : '',
     khu_vuc: resolveOrderRegion(orderType),
