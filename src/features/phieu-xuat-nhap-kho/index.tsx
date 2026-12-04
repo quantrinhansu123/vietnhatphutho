@@ -1342,6 +1342,7 @@ export function createWarehouseLineDraft(): WarehouseSlipLineDraft {
 export type TpStockOption = {
   ma_sp: string;
   ten_sp: string;
+  ten_san_xuat?: string;
   don_vi: string;
   nhom_vthh: string;
   ton_cuoi_sl: number;
@@ -1376,6 +1377,7 @@ export function createWarehouseLineDraftFromTpStock(row: TpStockOption): Warehou
   return createWarehouseLineDraftFromPrefill({
     code: row.ma_sp,
     name: row.ten_sp,
+    productionName: row.ten_san_xuat || '',
     unit: row.don_vi,
     nhomVthh: row.nhom_vthh,
     quantity: '',
@@ -2069,6 +2071,7 @@ export function WarehouseSlipPanel({
   const isTpWarehouse = warehouseKind === 'san_pham';
   const isTpInbound = isTpWarehouse && slipType === 'nhap' && !isXuatTreoMode;
   const isTpExport = isTpWarehouse && slipType === 'xuat' && !isXuatTreoMode;
+  const showTpProductionName = isTpInbound || isTpExport;
   /** Cột quy đổi kg / m² / m dài cho phiếu TP (nhập + xuất). */
   const showTpConversionCols = isTpInbound || isTpExport;
   const tpStockSelectable = useMemo(
@@ -2836,6 +2839,7 @@ export function WarehouseSlipPanel({
     updateLine(lineKey, {
       code: draft.code,
       name: draft.name,
+      productionName: draft.productionName || '',
       unit: draft.unit,
       nhomVthh: draft.nhomVthh,
       documentQuantity: draft.documentQuantity,
@@ -3390,6 +3394,7 @@ export function WarehouseSlipPanel({
               return {
                 ma_sp: String(row.ma_sp ?? '').trim(),
                 ten_sp: String(row.ten_sp ?? '').trim(),
+                ten_san_xuat: String(row.ten_san_xuat ?? '').trim(),
                 don_vi: String(row.don_vi ?? '').trim(),
                 nhom_vthh: String(row.nhom_vthh ?? '').trim(),
                 ton_cuoi_sl: Number(tonCuoi.sl) || 0,
@@ -5610,7 +5615,7 @@ export function WarehouseSlipPanel({
                 {isTpInbound
                   ? 'Tên sản xuất'
                   : isTpExport
-                    ? 'Tên sản phẩm'
+                    ? 'Tên sản xuất'
                     : warehouseItemNameLabel(warehouseKind)}
               </span>
               )}
@@ -5811,13 +5816,20 @@ export function WarehouseSlipPanel({
                   {isNvlInbound ? null : (
                   <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                     <input
-                      value={line.name}
-                      onChange={event => updateLine(line.key, { name: event.target.value })}
+                      value={showTpProductionName ? line.productionName || '' : line.name}
+                      onChange={event =>
+                        updateLine(
+                          line.key,
+                          showTpProductionName
+                            ? { productionName: event.target.value }
+                            : { name: event.target.value }
+                        )
+                      }
                       className={warehouseLineFieldClass}
-                      title={isTpInbound ? 'Tên sản phẩm (tên bán hàng)' : undefined}
-                      placeholder={isTpInbound ? 'Tên sản phẩm' : undefined}
+                      title={showTpProductionName ? 'Tên sản xuất' : undefined}
+                      placeholder={showTpProductionName ? 'Tên sản xuất' : undefined}
                     />
-                    {warehouseKind === 'san_pham' && String(line.productionName || '').trim() ? (
+                    {!showTpProductionName && warehouseKind === 'san_pham' && String(line.productionName || '').trim() ? (
                       <div className="truncate text-[10px] font-semibold text-zinc-500" title={String(line.productionName || '').trim()}>
                         SX: {String(line.productionName || '').trim()}
                       </div>
