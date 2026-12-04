@@ -260,6 +260,50 @@ export type ProductionPlanLine = {
   danhSachPtdm: PlanPtdmRef[];
 };
 
+function getPlanProductWeightKg(product: OrderProductLine, quantity: number): number {
+  return plannedProductWeightKg({
+    ...product,
+    totalKg: product.tongKg,
+    orderQuantity: product.soLuongLenh
+  }, quantity);
+}
+
+function sumPlannedProduction(lines: ReadonlyArray<Pick<ProductionPlanLine, 'nguon' | 'products'>>) {
+  const totals = { sheets: 0, rolls: 0, weightKg: 0, missingWeightCount: 0 };
+  for (const line of lines) {
+    if (line.nguon === 'ke_hoach_cv') continue;
+    for (const product of line.products) {
+      const quantity = parseProductionOrderQuantity(product.quantity);
+      if (quantity <= 0) continue;
+      if (/tấm/i.test(product.unit || '')) totals.sheets += quantity;
+      if (/cuộn/i.test(product.unit || '')) totals.rolls += quantity;
+      const kg = getPlanProductWeightKg(product, quantity);
+      if (kg <= 0) totals.missingWeightCount += 1;
+      else totals.weightKg += kg;
+    }
+  }
+  return totals;
+}
+
+function PlannedProductionTotals({ totals }: { totals: ReturnType<typeof sumPlannedProduction> }) {
+  return (
+    <section aria-label="Tổng sản lượng kế hoạch" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-zinc-900">
+      <h3 className="text-xs font-black uppercase tracking-wide">Tổng theo kế hoạch ngày</h3>
+      <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-3">
+        <div><dt className="text-xs font-semibold">Tổng tấm</dt><dd className="font-bold tabular-nums">{formatNumber(totals.sheets, 2)} tấm</dd></div>
+        <div><dt className="text-xs font-semibold">Tổng cuộn</dt><dd className="font-bold tabular-nums">{formatNumber(totals.rolls, 2)} cuộn</dd></div>
+        <div>
+          <dt className="text-xs font-semibold">{totals.missingWeightCount ? 'Trọng lượng đã tính' : 'Tổng trọng lượng'}</dt>
+          <dd className="font-bold tabular-nums">{formatNumber(totals.weightKg, 2)} kg</dd>
+        </div>
+      </dl>
+      {totals.missingWeightCount > 0 && (
+        <p className="mt-2 text-xs font-semibold text-amber-900">Chưa tính trọng lượng của {totals.missingWeightCount} dòng sản phẩm thiếu quy đổi sang kg.</p>
+      )}
+    </section>
+  );
+}
+
 export function getProductionOrderProductLines(row: Pick<ProductionOrderRow, 'products' | 'productCode' | 'productName' | 'quantity' | 'unit'>): OrderProductLine[] {
   if (row.products.length > 0) {
     return expandProductionOrderProductLines(row.products);
@@ -2630,8 +2674,8 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                                 <th className="px-2 py-1 text-left font-black">Mã SP</th>
                                 <th className="px-2 py-1 text-left font-black">Tên sản xuất</th>
                                 <th className="px-2 py-1 text-left font-black">ĐVT</th>
-                                <th className="px-2 py-1 text-right font-black">SL kế hoạch</th>
-                                <th className="px-2 py-1 text-right font-black">Đã SX</th>
+                                <th className="bg-yellow-200 px-2 py-1 text-right font-black text-zinc-900">SL kế hoạch</th>
+                                <th className="bg-yellow-200 px-2 py-1 text-right font-black text-zinc-900">Đã SX</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -2640,8 +2684,8 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                                   <td className="px-2 py-1 font-mono font-bold text-zinc-900">{product.productCode || '-'}</td>
                                   <td className="px-2 py-1 text-zinc-700">{product.productionName || product.productName || '-'}</td>
                                   <td className="px-2 py-1 text-zinc-600">{product.unit || '-'}</td>
-                                  <td className="px-2 py-1 text-right font-black tabular-nums text-zinc-900">{formatNumber(parseProductionOrderQuantity(String(product.quantity || '')), 2)}</td>
-                                  <td className="px-2 py-1 text-right tabular-nums text-zinc-600">{formatNumber(parseProductionOrderQuantity(String(product.soLuongDaSx || '')), 2)}</td>
+                                  <td className="bg-yellow-100 px-2 py-1 text-right font-black tabular-nums text-zinc-900">{formatNumber(parseProductionOrderQuantity(String(product.quantity || '')), 2)}</td>
+                                  <td className="bg-yellow-100 px-2 py-1 text-right font-bold tabular-nums text-zinc-900">{formatNumber(parseProductionOrderQuantity(String(product.soLuongDaSx || '')), 2)}</td>
                                 </tr>
                               ))}
                             </tbody>
@@ -2893,6 +2937,7 @@ export function ProductionPlanModal({
       .map((line, index) => ({ ...line, priority: index + 1, products: line.nguon === 'ke_hoach_cv' ? line.products : line.products.filter((_, productIndex) => !excludedProducts.has(`${line.id}:${productIndex}`)) })),
     [displayLines, selectedLineIds, excludedProducts]
   );
+  const plannedProductionTotals = useMemo(() => sumPlannedProduction(selectedLines), [selectedLines]);
   const staffAssignments = useMemo(() => [
     ...expandWorkTaskLines(selectedLines).map(line => ({ ...line, planDate })),
     ...(savedStaffAssignments.date === planDate ? savedStaffAssignments.lines : [])
@@ -4190,6 +4235,9 @@ export function ProductionPlanModal({
               </button>}
             </div>}
 
+            {!printOnly && (planViewTab === 'orders' || planViewTab === 'work') && (
+              <PlannedProductionTotals totals={plannedProductionTotals} />
+            )}
             {!printOnly && isLoadingStaffAssignments && <p className="mb-3 text-xs text-zinc-500">Đang đối chiếu nhân sự trong kế hoạch đã lưu theo ngày, ca và máy…</p>}
             {!printOnly && staffAssignmentLoadError && <p role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{staffAssignmentLoadError} Hiện chỉ đối chiếu các dòng trong kế hoạch đang mở.</p>}
 
@@ -4451,13 +4499,13 @@ export function ProductionPlanModal({
                                       <th className="px-2 py-1.5">ĐVT</th>
                                       <th className="px-2 py-1.5">Tồn kho</th>
                                       <th className="px-2 py-1.5">TL/cuộn</th>
-                                      <th className="px-2 py-1.5">SL kế hoạch</th>
+                                      <th className="bg-yellow-200 px-2 py-1.5 text-zinc-900">SL kế hoạch</th>
                                       <th className="px-2 py-1.5">SLSX Bắc</th>
                                       <th className="px-2 py-1.5">SLSX Trung</th>
                                       <th className="px-2 py-1.5">SLSX Nam</th>
                                       <th className="px-2 py-1.5">TL/tấm</th>
                                       <th className="px-2 py-1.5">Tổng TL</th>
-                                      <th className="px-2 py-1.5">Thực tế SX</th>
+                                      <th className="bg-yellow-200 px-2 py-1.5 text-zinc-900">Thực tế SX</th>
                                       <th className="px-2 py-1.5">Còn lại</th>
                                     </tr>
                                   </thead>
@@ -4482,7 +4530,7 @@ export function ProductionPlanModal({
                                       const isTam = /tấm/i.test(product.unit || '');
                                       const tlCuon = parseProductionOrderQuantity(String(product.tlCuon || ''));
                                       const tlTam = parseProductionOrderQuantity(String(product.tlTam || ''));
-                                      const unitWeight = isCuon ? tlCuon : isTam ? tlTam : 0;
+                                      const plannedWeightKg = getPlanProductWeightKg(product, planQty);
                                       return (
                                         <tr key={`${line.id}-${product.productCode}-${productIndex}`} className="border-t border-zinc-100">
                                           <td className="px-2 py-1.5 text-center"><input type="checkbox" checked={!excludedProducts.has(`${line.id}:${productIndex}`)} aria-label={`Chọn sản phẩm ${product.productCode}`} onChange={event => setExcludedProducts(previous => { const next = new Set(previous); const key = `${line.id}:${productIndex}`; if (event.target.checked) next.delete(key); else next.add(key); return next; })} /></td>
@@ -4501,7 +4549,7 @@ export function ProductionPlanModal({
                                           <td className="px-2 py-1.5 text-center">{product.unit || '-'}</td>
                                           <td className="px-2 py-1.5 text-center">—</td>
                                           <td className="px-2 py-1.5 text-right">{isCuon && tlCuon > 0 ? formatNumber(tlCuon, 2) : '—'}</td>
-                                          <td className="px-2 py-1.5"><input type="text" inputMode="decimal" value={product.quantity} onChange={event => updateLineProductQty(line.id, productIndex, { quantity: event.target.value })} aria-label={`SL kế hoạch ${product.productCode}`} className="w-24 rounded border border-zinc-200 px-2 py-1 text-right font-bold" /></td>
+                                          <td className="bg-yellow-100 px-2 py-1.5"><input type="text" inputMode="decimal" value={product.quantity} onChange={event => updateLineProductQty(line.id, productIndex, { quantity: event.target.value })} aria-label={`SL kế hoạch ${product.productCode}`} className="w-24 rounded border border-yellow-400 bg-yellow-50 px-2 py-1 text-right font-bold text-zinc-900" /></td>
                                           {(['soLuongBac', 'soLuongTrung', 'soLuongNam'] as const).map((field, regionIndex) => (
                                             <td key={field} className="px-2 py-1.5">
                                               <input
@@ -4515,14 +4563,15 @@ export function ProductionPlanModal({
                                             </td>
                                           ))}
                                           <td className="px-2 py-1.5 text-right">{isTam && tlTam > 0 ? formatNumber(tlTam, 2) : '—'}</td>
-                                          <td className="px-2 py-1.5 text-right font-semibold">{unitWeight > 0 ? formatNumber(unitWeight * planQty, 2) : '—'}</td>
-                                          <td className="px-2 py-1.5">
+                                          <td className="px-2 py-1.5 text-right font-semibold">{plannedWeightKg > 0 ? formatNumber(plannedWeightKg, 2) : '—'}</td>
+                                          <td className="bg-yellow-100 px-2 py-1.5">
                                             <input
                                               type="text"
                                               inputMode="decimal"
                                               value={product.soLuongDaSx || '0'}
                                               onChange={event => updateLineProductQty(line.id, productIndex, { soLuongDaSx: event.target.value })}
-                                              className="w-24 rounded border border-zinc-200 px-2 py-1 font-semibold outline-none focus:border-sky-400"
+                                              aria-label={`Thực tế SX ${product.productCode}`}
+                                              className="w-24 rounded border border-yellow-400 bg-yellow-50 px-2 py-1 font-semibold text-zinc-900 focus:border-sky-400"
                                             />
                                           </td>
                                           <td className="px-2 py-1.5 font-bold text-emerald-700">{formatNumber(remain, 2)}</td>
