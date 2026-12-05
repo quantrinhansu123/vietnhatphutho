@@ -269,6 +269,17 @@ export function getProductCanonicalVthh(nhomVthh?: string): string | null {
   return null;
 }
 
+function getCatalogProductCanonicalVthh(product?: Pick<ProductOption, 'nhomVthh' | 'productionName' | 'tenSanXuat' | 'name'>): string | null {
+  if (!product) return null;
+  // Some catalog rows have no VTHH group; the production/product name still
+  // identifies Đặc, Sóng, or Rỗng and should drive the auxiliary VTHH default.
+  for (const value of [product.nhomVthh, product.productionName, product.tenSanXuat, product.name]) {
+    const canonical = getProductCanonicalVthh(String(value || '').trim());
+    if (canonical) return canonical;
+  }
+  return null;
+}
+
 export function getSecondaryProductVthhGroups(
   product: Pick<SecondaryProductForm, 'maSpCodes' | 'maSpIds'>,
   catalogProductsById: Map<string, ProductOption>,
@@ -277,12 +288,12 @@ export function getSecondaryProductVthhGroups(
   const set = new Set<string>();
   for (const id of product.maSpIds) {
     const cat = catalogProductsById.get(id);
-    const v = getProductCanonicalVthh(cat?.nhomVthh);
+    const v = getCatalogProductCanonicalVthh(cat);
     if (v) set.add(v);
   }
   for (const code of product.maSpCodes) {
     const cat = findCatalogProductByAnyCode(catalogProducts, code);
-    const v = getProductCanonicalVthh(cat?.nhomVthh);
+    const v = getCatalogProductCanonicalVthh(cat);
     if (v) set.add(v);
   }
   return [...set];
@@ -748,16 +759,50 @@ function pxLabelsForProductOption(option: Pick<ProductOption, 'nhomVthh' | "prod
   return pxLabelsForCatalogHit(option);
 }
 
+type CatalogProductCodeIndex = {
+  byCode: Map<string, ProductOption>;
+  byNewCode: Map<string, ProductOption>;
+  byAmisCode: Map<string, ProductOption[]>;
+};
+
+const catalogProductCodeIndexes = new WeakMap<ProductOption[], CatalogProductCodeIndex>();
+
+function getCatalogProductCodeIndex(products: ProductOption[]): CatalogProductCodeIndex {
+  const cached = catalogProductCodeIndexes.get(products);
+  if (cached) return cached;
+
+  const index: CatalogProductCodeIndex = {
+    byCode: new Map(),
+    byNewCode: new Map(),
+    byAmisCode: new Map()
+  };
+  for (const product of products) {
+    const code = normalizeProductLookupKey(product.code || '');
+    const newCode = normalizeProductLookupKey(product.newCode || '');
+    const amisCode = normalizeProductLookupKey(product.amisCode || '');
+    if (code && !index.byCode.has(code)) index.byCode.set(code, product);
+    if (newCode && !index.byNewCode.has(newCode)) index.byNewCode.set(newCode, product);
+    if (amisCode) {
+      const matches = index.byAmisCode.get(amisCode);
+      if (matches) matches.push(product);
+      else index.byAmisCode.set(amisCode, [product]);
+    }
+  }
+  catalogProductCodeIndexes.set(products, index);
+  return index;
+}
+
 function findCatalogProductByAnyCode(products: ProductOption[], value: string) {
   const key = normalizeProductLookupKey(value);
   if (!key) return undefined;
-  const byMaSp = products.find(product => normalizeProductLookupKey(product.code) === key);
+  const index = getCatalogProductCodeIndex(products);
+  const byMaSp = index.byCode.get(key);
   if (byMaSp) return byMaSp;
-  const byNewCode = products.find(product => normalizeProductLookupKey(product.newCode || '') === key);
+  const byNewCode = index.byNewCode.get(key);
   if (byNewCode) return byNewCode;
-  const amisMatches = products.filter(product => normalizeProductLookupKey(product.amisCode || '') === key);
+  const amisMatches = index.byAmisCode.get(key) || [];
   if (amisMatches.length === 1) return amisMatches[0];
-  return amisMatches.find(product => normalizeProductLookupKey(product.code) === key) ?? amisMatches[0];
+  return amisMatches[0];
 }
 
 function findCatalogProductForProductionLine(
@@ -832,15 +877,17 @@ function resolveSecondaryWorkshopType(
   // 1. Kiểm tra các mã SP được chọn trong khối NVL phụ
   for (const id of secondaryProduct.maSpIds) {
     const catalog = catalogProductsById.get(id);
-    if (catalog?.nhomVthh) {
-      const type = resolveWorkshopType(catalog.nhomVthh);
+    const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
+    if (canonicalVthh) {
+      const type = resolveWorkshopType(canonicalVthh);
       if (type !== 'unknown') return type;
     }
   }
   for (const code of secondaryProduct.maSpCodes) {
     const catalog = findCatalogProductByAnyCode(catalogProducts, code);
-    if (catalog?.nhomVthh) {
-      const type = resolveWorkshopType(catalog.nhomVthh);
+    const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
+    if (canonicalVthh) {
+      const type = resolveWorkshopType(canonicalVthh);
       if (type !== 'unknown') return type;
     }
   }
@@ -849,15 +896,17 @@ function resolveSecondaryWorkshopType(
   for (const p of formProducts) {
     for (const id of p.maSpIds) {
       const catalog = catalogProductsById.get(id);
-      if (catalog?.nhomVthh) {
-        const type = resolveWorkshopType(catalog.nhomVthh);
+      const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
+      if (canonicalVthh) {
+        const type = resolveWorkshopType(canonicalVthh);
         if (type !== 'unknown') return type;
       }
     }
     for (const code of p.maSpCodes) {
       const catalog = findCatalogProductByAnyCode(catalogProducts, code);
-      if (catalog?.nhomVthh) {
-        const type = resolveWorkshopType(catalog.nhomVthh);
+      const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
+      if (canonicalVthh) {
+        const type = resolveWorkshopType(canonicalVthh);
         if (type !== 'unknown') return type;
       }
     }
