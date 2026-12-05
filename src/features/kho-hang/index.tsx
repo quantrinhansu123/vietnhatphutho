@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Upload } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
 import { MaterialsInventoryPanel } from '../kho-nvl';
 import { getCatalogCache, invalidateCatalogCache } from './catalogCache';
 import { MienKhoHangPanel } from './MienKhoHangPanel';
 import { ThanhPhamStockPanel } from './ThanhPhamStockPanel';
-import { TpOpeningStockImportModal } from './TpOpeningStockImportModal';
 import {
   NVL_CORE_WAREHOUSE_KEYS,
   buildKhoHangTabGroups,
@@ -104,13 +102,6 @@ export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
   const [warehousesLoading, setWarehousesLoading] = useState(true);
   const [warehousesError, setWarehousesError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
-  const [importOpen, setImportOpen] = useState(false);
-  const [importMessage, setImportMessage] = useState('');
-
-  const currentMonth = useMemo(() => {
-    const now = new Date();
-    return { thang: now.getMonth() + 1, nam: now.getFullYear() };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -166,7 +157,6 @@ export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
   if (!materialsAccess.canView && !productsAccess.canView) return null;
 
   const selectView = (next: KhoHangView) => {
-    setImportMessage('');
     setActiveView(next);
   };
 
@@ -175,27 +165,13 @@ export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
     setReloadTick(n => n + 1);
   };
 
-  const importButton =
-    productsAccess.canCreate || productsAccess.canEdit ? (
-      <button
-        type="button"
-        onClick={() => {
-          setImportMessage('');
-          setImportOpen(true);
-        }}
-        className="flex h-10 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
-      >
-        <Upload className="h-4 w-4" /> Import tồn đầu TP
-      </button>
-    ) : null;
-
   return (
     <div className="space-y-4">
       <div className="space-y-2.5 rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm">
         {tabGroups.mienTabs.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-[140px] text-[11px] font-black uppercase tracking-wider text-zinc-400">
-              Theo miền
+              Tên SP
             </span>
             {tabGroups.mienTabs.map(tab => {
               const active = activeView?.kind === 'mien' && activeView.region === tab.region;
@@ -292,23 +268,7 @@ export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
         />
       ) : activeView?.kind === 'products' ? (
         <>
-          {importMessage ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
-              {importMessage} Bấm “Tải lại” trong bảng bên dưới để xem số mới.
-            </div>
-          ) : null}
-          <ThanhPhamStockPanel warehouseName={activeView.warehouseName} topControls={importButton} />
-          <TpOpeningStockImportModal
-            open={importOpen}
-            warehouseOptions={tabGroups.productWarehouses}
-            defaultWarehouse={activeView.warehouseName}
-            defaultMonth={currentMonth}
-            onClose={() => setImportOpen(false)}
-            onImported={message => {
-              setImportMessage(message);
-              setImportOpen(false);
-            }}
-          />
+          <ThanhPhamStockPanel warehouseName={activeView.warehouseName} />
         </>
       ) : null}
     </div>

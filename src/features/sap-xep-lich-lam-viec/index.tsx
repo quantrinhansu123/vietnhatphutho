@@ -46,6 +46,13 @@ function normalizeMachineText(value: string) {
     .trim();
 }
 
+/** Gợi ý vai trò cho ô Vai trò: vai trò cố định của máy; máy không có vai trò cố định thì gộp mọi vai trò đã cấu hình. */
+function roleOptionsForMachine(machineName: string, machineCode = ''): string[] {
+  const fixed = resolveFixedRolesForMachine(machineName, machineCode);
+  const source = fixed.length > 0 ? fixed : [...ROLES_DAC_SONG_4, ...ROLES_RONG_3, ...ROLES_BAM_NEP];
+  return [...new Set(source)];
+}
+
 /** Vai trò cố định theo tên/mã máy — chưa gồm ô trống cuối. */
 function resolveFixedRolesForMachine(machineName: string, machineCode = ''): string[] {
   const text = normalizeMachineText(`${machineName} ${machineCode}`);
@@ -290,7 +297,7 @@ function normalizeMachines(data: unknown): MachineOpt[] {
   return [...byCode.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
 }
 
-/** Lấy nhân sự thuộc phòng ban PHÂN XƯỞNG SẢN XUẤT (giữ cả người đã nghỉ để hiển thị lịch cũ). */
+/** Danh bạ đầy đủ để tra tên nhân sự trong lịch, kể cả người đã nghỉ hoặc đổi phòng ban. */
 function normalizeStaff(data: unknown): StaffOpt[] {
   const branches = data && typeof data === 'object' && Array.isArray((data as { branches?: unknown }).branches)
     ? (data as { branches: unknown[] }).branches
@@ -302,8 +309,6 @@ function normalizeStaff(data: unknown): StaffOpt[] {
       : [];
     for (const dept of depts) {
       const deptName = str((dept as { name?: unknown })?.name);
-      // Chỉ lấy phòng ban PHÂN XƯỞNG SẢN XUẤT (so sánh không phân biệt hoa thường)
-      if (deptName.trim().toUpperCase() !== PRODUCTION_WORKSHOP_DEPT.toUpperCase()) continue;
       const members = dept && typeof dept === 'object' && Array.isArray((dept as { members?: unknown }).members)
         ? (dept as { members: unknown[] }).members
         : [];
@@ -592,12 +597,14 @@ function PersonEditorRow({
   person,
   activeStaff,
   directory,
+  roleOptions,
   onPatch,
   onRemove
 }: {
   person: PersonForm;
   activeStaff: StaffOpt[];
   directory: Map<string, StaffOpt>;
+  roleOptions: string[];
   onPatch: (patch: Partial<PersonForm>) => void;
   onRemove: () => void;
 }) {
@@ -606,11 +613,16 @@ function PersonEditorRow({
   return (
     <tr className="border-t border-zinc-100 hover:bg-zinc-50/80">
       <td className="px-2 py-1.5 align-middle">
-        <input
+        <SearchableSelect
           value={person.vaiTro}
-          onChange={e => onPatch({ vaiTro: e.target.value })}
-          className={`${inputClass} h-9 min-w-[7rem]`}
+          onChange={value => onPatch({ vaiTro: value })}
+          options={roleOptions}
+          allowCustomValue
           placeholder="Vai trò"
+          getValue={item => String(item)}
+          getLabel={item => String(item)}
+          maxResults={50}
+          inputClassName="h-9 min-w-[7rem]"
         />
       </td>
       <td className="min-w-[11rem] px-2 py-1.5 align-middle">
@@ -677,6 +689,7 @@ function PeopleEditorTable({
   people,
   activeStaff,
   directory,
+  roleOptions,
   onPatch,
   onRemove,
   emptyLabel = 'Chưa có nhân sự — bấm Thêm người.'
@@ -684,6 +697,7 @@ function PeopleEditorTable({
   people: PersonForm[];
   activeStaff: StaffOpt[];
   directory: Map<string, StaffOpt>;
+  roleOptions: string[];
   onPatch: (personKey: string, patch: Partial<PersonForm>) => void;
   onRemove: (personKey: string) => void;
   emptyLabel?: string;
@@ -717,6 +731,7 @@ function PeopleEditorTable({
                   person={person}
                   activeStaff={activeStaff}
                   directory={directory}
+                  roleOptions={roleOptions}
                   onPatch={patch => onPatch(person.key, patch)}
                   onRemove={() => onRemove(person.key)}
                 />
@@ -796,7 +811,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  const [filterDate, setFilterDate] = useState(() => normalizeIsoDateProp(initialDate));
+  const filterDate = normalizeIsoDateProp(initialDate);
   const [filterShift, setFilterShift] = useState('');
   const [filterMachine, setFilterMachine] = useState('');
 
@@ -830,7 +845,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   }, [staff]);
 
   /** Dropdown chọn mới chỉ hiện người đang làm; lịch cũ vẫn tra tên qua staffByCode. */
-  const activeStaff = useMemo(() => staff.filter(s => isActiveStaffStatus(s.status)), [staff]);
+  const activeStaff = useMemo(() => staff.filter(s => s.department.trim().toUpperCase() === PRODUCTION_WORKSHOP_DEPT.toUpperCase() && isActiveStaffStatus(s.status)), [staff]);
 
   const machineByCode = useMemo(() => {
     const map = new Map<string, string>();
@@ -883,7 +898,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   useEffect(() => {
     const iso = normalizeIsoDateProp(initialDate);
     if (!iso) return;
-    setFilterDate(iso);
     setPrintDate(iso);
   }, [initialDate]);
 
@@ -1142,7 +1156,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   }, [groups, machineName, shiftTimeMap]);
 
   const openBatchModal = () => {
-    const initDate = filterDate || todayISO();
+    const initDate = normalizeIsoDateProp(initialDate) || todayISO();
     const initMachine = filterMachine || '';
     const initCa = filterShift || '';
     setBatchDate(initDate);
@@ -1626,41 +1640,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
 
         {/* Filter bar */}
         <section className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="space-y-1.5">
-              <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Ngày</span>
-              <div className="flex gap-2">
-                <DateInputVi
-                  value={filterDate}
-                  onChange={next => {
-                    setFilterDate(next);
-                    if (next) setPrintDate(next);
-                  }}
-                  className="flex-1"
-                />
-                {filterDate ? (
-                  <button
-                    type="button"
-                    onClick={() => setFilterDate('')}
-                    className="h-10 shrink-0 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-600 hover:bg-zinc-50"
-                  >
-                    Tất cả
-                  </button>
-                ) : null}
-              </div>
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Ca</span>
-              <SearchableSelect value={filterShift} onChange={setFilterShift} options={filterShifts} placeholder="Tất cả" searchPlaceholder="Tìm ca..." getValue={item => String(item)} getLabel={item => String(item)} maxResults={80} />
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Máy</span>
-              <SearchableSelect value={filterMachine} onChange={setFilterMachine} options={filterMachines} placeholder="Tất cả" searchPlaceholder="Tìm máy..." getValue={item => String(item)} getLabel={item => machineName(String(item))} getSearchText={item => `${String(item)} ${machineName(String(item))}`} maxResults={200} />
-            </label>
-          </div>
-
           {/* Thanh thao tác: in lịch bên trái, thêm / sửa bên phải */}
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-3 border-t border-zinc-100 pt-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap items-end gap-3">
               <label className="space-y-1.5">
                 <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Ngày in lịch</span>
@@ -1842,7 +1823,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       {showForm && (canCreate || canEdit)
         ? renderModal(
             <div className="fixed inset-0 z-[70] flex items-end justify-center bg-zinc-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="flex max-h-[94vh] w-full max-w-7xl flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
+          <div className="flex max-h-[94vh] w-full max-w-[1500px] flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
             <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
               <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
                 {editingKey ? 'Sửa ca làm việc' : 'Thêm ca làm việc'}
@@ -1868,11 +1849,12 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                 </p>
               ) : null}
 
-              <label className="block space-y-1.5 rounded-2xl border border-zinc-200 bg-white p-3 sm:p-4">
+              <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-zinc-200 bg-white px-3 py-2">
                 <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                   Ngày làm việc <span className="text-[#ef1b2d]">*</span>
                   <span className="ml-1 font-normal normal-case text-zinc-400">(chọn 1 lần cho toàn bộ máy / ca)</span>
                 </span>
+                <div className="w-56 max-w-full">
                 <DateInputVi
                   value={formNgayLamViec}
                   onChange={val => {
@@ -1880,6 +1862,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     setFormBlocks(prev => prev.map(block => ({ ...block, caLamViec: '' })));
                   }}
                 />
+                </div>
               </label>
 
               {formBlocks.map((block, blockIndex) => {
@@ -1890,7 +1873,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     key={block.key}
                     className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm"
                   >
-                    <div className="flex items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2">
                       <p className="text-xs font-black uppercase tracking-wider text-zinc-700">
                         Máy / ca {blockIndex + 1}
                         {formBlocks.length > 1 ? (
@@ -1915,7 +1898,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       ) : null}
                     </div>
 
-                    <div className="space-y-3 border-b border-zinc-100 p-3">
+                    <div className="space-y-2 border-b border-zinc-100 p-2.5">
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label className="block space-y-1">
                           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
@@ -1975,7 +1958,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
                         <label className="block space-y-1">
                           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                             Công việc
@@ -2049,6 +2032,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                         people={block.people}
                         activeStaff={activeStaff}
                         directory={staffByCode}
+                        roleOptions={roleOptionsForMachine(machines.find(m => m.code === block.maMay)?.name || '', block.maMay)}
                         onPatch={(personKey, patch) => updatePerson(block.key, personKey, patch)}
                         onRemove={personKey => removePerson(block.key, personKey)}
                       />
@@ -2380,7 +2364,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     </div>
                   ) : null}
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
                     <label className="space-y-1.5">
                       <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Công việc</span>
                       <input
@@ -2441,6 +2425,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       people={batchPeople}
                       activeStaff={activeStaff}
                       directory={staffByCode}
+                      roleOptions={roleOptionsForMachine(machines.find(m => m.code === batchMachine)?.name || '', batchMachine)}
                       onPatch={updateBatchPerson}
                       onRemove={removeBatchPerson}
                     />

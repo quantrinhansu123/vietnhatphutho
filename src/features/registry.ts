@@ -61,6 +61,7 @@ export type TableId =
   | 'tong_hop_ncc'
   | 'thong_ke_nvl'
   | 'nghiem_thu_cong_viec'
+  | 'nghiem_thu_checklist'
   | 'control_board';
 
 export interface TableRegistryEntry {
@@ -798,7 +799,7 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
   },
   nghiem_thu_cong_viec: {
     table: 'nghiem_thu_cong_viec',
-    label: 'Nghiệm thu công việc',
+    label: 'Nghiệm thu công việc (nhật ký vấn đề)',
     sql: ['supabase-nghiem-thu-cong-viec.sql'],
     apiPrefix: '/api/nghiem-thu-cong-viec',
     serverLines: 'GET/POST/PUT/DELETE /api/nghiem-thu-cong-viec (+ Cloudinary /api/cloudinary/upload folder nghiem_thu_cong_viec)',
@@ -810,6 +811,24 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
       'src/features/nghiem-thu/types.ts'
     ],
     utils: ['src/features/_shared/recordHelpers.ts', 'src/features/so-che-do-may (VnCalendarPicker)']
+  },
+  nghiem_thu_checklist: {
+    table: 'nghiem_thu_checklist',
+    label: 'Checklist nghiệm thu (Thông báo 131126/TB-VN)',
+    sql: ['supabase-nghiem-thu-checklist.sql'],
+    apiPrefix: '/api/nghiem-thu-checklist',
+    serverLines: 'registerNghiemThuChecklistRoutes trong src/features/nghiem-thu/checklistRoutes.ts',
+    appTab: 'nghiem-thu',
+    appLines: 'src/features/nghiem-thu/ChecklistTab.tsx (nhúng trong src/features/nghiem-thu/index.tsx)',
+    components: [
+      'src/features/nghiem-thu/ChecklistTab.tsx',
+      'src/features/nghiem-thu/ChecklistPrintModal.tsx',
+      'src/features/nghiem-thu/checklistPrint.ts',
+      'src/features/nghiem-thu/checklistData.ts',
+      'src/features/nghiem-thu/checklistRoutes.ts',
+      'src/features/nghiem-thu/types.ts'
+    ],
+    utils: ['src/features/so-che-do-may (VnCalendarPicker, formatDateVN, parseDateStr)']
   },
   control_board: {
     table: 'control_board',

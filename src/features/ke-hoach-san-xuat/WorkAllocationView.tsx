@@ -19,6 +19,8 @@ type Props = {
   shifts: string[];
   /** Có truyền thì bảng công nhân hiện nút "Phân công" ngay trên từng dòng. */
   onAssignWorker?: (assignment: WorkerAssignment) => void;
+  onOpenAssignment?: (worker: { id: string; name: string; shift: string; transfer?: boolean }) => void;
+  initialAssignment?: { id: string; name: string; shift: string; transfer?: boolean } | null;
   /** Có truyền thì bảng máy hiện nút "Sửa" (đổi nhân sự / công việc CV / thêm CV) trên từng dòng. */
   onEditMachineWork?: (edits: MachineWorkEdit[]) => void;
 };
@@ -28,11 +30,11 @@ const content = (line: ProductionPlanLine) => line.nguon === 'ke_hoach_cv' ? lin
 const cell = 'border-b border-zinc-200 px-3 py-2 text-left align-top';
 
 /** Trạng thái là phân công trong kế hoạch đang chọn, không phải trạng thái máy thời gian thực. */
-export function WorkAllocationView({ mode, lines: parentLines, machines, staffMap, shifts, onAssignWorker, onEditMachineWork }: Props) {
+export function WorkAllocationView({ mode, lines: parentLines, machines, staffMap, shifts, onAssignWorker, onOpenAssignment, initialAssignment, onEditMachineWork }: Props) {
   const lines = expandWorkTaskLines(parentLines);
   const [machineDetail, setMachineDetail] = useState('');
   const [editingMachine, setEditingMachine] = useState<{ id: string; name: string; shift: string } | null>(null);
-  const [assigning, setAssigning] = useState<{ id: string; name: string; shift: string; transfer?: boolean } | null>(null);
+  const [assigning, setAssigning] = useState<{ id: string; name: string; shift: string; transfer?: boolean } | null>(initialAssignment || null);
   const [workerTab, setWorkerTab] = useState<'assigned' | 'unassigned'>('assigned');
   const [machineTab, setMachineTab] = useState<'active' | 'paused'>('active');
   const buckets = shifts.length ? shifts : [''];
@@ -112,7 +114,7 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
     });
   const workerGroups = splitWorkerAllocationRows(allocationRows);
   const machineGroups = splitMachineAllocationRows(allocationRows);
-  const canAssign = mode === 'workers' && Boolean(onAssignWorker);
+  const canAssign = mode === 'workers' && Boolean(onAssignWorker || onOpenAssignment);
   const canEditMachine = mode === 'machines' && Boolean(onEditMachineWork);
   const hasActions = canAssign || canEditMachine;
   const renderWorkDetailsCell = (line: ProductionPlanLine, shift: string) => (
@@ -139,13 +141,13 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
             const actionCell = canAssign ? (
               <td rowSpan={Math.max(1, assigned.length)} className={`${cell} whitespace-nowrap`}>
                 <div className="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => setAssigning({ id, name, shift })}
+                  <button type="button" onClick={() => onOpenAssignment ? onOpenAssignment({ id, name, shift }) : setAssigning({ id, name, shift })}
                     className={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${assigned.length ? 'border border-sky-300 bg-white text-sky-700 hover:bg-sky-50' : 'bg-sky-600 text-white hover:bg-sky-700'}`}>
                     {assigned.length ? '+ Thêm việc' : 'Phân công'}
                   </button>
-                  {assigned.length > 0 && <button type="button" onClick={() => setAssigning({ id, name, shift, transfer: true })}
+                  {assigned.length > 0 && <button type="button" onClick={() => onOpenAssignment ? onOpenAssignment({ id, name, shift, transfer: true }) : setAssigning({ id, name, shift, transfer: true })}
                     className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600">
-                    Điều chuyển
+                    Luân chuyển
                   </button>}
                 </div>
               </td>

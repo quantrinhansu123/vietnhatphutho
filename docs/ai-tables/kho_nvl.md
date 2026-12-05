@@ -30,7 +30,7 @@
 
 | File | Nội dung |
 |------|----------|
-| `src/features/kho-nvl/index.tsx` | `/kho-nvl` và NVL trong `/kho-hang`: dòng tổng theo NVL hiển thị tồn cuối + tổng tiền; ngay dưới có chi tiết tồn theo từng đơn giá. Tồn đầu / Nhập / Xuất / Tồn cuối tính riêng theo kho qua `GET /api/ton-kho-nvl` |
+| `src/features/kho-nvl/index.tsx` | `/kho-nvl` và NVL trong `/kho-hang`: dòng tổng theo NVL hiển thị tồn cuối + tổng tiền; ngay dưới có chi tiết tồn theo từng đơn giá. Tồn đầu / Nhập / Xuất / Tồn cuối tính riêng theo kho qua `GET /api/ton-kho-nvl`. Modal xem NVL → Lịch sử nhập/xuất: 2 chế độ `Xem theo SP` / `Xem theo phiếu` (`SlipViewModeToggle` + `SlipDetailRows`) |
 | `src/features/kho-hang/index.tsx` | Kho hàng — liệt kê đầy đủ tất cả các kho; chọn đúng "Kho NVL" = toàn bộ bảng kho-nvl tách riêng từng kho (`warehouseFilter=""`), chọn kho NVL cụ thể khác = chỉ kho đó. Kho thành phẩm vẫn `ThanhPhamStockPanel` |
 | `src/App.tsx` | Shell routing — import panel, không chứa logic bảng |
 | `src/features/_shared/` | Helper dùng chung (storage, hr, recordHelpers) |

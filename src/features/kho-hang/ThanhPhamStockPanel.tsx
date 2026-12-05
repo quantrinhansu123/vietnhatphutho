@@ -238,17 +238,6 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
     );
   }, [keyword, rows]);
 
-  const valueTotals = useMemo(() => {
-    const total = { ton_dau: 0, nhap: 0, xuat: 0, ton_cuoi: 0 };
-    for (const row of filtered) {
-      total.ton_dau += row.ton_dau?.tien ?? 0;
-      total.nhap += row.nhap?.tien ?? 0;
-      total.xuat += row.xuat?.tien ?? 0;
-      total.ton_cuoi += row.ton_cuoi?.tien ?? 0;
-    }
-    return total;
-  }, [filtered]);
-
   return (
     <div className="space-y-4">
       {topControls || onBack ? (
@@ -299,7 +288,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           {' · '}
           Danh sách SP lấy từ sổ nhập kho thành phẩm (không theo ngày). Chọn Từ ngày → Đến ngày để
           tính Tồn đầu / Nhập / Xuất từ phiếu nhập xuất kho. Nhấn vào đơn vị kg để xem các đơn vị khác.
-          Cột <strong>Giá trị</strong> = thành tiền trên phiếu (SL × đơn giá), Tồn = Tồn đầu + Nhập − Xuất.
+
         </p>
       </div>
 
@@ -310,11 +299,10 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
       ) : null}
 
       <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white shadow-sm">
-        <table className="w-full min-w-[1560px] text-left text-[12.5px]">
+        <table className="w-full min-w-[1100px] text-left text-[12.5px]">
           <thead>
             <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] uppercase tracking-wider text-zinc-500">
               <th className="px-3 py-2">Mã SP</th>
-              <th className="px-3 py-2">Mã QR</th>
               <th className="px-3 py-2">Tên sản xuất</th>
               <th className="px-3 py-2">Tính chất</th>
               <th className="px-3 py-2">Nhóm</th>
@@ -325,34 +313,30 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
               <th className="px-3 py-2 text-center">Nhập</th>
               <th className="px-3 py-2 text-center">Xuất</th>
               <th className="px-3 py-2 text-center">Tồn</th>
-              <th className="px-3 py-2 text-center">Giá trị tồn đầu</th>
-              <th className="px-3 py-2 text-center">Giá trị nhập</th>
-              <th className="px-3 py-2 text-center">Giá trị xuất</th>
-              <th className="px-3 py-2 text-center">Giá trị tồn</th>
             </tr>
           </thead>
           <tbody>
             {!canLoad ? (
               <tr>
-                <td colSpan={16} className="px-3 py-8 text-center font-semibold text-zinc-400">
+                <td colSpan={11} className="px-3 py-8 text-center font-semibold text-zinc-400">
                   Chọn Từ ngày và Đến ngày để hiển thị danh sách sản phẩm nhập kho thành phẩm.
                 </td>
               </tr>
             ) : loading ? (
               <tr>
-                <td colSpan={16} className="px-3 py-8 text-center font-semibold text-zinc-400">
+                <td colSpan={11} className="px-3 py-8 text-center font-semibold text-zinc-400">
                   Đang tải sổ nhập kho thành phẩm…
                 </td>
               </tr>
             ) : !hasLoaded ? (
               <tr>
-                <td colSpan={16} className="px-3 py-8 text-center font-semibold text-zinc-400">
+                <td colSpan={11} className="px-3 py-8 text-center font-semibold text-zinc-400">
                   Chọn khoảng ngày để tải dữ liệu.
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={16} className="px-3 py-8 text-center font-semibold text-zinc-400">
+                <td colSpan={11} className="px-3 py-8 text-center font-semibold text-zinc-400">
                   Không có sản phẩm trong sổ nhập kho thành phẩm (hoặc không khớp tìm kiếm).
                 </td>
               </tr>
@@ -391,9 +375,6 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                       <td rowSpan={rowSpan} className="px-3 py-2.5 align-middle font-bold text-zinc-900">
                         {row.ma_sp || '—'}
                       </td>
-                      <td rowSpan={rowSpan} className="px-3 py-2.5 align-middle font-mono text-[11px] font-semibold text-zinc-700">
-                        {row.ma_qr || '—'}
-                      </td>
                       <td rowSpan={rowSpan} className="px-3 py-2.5 align-middle font-semibold text-zinc-800">
                         {row.ten_san_xuat || '—'}
                       </td>
@@ -411,18 +392,6 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                         {formatKg(row.tong_tl_kg ?? row.ton_cuoi?.kg)}
                       </td>
                       {quantityCells(lines[0], false)}
-                      <td rowSpan={rowSpan} className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-zinc-800">
-                        {formatTien(row.ton_dau?.tien ?? 0)}
-                      </td>
-                      <td rowSpan={rowSpan} className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-emerald-700">
-                        {formatTien(row.nhap?.tien ?? 0)}
-                      </td>
-                      <td rowSpan={rowSpan} className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-rose-700">
-                        {formatTien(row.xuat?.tien ?? 0)}
-                      </td>
-                      <td rowSpan={rowSpan} className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-zinc-950">
-                        {formatTien(row.ton_cuoi?.tien ?? 0)}
-                      </td>
                     </tr>
                     {lines.slice(1).map(line => (
                       <tr key={`${groupKey}||${line.kind}`} className="border-t border-zinc-100 bg-zinc-50/70">
@@ -436,27 +405,6 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
               })
             )}
           </tbody>
-          <tfoot>
-            {canLoad && hasLoaded && filtered.length > 0 ? (
-              <tr className="border-t-2 border-zinc-300 bg-zinc-50">
-                <td colSpan={12} className="px-3 py-2.5 text-right font-black uppercase tracking-wide text-zinc-700">
-                  Tổng giá trị
-                </td>
-                <td className="px-3 py-2.5 text-right font-mono font-black tabular-nums text-zinc-800">
-                  {formatTien(valueTotals.ton_dau)}
-                </td>
-                <td className="px-3 py-2.5 text-right font-mono font-black tabular-nums text-emerald-700">
-                  {formatTien(valueTotals.nhap)}
-                </td>
-                <td className="px-3 py-2.5 text-right font-mono font-black tabular-nums text-rose-700">
-                  {formatTien(valueTotals.xuat)}
-                </td>
-                <td className="px-3 py-2.5 text-right font-mono font-black tabular-nums text-zinc-950">
-                  {formatTien(valueTotals.ton_cuoi)}
-                </td>
-              </tr>
-            ) : null}
-          </tfoot>
         </table>
       </div>
       {detail && (() => {
@@ -494,11 +442,12 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                           key={`${item.id || i}-${i}`}
                           maPhieu={item.ma_phieu || ''}
                           productCode={detail.row.ma_sp}
-                          columnCount={7}
+                          columnCount={8}
                           expandable={viewMode === 'phieu'}
                           productionNameOnly
                           routeSummary={route.summary}
                         >
+                          <td className="px-4 py-3 font-bold whitespace-nowrap">{detail.row.ma_sp || '—'}</td>
                           <td className="px-4 py-3 whitespace-nowrap">{item.ngay_phieu?.slice(0, 10).split('-').reverse().join('/') || '—'}</td>
                           <td className="px-4 py-3 font-bold whitespace-nowrap">{item.ma_phieu || '—'}</td>
                           <SlipRouteCells route={route} />
@@ -509,7 +458,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                       );
                     }) : (
                       <tr>
-                        <td colSpan={viewMode === 'phieu' ? 8 : 7} className="p-8 text-center text-zinc-500">
+                        <td colSpan={viewMode === 'phieu' ? 9 : 8} className="p-8 text-center text-zinc-500">
                           Không có dòng phiếu trong kỳ.
                         </td>
                       </tr>

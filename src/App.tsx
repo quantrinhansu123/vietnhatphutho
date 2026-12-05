@@ -2036,7 +2036,7 @@ export default function App() {
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.15 }}
               >
-                <NghiemThuPanel onBack={() => goBack('quan-tri')} currentUser={authUser} />
+                <NghiemThuPanel onBack={() => goBack('menu')} currentUser={authUser} />
               </motion.div>
             ) : activeTab === 'data' ? (
               <motion.div

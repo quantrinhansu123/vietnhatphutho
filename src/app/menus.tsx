@@ -103,6 +103,13 @@ export const MAIN_MENU_ITEMS: MenuCardConfig[] = [
     tab: 'ban-giao'
   },
   {
+    title: 'Nghiệm thu',
+    desc: 'Checklist nghiệm thu triển khai phần mềm QLSX theo bộ phận và nhật ký nghiệm thu công việc.',
+    icon: ClipboardCheck,
+    icon3d: checkMarkButton3d,
+    tab: 'nghiem-thu'
+  },
+  {
     title: 'Quản Đốc',
     desc: 'Kế hoạch sản xuất, lệnh sản xuất, theo dõi và báo cáo sản xuất.',
     icon: BriefcaseBusiness,
@@ -380,9 +387,9 @@ export const ADMIN_MENU_ITEMS: MenuCardConfig[] = [
   },
   {
     title: 'Nghiệm thu',
-    desc: 'Ghi nhận hạng mục nghiệm thu, phương án và ảnh minh họa (Ctrl+V).',
+    desc: 'Checklist nghiệm thu triển khai phần mềm QLSX theo bộ phận và nhật ký nghiệm thu công việc.',
     icon: ClipboardCheck,
-    icon3d: books3d,
+    icon3d: checkMarkButton3d,
     tab: 'nghiem-thu'
   },
   {
@@ -1040,7 +1047,6 @@ export const PRIMARY_NAV_GROUPS: {
       { label: 'Cấu hình hệ thống', tab: 'settings' },
       { label: 'Data', tab: 'data' },
       { label: 'Báo cáo công việc code', tab: 'bao-cao-code' },
-      { label: 'Nghiệm thu', tab: 'nghiem-thu' },
       { label: 'Danh mục dùng chung', tab: 'quan-tri', disabled: true }
     ]
   },
@@ -1080,6 +1086,12 @@ export const PRIMARY_NAV_GROUPS: {
       { label: 'Lệnh Sản xuất', tab: 'ban-giao-lenh-sx' },
       { label: 'Kế hoạch công việc', tab: 'ban-giao-ke-hoach-cv' }
     ]
+  },
+  {
+    title: 'Nghiệm thu',
+    icon: ClipboardCheck,
+    tab: 'nghiem-thu',
+    children: []
   },
   {
     title: 'Quản Đốc',
@@ -1155,7 +1167,7 @@ export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {
   'menu': { group: 'Trang chủ', sub: 'Chọn chức năng' },
   'quan-tri': { group: 'Trang chủ', sub: 'Quản trị' },
   'bao-cao-code': { group: 'Quản trị', sub: 'Báo cáo công việc code' },
-  'nghiem-thu': { group: 'Quản trị', sub: 'Nghiệm thu' },
+  'nghiem-thu': { group: 'Trang chủ', sub: 'Nghiệm thu' },
   'hcns': { group: 'Trang chủ', sub: 'HCNS' },
   'business': { group: 'Trang chủ', sub: 'Kinh doanh' },
   'ban-giao': { group: 'Trang chủ', sub: 'Bàn giao' },

@@ -59,6 +59,7 @@ export function SlipViewModeToggle({ value, onChange }: { value: SlipViewMode; o
 }
 
 export const SLIP_DETAIL_HEADERS = [
+  'Mã SP',
   'Ngày',
   'Mã phiếu',
   'Kho đi',

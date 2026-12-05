@@ -337,10 +337,11 @@ export function MienKhoHangPanel({
                         key={`${item.id || index}-${index}`}
                         maPhieu={item.ma_phieu || ''}
                         productCode={detail.row.ma_sp}
-                        columnCount={7}
+                        columnCount={8}
                         expandable={viewMode === 'phieu'}
                         routeSummary={route.summary}
                       >
+                        <td className="px-4 py-3 font-bold whitespace-nowrap">{detail.row.ma_sp || '—'}</td>
                         <td className="px-4 py-3 whitespace-nowrap">{item.ngay_phieu.slice(0, 10).split('-').reverse().join('/')}</td>
                         <td className="px-4 py-3 font-bold whitespace-nowrap">{item.ma_phieu || '—'}</td>
                         <SlipRouteCells route={route} />
@@ -351,7 +352,7 @@ export function MienKhoHangPanel({
                     );
                   }) : (
                     <tr>
-                      <td colSpan={viewMode === 'phieu' ? 8 : 7} className="p-8 text-center text-zinc-500">
+                      <td colSpan={viewMode === 'phieu' ? 9 : 8} className="p-8 text-center text-zinc-500">
                         Không có dòng phiếu trong kỳ.
                       </td>
                     </tr>

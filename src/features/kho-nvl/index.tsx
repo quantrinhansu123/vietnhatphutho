@@ -52,6 +52,7 @@ import {
   StatusBadge,
   RowActionsMenu
 } from '../../components/shared/table';
+import { SlipDetailRows, SlipViewModeToggle, type SlipViewMode } from '../kho-hang/SlipDetailRows';
 
 type NvlPeriodBalance = {
   ma_npl: string;
@@ -691,6 +692,7 @@ export function MaterialViewModal({
   isDeleting: boolean;
 }) {
   const [tab, setTab] = useState<MaterialViewTab>(initialTab);
+  const [viewMode, setViewMode] = useState<SlipViewMode>('sp');
   const [movements, setMovements] = useState<MaterialMovementRow[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -952,17 +954,22 @@ export function MaterialViewModal({
                 <div className={`overflow-hidden rounded-xl border ${
                   tab === 'inbound-history' ? 'border-emerald-200' : 'border-amber-200'
                 }`}>
-                    <div className={`px-3 py-2 text-xs font-black uppercase tracking-wider ${
+                    <div className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs font-black uppercase tracking-wider ${
                       tab === 'inbound-history'
                         ? 'bg-emerald-50 text-emerald-800'
                         : 'bg-amber-50 text-amber-800'
                     }`}>
-                      {tab === 'inbound-history'
-                        ? `Nhập kho (${inboundRows.length})`
-                        : `Xuất kho (${outboundRows.length})`}
+                      <span>
+                        {tab === 'inbound-history'
+                          ? `Nhập kho (${inboundRows.length})`
+                          : `Xuất kho (${outboundRows.length})`}
+                      </span>
+                      <SlipViewModeToggle value={viewMode} onChange={setViewMode} />
                     </div>
                     <TableShell minWidthClassName="min-w-full" maxHeightClassName="max-h-64">
                       <TableHead>
+                        {viewMode === 'phieu' ? <TableHeadCell className="w-8">{''}</TableHeadCell> : null}
+                        <TableHeadCell>Mã NPL</TableHeadCell>
                         <TableHeadCell>Ngày</TableHeadCell>
                         <TableHeadCell>Phiếu</TableHeadCell>
                         <TableHeadCell>Kho</TableHeadCell>
@@ -973,24 +980,29 @@ export function MaterialViewModal({
                       </TableHead>
                       <TableBody>
                         {(tab === 'inbound-history' ? inboundRows : outboundRows).map((row, index) => (
-                          <React.Fragment key={row.id || index}>
-                            <TableRow>
-                              <td className="px-4 py-3 font-semibold text-zinc-700">{row.slipDate ? row.slipDate.slice(0, 10).split('-').reverse().join('/') : '—'}</td>
-                              <td className="px-4 py-3 font-bold text-zinc-900">{row.slipCode || '-'}</td>
-                              <td className="px-4 py-3">{row.warehouse || '—'}</td>
-                              <td className="px-4 py-3">{row.customer || '—'}</td>
-                              <td className={`px-4 py-3 text-right font-mono font-bold ${
-                                tab === 'inbound-history' ? 'text-emerald-700' : 'text-amber-800'
-                              }`}>
-                                {formatNumberVN(row.quantity, 2)}
-                              </td>
-                              <td className="px-4 py-3 text-right">{row.unitPrice == null ? '—' : formatMoneyVN(row.unitPrice, 2)}</td>
-                              <td className="px-4 py-3">{row.explanation || '—'}</td>
-                            </TableRow>
-                          </React.Fragment>
+                          <SlipDetailRows
+                            key={`${row.id || index}-${index}`}
+                            maPhieu={row.slipCode || ''}
+                            productCode={material.code}
+                            columnCount={8}
+                            expandable={viewMode === 'phieu'}
+                          >
+                            <td className="px-4 py-3 font-bold text-zinc-900">{material.code || '—'}</td>
+                            <td className="px-4 py-3 font-semibold text-zinc-700">{row.slipDate ? row.slipDate.slice(0, 10).split('-').reverse().join('/') : '—'}</td>
+                            <td className="px-4 py-3 font-bold text-zinc-900">{row.slipCode || '-'}</td>
+                            <td className="px-4 py-3">{row.warehouse || '—'}</td>
+                            <td className="px-4 py-3">{row.customer || '—'}</td>
+                            <td className={`px-4 py-3 text-right font-mono font-bold ${
+                              tab === 'inbound-history' ? 'text-emerald-700' : 'text-amber-800'
+                            }`}>
+                              {formatNumberVN(row.quantity, 2)}
+                            </td>
+                            <td className="px-4 py-3 text-right">{row.unitPrice == null ? '—' : formatMoneyVN(row.unitPrice, 2)}</td>
+                            <td className="px-4 py-3">{row.explanation || '—'}</td>
+                          </SlipDetailRows>
                         ))}
                         {(tab === 'inbound-history' ? inboundRows : outboundRows).length === 0 && (
-                          <TableEmptyRow colSpan={5}>
+                          <TableEmptyRow colSpan={viewMode === 'phieu' ? 9 : 8}>
                             {tab === 'inbound-history' ? 'Chưa có phiếu nhập' : 'Chưa có phiếu xuất'}
                           </TableEmptyRow>
                         )}

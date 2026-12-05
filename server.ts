@@ -31,6 +31,7 @@ import { signSoTronToken, verifySoTronToken } from './src/features/so-tron/soTro
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
+import { registerNghiemThuChecklistRoutes } from './src/features/nghiem-thu/checklistRoutes';
 import { normalizeAssignablePositions } from './src/features/cai-dat-thoi-gian/staffAssignments';
 import { isExternalStaffCode, resolveScheduleStaffName } from './src/utils/externalStaff';
 import {
@@ -468,6 +469,8 @@ const SUPABASE_CHI_PHI_DIEN_TABLE = process.env.SUPABASE_CHI_PHI_DIEN_TABLE || '
 const SUPABASE_CHI_PHI_BAO_DUONG_TABLE = process.env.SUPABASE_CHI_PHI_BAO_DUONG_TABLE || 'chi_phi_bao_duong';
 const SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE =
   process.env.SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE || 'nghiem_thu_cong_viec';
+const SUPABASE_NGHIEM_THU_CHECKLIST_TABLE =
+  process.env.SUPABASE_NGHIEM_THU_CHECKLIST_TABLE || 'nghiem_thu_checklist';
 const SUPABASE_STAFF_DEPARTMENT = process.env.SUPABASE_STAFF_DEPARTMENT || 'Sản xuất';
 const SUPABASE_STAFF_BRANCH = process.env.SUPABASE_STAFF_BRANCH || 'Phú Thọ';
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME?.trim();
@@ -27880,6 +27883,11 @@ async function loadKiemKhoLiveTongHopForDot(
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi xóa nghiệm thu.' });
     }
+  });
+
+  registerNghiemThuChecklistRoutes(app, {
+    supabase,
+    tableName: SUPABASE_NGHIEM_THU_CHECKLIST_TABLE
   });
 
   app.use('/api', (_req, res) => {

@@ -1,0 +1,30 @@
+# nghiem_thu_checklist
+
+| **Bảng** | `nghiem_thu_checklist` |
+| **Tab** | `nghiem-thu` → `/nghiem-thu` (card **Nghiệm thu** ngoài menu chính `/` và trong Quản trị; tab mặc định **Checklist nghiệm thu**) |
+| **SQL** | `supabase-nghiem-thu-checklist.sql` · script `npm run migrate:nghiem-thu-checklist` |
+
+**API:** `src/features/nghiem-thu/checklistRoutes.ts` (gọi trong `server.ts`) — `GET /api/nghiem-thu-checklist`, `POST /api/nghiem-thu-checklist/seed`, `POST /api/nghiem-thu-checklist`, `PUT/PATCH/DELETE /api/nghiem-thu-checklist/:id`  
+**UI:** `src/features/nghiem-thu/ChecklistTab.tsx` + `ChecklistPrintModal.tsx` + `checklistPrint.ts` (tích hợp trong `src/features/nghiem-thu/index.tsx`, ngày dùng `VnCalendarPicker`, in chuẩn A4 có logo Việt Nhật)  
+**Helpers & Mẫu 131126/TB-VN:** `src/features/nghiem-thu/checklistData.ts`, `types.ts`  
+**Test:** `tests/unit/nghiemThuChecklist.test.ts`
+
+## Trường
+
+- `ma_bo_phan` text — `kinh-doanh | quan-doc | qc-thong-ke | kho-vat-tu | kiem-soat-noi-bo | nhan-su | it`
+- `ten_bo_phan` text
+- `chi_tieu_chinh` text
+- `tieu_de` text
+- `mo_ta` text
+- `thu_tu` integer
+- `da_hoan_thanh` boolean
+- `ngay_hoan_thanh` date nullable
+- `nguoi_hoan_thanh` text
+- `han_hoan_thanh` date nullable (mặc định `2026-11-30`)
+- `ghi_chu` text
+- `ma_mau` text unique partial (`where ma_mau is not null`) — nạp mẫu idempotent
+
+## Menu / quyền
+
+- Cùng tab `nghiem-thu` với [nghiem_thu_cong_viec.md](./nghiem_thu_cong_viec.md).
+- Phân quyền nhân sự: `STAFF_MENU_VIEW_TREE` nhóm Quản trị (`useTabAccess('nghiem-thu')`).

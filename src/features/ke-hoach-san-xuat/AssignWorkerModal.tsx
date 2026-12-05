@@ -45,6 +45,7 @@ export function AssignWorkerModal({ worker, shift, options, machines, transfer =
   const targets = transfer ? options.filter(option => !option.hasWorker) : options;
   const firstFree = targets.find(option => !option.owner && !option.hasWorker);
   const [source, setSource] = useState(sources[0]?.value || '');
+  const [keepOld, setKeepOld] = useState(false);
   const [target, setTarget] = useState(firstFree?.value || NEW_VALUE);
   const [description, setDescription] = useState('');
   const [position, setPosition] = useState('');
@@ -66,7 +67,7 @@ export function AssignWorkerModal({ worker, shift, options, machines, transfer =
       setError('Chọn việc cần điều chuyển đi.');
       return;
     }
-    const from = sourceOption ? { lineId: sourceOption.lineId, taskId: sourceOption.taskId } : undefined;
+    const from = sourceOption && !keepOld ? { lineId: sourceOption.lineId, taskId: sourceOption.taskId } : undefined;
     const aliases = [worker.id, worker.name];
     if (target === NEW_VALUE) {
       const task = { id: 'new', staff: worker.id, description: description.trim(), startTime: startTime.trim(), endTime: endTime.trim(), note: '' };
@@ -104,7 +105,7 @@ export function AssignWorkerModal({ worker, shift, options, machines, transfer =
       >
         <div className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-50 px-4 py-3">
           <div className="min-w-0">
-            <h3 className="truncate text-sm font-black uppercase tracking-wide text-zinc-900">{transfer ? 'Điều chuyển công việc' : 'Phân công công việc'}</h3>
+            <h3 className="truncate text-sm font-black uppercase tracking-wide text-zinc-900">{transfer ? 'Luân chuyển công việc' : 'Phân công công việc'}</h3>
             <p className="text-xs font-semibold text-zinc-500">
               {worker.name} · {shift || 'Tất cả ca'}
             </p>
@@ -115,6 +116,7 @@ export function AssignWorkerModal({ worker, shift, options, machines, transfer =
         </div>
 
         <div className="space-y-3 p-4">
+          {transfer && <fieldset className="space-y-2 rounded-lg border border-zinc-200 p-3"><legend className="px-1 text-xs font-bold text-zinc-700">Cách luân chuyển</legend><label className="flex items-center gap-2 text-sm"><input type="radio" name="transfer-mode" checked={!keepOld} onChange={() => setKeepOld(false)} /> Chuyển công việc: bỏ phân công cũ</label><label className="flex items-center gap-2 text-sm"><input type="radio" name="transfer-mode" checked={keepOld} onChange={() => setKeepOld(true)} /> Giữ nguyên công việc cũ và thêm việc mới</label></fieldset>}
           {transfer && (
             <label className="block space-y-1.5">
               <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Chuyển từ việc</span>
@@ -188,7 +190,7 @@ export function AssignWorkerModal({ worker, shift, options, machines, transfer =
             </div>
           ) : (
             <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
-              {transfer ? 'Công nhân được gỡ khỏi việc cũ rồi thêm vào' : 'Công nhân sẽ được thêm vào'} phần “Phụ trách” của việc đã chọn (áp dụng cho các ca của việc đó).
+              {transfer && !keepOld ? 'Công nhân được gỡ khỏi việc cũ rồi thêm vào' : 'Công nhân sẽ được thêm vào'} phần “Phụ trách” của việc đã chọn (áp dụng cho các ca của việc đó).
             </p>
           )}
 
@@ -200,7 +202,7 @@ export function AssignWorkerModal({ worker, shift, options, machines, transfer =
             Hủy
           </button>
           <button type="button" onClick={submit} className="h-9 rounded-lg bg-sky-600 px-4 text-xs font-extrabold text-white hover:bg-sky-700">
-            {transfer ? 'Điều chuyển' : 'Phân công'}
+            {transfer ? 'Luân chuyển' : 'Phân công'}
           </button>
         </div>
       </section>
