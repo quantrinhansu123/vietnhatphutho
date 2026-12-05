@@ -1594,11 +1594,23 @@ export default function MixingNormMaterialsTab() {
     return selectedOrders.find(order => normalizeMachineKey(order.machine))?.machine.trim() || '';
   }, [selectedOrders]);
 
+  const orderCodesWithMixingNorm = useMemo(() => {
+    const codes = new Set<string>();
+    rows.forEach(row => {
+      splitLsxCodes(row.ma_lenh_sx).forEach(code => {
+        const key = normalizeProductLookupKey(code);
+        if (key) codes.add(key);
+      });
+    });
+    return codes;
+  }, [rows]);
+
   /** Lệnh SX hiện trong ô select2: ẩn lệnh đã xong, lọc theo máy phiếu (nếu đã chọn), mới → cũ. */
   const eligibleOrderOptions = useMemo(() => {
     return productionOrders
       .filter(order => {
         if (isMixingDoneOrderStatus(order.status)) return false;
+        if (!editingId && orderCodesWithMixingNorm.has(normalizeProductLookupKey(order.orderCode))) return false;
         if (!normalizeMachineKey(form.may)) return true;
         const orderMachine = normalizeMachineKey(order.machine);
         return !orderMachine || isSameMachineGroup(order.machine, form.may);
@@ -1608,7 +1620,7 @@ export default function MixingNormMaterialsTab() {
         const tb = Date.parse(b.createdAt || '');
         return (Number.isFinite(tb) ? tb : -1) - (Number.isFinite(ta) ? ta : -1);
       });
-  }, [productionOrders, form.may]);
+  }, [productionOrders, form.may, editingId, orderCodesWithMixingNorm]);
 
   /**
    * Gộp các lệnh đã chọn thành 1 context để toàn bộ logic SP/cân/trọng lượng
@@ -2458,6 +2470,10 @@ export default function MixingNormMaterialsTab() {
     const currentKeys = new Set(selectedOrders.map(order => order.id));
     const added = next.filter(order => !currentKeys.has(order.id));
     for (const order of added) {
+      if (!editingId && orderCodesWithMixingNorm.has(normalizeProductLookupKey(order.orderCode))) {
+        setError(`Lệnh SX ${order.orderCode} đã có tỷ lệ phiếu trộn định mức. Vui lòng chọn lệnh khác trong danh sách.`);
+        return;
+      }
       if (isMixingDoneOrderStatus(order.status)) {
         setError(`Lệnh SX ${order.orderCode} đã ${String(order.status).trim()}, không thể tạo phiếu trộn định mức.`);
         return;
@@ -3146,6 +3162,13 @@ export default function MixingNormMaterialsTab() {
     if (orderCodes.length === 0) {
       setError('Vui lòng chọn ít nhất 1 lệnh SX.');
       return;
+    }
+    if (!editingId) {
+      const existingCode = orderCodes.find(code => orderCodesWithMixingNorm.has(normalizeProductLookupKey(code)));
+      if (existingCode) {
+        setError(`Lệnh SX ${existingCode} đã có tỷ lệ phiếu trộn định mức. Vui lòng chọn lệnh khác trong danh sách.`);
+        return;
+      }
     }
     // Lệnh SX lưu dạng text (nhiều lệnh nối nhau) — 1 phiếu cho nhiều lệnh.
     const orderByCode = new Map(

@@ -83,7 +83,7 @@ type Props = {
 };
 
 const GROUP_ORDER: MixingNormCategoryGroup[] = ['dac', 'rong', 'song', 'other'];
-const PRODUCT_TYPE_TABS: MixingNormCategoryGroup[] = ['song', 'dac', 'rong', 'other'];
+const PRODUCT_TYPE_TABS: MixingNormCategoryGroup[] = ['rong', 'song', 'dac', 'other'];
 
 const GROUP_HEADER_CLASS: Record<MixingNormCategoryGroup, string> = {
   song: 'bg-sky-100 text-sky-900 border-sky-200',
@@ -242,8 +242,12 @@ export default function MixingNormProductGroupModal({
     () => GROUP_ORDER.flatMap(group => {
       if (group !== activeProductType && group !== 'other') return [];
       return MIXING_NORM_CATEGORIES.filter(category => category.group === group);
+    }).sort((left, right) => {
+      const leftEmpty = (grouped.get(left.id) || []).length === 0;
+      const rightEmpty = (grouped.get(right.id) || []).length === 0;
+      return Number(leftEmpty) - Number(rightEmpty);
     }),
-    [activeProductType]
+    [activeProductType, grouped]
   );
 
   const groupProductCounts = useMemo(() => {
@@ -409,7 +413,11 @@ export default function MixingNormProductGroupModal({
                     }`}
                   >
                     {group === 'other' ? 'KHÁC' : mixingNormCategoryGroupLabel(group)}
-                    <span className="ml-1.5 opacity-70">{groupProductCounts.get(group) || 0} SP</span>
+                    {group !== 'other' ? (
+                      <span className="ml-2 text-sm font-black text-red-600">
+                        {groupProductCounts.get(group) || 0} SP
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}

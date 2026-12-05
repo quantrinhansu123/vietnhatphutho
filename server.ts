@@ -22940,6 +22940,31 @@ async function loadKiemKhoLiveTongHopForDot(
       const normOrderCodes = String(parsed.record.ma_lenh_sx ?? '')
         .split(/[,;|/]+/).map(value => value.trim()).filter(Boolean);
       if (normOrderCodes.length > 0 && supabase) {
+        const requestedOrderCodes = new Set(normOrderCodes.map(value => value.toLocaleLowerCase('vi')));
+        let offset = 0;
+        const pageSize = 1000;
+        while (true) {
+          const existingResult = await supabase
+            .from(SUPABASE_MIXING_NORM_TABLE)
+            .select('ma_lenh_sx')
+            .range(offset, offset + pageSize - 1);
+          if (existingResult.error) {
+            console.error('Supabase mixing norm duplicate-order check error:', existingResult.error);
+            return res.status(500).json({ error: mixingNormWriteError(existingResult.error) });
+          }
+          const duplicateCode = (Array.isArray(existingResult.data) ? existingResult.data : [])
+            .flatMap(row => String((row as Record<string, unknown>).ma_lenh_sx ?? '')
+              .split(/[,;|/]+/).map(value => value.trim()).filter(Boolean))
+            .find(code => requestedOrderCodes.has(code.toLocaleLowerCase('vi')));
+          if (duplicateCode) {
+            return res.status(409).json({
+              error: `Lệnh SX ${duplicateCode} đã có tỷ lệ phiếu trộn định mức. Vui lòng chọn lệnh khác trong danh sách.`
+            });
+          }
+          if (!Array.isArray(existingResult.data) || existingResult.data.length < pageSize) break;
+          offset += pageSize;
+        }
+
         try {
           const { data: linkedOrders } = await supabase
             .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
