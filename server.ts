@@ -33,6 +33,7 @@ import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
 import { registerNghiemThuChecklistRoutes } from './src/features/nghiem-thu/checklistRoutes';
 import { normalizeAssignablePositions } from './src/features/cai-dat-thoi-gian/staffAssignments';
+import { normalizeShippingLineQuantity, parseShippingQuantity } from './src/features/lenh-xuat-hang/quantity';
 import { isExternalStaffCode, resolveScheduleStaffName } from './src/utils/externalStaff';
 import {
   buildCutOrderRouteMap,
@@ -2103,6 +2104,264 @@ function parseVehicleDeliveryRequestBody(
   };
 }
 
+function shippingOrderWriteError(error: { code?: string; message?: string }, table: string) {
+  const message = String(error.message || '').trim();
+  if (/liền mạch|dạng LXH|Thiếu mã lệnh|đã tồn tại/i.test(message) && !isMissingTableError(error) && !isMissingColumnError(error)) {
+    return message;
+  }
+  if (isMissingTableError(error)) {
+    return `Bảng ${table} chưa tồn tại. Hãy chạy file supabase-lenh-xuat-hang.sql trong Supabase SQL Editor.`;
+  }
+  if (isMissingColumnError(error)) {
+    const detail = message;
+    return `Bảng ${table} đang thiếu cột (thường là bsx / so_km). Hãy chạy file supabase-lenh-xuat-hang-bsx.sql trong Supabase SQL Editor, rồi Reload schema. Chi tiết: ${detail}`.trim();
+  }
+  if (error.code === '23505') {
+    return 'Mã lệnh xuất hàng đã tồn tại.';
+  }
+  return `Không thể lưu lệnh xuất hàng vào ${table}. ${message}`.trim();
+}
+
+const SHIPPING_ORDER_OPTIONAL_COLUMNS = ['bsx', 'so_km'] as const;
+
+function stripShippingOrderOptionalColumns(
+  record: Record<string, unknown>,
+  error: { message?: string } | null
+) {
+  const message = String(error?.message || '');
+  const next = { ...record };
+  let stripped = false;
+  for (const column of SHIPPING_ORDER_OPTIONAL_COLUMNS) {
+    if (!(column in next)) continue;
+    if (new RegExp(`\\b${column}\\b`, 'i').test(message) || /schema cache|does not exist|PGRST204/i.test(message)) {
+      delete next[column];
+      stripped = true;
+    }
+  }
+  // Nếu lỗi không chỉ rõ tên cột nhưng là missing-column, vẫn thử bỏ bsx/so_km.
+  if (!stripped && isMissingColumnError(error)) {
+    for (const column of SHIPPING_ORDER_OPTIONAL_COLUMNS) {
+      if (column in next) {
+        delete next[column];
+        stripped = true;
+      }
+    }
+  }
+  return stripped ? next : null;
+}
+
+/** Cùng quy tắc với generateNextShippingCode: LXH + STT (+ hậu tố chữ tùy chọn, vd LXH441A). */
+function parseShippingOrderStt(code: unknown): number | null {
+  const match = String(code ?? '')
+    .trim()
+    .toUpperCase()
+    .match(/^LXH(\d+)[A-Z]*$/);
+  if (!match) return null;
+  const num = Number(match[1]);
+  return Number.isFinite(num) ? num : null;
+}
+
+function isValidShippingOrderCode(code: unknown): boolean {
+  return /^LXH\d+[A-Z]*$/.test(String(code ?? '').trim().toUpperCase());
+}
+
+function formatShippingOrderCode(stt: number) {
+  const next = Math.max(1, Math.trunc(stt));
+  const width = Math.max(3, String(next).length);
+  return `LXH${String(next).padStart(width, '0')}`;
+}
+
+function nextShippingOrderCode(existingCodes: Iterable<string>) {
+  let max = 0;
+  for (const raw of existingCodes) {
+    const num = parseShippingOrderStt(raw);
+    if (num != null && num > max) max = num;
+  }
+  return formatShippingOrderCode(max + 1);
+}
+
+async function listShippingOrderCodeRows() {
+  if (!supabase) return [] as Array<{ id: string; ma_lenh: string; ngay_xuat: string }>;
+  const rows: Array<{ id: string; ma_lenh: string; ngay_xuat: string }> = [];
+  const pageSize = 1000;
+  for (let from = 0; from < 50000; from += pageSize) {
+    const { data, error } = await supabase
+      .from(SUPABASE_SHIPPING_ORDERS_TABLE)
+      .select('id, ma_lenh, ngay_xuat')
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    const batch = data || [];
+    for (const row of batch) {
+      rows.push({
+        id: String((row as { id?: unknown }).id ?? ''),
+        ma_lenh: String((row as { ma_lenh?: string }).ma_lenh || '').trim(),
+        ngay_xuat: String((row as { ngay_xuat?: string }).ngay_xuat || '').slice(0, 10)
+      });
+    }
+    if (batch.length < pageSize) break;
+  }
+  return rows;
+}
+
+async function listShippingOrderCodes() {
+  const rows = await listShippingOrderCodeRows();
+  return rows.map(row => row.ma_lenh);
+}
+
+/**
+ * Mã LXH: dạng LXH001 / LXH441A (hậu tố chữ tùy chọn).
+ * - Giữ nguyên mã khi sửa nội dung → OK.
+ * - Đổi mã khi cập nhật → chỉ cần đúng dạng + không trùng.
+ * - Tạo mới → STT phải = max+1 (cho phép hậu tố chữ trên cùng STT, vd LXH442A).
+ */
+async function validateShippingOrderCodeSequential(params: {
+  maLenh: string;
+  ngayXuat?: string | null;
+  excludeId?: string | null;
+  previousCode?: string | null;
+}) {
+  const code = String(params.maLenh || '').trim().toUpperCase();
+  const previous = String(params.previousCode || '').trim().toUpperCase();
+  if (!code) return 'Thiếu mã lệnh xuất hàng.';
+  if (!isValidShippingOrderCode(code)) {
+    return 'Mã lệnh phải dạng LXH001, LXH002... (có thể thêm hậu tố chữ, vd LXH441A).';
+  }
+  const stt = parseShippingOrderStt(code);
+  if (stt == null) return 'Mã lệnh phải dạng LXH001, LXH002... (có thể thêm hậu tố chữ, vd LXH441A).';
+  if (previous && code === previous) return null;
+
+  const rows = await listShippingOrderCodeRows();
+  const excludeId = String(params.excludeId || '').trim();
+  const others = rows.filter(row => row.id && row.id !== excludeId);
+  const duplicate = others.find(row => row.ma_lenh.trim().toUpperCase() === code);
+  if (duplicate) return `Mã lệnh ${code} đã tồn tại.`;
+
+  // Cập nhật / đổi mã lệnh đã có: không ép max+1 — chỉ chống trùng + đúng dạng.
+  if (previous) return null;
+
+  const ngay = String(params.ngayXuat || '').trim().slice(0, 10);
+  let globalMax = 0;
+  for (const row of others) {
+    const num = parseShippingOrderStt(row.ma_lenh);
+    if (num != null && num > globalMax) globalMax = num;
+  }
+  let dayMax = 0;
+  if (ngay) {
+    for (const row of others) {
+      if (row.ngay_xuat !== ngay) continue;
+      const num = parseShippingOrderStt(row.ma_lenh);
+      if (num != null && num > dayMax) dayMax = num;
+    }
+  }
+  const expectedStt = Math.max(globalMax, dayMax) + 1;
+  const expected = formatShippingOrderCode(expectedStt);
+  if (stt !== expectedStt) {
+    return `Mã lệnh phải liền mạch theo ngày: chỉ được dùng ${expected} (hoặc ${expected}A...), không chèn số vào giữa dãy.`;
+  }
+  return null;
+}
+
+async function writeShippingOrderRecord(params: {
+  mode: 'insert' | 'update';
+  id?: string;
+  record: Record<string, unknown>;
+  previousCode?: string | null;
+}) {
+  if (!supabase) {
+    return { error: { message: 'Supabase chưa được cấu hình.' } as { code?: string; message?: string }, data: null, warning: '' };
+  }
+
+  const run = async (record: Record<string, unknown>) => {
+    if (params.mode === 'insert') {
+      return supabase.from(SUPABASE_SHIPPING_ORDERS_TABLE).insert(record).select('*').single();
+    }
+    return supabase
+      .from(SUPABASE_SHIPPING_ORDERS_TABLE)
+      .update(record)
+      .eq('id', params.id)
+      .select('*')
+      .single();
+  };
+
+  const optionalColumnWarning =
+    'Đã lưu lệnh xuất nhưng DB chưa có cột bsx/so_km nên BSX và Số Km chưa được lưu. Chạy supabase-lenh-xuat-hang-bsx.sql trong Supabase SQL Editor rồi Reload schema.';
+
+  let record = { ...params.record };
+  if (!String(record.ma_lenh || '').trim()) {
+    record.ma_lenh = nextShippingOrderCode(await listShippingOrderCodes());
+  }
+
+  let previousCode = String(params.previousCode || '').trim();
+  if (params.mode === 'update' && !previousCode && params.id) {
+    const { data: current } = await supabase
+      .from(SUPABASE_SHIPPING_ORDERS_TABLE)
+      .select('ma_lenh')
+      .eq('id', params.id)
+      .maybeSingle();
+    previousCode = String((current as { ma_lenh?: string } | null)?.ma_lenh || '');
+  }
+
+  const sequenceError = await validateShippingOrderCodeSequential({
+    maLenh: String(record.ma_lenh || ''),
+    ngayXuat: record.ngay_xuat != null ? String(record.ngay_xuat) : null,
+    excludeId: params.mode === 'update' ? params.id : null,
+    previousCode: previousCode || null
+  });
+  if (sequenceError) {
+    return { error: { message: sequenceError }, data: null, warning: '' };
+  }
+
+  const originalCode = String(record.ma_lenh || '').trim();
+  let codeBumped = false;
+  let columnWarning = '';
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    let result = await run(record);
+    if (result.error && isMissingColumnError(result.error)) {
+      const stripped = stripShippingOrderOptionalColumns(record, result.error);
+      if (stripped) {
+        record = stripped;
+        result = await run(record);
+        if (!result.error) columnWarning = optionalColumnWarning;
+      }
+    }
+
+    if (!result.error) {
+      const bumpWarning = codeBumped
+        ? `Mã ${originalCode} đã được người khác lưu trước. Đã lưu thành mã ${String(record.ma_lenh)}.`
+        : '';
+      return {
+        error: null,
+        data: result.data,
+        warning: [bumpWarning, columnWarning].filter(Boolean).join(' ')
+      };
+    }
+
+    const duplicateCode = params.mode === 'insert' && result.error.code === '23505';
+    if (!duplicateCode) {
+      return { error: result.error, data: null, warning: '' };
+    }
+
+    try {
+      const codes = await listShippingOrderCodes();
+      let nextCode = nextShippingOrderCode(codes);
+      if (nextCode === String(record.ma_lenh || '').trim().toUpperCase()) {
+        nextCode = formatShippingOrderCode((parseShippingOrderStt(nextCode) || 0) + 1);
+      }
+      record = { ...record, ma_lenh: nextCode };
+      codeBumped = true;
+    } catch {
+      return { error: result.error, data: null, warning: '' };
+    }
+  }
+
+  return {
+    error: { code: '23505', message: 'Mã lệnh xuất hàng đã tồn tại.' },
+    data: null,
+    warning: ''
+  };
+}
+
 function parseShippingOrderBody(
   body: unknown
 ): { error: string } | { record: Record<string, unknown> } {
@@ -2133,14 +2392,27 @@ function parseShippingOrderBody(
       ma_sp: pickRowField(row, ['ma_sp', 'ma_san_pham', 'code'], ''),
       ten_sp: pickRowField(row, ['ten_sp', 'ten_san_pham', 'name'], ''),
       don_vi: pickRowField(row, ['don_vi', 'unit'], ''),
-      so_luong: Math.max(0, parseDriverReconciliationNumber(row.so_luong ?? row.quantity)),
+      so_luong: normalizeShippingLineQuantity(row.so_luong ?? row.quantity, parseDriverReconciliationNumber),
+      so_luong_text: (() => {
+        const raw = typeof row.so_luong_text === 'string' ? row.so_luong_text.trim() : '';
+        const parsed = parseShippingQuantity(raw);
+        const qty = normalizeShippingLineQuantity(row.so_luong ?? row.quantity, parseDriverReconciliationNumber);
+        return raw.length <= 100 && parsed != null && Math.abs(parsed - qty) < 1e-9 ? raw : null;
+      })(),
       don_gia: Math.max(0, parseDriverReconciliationNumber(row.don_gia ?? row.unit_price)),
       tong_tien: Math.max(
         0,
         parseDriverReconciliationNumber(
           row.tong_tien ?? row.total_amount ?? row.thanh_tien
         )
-      )
+      ),
+      thanh_toan: pickRowField(row, ['thanh_toan', 'hinh_thuc_tt', 'payment'], '') || null,
+      nhan_vien: pickRowField(row, ['nhan_vien', 'nguoi_phu_trach', 'nvql', 'staff'], '') || null,
+      ma_khach_hang: pickRowField(row, ['ma_khach_hang', 'customer_code'], '') || null,
+      ten_khach_hang: pickRowField(row, ['ten_khach_hang', 'customer_name', 'khach_hang'], '') || null,
+      dia_chi_giao: pickRowField(row, ['dia_chi_giao', 'dia_chi', 'address'], '') || null,
+      so_dien_thoai: pickRowField(row, ['so_dien_thoai', 'dien_thoai', 'phone'], '') || null,
+      ghi_chu: pickRowField(row, ['ghi_chu', 'note'], '') || null
     }))
     .map(row => ({
       ...row,
@@ -2162,6 +2434,14 @@ function parseShippingOrderBody(
       ten_khach_hang: customerName,
       dia_chi_giao: pickRowField(source, ['dia_chi_giao', 'dia_chi', 'address'], '') || null,
       so_dien_thoai: pickRowField(source, ['so_dien_thoai', 'dien_thoai', 'phone'], '') || null,
+      bsx: (() => {
+        const plate = pickRowField(source, ['bsx', 'bien_so_xe', 'plateNumber'], '').trim().toUpperCase();
+        return plate || null;
+      })(),
+      so_km: (() => {
+        const km = parseDriverReconciliationNumber(source.so_km ?? source.soKm ?? source.kilometers);
+        return km > 0 ? km : null;
+      })(),
       nhan_vien: pickRowField(source, ['nhan_vien', 'staff'], '') || null,
       trang_thai: pickRowField(source, ['trang_thai', 'status'], 'Chờ xuất') || 'Chờ xuất',
       ghi_chu: pickRowField(source, ['ghi_chu', 'notes', 'note'], '') || null,
@@ -14303,16 +14583,30 @@ export function createApp() {
     }
   });
 
-  app.get('/api/lenh-xuat-hang', async (_req, res) => {
+  app.get('/api/lenh-xuat-hang', async (req, res) => {
     if (!supabase) {
       return res.json({ orders: [], total: 0, source: 'local' });
     }
 
     try {
-      const { data, error } = await supabase
+      const fromDate = parseWarehouseSlipDate(req.query.from ?? req.query.tu_ngay);
+      const toDate = parseWarehouseSlipDate(req.query.to ?? req.query.den_ngay);
+
+      let query = supabase
         .from(SUPABASE_SHIPPING_ORDERS_TABLE)
         .select('*')
-        .order('ngay_xuat', { ascending: false });
+        .order('created_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: false });
+
+      if (fromDate && toDate) {
+        query = query.gte('ngay_xuat', fromDate).lte('ngay_xuat', toDate);
+      } else if (fromDate) {
+        query = query.gte('ngay_xuat', fromDate);
+      } else if (toDate) {
+        query = query.lte('ngay_xuat', toDate);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         return respondSupabaseReadError(res, error, SUPABASE_SHIPPING_ORDERS_TABLE, {
@@ -14331,21 +14625,34 @@ export function createApp() {
     }
   });
 
+  /** Mã lệnh kế tiếp (LXH max+1) — dùng form tạo mới / gợi ý khi sửa. */
+  app.get('/api/lenh-xuat-hang/next-ma-lenh', async (_req, res) => {
+    if (!supabase) {
+      return res.json({ ma_lenh: 'LXH001', source: 'local' });
+    }
+    try {
+      const codes = await listShippingOrderCodes();
+      return res.json({ ma_lenh: nextShippingOrderCode(codes), source: 'supabase' });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Không lấy được mã lệnh kế tiếp.' });
+    }
+  });
+
   app.post('/api/lenh-xuat-hang', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
 
     try {
       const parsed = parseShippingOrderBody(req.body);
       if ('error' in parsed) return res.status(400).json({ error: parsed.error });
-      const { data, error } = await supabase
-        .from(SUPABASE_SHIPPING_ORDERS_TABLE)
-        .insert(parsed.record)
-        .select('*')
-        .single();
+      const { data, error, warning } = await writeShippingOrderRecord({
+        mode: 'insert',
+        record: parsed.record
+      });
       if (error) {
-        return res.status(500).json({ error: vehicleWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
+        const status = /liền mạch|đã tồn tại|dạng LXH/i.test(String(error.message || '')) ? 400 : 500;
+        return res.status(status).json({ error: shippingOrderWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
       }
-      return res.status(201).json({ success: true, order: data });
+      return res.status(201).json({ success: true, order: data, warning: warning || undefined });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi thêm lệnh xuất hàng.' });
     }
@@ -14359,16 +14666,16 @@ export function createApp() {
     try {
       const parsed = parseShippingOrderBody(req.body);
       if ('error' in parsed) return res.status(400).json({ error: parsed.error });
-      const { data, error } = await supabase
-        .from(SUPABASE_SHIPPING_ORDERS_TABLE)
-        .update(parsed.record)
-        .eq('id', id)
-        .select('*')
-        .single();
+      const { data, error, warning } = await writeShippingOrderRecord({
+        mode: 'update',
+        id,
+        record: parsed.record
+      });
       if (error) {
-        return res.status(500).json({ error: vehicleWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
+        const status = /liền mạch|đã tồn tại|dạng LXH/i.test(String(error.message || '')) ? 400 : 500;
+        return res.status(status).json({ error: shippingOrderWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
       }
-      return res.json({ success: true, order: data });
+      return res.json({ success: true, order: data, warning: warning || undefined });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi cập nhật lệnh xuất hàng.' });
     }
@@ -14382,7 +14689,7 @@ export function createApp() {
     try {
       const { error } = await supabase.from(SUPABASE_SHIPPING_ORDERS_TABLE).delete().eq('id', id);
       if (error) {
-        return res.status(500).json({ error: vehicleWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
+        return res.status(500).json({ error: shippingOrderWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
       }
       return res.json({ success: true });
     } catch (err: any) {

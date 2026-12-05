@@ -37,3 +37,12 @@ create policy "lenh_xuat_hang_update_all" on public.lenh_xuat_hang for update us
 
 drop policy if exists "lenh_xuat_hang_delete_all" on public.lenh_xuat_hang;
 create policy "lenh_xuat_hang_delete_all" on public.lenh_xuat_hang for delete using (true);
+
+alter table public.lenh_xuat_hang
+  add column if not exists bsx text;
+
+alter table public.lenh_xuat_hang
+  add column if not exists so_km numeric(18, 2);
+
+create index if not exists lenh_xuat_hang_bsx_idx
+  on public.lenh_xuat_hang (bsx);

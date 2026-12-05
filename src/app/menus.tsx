@@ -497,7 +497,7 @@ export const BUSINESS_MENU_ITEMS: MenuCardConfig[] = [
     tab: 'orders'
   },
   {
-    title: 'Lệnh giao / xuất hàng',
+    title: 'Lệnh xuất hàng',
     desc: 'Tạo lệnh xuất hàng cho khách hàng, chọn khách từ danh mục.',
     icon: Truck,
     icon3d: articulatedLorry3d,
@@ -1071,7 +1071,7 @@ export const PRIMARY_NAV_GROUPS: {
       { label: 'Sản phẩm', tab: 'products' },
       { label: 'Khách hàng', tab: 'customers' },
       { label: 'Đơn đặt hàng', tab: 'orders' },
-      { label: 'Lệnh giao / xuất hàng', tab: 'shipping-orders' },
+      { label: 'Lệnh xuất hàng', tab: 'shipping-orders' },
       { label: 'Tồn kho tối thiểu - Tồn kho tối đa', tab: 'inventory-limits' },
       { label: 'Báo cáo hàng lỗi hỏng', tab: 'hang-loi-khach-hang' },
       { label: 'Báo cáo kinh doanh', tab: 'business', disabled: true }
@@ -1248,7 +1248,7 @@ export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {
   'orders': { group: 'Kinh doanh', sub: 'Đơn đặt hàng' },
   'customers': { group: 'Kinh doanh', sub: 'Khách hàng' },
   'suppliers': { group: 'Kho', sub: 'Nhà cung cấp' },
-  'shipping-orders': { group: 'Kinh doanh', sub: 'Lệnh giao / xuất hàng' },
+  'shipping-orders': { group: 'Kinh doanh', sub: 'Lệnh xuất hàng' },
   'production-orders': { group: 'Quản Đốc', sub: 'Lệnh sản xuất' },
   'factory-quan-doc': { group: 'Trang chủ', sub: 'Quản Đốc' },
   'factory-qc': { group: 'Trang chủ', sub: 'QC' },

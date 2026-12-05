@@ -249,13 +249,13 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
   lenh_xuat_hang: {
     table: 'lenh_xuat_hang',
     label: 'Lệnh xuất hàng',
-    sql: ['supabase-lenh-xuat-hang.sql'],
+    sql: ['supabase-lenh-xuat-hang.sql', 'supabase-lenh-xuat-hang-bsx.sql'],
     apiPrefix: '/api/lenh-xuat-hang',
-    serverLines: '5705–5790',
+    serverLines: 'GET/POST/PUT/DELETE + next-ma-lenh',
     appTab: 'shipping-orders',
     appLines: 'src/features/lenh-xuat-hang/index.tsx',
-    components: [],
-    utils: []
+    components: ['src/components/ShippingDeliveryPrintSheet.tsx', 'src/components/ShippingWarehouseExportPrintSheet.tsx'],
+    utils: ['src/features/lenh-xuat-hang/quantity.ts']
   },
   lenh_sx: {
     table: 'lenh_sx',
