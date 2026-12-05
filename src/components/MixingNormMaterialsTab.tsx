@@ -4098,7 +4098,6 @@ export default function MixingNormMaterialsTab() {
                             SP #{productIndex + 1}
                             {product.maSp ? ` · ${product.maSp}` : ''}
                           </span>
-                          <PxTypeMarks labels={collectWorkshopPxLabels(selectedProductOptions.flatMap(option => pxLabelsForProductOption(option)))} />
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
@@ -4145,7 +4144,6 @@ export default function MixingNormMaterialsTab() {
                                     key={valueKey}
                                     className="inline-flex max-w-full items-start gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-800"
                                   >
-                                    <PxTypeMarks labels={pxLabelsForProductOption(option)} />
                                     <span className="min-w-0 flex-1 leading-snug">{productLabel(option)}</span>
                                     <button
                                       type="button"
