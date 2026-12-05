@@ -9111,7 +9111,7 @@ function validateCutOrderProductsKg(products: OrderProductRecord[], orderType: s
 function parseOrderBody(
   body: unknown,
   options?: { isCreate?: boolean }
-): { error: string } | { record: Record<string, string | number | null | OrderProductRecord[]> } {
+): { error: string } | { record: Record<string, string | number | boolean | null | OrderProductRecord[]> } {
   const source = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const orderCode = typeof source.orderCode === 'string' ? source.orderCode.trim() : '';
 
@@ -9731,7 +9731,8 @@ function parseProductionOrderBody(
       ngay_bat_dau: startDateOnly,
       ngay_ket_thuc: endDateOnly || null,
       may: pickRowField(source, ['may', 'machine'], ''),
-      ghi_chu: pickRowField(source, ['ghi_chu', 'note'], '')
+      ghi_chu: pickRowField(source, ['ghi_chu', 'note'], ''),
+      can_ty_le_tron: source.can_ty_le_tron === true || ['true', '1', 'yes'].includes(String(source.can_ty_le_tron ?? '').trim().toLowerCase())
     }
   };
 }

@@ -180,6 +180,7 @@ export interface ProductionOrderRow {
   unit: string;
   products: OrderProductLine[];
   status: string;
+  requiresMixingRatio?: boolean;
   customer: string;
   orderRef: string;
   startDate: string;
@@ -4862,6 +4863,7 @@ export function normalizeProductionOrders(data: unknown): ProductionOrderRow[] {
         unit: summary.unit,
         products,
         status: pickText(record, ['trang_thai', 'status', 'tinh_trang'], '-'),
+        requiresMixingRatio: record.can_ty_le_tron === true || ['true', '1', 'yes'].includes(String(record.can_ty_le_tron ?? '').trim().toLowerCase()),
         customer: pickText(record, ['khach_hang', 'customer', 'ten_khach_hang'], '-'),
         orderRef: pickText(record, ['ma_don_hang', 'don_hang', 'order_code'], '-'),
         startDate: formatProductionOrderDate(
@@ -6705,6 +6707,7 @@ export type ProductionOrderFormState = {
   name: string;
   entryLines: ProductionOrderEntryLine[];
   status: string;
+  requiresMixingRatio: boolean;
   shift: string;
   startDate: string;
   startDateTime: string;
@@ -6746,6 +6749,7 @@ export function emptyProductionOrderForm(): ProductionOrderFormState {
     name: '',
     entryLines: [newProductionOrderEntryLine()],
     status: 'Chờ sx',
+    requiresMixingRatio: false,
     shift: '',
     startDate: '',
     startDateTime: '',
@@ -6829,6 +6833,7 @@ export function productionOrderFormToCreatePayload(
     so_luong: Number(summary.quantity),
     don_vi: summary.unit === '-' ? '' : summary.unit,
     trang_thai: form.status,
+    can_ty_le_tron: form.requiresMixingRatio,
     ma_don_hang: orderRefs.join(', ') || primaryLine.orderRef.trim(),
     ca: form.shift.trim(),
     ngay_gio_bat_dau: mergeProductionOrderDateTime(form.startDate, form.startDateTime) || null,
@@ -8276,6 +8281,19 @@ export function AddProductionOrderModal({
                 />
               </div>
 
+              <label className="flex min-h-[2.75rem] cursor-pointer items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 lg:mt-6">
+                <input
+                  type="checkbox"
+                  checked={form.requiresMixingRatio}
+                  onChange={event => setForm(prev => ({ ...prev, requiresMixingRatio: event.target.checked }))}
+                  className="mt-0.5 h-4 w-4 accent-amber-600"
+                />
+                <span>
+                  <span className="block text-xs font-black text-amber-900">Cần tỷ lệ trộn</span>
+                  <span className="mt-0.5 block text-[11px] font-medium text-amber-800">Đánh dấu lệnh cần lập tỷ lệ trộn.</span>
+                </span>
+              </label>
+
               <label className="block space-y-1.5 lg:col-span-3">
                 <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
                 <textarea
@@ -9251,6 +9269,7 @@ export function EditProductionOrderModal({
             })
           : [newProductionOrderEntryLine()],
       status: row.status === '-' ? 'Chờ sx' : row.status,
+      requiresMixingRatio: Boolean(row.requiresMixingRatio),
       shift: row.shift === '-' ? '' : row.shift,
       startDate: row.ngay_bat_dau || extractProductionOrderDate(startDateTime),
       startDateTime,
@@ -10131,6 +10150,19 @@ export function EditProductionOrderModal({
                   allowEmpty={false}
                 />
               </div>
+
+              <label className="flex min-h-[2.75rem] cursor-pointer items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 lg:mt-6">
+                <input
+                  type="checkbox"
+                  checked={form.requiresMixingRatio}
+                  onChange={event => setForm(prev => ({ ...prev, requiresMixingRatio: event.target.checked }))}
+                  className="mt-0.5 h-4 w-4 accent-amber-600"
+                />
+                <span>
+                  <span className="block text-xs font-black text-amber-900">Cần tỷ lệ trộn</span>
+                  <span className="mt-0.5 block text-[11px] font-medium text-amber-800">Đánh dấu lệnh cần lập tỷ lệ trộn.</span>
+                </span>
+              </label>
 
               <label className="block space-y-1.5 lg:col-span-3">
                 <span className="block text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>

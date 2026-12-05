@@ -6,7 +6,7 @@ Snapshot sản phẩm chỉ dùng `ten_san_xuat` làm tên hiển thị; parser 
 |---|---|
 | **Bảng** | `lenh_sx` |
 | **Tab** | `production-orders` → `/lenh-san-xuat` |
-| **SQL** | `supabase-lenh-sx.sql`, `supabase-lenh-sx-drop-personnel-columns.sql` |
+| **SQL** | `supabase-lenh-sx.sql`, `supabase-lenh-sx-drop-personnel-columns.sql`, `supabase-lenh-sx-can-ty-le-tron.sql` |
 
 ## API (`server.ts`)
 
@@ -81,6 +81,7 @@ Gộp dòng tiến độ (`buildProductionProgressForOrder` trong `src/utils/pro
 - Các ca được lưu chung trong cột `ca`, phân cách bằng dấu phẩy; ngày giờ bắt đầu/kết thúc bao trùm các ca đã chọn. Danh sách/in hiển thị nhãn từng ca và đối chiếu phiếu xuất kho khớp nếu có ít nhất một ca trùng nhau.
 - Thứ tự trường trong form: Ca * (chọn nhiều ca), Máy, Giờ bắt đầu, Giờ kết thúc, Trạng thái.
 - Form Thêm/Sửa tại `/lenh-san-xuat` (`src/features/ke-hoach-san-xuat/index.tsx`) đặt Ca, Máy, Giờ bắt đầu (Ngày giờ bắt đầu khi sửa) và Ngày giờ kết thúc trên cùng một hàng ở desktop. Form chia hai cột trên tablet và một cột trên mobile. Ca đã chọn hiển thị dưới ô tìm ca. Trạng thái và Ghi chú nằm ở hàng tiếp theo trên desktop. Ô Ghi chú hiển thị 2 dòng. Ngày giờ dùng `VnCalendarPicker` và `TimePickerInput` tiếng Việt (`DD/MM/YYYY`, `HH:mm`). «Chép vào ghi chú chung» (`mergeProductionOrderNotes`) nối các phần bằng `; `.
+- Form thêm/sửa lệnh SX có checkbox **Cần tỷ lệ trộn** (`lenh_sx.can_ty_le_tron`, mặc định `false`); migration bổ sung cột là `supabase-lenh-sx-can-ty-le-tron.sql`.
 
 ### Ghi chú chung đơn hàng → lệnh SX
 

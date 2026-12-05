@@ -12,6 +12,7 @@ alter table public.lenh_sx
   add column if not exists so_luong numeric,
   add column if not exists don_vi text,
   add column if not exists trang_thai text default 'Chờ sx',
+  add column if not exists can_ty_le_tron boolean not null default false,
   add column if not exists khach_hang text,
   add column if not exists ma_don_hang text,
   add column if not exists ngay_bat_dau date,
@@ -62,6 +63,7 @@ create policy "lenh_sx_delete_all"
 comment on table public.lenh_sx is 'Lenh san xuat.';
 comment on column public.lenh_sx.ma_lenh_sx is 'Ma lenh san xuat.';
 comment on column public.lenh_sx.trang_thai is 'Trang thai: Cho sx, Dang sx, Hoan thanh, Huy.';
+comment on column public.lenh_sx.can_ty_le_tron is 'Lenh san xuat co can lap ty le tron hay khong.';
 comment on column public.lenh_sx.truong_ca is 'Truong ca phu trach lenh san xuat.';
 comment on column public.lenh_sx.nhan_su_chinh is 'Nhan su chinh thuc hien lenh san xuat.';
 comment on column public.lenh_sx.tho_phu is 'Tho phu cua lenh san xuat.';
