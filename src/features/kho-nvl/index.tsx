@@ -2449,7 +2449,6 @@ export function MaterialsInventoryPanel({
             />
           </TableHeadCell>
           <TableHeadCell>Mã tổng</TableHeadCell>
-          <TableHeadCell>Mã con</TableHeadCell>
           <TableHeadCell>Tên NVL sản xuất</TableHeadCell>
           {showKhoColumn ? <TableHeadCell>Kho</TableHeadCell> : null}
           <TableHeadCell>ĐV</TableHeadCell>
@@ -2482,7 +2481,6 @@ export function MaterialsInventoryPanel({
                   )}
                 </td>
                 <td className="px-4 py-3 font-bold text-zinc-600">{material.groupCode || '-'}</td>
-                <td className="px-4 py-3 font-black text-zinc-950">{material.code || '-'}</td>
                 <td className="px-4 py-3 font-semibold text-zinc-900">{material.productionName || '-'}</td>
                 {showKhoColumn ? (
                   <td className="px-4 py-3 text-zinc-700">{material.warehouse || '—'}</td>
@@ -2554,7 +2552,7 @@ export function MaterialsInventoryPanel({
           })}
 
           {!isLoadingMaterials && visibleMaterials.length === 0 && (
-            <TableEmptyRow colSpan={showKhoColumn ? 13 : 12}>
+            <TableEmptyRow colSpan={showKhoColumn ? 12 : 11}>
               {warehouseFilter
                 ? 'Không có mã hàng trong kho này.'
                 : 'Chưa có nguyên vật liệu trong danh mục.'}
