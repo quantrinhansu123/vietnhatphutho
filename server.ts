@@ -6148,7 +6148,9 @@ type WarehouseSlipLineInput = {
   nhomVthh?: string;
   /** Mô tả tem đơn miền nam, ghi vào nhap_kho.mo_ta_tem. */
   moTaTem?: string;
-  /** Khách hàng của dòng (TP) — ghi khach_hang từng dòng; trống thì dùng khách đầu phiếu. */
+  /** Nhân viên kinh doanh của dòng nhập thành phẩm. */
+  salesEmployee?: string;
+  /** Khách hàng cho các luồng phiếu cũ/không phải nhập TP. */
   khachHang?: string;
   sourceInboundLineId?: string;
   sourceInboundSlipCode?: string;
@@ -6669,6 +6671,7 @@ function parseWarehouseSlipLines(
     );
     const moTaTem = String(record.moTaTem ?? record.mo_ta_tem ?? '').trim();
     const khachHangDong = String(record.khachHang ?? record.khach_hang ?? '').trim().slice(0, 200);
+    const salesEmployee = String(record.salesEmployee ?? record.nhan_vien_kinh_doanh ?? '').trim().slice(0, 200);
 
     if (!code) {
       return { error: loaiKho === 'san_pham' ? 'Mỗi dòng cần có mã sản phẩm.' : 'Mỗi dòng cần có mã NPL.' };
@@ -6732,6 +6735,7 @@ function parseWarehouseSlipLines(
       ...(mDaiPerUnit !== null && mDaiPerUnit > 0 ? { mDaiPerUnit } : {}),
       ...(nhomVthh ? { nhomVthh } : {}),
       ...(moTaTem ? { moTaTem } : {}),
+      ...(salesEmployee && loaiKho === 'san_pham' ? { salesEmployee } : {}),
       ...(khachHangDong && loaiKho === 'san_pham' ? { khachHang: khachHangDong } : {}),
       ...(sourceInboundLineId ? { sourceInboundLineId } : {}),
       ...(sourceInboundSlipCode ? { sourceInboundSlipCode } : {})
@@ -6793,6 +6797,8 @@ function parseWarehouseSlipBody(body: unknown): {
   diaDiem: string | null;
   /** Module 1: chi dung cho phieu nhap (tu nhap tu do). */
   loaiNhapKho: string | null;
+  /** Đợt nhập thành phẩm. */
+  dot: string | null;
   /** Module 1: phieu xuat NVL bat buoc; phieu nhap khong can. */
   may: string | null;
   /** Thành phẩm: dia chi phieu nhap. */
@@ -6837,6 +6843,17 @@ function parseWarehouseSlipBody(body: unknown): {
   ).trim();
   const loaiNhapKho =
     loaiPhieu === 'nhap' && loaiNhapKhoRaw ? loaiNhapKhoRaw.slice(0, 120) : null;
+  const dotRaw = String(source.dot ?? source.batch ?? '').trim();
+  const dot = loaiPhieu === 'nhap' && loaiKho === 'san_pham' && dotRaw ? dotRaw.slice(0, 120) : null;
+  const lyDo = String(source.lyDo ?? source.ly_do ?? source.reason ?? '').trim() || null;
+  const khachHang = String(source.khachHang ?? source.khach_hang ?? '').trim() || null;
+  const loaiNhapKhoLower = (loaiNhapKho || '').toLocaleLowerCase('vi');
+  const isTpProductionInbound = loaiPhieu === 'nhap' && loaiKho === 'san_pham' && /sản xuất|san xuat/.test(loaiNhapKhoLower);
+  const isTpReturnInbound = loaiPhieu === 'nhap' && loaiKho === 'san_pham' && loaiNhapKhoLower.startsWith('bán trả lại');
+  if (isTpProductionInbound && !dot) return { error: 'Nhập từ sản xuất bắt buộc nhập Đợt.' };
+  if (isTpReturnInbound && !khachHang) return { error: 'Nhập hàng trả lại bắt buộc nhập tên khách hàng.' };
+  const ghiChu = String(source.ghiChu ?? source.ghi_chu ?? source.note ?? '').trim() || null;
+  if (isTpReturnInbound && !ghiChu) return { error: 'Nhập hàng trả lại bắt buộc nhập ghi chú.' };
   const mayHeader = String(source.may ?? source.machine ?? '').trim() || null;
   const diaChi =
     String(source.diaChi ?? source.dia_chi ?? source.address ?? source.deliveryAddress ?? '').trim() ||
@@ -6889,16 +6906,17 @@ function parseWarehouseSlipBody(body: unknown): {
     loaiPhieu,
     loaiKho,
     ngayPhieu,
-    lyDo: String(source.lyDo ?? source.ly_do ?? source.reason ?? '').trim() || null,
-    ghiChu: String(source.ghiChu ?? source.ghi_chu ?? source.note ?? '').trim() || null,
+    lyDo,
+    ghiChu,
     nguoiLap: String(source.nguoiLap ?? source.nguoi_lap ?? source.createdBy ?? '').trim() || null,
     ca,
     caList,
     tenKho,
     nguoiGiao,
-    khachHang: String(source.khachHang ?? source.khach_hang ?? '').trim() || null,
+    khachHang,
     diaDiem,
     loaiNhapKho,
+    dot,
     may: mayHeader,
     diaChi,
     soTronIds,
@@ -6936,6 +6954,7 @@ function buildWarehouseSlipInsertRecords(
     khachHang?: string | null;
     diaDiem: string | null;
     loaiNhapKho: string | null;
+    dot?: string | null;
     may: string | null;
     diaChi?: string | null;
     soTronIds?: string[];
@@ -6961,7 +6980,7 @@ function buildWarehouseSlipInsertRecords(
       don_gia: item.unitPrice,
       thanh_tien: item.lineAmount,
       chi_phi_kem_theo: Array.isArray(item.chi_phi_kem_theo) ? item.chi_phi_kem_theo : [],
-      ly_do: parsed.lyDo || '',
+      ly_do: parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && (parsed.loaiNhapKho || '').toLocaleLowerCase('vi').startsWith('bán trả lại') ? '' : parsed.lyDo || '',
       ghi_chu: parsed.ghiChu || '',
       nguoi_lap: parsed.nguoiLap || nhanSu,
       nhan_su: nhanSu,
@@ -6971,9 +6990,13 @@ function buildWarehouseSlipInsertRecords(
       nguoi_giao: parsed.nguoiGiao || null,
       // Khách theo từng dòng (TP) ưu tiên; thiếu thì dùng khách đầu phiếu.
       ...((item.khachHang || parsed.khachHang) ? { khach_hang: item.khachHang || parsed.khachHang } : {}),
+      ...(parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && item.salesEmployee
+        ? { nhan_vien_kinh_doanh: item.salesEmployee }
+        : {}),
       dia_diem: parsed.diaDiem || null,
       dia_chi: parsed.loaiPhieu === 'nhap' ? parsed.diaChi || null : null,
       loai_nhap_kho: parsed.loaiPhieu === 'nhap' ? parsed.loaiNhapKho : null,
+      dot: parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' ? parsed.dot || null : null,
       so_tron_ids:
         parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && soTronIds.length > 0
           ? soTronIds
@@ -7231,6 +7254,10 @@ const WAREHOUSE_SLIP_MODULE1_COLUMNS = [
 
 /** Tên sản xuất TP trên phiếu — strip nếu DB chưa chạy supabase-phieu-nhap-xuat-ten-san-xuat.sql. */
 const WAREHOUSE_SLIP_TEN_SX_COLUMNS = ['ten_san_xuat'];
+const WAREHOUSE_SLIP_SALES_STAFF_COLUMNS = ['nhan_vien_kinh_doanh'];
+
+/** Đợt nhập thành phẩm — strip nếu DB chưa chạy migration phiếu theo đợt. */
+const WAREHOUSE_SLIP_BATCH_COLUMNS = ['dot'];
 
 /** Cột phiếu TP — strip nếu DB chưa chạy supabase-phieu-xuat-nhap-kho-thanh-pham.sql. */
 const WAREHOUSE_SLIP_THANH_PHAM_COLUMNS = ['so_m2', 'so_m_dai', 'dia_chi', 'so_tron_ids'];
@@ -7253,6 +7280,8 @@ async function insertWarehouseSlipRecordsResilient(
     WAREHOUSE_SLIP_CATALOG_REF_COLUMNS,
     WAREHOUSE_SLIP_THANH_PHAM_COLUMNS,
     WAREHOUSE_SLIP_TEN_SX_COLUMNS,
+    WAREHOUSE_SLIP_SALES_STAFF_COLUMNS,
+    WAREHOUSE_SLIP_BATCH_COLUMNS,
     WAREHOUSE_SLIP_MODULE1_COLUMNS
   ];
   let attempt = records;
@@ -8055,16 +8084,83 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
       ngay_phieu: movement.ngay_phieu,
       ten_kho: raw.ten_kho,
       khach_hang: raw.khach_hang || raw.ten_khach_hang || '',
+      nhan_vien_kinh_doanh: raw.nhan_vien_kinh_doanh || '',
       loai_phieu: movement.loai_phieu,
       so_luong: movement.so_luong,
       don_vi: movement.don_vi,
       thanh_tien: movement.thanh_tien,
       may: String(raw.may ?? raw.ma_may ?? raw.ten_may ?? '').trim(),
       ly_do: String(raw.ly_do ?? '').trim(),
-      loai_nhap_kho: String(raw.loai_nhap_kho ?? '').trim()
+      loai_nhap_kho: String(raw.loai_nhap_kho ?? '').trim(),
+      trong_luong_kg: movement.trong_luong_kg,
+      so_m2: movement.so_m2,
+      so_m_dai: movement.so_m_dai,
+      don_gia: Number(raw.don_gia ?? 0) || 0
     };
     pendingDetails.push({ key, detail });
   });
+
+  // Nhân viên kinh doanh được tra theo chuỗi lệnh SX lưu trong lý do phiếu
+  // → đơn hàng gắn với lệnh SX → don_hang.nhan_vien.
+  const productionCodeByDetail = new Map<Record<string, unknown>, string[]>();
+  const allProductionCodes = new Set<string>();
+  for (const { detail } of pendingDetails) {
+    const codes = [...new Set((String(detail.ly_do || '').match(/\bLSX[\w-]*/gi) || []).map(code => code.trim()))];
+    productionCodeByDetail.set(detail, codes);
+    codes.forEach(code => allProductionCodes.add(code));
+  }
+  const salesStaffByProductionCode = new Map<string, string[]>();
+  if (allProductionCodes.size > 0) {
+    const productionOrderRows: Array<Record<string, unknown>> = [];
+    const productionCodes = [...allProductionCodes];
+    for (let index = 0; index < productionCodes.length; index += 100) {
+      const { data, error } = await supabase
+        .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
+        .select('ma_lenh_sx, ma_don_hang')
+        .in('ma_lenh_sx', productionCodes.slice(index, index + 100));
+      if (error) {
+        console.warn('[nhap-kho] skip sales staff lookup from lenh_sx:', error.message);
+        break;
+      }
+      productionOrderRows.push(...((data || []) as Array<Record<string, unknown>>));
+    }
+    const orderRefsByProductionCode = new Map<string, string[]>();
+    const orderRefs = new Set<string>();
+    for (const order of productionOrderRows) {
+      const code = String(order.ma_lenh_sx || '').trim();
+      const refs = String(order.ma_don_hang || '').split(/[,;+|/]+/).map(value => value.trim()).filter(Boolean);
+      if (!code || refs.length === 0) continue;
+      orderRefsByProductionCode.set(code.toLocaleLowerCase('vi'), refs);
+      refs.forEach(ref => orderRefs.add(ref));
+    }
+    const staffByOrderRef = new Map<string, string>();
+    const orderRefList = [...orderRefs];
+    for (let index = 0; index < orderRefList.length; index += 100) {
+      const { data, error } = await supabase
+        .from(SUPABASE_ORDERS_TABLE)
+        .select('ma_don_hang, nhan_vien')
+        .in('ma_don_hang', orderRefList.slice(index, index + 100));
+      if (error) {
+        console.warn('[nhap-kho] skip sales staff lookup from don_hang:', error.message);
+        break;
+      }
+      for (const order of (data || []) as Array<Record<string, unknown>>) {
+        const ref = String(order.ma_don_hang || '').trim().toLocaleLowerCase('vi');
+        const staff = String(order.nhan_vien || '').trim();
+        if (ref && staff) staffByOrderRef.set(ref, staff);
+      }
+    }
+    for (const [productionCode, refs] of orderRefsByProductionCode) {
+      const staff = [...new Set(refs.map(ref => staffByOrderRef.get(ref.toLocaleLowerCase('vi')) || '').filter(Boolean))];
+      if (staff.length > 0) salesStaffByProductionCode.set(productionCode, staff);
+    }
+  }
+  for (const { detail } of pendingDetails) {
+    const staff = [...new Set((productionCodeByDetail.get(detail) || [])
+      .flatMap(code => salesStaffByProductionCode.get(code.toLocaleLowerCase('vi')) || []))];
+    if (staff.length > 0 && !String(detail.nhan_vien_kinh_doanh || '').trim()) detail.nhan_vien_kinh_doanh = staff.join(' / ');
+  }
+
   const routeMap = await loadSlipWarehouseRouteMap(periodSlipCodes);
   for (const { key, detail } of pendingDetails) {
     const linked = routeMap.get(String(detail.ma_phieu ?? '').trim());
@@ -9777,7 +9873,17 @@ function productionOrderWriteErrorMessage(error: { code?: string; message?: stri
     return `Bảng ${SUPABASE_PRODUCTION_ORDERS_TABLE} chưa tồn tại. Hãy chạy file supabase-lenh-sx.sql trong Supabase SQL Editor.`;
   }
   if (isMissingColumnError(error)) {
-    return `Bảng ${SUPABASE_PRODUCTION_ORDERS_TABLE} đang thiếu cột. Hãy chạy file supabase-lenh-sx.sql.`;
+    const message = String(error.message || '');
+    const missingColumn =
+      message.match(/column\s+["'`]?([a-zA-Z_][a-zA-Z0-9_]*)/i)?.[1] ||
+      message.match(/find the\s+["'`]([a-zA-Z_][a-zA-Z0-9_]*)["'`]\s+column/i)?.[1];
+    const migration = missingColumn === 'can_ty_le_tron'
+      ? 'supabase-lenh-sx-can-ty-le-tron.sql'
+      : missingColumn && ['ma_so', 'ngay_lien_lac', 'dac_ta', 'lan_ban_hanh'].includes(missingColumn)
+        ? 'supabase-lenh-sx-print-preview.sql'
+        : 'supabase-lenh-sx.sql';
+    const detail = missingColumn ? ` Thiếu cột: ${missingColumn}.` : '';
+    return `Bảng ${SUPABASE_PRODUCTION_ORDERS_TABLE} đang thiếu cột.${detail} Hãy chạy file ${migration} trong Supabase SQL Editor rồi thử lại.`;
   }
   return `Không thể lưu lệnh sản xuất vào ${SUPABASE_PRODUCTION_ORDERS_TABLE}. ${error.message}`;
 }
@@ -15529,6 +15635,11 @@ export function createApp() {
             : 'Endpoint phiếu xuất chỉ tạo được phiếu xuất.'
         });
       }
+      if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && parsed.items.some(item => item.salesEmployee)) {
+        const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
+        const schemaCheck = await supabase.from(target).select('nhan_vien_kinh_doanh').limit(1);
+        if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu nhân viên kinh doanh. Hãy chạy supabase-phieu-nhap-kho-nhan-vien-kinh-doanh.sql. ${schemaCheck.error.message}` });
+      }
 
       if (parsed.loaiPhieu === 'xuat' && parsed.loaiKho === 'nvl') {
         const lotError = await validateNvlExportLots(parsed.items, undefined, { requireLot: true });
@@ -15712,6 +15823,12 @@ export function createApp() {
       const oldTypes = new Set(existing.map(row => warehouseSlipTypeOfRow(row)));
       if (oldTypes.size > 1 || !oldTypes.has(parsed.loaiPhieu)) {
         return res.status(400).json({ error: 'Không được đổi phiếu nhập thành phiếu xuất (và ngược lại).' });
+      }
+
+      if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && parsed.items.some(item => item.salesEmployee)) {
+        const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
+        const schemaCheck = await supabase.from(target).select('nhan_vien_kinh_doanh').limit(1);
+        if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu nhân viên kinh doanh. Hãy chạy supabase-phieu-nhap-kho-nhan-vien-kinh-doanh.sql. ${schemaCheck.error.message}` });
       }
 
       if (parsed.khachHang || parsed.items.some(item => item.khachHang)) {
@@ -19679,6 +19796,7 @@ async function loadKiemKhoLiveTongHopForDot(
         id: String(row.id ?? `row-${index}`),
         ma_phieu: String(row.ma_phieu ?? '').trim(),
         khach_hang: String(row.khach_hang ?? row.ten_khach_hang ?? '').trim(),
+        nhan_vien_kinh_doanh: String(row.nhan_vien_kinh_doanh ?? '').trim(),
         don_vi: String(row.don_vi ?? '').trim(),
         ma_sp: String(row.ma_sp ?? '').trim(),
         ten_sp: String(row.ten_sp ?? '').trim(),

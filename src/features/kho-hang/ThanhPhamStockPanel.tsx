@@ -156,8 +156,8 @@ function defaultCurrentMonthPeriod(): { from: string; to: string } {
   return { from: `${to.slice(0, 8)}01`, to };
 }
 
-const STAT_IN_QTY_LABELS = ['TP sản xuất', 'Mua hàng', 'Bán trả lại KM', 'Bán trả lại khác', 'Điều chuyển', 'Điều chỉnh', 'Nhập khác'];
-const STAT_IN_VALUE_LABELS = ['TP sản xuất', 'Lắp ráp/tháo dỡ', 'Nhập lại NVL', 'Mua hàng', 'Bán trả lại KM', 'Bán trả lại khác', 'Điều chuyển', 'Điều chỉnh', 'Nhập khác'];
+const STAT_IN_QTY_LABELS = ['Nhập từ sản xuất', 'Mua hàng', 'Bán trả lại KM', 'Bán trả lại khác', 'Điều chuyển', 'Điều chỉnh', 'Nhập khác'];
+const STAT_IN_VALUE_LABELS = ['Nhập từ sản xuất', 'Lắp ráp/tháo dỡ', 'Nhập lại NVL', 'Mua hàng', 'Bán trả lại KM', 'Bán trả lại khác', 'Điều chuyển', 'Điều chỉnh', 'Nhập khác'];
 const STAT_OUT_QTY_LABELS = ['Sản xuất', 'Mua trả lại', 'Bán hàng', 'Khuyến mại', 'Điều chuyển', 'Điều chỉnh', 'Xuất khác'];
 const STAT_OUT_VALUE_LABELS = ['Sản xuất', 'Mua trả lại, giảm giá', 'Bán hàng', 'Khuyến mại', 'Điều chuyển', 'Điều chỉnh', 'Xuất khác'];
 const DATA_UNIT_OPTIONS = ['Tấm', 'Cuộn', 'kg', 'm dài', 'm²'] as const;
@@ -239,7 +239,7 @@ function stockStatistics(row: ThanhPhamStockRow, unit: DataUnitOption = 'kg'): S
       let vi = 8;
       if (reason.includes('san xuat')) { qi = 0; vi = 0; }
       else if (reason.includes('dai ly') || reason.includes('mua hang')) { qi = 1; vi = 3; }
-      else if (reason.includes('ban tra lai') && reason.includes('khuyen mai')) { qi = 2; vi = 4; }
+      else if (reason.includes('ban tra lai') && (reason.includes('khuyen mai') || /\bkm\b/.test(reason))) { qi = 2; vi = 4; }
       else if (reason.includes('ban tra lai')) { qi = 3; vi = 5; }
       else if (reason.includes('dieu chuyen')) { qi = 4; vi = 6; }
       else if (reason.includes('dieu chinh')) { qi = 5; vi = 7; }
@@ -335,6 +335,9 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
   const [keyword, setKeyword] = useState('');
   const [rows, setRows] = useState<ThanhPhamStockRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [exportProgress, setExportProgress] = useState<number | null>(null);
+  const [exportMessage, setExportMessage] = useState('');
+  const [exportError, setExportError] = useState('');
   const [error, setError] = useState('');
   const [hasLoaded, setHasLoaded] = useState(false);
   const [detail, setDetail] = useState<{ row: ThanhPhamStockRow; type: 'nhap' | 'xuat' } | null>(null);
@@ -411,17 +414,18 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
     );
   }, [keyword, rows]);
   const statisticsRows = useMemo(() => groupStatisticsRows(filtered), [filtered]);
+  const exportRowCount = displayMode === 'statistics' ? statisticsRows.length : filtered.length;
   const getDataIdentity = (row: ThanhPhamStockRow) => {
-    const latestInbound = (row.movement_details || [])
-      .filter(item => String(item.loai_phieu || '').toLowerCase() !== 'xuat' && item.ngay_phieu)
-      .sort((a, b) => String(a.ngay_phieu).localeCompare(String(b.ngay_phieu)))
-      .slice(-1)[0];
-    const date = latestInbound?.ngay_phieu
-      ? String(latestInbound.ngay_phieu).slice(0, 10).split('-').reverse().join('/')
-      : '—';
-    const staff = [...new Set((row.movement_details || [])
-      .map(item => String(item.nhan_vien_kinh_doanh || '').trim())
-      .filter(Boolean))].join(' / ') || '—';
+    let latestInboundDate = '';
+    const staffNames = new Set<string>();
+    for (const movement of row.movement_details || []) {
+      const movementDate = String(movement.ngay_phieu || '').slice(0, 10);
+      if (String(movement.loai_phieu || '').toLowerCase() !== 'xuat' && movementDate > latestInboundDate) latestInboundDate = movementDate;
+      const staffName = String(movement.nhan_vien_kinh_doanh || '').trim();
+      if (staffName) staffNames.add(staffName);
+    }
+    const date = latestInboundDate ? latestInboundDate.split('-').reverse().join('/') : '—';
+    const staff = [...staffNames].join(' / ') || '—';
     return { date, staff };
   };
   const openDataCriteria = () => {
@@ -455,6 +459,172 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
     setFromDate(draftFromDate);
     setToDate(draftToDate);
     setShowDataCriteria(false);
+  };
+  const exportExcel = async () => {
+    if (exportProgress !== null || loading || !hasLoaded || filtered.length === 0) return;
+    setExportProgress(0);
+    setExportMessage('Đang chuẩn bị dữ liệu...');
+    setExportError('');
+    try {
+      const isStatistics = displayMode === 'statistics';
+      const view = isStatistics ? statisticsView : dataView;
+      const exportRows = isStatistics ? statisticsRows : filtered;
+      if (exportRows.length + 6 > 1_048_576) throw new Error('Excel chỉ hỗ trợ tối đa 1.048.576 dòng trong một trang tính.');
+      const detailView = view === 'detail';
+      const baseHeaders = ['Mã hàng', 'Tên hàng', ...(!isStatistics ? ['Ngày nhập', 'Nhân viên kinh doanh'] : []), 'ĐVT'];
+      const groupRow = Array<string>(baseHeaders.length).fill('');
+      const leafRow = Array<string>(baseHeaders.length).fill('');
+      const verticalHeaders = baseHeaders.map((label, column) => {
+        groupRow[column] = label;
+        return column;
+      });
+      const merges: Array<{ startRow: number; endRow: number; startCol: number; endCol: number }> = verticalHeaders.map(column => ({ startRow: 4, endRow: 5, startCol: column + 1, endCol: column + 1 }));
+      const valueColumns: number[] = [];
+      const addGroup = (label: string, fields: Array<{ label: string; isValue?: boolean }>) => {
+        if (!fields.length) return [] as number[];
+        const start = groupRow.length;
+        groupRow.push(label);
+        leafRow.push(fields[0].label);
+        const indexes = [start];
+        if (fields[0].isValue) valueColumns.push(start);
+        for (let index = 1; index < fields.length; index += 1) {
+          indexes.push(groupRow.length);
+          groupRow.push('');
+          leafRow.push(fields[index].label);
+          if (fields[index].isValue) valueColumns.push(groupRow.length - 1);
+        }
+        if (fields.length > 1) merges.push({ startRow: 4, endRow: 4, startCol: start + 1, endCol: groupRow.length });
+        return indexes;
+      };
+      const unitFields = selectedDataUnits.map(unit => ({ label: `Số lượng (${unit})` }));
+      const addPeriodGroups = () => {
+        addGroup('Đầu kỳ', [...selectedDataUnits.map(unit => ({ label: `SL ${unit}` })), { label: 'Giá trị', isValue: true }]);
+        addGroup('Nhập', [...selectedDataUnits.map(unit => ({ label: `SL ${unit}` })), { label: 'Giá trị', isValue: true }]);
+        addGroup('Xuất', [...selectedDataUnits.map(unit => ({ label: `SL ${unit}` })), { label: 'Giá trị', isValue: true }]);
+        addGroup('Cuối kỳ', [...selectedDataUnits.map(unit => ({ label: `SL ${unit}` })), { label: 'Giá trị', isValue: true }]);
+      };
+      if (detailView) {
+        addGroup('Đầu kỳ', [...unitFields, { label: 'Giá trị', isValue: true }]);
+        const inboundQtyFields = selectedDataUnits.flatMap(unit => selectedDataDetailColumns.inboundQty.map(i => ({
+          label: `${DATA_DETAIL_COLUMN_OPTIONS.inboundQty[i]} (${unit})`
+        })));
+        const inboundValueFields = selectedDataDetailColumns.inboundValue.map(i => ({ label: DATA_DETAIL_COLUMN_OPTIONS.inboundValue[i], isValue: true }));
+        addGroup('Số lượng nhập', inboundQtyFields);
+        addGroup('Giá trị nhập', inboundValueFields);
+        const outboundQtyFields = selectedDataUnits.flatMap(unit => selectedDataDetailColumns.outboundQty.map(i => ({
+          label: `${DATA_DETAIL_COLUMN_OPTIONS.outboundQty[i]} (${unit})`
+        })));
+        const outboundValueFields = selectedDataDetailColumns.outboundValue.map(i => ({ label: DATA_DETAIL_COLUMN_OPTIONS.outboundValue[i], isValue: true }));
+        addGroup('Số lượng xuất', outboundQtyFields);
+        addGroup('Giá trị xuất', outboundValueFields);
+        addGroup('Cuối kỳ', [...unitFields, { label: 'Giá trị', isValue: true }]);
+      } else {
+        addPeriodGroups();
+      }
+      const columnCount = groupRow.length;
+
+      const metricCells = (row: ThanhPhamStockRow, metric: ThanhPhamStockMetric | undefined) => [
+        ...selectedDataUnits.map(unit => dataUnitMetric(metric, row, unit) ?? '—'),
+        metric?.tien ?? '—'
+      ];
+      const makeRow = (row: ThanhPhamStockRow): (string | number)[] => {
+        const base: (string | number)[] = [row.ma_sp || '—', row.ten_san_xuat || '—'];
+        if (!isStatistics) {
+          const identity = getDataIdentity(row);
+          base.push(identity.date, identity.staff);
+        }
+        base.push(row.don_vi || '—');
+        if (!detailView) return [...base, ...[row.ton_dau, row.nhap, row.xuat, row.ton_cuoi].flatMap(metric => metricCells(row, metric))];
+
+        const statsByUnit = selectedDataUnits.map(unit => ({ unit, stats: stockStatistics(row, unit) }));
+        const valueStats = stockStatistics(row, 'kg');
+        const opening = [...selectedDataUnits.map(unit => dataUnitMetric(row.ton_dau, row, unit) ?? '—'), '—'];
+        const inboundQty = selectedDataUnits.flatMap(unit => {
+          const stats = statsByUnit.find(item => item.unit === unit)?.stats;
+          return selectedDataDetailColumns.inboundQty.map(i => dataUnitMetric(row.nhap, row, unit) === undefined ? '—' : stats?.inboundQty[i] ?? 0);
+        });
+        const inboundValue = selectedDataDetailColumns.inboundValue.map(i => valueStats.inboundValue[i]);
+        const outboundQty = selectedDataUnits.flatMap(unit => {
+          const stats = statsByUnit.find(item => item.unit === unit)?.stats;
+          return selectedDataDetailColumns.outboundQty.map(i => dataUnitMetric(row.xuat, row, unit) === undefined ? '—' : stats?.outboundQty[i] ?? 0);
+        });
+        const outboundValue = selectedDataDetailColumns.outboundValue.map(i => valueStats.outboundValue[i]);
+        const ending = [...selectedDataUnits.map(unit => dataUnitMetric(row.ton_cuoi, row, unit) ?? '—'), '—'];
+        return [...base, ...opening, ...inboundQty, ...inboundValue, ...outboundQty, ...outboundValue, ...ending];
+      };
+
+      const formatDate = (value: string) => value.split('-').reverse().join('/');
+      const makeTotalsRow = (rowsToTotal: Array<(string | number)[]>) => {
+        const totals: (string | number)[] = [`Tên kho: ${warehouseName}`, ...Array(baseHeaders.length - 1).fill('')];
+        for (let column = baseHeaders.length; column < columnCount; column += 1) {
+          const total = rowsToTotal.reduce((sum, row) => sum + (typeof row[column] === 'number' ? Number(row[column]) : 0), 0);
+          totals[column] = rowsToTotal.some(row => typeof row[column] === 'number') ? total : '';
+        }
+        return totals;
+      };
+      const exportMatrix: (string | number)[][] = [
+        [`${isStatistics ? 'THỐNG KÊ' : 'DỮ LIỆU'} KHO THÀNH PHẨM - ${detailView ? 'CHI TIẾT' : 'TỔNG HỢP'}`],
+        [`Kho: ${warehouseName} | Nhóm VTHH: Thành phẩm | Từ ngày: ${formatDate(fromDate)} | Đến ngày: ${formatDate(toDate)}`],
+        Array(columnCount).fill(''),
+        groupRow,
+        leafRow,
+        Array(columnCount).fill('')
+      ];
+      const chunkSize = 250;
+      for (let start = 0; start < exportRows.length; start += chunkSize) {
+        const chunk = exportRows.slice(start, start + chunkSize).map(makeRow);
+        exportMatrix.push(...chunk);
+        const done = Math.min(start + chunk.length, exportRows.length);
+        setExportProgress(Math.min(88, Math.round(done / exportRows.length * 88)));
+        setExportMessage(`Đang xử lý ${done.toLocaleString('vi-VN')} / ${exportRows.length.toLocaleString('vi-VN')} dòng...`);
+        await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+      }
+      const detailDataRows = exportMatrix.slice(6);
+      exportMatrix[5] = makeTotalsRow(detailDataRows);
+      setExportProgress(92);
+      setExportMessage('Đang tạo tệp Excel, vui lòng chờ...');
+      await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+      const worker = new Worker(new URL('./thanhPhamStockExport.worker.ts', import.meta.url), { type: 'module' });
+      let buffer: ArrayBuffer;
+      try {
+        buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+          worker.onmessage = (event: MessageEvent<{ buffer?: ArrayBuffer; error?: string }>) => {
+            if (event.data.error) reject(new Error(event.data.error));
+            else if (event.data.buffer) resolve(event.data.buffer);
+            else reject(new Error('Worker không trả về dữ liệu Excel.'));
+          };
+          worker.onerror = event => reject(new Error(event.message || 'Không thể tạo tệp Excel.'));
+          worker.postMessage({
+            rows: exportMatrix,
+            headers: leafRow,
+            sheetName: isStatistics ? 'Thống kê' : 'Dữ liệu',
+            merges,
+            valueColumns,
+            verticalHeaders,
+            columnCount
+          });
+        });
+      } finally {
+        worker.terminate();
+      }
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `Kho-${warehouseName.replace(/[\\/:*?"<>|]/g, '-').trim()}-${isStatistics ? 'thong-ke' : 'du-lieu'}-${view}-${fromDate}-${toDate}.xlsx`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      setExportProgress(100);
+      setExportMessage(`Đã xuất ${exportRows.length.toLocaleString('vi-VN')} dòng.`);
+      await new Promise<void>(resolve => window.setTimeout(resolve, 650));
+      setExportProgress(null);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Không thể xuất tệp Excel.');
+      setExportMessage('Xuất dữ liệu chưa hoàn tất.');
+      setExportProgress(null);
+    }
   };
   const renderCriteriaFields = () => (
     <div className="space-y-4">
@@ -535,7 +705,8 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setDisplayMode('data')}
@@ -551,6 +722,15 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           className={`rounded-lg border px-4 py-2 text-xs font-black uppercase tracking-wide transition ${displayMode === 'statistics' ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'}`}
         >
           Thống kê
+        </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => void exportExcel()}
+          disabled={!hasLoaded || loading || exportRowCount === 0 || exportProgress !== null}
+          className="rounded-lg border border-emerald-700 bg-emerald-600 px-4 py-2 text-xs font-black uppercase tracking-wide text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Xuất Excel{exportRowCount ? ` (${exportRowCount.toLocaleString('vi-VN')} dòng)` : ''}
         </button>
       </div>
       {topControls || onBack ? (
@@ -584,6 +764,11 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
       {error ? (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
           {error}
+        </div>
+      ) : null}
+      {exportError ? (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+          {exportError}
         </div>
       ) : null}
 
@@ -874,6 +1059,26 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           </div>
         );
       })()}
+      {exportProgress !== null ? (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/55 p-4" aria-live="polite">
+          <section role="dialog" aria-modal="true" aria-label="Đang xuất dữ liệu Excel" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-xl font-black text-emerald-700">X</div>
+              <div>
+                <h2 className="text-lg font-black text-slate-900">Đang xuất dữ liệu</h2>
+                <p className="mt-1 text-sm text-slate-600">{exportMessage}</p>
+              </div>
+            </div>
+            <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-emerald-600 transition-[width] duration-200" style={{ width: `${exportProgress}%` }} />
+            </div>
+            <div className="mt-2 flex justify-between text-xs font-bold text-slate-500">
+              <span>Vui lòng không đóng phần mềm trong lúc xuất.</span>
+              <span>{exportProgress}%</span>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -986,10 +986,13 @@ export function orderProductLinesToPayload(
       const daiM = parsePercentInput(line.daiM);
       const note = line.note.trim();
       const nameHasZem = hasZemInName(line.productionName, line.productName, line.productCode, selectedProduct?.productionName, selectedProduct?.code);
-      const blockTem = temLiLockedForGroup(productGroup) || (isSouthOrder && nameHasZem);
-      const temValue = blockTem ? '' : String(line.tem || '').trim();
-      const mauTemValue = blockTem ? '' : String(line.mauTem || '').trim();
-      const danTem2DauValue = !blockTem && Boolean(line.danTem2Dau);
+      const productPxGroup = classifyProductPxGroup(productGroup);
+      const blockAllTemOptions = temLiLockedForGroup(productGroup)
+        || (isSouthOrder && nameHasZem && productPxGroup !== 'dac');
+      const blockTemSelection = blockAllTemOptions || (isSouthOrder && nameHasZem && productPxGroup === 'dac');
+      const temValue = blockTemSelection ? '' : String(line.tem || '').trim();
+      const mauTemValue = blockAllTemOptions ? '' : String(line.mauTem || '').trim();
+      const danTem2DauValue = !blockAllTemOptions && Boolean(line.danTem2Dau);
       // Ô "Độ li ĐM" là độ li định mức `(đm n li)` với mọi nhóm, kể cả Đặc. Không lấy độ li thực.
       // Tên đã có ZEM (hàng sóng) thì không dùng định mức li.
       const doLiFields = resolveOrderDoLiDmField({
@@ -3157,10 +3160,14 @@ export function OrdersPanel({
               )}
               {wrapGuide(
                 'khach-hang',
-                <div className="min-w-0 col-span-2 sm:col-span-2 xl:col-span-3">
-                  <div className="mb-0.5 flex flex-wrap items-center justify-between gap-x-2">
-                    <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Khách hàng</span>
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-zinc-700">
+                <div className="col-span-2 min-w-0 space-y-1.5 sm:col-span-2 xl:col-span-3">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <span className="text-[10px] font-black uppercase tracking-wide text-zinc-600">Khách hàng</span>
+                    <label className={`inline-flex min-h-7 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-within:ring-2 focus-within:ring-red-500/30 ${
+                      orderForm.multipleCustomers
+                        ? 'border-red-200 bg-red-50 text-red-800'
+                        : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+                    }`}>
                       <input
                         type="checkbox"
                         checked={orderForm.multipleCustomers}
@@ -3168,12 +3175,17 @@ export function OrdersPanel({
                           const multipleCustomers = event.target.checked;
                           setOrderForm(prev => ({ ...prev, multipleCustomers }));
                         }}
-                        className="accent-red-600"
+                        className="h-3.5 w-3.5 shrink-0 accent-red-600"
                       />
                       Nhiều khách hàng
                     </label>
                   </div>
-                  {!orderForm.multipleCustomers && <Select2
+                  {orderForm.multipleCustomers ? (
+                    <p role="status" className="flex min-h-9 items-center rounded-lg border border-red-100 bg-red-50/60 px-2.5 py-1.5 text-xs font-medium text-red-900">
+                      Chọn khách hàng ở từng dòng sản phẩm. Có thể để trống.
+                    </p>
+                  ) : <Select2
+                    aria-label="Khách hàng chung của đơn"
                     value={orderForm.customer}
                     disabled={isLoadingLookups}
                     onValueChange={customer => setOrderForm(prev => ({ ...prev, customer }))}
@@ -3266,7 +3278,10 @@ export function OrdersPanel({
                       const temProduct = matchedLineProduct ?? findOrderProductById(productOptions, line.productId);
                       const temProductGroup = temProduct?.group || String(line.sourceProduct?.nhom_vthh || '');
                       const lineHasZem = hasZemInName(line.productionName, line.productName, line.productCode, temProduct?.productionName, temProduct?.code);
-                      const hideTemControls = temLiLockedForGroup(temProductGroup) || (isFormSouthOrder && lineHasZem);
+                      const temGroup = classifyProductPxGroup(temProductGroup);
+                      const hideTemControls = temLiLockedForGroup(temProductGroup)
+                        || (isFormSouthOrder && lineHasZem && temGroup !== 'dac');
+                      const disableTemSelection = isFormSouthOrder && lineHasZem && temGroup === 'dac';
                       const weightCatalogProduct = matchedLineProduct ?? findOrderProductById(productOptions, line.productId);
                       const cutWeight = line.shouldRecalculateConversion
                         ? calculateCutOrderWeight(line.daiM, cutEffectiveQty, matchedConversion, cutEffectiveUnit, line.productCode, matchedLineProduct?.name || line.productName, isSongOrderLine ? '' : (line.kho || ''), doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)))
@@ -3608,6 +3623,7 @@ export function OrdersPanel({
                               tem={line.tem || ''}
                               mauTem={line.mauTem || ''}
                               danTem2Dau={Boolean(line.danTem2Dau)}
+                              temDisabled={disableTemSelection}
                               onPatch={patch => {
                                 if (!Object.prototype.hasOwnProperty.call(patch, 'tem')) {
                                   updateProductLine(line.key, patch);

@@ -200,9 +200,13 @@ export interface WarehouseMovementRow {
   soTronIds?: string[];
   /** nguoi giao / dia diem / loai nhap kho (phieu nhap). */
   deliverer?: string;
+  recipient?: string;
   customer?: string;
+  salesEmployee?: string;
   warehouseLocation?: string;
   inboundKind?: string;
+  /** Đợt nhập thành phẩm. */
+  batch?: string;
   sourceInboundLineId?: string;
   sourceInboundSlipCode?: string;
   damagedReportRowId?: string;
@@ -256,7 +260,9 @@ export interface WarehouseSlipLineDraft {
   mDaiPerUnit?: number;
   /** Mô tả tem đơn miền nam — ghi sổ nhap_kho. */
   moTaTem?: string;
-  /** Thành phẩm: khách hàng của dòng (điền theo lệnh SX → đơn hàng). Trống thì dùng khách ở đầu phiếu. */
+  /** Nhân viên kinh doanh của dòng TP, lấy theo đơn hàng liên kết với lệnh SX. */
+  salesEmployee?: string;
+  /** Khách hàng cho các luồng phiếu cũ/không phải nhập thành phẩm. */
   customer?: string;
 }
 
@@ -352,9 +358,12 @@ export type WarehouseSlipPrefillDraft = {
   recipient?: string;
   deliverer?: string;
   customer?: string;
+  salesEmployee?: string;
   warehouseLocation?: string;
   /** loai nhap kho NVL. */
   loaiNhapKho?: string;
+  /** Đợt nhập thành phẩm. */
+  batch?: string;
   deliveryAddress?: string;
   soTronIds?: string[];
   editSlipCode?: string;
@@ -396,6 +405,7 @@ export type WarehouseSlipPrefillDraft = {
       | 'actualWeightImagePublicId'
       | 'isScanned'
       | 'customer'
+      | 'salesEmployee'
     >
   >;
 };
@@ -487,6 +497,7 @@ export function buildWarehouseSlipDraftFromHistoryRows(
     customer: header.customer || '',
     warehouseLocation: header.warehouseLocation || '',
     loaiNhapKho: header.inboundKind || '',
+    batch: header.batch || '',
     deliveryAddress: header.deliveryAddress || '',
     soTronIds: header.soTronIds || [],
     editSlipCode: slipCode,
@@ -534,7 +545,9 @@ export function buildWarehouseSlipDraftFromHistoryRows(
         acceptanceReportRowId: row.acceptanceReportRowId || '',
         actualWeightImageUrl: row.actualWeightImageUrl || '',
         actualWeightImagePublicId: '',
-        // Phiếu nhập: khách theo từng dòng. Phiếu xuất: khách ở đầu phiếu, chỉ giữ dòng khác đầu phiếu.
+        // Phiếu nhập TP giữ nhân viên kinh doanh snapshot theo dòng.
+        salesEmployee: header.slipType === 'nhap' && header.warehouseKind === 'san_pham' ? row.salesEmployee || '' : '',
+        // Khách hàng chỉ còn dùng cho các luồng cũ/không phải nhập TP.
         customer:
           header.slipType === 'nhap'
             ? row.customer || ''
@@ -560,7 +573,7 @@ const warehouseNhapLineGridClass =
 
 /** Nhập TP: Mã SP + Tên sản xuất (tên ghép) + quy đổi kg / m² / m dài. */
 const warehouseNhapTpLineGridClass =
-  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[78rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_3.25rem_5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
+  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[86rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_3.25rem_5rem_5.5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
 
 /** Xuất TP: + SL CT / SL thực + quy đổi kg / m² / m dài + Giá / Thành tiền. */
 const warehouseXuatTpLineGridClass =
@@ -584,7 +597,7 @@ const warehouseNhapHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[50rem] md:grid-cols-[2.25rem_minmax(7rem,0.95fr)_minmax(7rem,1.15fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
 
 const warehouseNhapTpHeaderGridClass =
-  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[78rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_3.25rem_5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
+  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[86rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_3.25rem_5rem_5.5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
 
 const warehouseXuatTpHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[76rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.2fr)_3.25rem_4.5rem_5rem_4.5rem_4.5rem_4.5rem_4.5rem_5.75rem_2rem]';
@@ -691,16 +704,16 @@ import {
   type ProductConversionHint
 } from './thanhPham';
 import {
-  buildOrderCustomerIndex,
+  buildOrderSalesEmployeeIndex,
   buildTpLinesFromSelectedSoTron,
-  enrichLenhSxCustomers,
+  enrichLenhSxSalesEmployees,
   filterLenhSxForTpInbound,
   filterSoTronByShifts,
   mapSoTronApiRecords,
   mergeProductsFromLenhSx,
   splitOrderRefs,
   tpLineMetricsFromQuantity,
-  type OrderCustomerIndex,
+  type OrderSalesEmployeeIndex,
   type SoTronOptionForTp
 } from './thanhPhamInbound';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
@@ -953,7 +966,9 @@ export type WarehouseSlipPayloadItem = {
   mDaiPerUnit?: number;
   /** Mô tả tem đơn miền nam — ghi cột nhap_kho.mo_ta_tem. */
   moTaTem?: string;
-  /** Khách hàng của dòng TP — ghi `khach_hang` từng dòng phiếu (trống = khách đầu phiếu). */
+  /** Nhân viên kinh doanh của dòng nhập TP — lưu snapshot trên phiếu. */
+  salesEmployee?: string;
+  /** Khách hàng cho các luồng cũ/không phải nhập TP. */
   khachHang?: string;
   auxiliaryGroup?: string;
   sourceInboundLineId?: string;
@@ -1072,8 +1087,8 @@ export function parseWarehouseSlipPayloadItems(
         sourceInboundLineId: sourceInboundLineId || undefined,
         sourceInboundSlipCode: sourceInboundSlipCode || undefined,
         moTaTem: String(line.moTaTem || '').trim() || undefined,
-        khachHang:
-          warehouseKind === 'san_pham' ? String(line.customer || '').trim() || undefined : undefined,
+        salesEmployee:
+          warehouseKind === 'san_pham' ? String(line.salesEmployee || '').trim() || undefined : undefined,
         damagedReportRowId: damagedReportRowId || undefined,
         acceptanceReportRowId: acceptanceReportRowId || undefined,
         actualWeightImageUrl: actualWeightImageUrl || undefined,
@@ -1120,6 +1135,7 @@ export function buildWarehouseSlipPrintData(
     note: string;
     createdBy: string;
     slipCategory?: string;
+    batch?: string;
     productionOrderRef?: string;
     machine?: string;
     shift?: string;
@@ -1176,6 +1192,7 @@ export function buildWarehouseSlipPrintData(
     note: options.note,
     createdBy: options.createdBy,
     slipCategory: options.slipCategory,
+    batch: options.batch,
     productionOrderRef: options.productionOrderRef,
     machine: options.machine,
     shift: options.shift,
@@ -1357,7 +1374,8 @@ export function createWarehouseLineDraft(): WarehouseSlipLineDraft {
     kgPerUnit: undefined,
     m2PerUnit: undefined,
     mDaiPerUnit: undefined,
-    customer: ''
+    customer: '',
+    salesEmployee: ''
   };
 }
 
@@ -1449,6 +1467,7 @@ export function createWarehouseLineDraftFromPrefill(
     | 'mDaiPerUnit'
     | 'moTaTem'
     | 'customer'
+    | 'salesEmployee'
   >
 ): WarehouseSlipLineDraft {
   return {
@@ -1490,7 +1509,8 @@ export function createWarehouseLineDraftFromPrefill(
     m2PerUnit: line.m2PerUnit,
     mDaiPerUnit: line.mDaiPerUnit,
     moTaTem: line.moTaTem || '',
-    customer: line.customer || ''
+    customer: line.customer || '',
+    salesEmployee: line.salesEmployee || ''
   };
 }
 
@@ -1615,11 +1635,17 @@ export function normalizeWarehouseMovements(data: unknown): WarehouseMovementRow
         createdBy: String(record.nguoi_lap ?? record.nhan_su ?? record.createdBy ?? '').trim(),
         createdAt: String(record.created_at ?? record.createdAt ?? '').trim(),
         deliverer: String(record.nguoi_giao ?? record.deliverer ?? '').trim() || undefined,
+        recipient: String(record.nguoi_nhan ?? record.recipient ?? '').trim() || undefined,
         customer: String(record.khach_hang ?? record.ten_khach_hang ?? '').trim() || undefined,
+        salesEmployee: String(record.nhan_vien_kinh_doanh ?? record.salesEmployee ?? '').trim() || undefined,
         warehouseLocation: String(record.dia_diem ?? record.warehouseLocation ?? '').trim() || undefined,
         deliveryAddress: String(record.dia_chi ?? record.deliveryAddress ?? '').trim() || undefined,
+        batch: String(record.dot ?? record.batch ?? '').trim() || undefined,
         soTronIds: parseWarehouseSoTronIds(record.so_tron_ids ?? record.soTronIds),
-        inboundKind: String(record.loai_nhap_kho ?? record.inboundKind ?? '').trim() || undefined,
+        inboundKind: (() => {
+          const value = String(record.loai_nhap_kho ?? record.inboundKind ?? '').trim();
+          return value.toLocaleLowerCase('vi') === 'sản xuất' ? 'Nhập từ sản xuất' : value || undefined;
+        })(),
         sourceInboundLineId: String(record.id_dong_nhap_nguon ?? record.sourceInboundLineId ?? '').trim() || undefined,
         sourceInboundSlipCode:
           String(record.ma_phieu_nhap_nguon ?? record.sourceInboundSlipCode ?? '').trim() || undefined,
@@ -1676,8 +1702,8 @@ export type WarehouseProductionOrderLine = {
   m2PerUnit: number | null;
   mDaiPerUnit: number | null;
   moTaTem?: string;
-  /** Khách hàng ghi trên dòng (nếu có); thường suy từ đơn hàng gốc. */
-  customer?: string;
+  /** Nhân viên kinh doanh phụ trách từ đơn hàng gốc. */
+  salesEmployee?: string;
   /** Mã đơn hàng của dòng (`san_pham[].ma_don_hang`). */
   orderRef?: string;
   /** `san_pham[].san_pham_id` — khớp đúng dòng trong đơn hàng. */
@@ -1865,7 +1891,7 @@ function parseWarehouseProductionOrderLines(record: Record<string, unknown>): Wa
         unit: pickText(row, ['don_vi', 'unit'], ''),
         quantity,
         moTaTem: pickText(row, ['mo_ta_tem', 'moTaTem'], '') || undefined,
-        customer: pickText(row, ['khach_hang', 'ten_khach_hang', 'customer'], '') || undefined,
+        salesEmployee: pickText(row, ['nhan_vien_kinh_doanh', 'nhan_vien', 'salesEmployee'], '') || undefined,
         orderRef: pickText(row, ['ma_don_hang', 'maDonHang'], '') || undefined,
         productId: pickText(row, ['san_pham_id', 'sanPhamId'], '') || undefined,
         ...conversions
@@ -1892,7 +1918,7 @@ function parseWarehouseProductionOrderLines(record: Record<string, unknown>): Wa
       unit: pickText(record, ['don_vi'], ''),
       quantity,
       moTaTem: pickText(record, ['mo_ta_tem', 'moTaTem'], '') || undefined,
-      customer: pickText(record, ['khach_hang'], '') || undefined,
+      salesEmployee: pickText(record, ['nhan_vien_kinh_doanh', 'nhan_vien', 'salesEmployee'], '') || undefined,
       orderRef: pickText(record, ['ma_don_hang'], '') || undefined,
       ...conversions
     }
@@ -2009,6 +2035,8 @@ export function WarehouseSlipPanel({
   const [deliverer, setDeliverer] = useState('');
   const [customer, setCustomer] = useState('');
   const [warehouseLocation, setWarehouseLocation] = useState('Phú Thọ');
+  /** Thành phẩm: đợt trên phiếu nhập. */
+  const [batch, setBatch] = useState('');
   /** Thành phẩm: địa chỉ phiếu nhập TP (tách với địa điểm). */
   const [deliveryAddress, setDeliveryAddress] = useState('');
   /** Thành phẩm: sổ trộn nguồn phiếu nhập TP. */
@@ -2060,7 +2088,7 @@ export function WarehouseSlipPanel({
   const [isLoadingMachines, setIsLoadingMachines] = useState(false);
   const [productionOrders, setProductionOrders] = useState<WarehouseProductionOrderOption[]>([]);
   /** Nhập TP: mã đơn hàng → khách hàng, để điền khách từng dòng theo lệnh SX. */
-  const [orderCustomerIndex, setOrderCustomerIndex] = useState<OrderCustomerIndex>(() => new Map());
+  const [orderSalesEmployeeIndex, setOrderSalesEmployeeIndex] = useState<OrderSalesEmployeeIndex>(() => new Map());
   const [isAutofillingFromOrders, setIsAutofillingFromOrders] = useState(false);
   const [isAutofillingFromCanTuDong, setIsAutofillingFromCanTuDong] = useState(false);
   const [isLoadingProductionOrders, setIsLoadingProductionOrders] = useState(true);
@@ -2113,6 +2141,8 @@ export function WarehouseSlipPanel({
   const isTpWarehouse = warehouseKind === 'san_pham';
   const isTpInbound = isTpWarehouse && slipType === 'nhap' && !isXuatTreoMode;
   const isTpExport = isTpWarehouse && slipType === 'xuat' && !isXuatTreoMode;
+  const isTpProductionInbound = isTpInbound && /sản xuất/i.test(loaiNhapKho);
+  const isTpReturnInbound = isTpInbound && /^bán trả lại/i.test(loaiNhapKho.trim());
   const showTpProductionName = isTpInbound || isTpExport;
   /** Cột quy đổi kg / m² / m dài cho phiếu TP (nhập + xuất). */
   const showTpConversionCols = isTpInbound || isTpExport;
@@ -2365,6 +2395,7 @@ export function WarehouseSlipPanel({
     setCustomer(draft.customer || '');
     setWarehouseLocation(draft.warehouseLocation || 'Phú Thọ');
     setLoaiNhapKho(draft.loaiNhapKho || '');
+    setBatch(draft.batch || '');
     if (resolvedKind === 'san_pham' && nextSlipType === 'nhap') {
       setTpLenhSxFilterDate(draft.slipDate || '');
       setTpLenhSxMachines(
@@ -2928,6 +2959,7 @@ export function WarehouseSlipPanel({
     setRecipient('');
     setDeliverer('');
     setCustomer('');
+    setBatch('');
     setLoaiNhapKho('');
     setAvgInboundPriceByKey({});
     setFormError('');
@@ -2979,6 +3011,7 @@ export function WarehouseSlipPanel({
     customer,
     warehouseLocation,
     loaiNhapKho: loaiNhapKho.trim() || undefined,
+    batch: batch.trim() || undefined,
     createdAt: updatedAt,
     lines: lines.map(line => ({
       code: line.code,
@@ -2991,6 +3024,7 @@ export function WarehouseSlipPanel({
       quotaQuantity: line.quotaQuantity,
       suggestedQuantity: line.suggestedQuantity,
       lineNote: line.lineNote,
+      salesEmployee: line.salesEmployee,
       sourceInboundLineId: line.sourceInboundLineId,
       sourceInboundSlipCode: line.sourceInboundSlipCode,
       damagedReportRowId: line.damagedReportRowId
@@ -3042,6 +3076,7 @@ export function WarehouseSlipPanel({
     setCustomer(draft.customer || '');
     setWarehouseLocation(draft.warehouseLocation || 'Phú Thọ');
     setLoaiNhapKho(draft.loaiNhapKho || '');
+    setBatch(draft.batch || '');
     const restoredLines = draft.lines.map(createWarehouseLineDraftFromPrefill);
     linesRef.current = restoredLines;
     setLines(restoredLines);
@@ -3205,30 +3240,30 @@ export function WarehouseSlipPanel({
 
   /** Lệnh SX khớp ngày phiếu + máy (nhập TP). */
   /** Lệnh SX khớp ngày lọc + máy đã chọn (nhập TP) — độc lập với Ngày phiếu. */
-  const orderCustomerLoadedRef = useRef(false);
+  const orderSalesEmployeeLoadedRef = useRef(false);
   useEffect(() => {
-    if (!isTpInbound || editSlipCode || orderCustomerLoadedRef.current) return;
-    orderCustomerLoadedRef.current = true;
+    if (!isTpInbound || editSlipCode || orderSalesEmployeeLoadedRef.current) return;
+    orderSalesEmployeeLoadedRef.current = true;
     void (async () => {
       try {
         const res = await fetch('/api/don-hang');
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error();
-        setOrderCustomerIndex(buildOrderCustomerIndex(Array.isArray(data.orders) ? data.orders : []));
+        setOrderSalesEmployeeIndex(buildOrderSalesEmployeeIndex(Array.isArray(data.orders) ? data.orders : []));
       } catch {
-        // Không tải được đơn hàng: dòng vẫn nhập tay được, khách đầu phiếu làm mặc định.
-        orderCustomerLoadedRef.current = false;
+        // Không tải được đơn hàng: vẫn cho nhập phiếu; nhân viên kinh doanh có thể điền tay.
+        orderSalesEmployeeLoadedRef.current = false;
       }
     })();
   }, [isTpInbound, editSlipCode]);
 
   const tpInboundLenhSxOptions = useMemo(() => {
     if (!isTpInbound) return [];
-    return enrichLenhSxCustomers(
+    return enrichLenhSxSalesEmployees(
       filterLenhSxForTpInbound(productionOrders, tpLenhSxFilterDate, tpLenhSxMachines, machineOptions),
-      orderCustomerIndex
+      orderSalesEmployeeIndex
     );
-  }, [isTpInbound, productionOrders, tpLenhSxFilterDate, tpLenhSxMachines, machineOptions, orderCustomerIndex]);
+  }, [isTpInbound, productionOrders, tpLenhSxFilterDate, tpLenhSxMachines, machineOptions, orderSalesEmployeeIndex]);
 
   const tpInboundSelectedOrders = useMemo(
     () =>
@@ -3315,39 +3350,29 @@ export function WarehouseSlipPanel({
             : qty > 0 && product.lengthM > 0
               ? product.lengthM / qty
               : 0;
-        const metrics =
-          qty > 0
-            ? tpLineMetricsFromQuantity(String(qty), kgPerUnit, m2PerUnit, mDaiPerUnit)
-            : { weightKg: '', areaM2: '', lengthM: '' };
         return createWarehouseLineDraftFromPrefill({
           code: product.code,
           name: salesName,
           productionName: sxName,
           amisCode: product.amisCode,
           unit: product.unit || catalog?.unit || '',
-          quantity: qty > 0 ? String(qty) : '',
+          // Lệnh SX là định mức; số lượng nhập thực tế được nhập riêng tại phiếu.
+          quantity: '',
           documentQuantity: qty > 0 ? String(qty) : '',
           unitPrice: '',
-          weightKg:
-            product.weightKg > 0
-              ? String(Math.round(product.weightKg * 1000) / 1000)
-              : metrics.weightKg,
-          areaM2:
-            product.areaM2 > 0 ? String(Math.round(product.areaM2 * 1000) / 1000) : metrics.areaM2,
-          lengthM:
-            product.lengthM > 0
-              ? String(Math.round(product.lengthM * 1000) / 1000)
-              : metrics.lengthM,
+          weightKg: '',
+          areaM2: '',
+          lengthM: '',
           kgPerUnit,
           m2PerUnit,
           mDaiPerUnit,
-          customer: product.customer
+          salesEmployee: product.salesEmployee
         });
       })
     );
-    const customerCount = products.filter(product => product.customer).length;
+    const salesEmployeeCount = products.filter(product => product.salesEmployee).length;
     setActionMessage(
-      `Đã nạp ${products.length} sản phẩm từ ${selectedOrders.length} lệnh SX (tên ghép + quy đổi kg/m²/m dài + khách hàng ${customerCount}/${products.length} dòng).`
+      `Đã nạp ${products.length} sản phẩm từ ${selectedOrders.length} lệnh SX (tên ghép + quy đổi kg/m²/m dài + nhân viên kinh doanh ${salesEmployeeCount}/${products.length} dòng).`
     );
   };
 
@@ -3870,7 +3895,7 @@ export function WarehouseSlipPanel({
               code: line.code,
               name: line.name,
               unit: line.unit,
-              quantity: line.quantity != null ? formatNumberVN(line.quantity, 12) : '',
+              quantity: '',
               documentQuantity: line.quantity != null ? formatNumberVN(line.quantity, 12) : '',
               unitPrice: '',
               moTaTem: line.moTaTem || ''
@@ -3892,7 +3917,7 @@ export function WarehouseSlipPanel({
             code: line.code,
             name: line.name,
             unit: line.unit,
-            quantity: line.quantity > 0 ? formatNumberVN(line.quantity, 12) : '',
+            quantity: '',
             documentQuantity: line.quantity > 0 ? formatNumberVN(line.quantity, 12) : '',
             unitPrice: '',
             moTaTem: line.moTaTem || ''
@@ -4601,6 +4626,21 @@ export function WarehouseSlipPanel({
         return;
       }
     }
+    if (isTpProductionInbound && !batch.trim()) {
+      setFormError(showSaveFailure('Nhập từ sản xuất bắt buộc nhập Đợt.'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (isTpReturnInbound && !customer.trim()) {
+      setFormError(showSaveFailure('Nhập hàng trả lại bắt buộc nhập tên khách hàng.'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (isTpReturnInbound && !note.trim()) {
+      setFormError(showSaveFailure('Nhập hàng trả lại bắt buộc nhập ghi chú.'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const lenhSxDaChon = isNvlExport
       ? productionOrderCodes.flatMap(key => {
           const found = nvlExportInstances.find(item => item.key === key);
@@ -4672,15 +4712,16 @@ export function WarehouseSlipPanel({
       loaiKho: warehouseKind,
       tenKho: warehouseName.trim(),
       ngayPhieu: slipDate,
-      lyDo: savedReason,
+      lyDo: isTpReturnInbound ? '' : savedReason,
       ghiChu: note.trim(),
       nguoiLap: createdBy.trim(),
       nguoiGiao: null,
-      khachHang: isTpInbound ? '' : customer.trim(),
+      khachHang: isTpInbound && !isTpReturnInbound ? '' : customer.trim(),
       diaDiem: slipType === 'nhap' ? warehouseLocation.trim() || null : null,
       diaChi: null,
       soTronIds: isTpInbound ? selectedSoTronIds : [],
-      loaiNhapKho: slipType === 'nhap' && isMaterialWarehouse ? loaiNhapKho.trim() || null : null,
+      loaiNhapKho: slipType === 'nhap' && (isMaterialWarehouse || isTpInbound) ? loaiNhapKho.trim() || null : null,
+      dot: isTpInbound ? batch.trim() || null : null,
       ca: shiftLabelForSave || null,
       caList: showShiftPicker ? selectedShifts : [],
       may: isTpInbound
@@ -4744,10 +4785,11 @@ export function WarehouseSlipPanel({
             slipType: printSlipType,
             warehouseKind,
             slipDate,
-            reason: savedReason,
+            reason: isTpReturnInbound ? '' : savedReason,
             note: note.trim(),
             createdBy: createdBy.trim(),
             slipCategory: slipType === 'nhap' ? loaiNhapKho.trim() || undefined : undefined,
+            batch: isTpInbound ? batch.trim() || undefined : undefined,
             productionOrderRef: productionOrderLabelForSave,
             machine: machine.trim(),
             shift: shiftLabelForSave,
@@ -4829,6 +4871,7 @@ export function WarehouseSlipPanel({
       setNote('');
       setDeliverer('');
       setCustomer('');
+      setBatch('');
       setLoaiNhapKho('');
       setCreatedBy(loginName);
       setProductionOrderCodes([]);
@@ -5208,20 +5251,33 @@ export function WarehouseSlipPanel({
               title={loginName ? `Theo tài khoản đăng nhập: ${loginName}` : undefined}
             />
           </label>
-          {slipType === 'xuat' ? (
+          {slipType === 'xuat' && isTpExport ? (
+            <label className="block min-w-0 space-y-1.5">
+              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Loại xuất</span>
+              <select value={reason} onChange={event => setReason(event.target.value)} className={warehouseFieldClass}>
+                <option value="">Chọn loại xuất...</option>
+                <option value="Sản xuất">Sản xuất</option>
+                <option value="Mua trả lại">Mua trả lại</option>
+                <option value="Bán hàng">Bán hàng</option>
+                <option value="Khuyến mại">Khuyến mại</option>
+                <option value="Điều chuyển">Điều chuyển</option>
+                <option value="Điều chỉnh">Điều chỉnh</option>
+                <option value="Xuất khác">Xuất khác</option>
+              </select>
+            </label>
+          ) : slipType === 'xuat' ? (
             <label className="block min-w-0 space-y-1.5">
               <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Lý do</span>
               <input value={reason} onChange={event => setReason(event.target.value)} className={warehouseFieldClass} placeholder="VD: Xuất sản xuất..." />
             </label>
           ) : null}
 
-          {/* Nhập TP: khách hàng điền theo từng dòng (theo lệnh SX), không điền ở đầu phiếu. */}
-          {isTpInbound ? null : (
+          {isTpReturnInbound || !isTpInbound ? (
             <label className="block min-w-0 space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Khách hàng</span>
+              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Khách hàng{isTpReturnInbound ? ' *' : ''}</span>
               <input value={customer} onChange={event => setCustomer(event.target.value)} className={warehouseFieldClass} placeholder="Nhập tên khách hàng" />
             </label>
-          )}
+          ) : null}
           {slipType === 'nhap' ? (
             <>
               <label className="block min-w-0 space-y-1.5">
@@ -5233,6 +5289,37 @@ export function WarehouseSlipPanel({
                   placeholder="VD: Phú Thọ"
                 />
               </label>
+              {isTpInbound ? (
+                <>
+                  <label className="block min-w-0 space-y-1.5">
+                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Đợt{isTpProductionInbound ? ' *' : ''}</span>
+                    <input
+                      value={batch}
+                      onChange={event => setBatch(event.target.value)}
+                      className={warehouseFieldClass}
+                      placeholder="Nhập đợt thành phẩm..."
+                    />
+                  </label>
+                  <label className="block min-w-0 space-y-1.5">
+                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Loại nhập</span>
+                    <select
+                      value={loaiNhapKho}
+                      onChange={event => setLoaiNhapKho(event.target.value)}
+                      className={warehouseFieldClass}
+                    >
+                      <option value="">Chọn loại nhập...</option>
+                      <option value="Nhập từ sản xuất">Nhập từ sản xuất</option>
+                      <option value="Đại lý">Đại lý</option>
+                      <option value="Mua hàng">Mua hàng</option>
+                      <option value="Bán trả lại KM">Bán trả lại KM</option>
+                      <option value="Bán trả lại khác">Bán trả lại khác</option>
+                      <option value="Điều chuyển">Điều chuyển</option>
+                      <option value="Điều chỉnh">Điều chỉnh</option>
+                      <option value="Nhập khác">Nhập khác</option>
+                    </select>
+                  </label>
+                </>
+              ) : null}
               {isNvlInbound ? (
                 <label className="block min-w-0 space-y-1.5">
                   <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Loại nhập kho</span>
@@ -5250,14 +5337,23 @@ export function WarehouseSlipPanel({
                   </datalist>
                 </label>
               ) : null}
-              <label className="block min-w-0 space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Lý do</span>
-                <input value={reason} onChange={event => setReason(event.target.value)} className={warehouseFieldClass} placeholder="VD: Nhập mua ngoài..." />
-              </label>
-              <label className="block min-w-0 space-y-1">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
-                <input value={note} onChange={event => setNote(event.target.value)} className={warehouseFieldClass} placeholder="Số chứng từ gốc kèm theo..." />
-              </label>
+              {isTpReturnInbound ? (
+                <label className="block min-w-0 space-y-1">
+                  <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú *</span>
+                  <input value={note} onChange={event => setNote(event.target.value)} className={warehouseFieldClass} placeholder="Nhập lý do khách trả hàng..." />
+                </label>
+              ) : (
+                <>
+                  <label className="block min-w-0 space-y-1.5">
+                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Lý do</span>
+                    <input value={reason} onChange={event => setReason(event.target.value)} className={warehouseFieldClass} placeholder="VD: Nhập mua ngoài..." />
+                  </label>
+                  <label className="block min-w-0 space-y-1">
+                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
+                    <input value={note} onChange={event => setNote(event.target.value)} className={warehouseFieldClass} placeholder="Số chứng từ gốc kèm theo..." />
+                  </label>
+                </>
+              )}
             </>
           ) : (
             <label className="block min-w-0 space-y-1">
@@ -5686,7 +5782,7 @@ export function WarehouseSlipPanel({
                 </span>
               ) : null}
               {isTpInbound ? (
-                <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Khách hàng</span>
+              <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Nhân viên kinh doanh</span>
               ) : null}
               <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>ĐVT</span>
               {isNvlExport ? (
@@ -5720,12 +5816,20 @@ export function WarehouseSlipPanel({
                     <span className="hidden md:inline">SL THỰC *</span>
                   </span>
                 </>
+              ) : isTpInbound ? (
+                <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>SL theo lệnh (định mức)</span>
               ) : (
                 <span className={warehouseLineHeaderClass}>Số lượng *</span>
               )}
+              {isTpInbound ? (
+                <span className={warehouseLineHeaderClass}>
+                  <span className="md:hidden">SL thực tế</span>
+                  <span className="hidden md:inline">SL THỰC TẾ</span>
+                </span>
+              ) : null}
               {showTpConversionCols ? (
                 <>
-                  <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>kg</span>
+                  <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>{isTpInbound ? 'TL THỰC TẾ (kg)' : 'kg'}</span>
                   <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>m²</span>
                   <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>m dài</span>
                 </>
@@ -5973,11 +6077,11 @@ export function WarehouseSlipPanel({
                   {isTpInbound ? (
                     <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                       <input
-                        value={line.customer || ''}
-                        onChange={event => updateLine(line.key, { customer: event.target.value })}
+                        value={line.salesEmployee || ''}
+                        onChange={event => updateLine(line.key, { salesEmployee: event.target.value })}
                         className={warehouseLineFieldClass}
-                        title={line.customer || 'Khách hàng của dòng (điền theo lệnh SX)'}
-                        placeholder="Khách hàng"
+                        title={line.salesEmployee || 'Nhân viên kinh doanh của đơn hàng liên kết với lệnh SX'}
+                        placeholder="Nhân viên kinh doanh"
                       />
                     </div>
                   ) : null}
@@ -6068,6 +6172,16 @@ export function WarehouseSlipPanel({
                         comboboxSearchable
                         openUpward
                       />
+                    </div>
+                  ) : null}
+                  {isTpInbound ? (
+                    <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                      <div
+                        className={`${warehouseLineFieldClass} flex items-center bg-amber-50 font-mono font-bold text-amber-900`}
+                        title="Số lượng theo lệnh sản xuất (định mức)"
+                      >
+                        {line.documentQuantity || ''}
+                      </div>
                     </div>
                   ) : null}
                   {slipType === 'xuat' ? (
@@ -6918,6 +7032,8 @@ export function WarehouseHistoryPanel({
   const viewingNhapMaterial =
     viewingRows[0]?.slipType === 'nhap' &&
     (viewingRows[0]?.warehouseKind === 'nvl' || viewingRows[0]?.warehouseKind === 'tai_che');
+  const viewingTpInbound = viewingRows[0]?.slipType === 'nhap' && viewingRows[0]?.warehouseKind === 'san_pham';
+  const viewingTpReturnInbound = viewingTpInbound && /^bán trả lại/i.test(String(viewingRows[0]?.inboundKind || '').trim());
 
   const buildHistoryPrintSlip = (slipCode: string): WarehouseSlipPrintData | null => {
     const rows = filteredMovements.filter(row => row.slipCode === slipCode);
@@ -6963,6 +7079,7 @@ export function WarehouseHistoryPanel({
       deliverer: header.deliverer || header.recipient,
       warehouseLocation: header.warehouseLocation,
       slipCategory: header.inboundKind,
+      batch: header.batch,
       totalAmount: lines.reduce((sum, line) => sum + line.lineAmount, 0),
       lines
     };
@@ -7610,11 +7727,15 @@ export function WarehouseHistoryPanel({
                   ['Người lập', viewingRows[0].createdBy || '-'],
                   ...(viewingRows[0].deliverer ? [['Người giao hàng', viewingRows[0].deliverer] as [string, string]] : []),
                   ...((() => {
-                    const names = [...new Set(viewingRows.map(row => String(row.customer || '').trim()).filter(Boolean))];
-                    return names.length > 0 ? [['Khách hàng', names.join(' / ')] as [string, string]] : [];
+                    const values = [...new Set(viewingRows.map(row => String(viewingTpInbound && !viewingTpReturnInbound ? row.salesEmployee : row.customer || '').trim()).filter(Boolean))];
+                    const label = viewingTpInbound && !viewingTpReturnInbound ? 'Nhân viên kinh doanh' : 'Khách hàng';
+                    return values.length > 0 ? [[label, values.join(' / ')] as [string, string]] : [];
                   })()),
                   ...(viewingRows[0].warehouseLocation ? [['Địa điểm', viewingRows[0].warehouseLocation] as [string, string]] : []),
-                  ...(viewingRows[0].inboundKind ? [['Loại nhập kho', viewingRows[0].inboundKind] as [string, string]] : [])
+                  ...(viewingRows[0].inboundKind
+                    ? [[viewingRows[0].warehouseKind === 'san_pham' ? 'Loại nhập' : 'Loại nhập kho', viewingRows[0].inboundKind] as [string, string]]
+                    : []),
+                  ...(viewingRows[0].batch ? [['Đợt', viewingRows[0].batch] as [string, string]] : [])
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2">
                     <p className="text-[10px] font-black uppercase tracking-wider text-zinc-400">{label}</p>
@@ -7634,8 +7755,8 @@ export function WarehouseHistoryPanel({
                     {!viewingNhapMaterial && viewingRows[0].warehouseKind !== 'san_pham' ? (
                       <th className="py-2 pr-3 font-black">Tên sản xuất</th>
                     ) : null}
-                    {viewingRows[0].warehouseKind === 'san_pham' && viewingRows.some(row => String(row.customer || '').trim()) ? (
-                      <th className="py-2 pr-3 font-black">Khách hàng</th>
+                    {viewingTpInbound && viewingRows.some(row => String(viewingTpReturnInbound ? row.customer : row.salesEmployee || '').trim()) ? (
+                      <th className="py-2 pr-3 font-black">{viewingTpReturnInbound ? 'Khách hàng' : 'Nhân viên kinh doanh'}</th>
                     ) : null}
                     <th className="py-2 pr-3 font-black">SL</th>
                     <th className="py-2 pr-3 font-black">ĐVT</th>
@@ -7661,8 +7782,8 @@ export function WarehouseHistoryPanel({
                       {!viewingNhapMaterial && viewingRows[0].warehouseKind !== 'san_pham' ? (
                         <td className="py-2 pr-3 text-zinc-700">{row.itemProductionName || '-'}</td>
                       ) : null}
-                      {viewingRows[0].warehouseKind === 'san_pham' && viewingRows.some(item => String(item.customer || '').trim()) ? (
-                        <td className="py-2 pr-3 text-zinc-700">{row.customer || '-'}</td>
+                      {viewingTpInbound && viewingRows.some(item => String(viewingTpReturnInbound ? item.customer : item.salesEmployee || '').trim()) ? (
+                        <td className="py-2 pr-3 text-zinc-700">{(viewingTpReturnInbound ? row.customer : row.salesEmployee) || '-'}</td>
                       ) : null}
                       <td className="py-2 pr-3 font-mono font-bold text-zinc-800">{formatQtyVN(row.quantity)}</td>
                       <td className="py-2 pr-3 text-zinc-700">{row.unit}</td>
