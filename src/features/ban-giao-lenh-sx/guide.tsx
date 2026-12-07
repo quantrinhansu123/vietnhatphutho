@@ -203,7 +203,7 @@ export const BAN_GIAO_LENH_SX_STEPS_BY_VIEW: Record<LenhSxGuideView, BanGiaoLenh
       body: 'Tick một hoặc nhiều đơn hàng muốn lập lệnh sản xuất.',
       rules: [
         'Mọi «Đơn cắt lẻ» đều bị lọc bỏ hoàn toàn (đơn cắt lẻ đi qua Lệnh cắt lẻ tại /lenh-cat-le).',
-        'Đơn theo quy cách của khách đặt, Đơn bán và Đơn sản xuất vẫn xuất hiện bình thường.'
+        'Đơn đặt sản xuất theo quy cách của khách, Đơn bán và Đơn sản xuất vẫn xuất hiện bình thường.'
       ],
       target: 'autofill-orders'
     },

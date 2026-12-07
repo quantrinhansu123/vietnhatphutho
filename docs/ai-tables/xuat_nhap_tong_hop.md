@@ -59,7 +59,7 @@ API tests: `tests/api/nvlWarehouseFlow.test.ts` (opt-in integration test, 10 mã
 - Phiếu **xuất NVL SX**: bắt buộc ngày + đợt (1–10) + **Loại sản xuất** (cột `phan_xuong`). Phiếu nhập SX: ngày + Loại SX, không đợt. Xuất máy: tồn đầu ca **không bắt buộc** (để trống thì không gửi `ton_dau_ca`).
 - Quy trình băm / tạo hạt / trộn màu / mua ngoài: **wizard bán tự động** (`nvlProcessRecipes.ts`) gợi ý mã/kho/loại phiếu; chuyển PC→Chính/Phụ qua menu Chuyển kho. Mỗi nhập tạo lô giá; xuất trừ đúng `id_dong_nhap_nguon`.
 - Ảnh số cân: tạm ẩn (`SHOW_NVL_ACTUAL_WEIGHT_IMAGE = false`).
-- **Ca không bắt buộc** trên phiếu nhập và xuất (header `ca` / `ca_list`); nếu chọn nhiều ca thì phải cùng loại ca. Ca lấy mục `loai_cai_dat = Thời gian` trong `/cai-dat`. Nhập lại dùng ca đầu tiên (nếu có) để tham chiếu tồn cuối sổ trộn.
+- **Ca không bắt buộc** trên phiếu nhập và xuất (header `ca` / `ca_list`); riêng **Nhập kho từ Nhà cung cấp** ẩn trường Ca và lưu ca rỗng. Nếu chọn nhiều ca ở loại phiếu khác thì phải cùng loại ca. Ca lấy mục `loai_cai_dat = Thời gian` trong `/cai-dat`. Nhập lại dùng ca đầu tiên (nếu có) để tham chiếu tồn cuối sổ trộn.
 - `ten_kho` chỉ là tên kho. Máy ghi cột `may`. Row máy trên `nhap_kho`: `ma_may` có giá trị, `ten_kho=''`.
 - Báo cáo kho cũ bỏ dòng `nhap_kho.ma_may` không rỗng.
 - Không sửa `phieu_chuyen_kho`.

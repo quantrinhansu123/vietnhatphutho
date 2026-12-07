@@ -581,14 +581,16 @@ export function TongHopPanel({
   }
 
   function buildPayload() {
-    const tonRef = resolveDefaultTonDauRef(ngay, cas[0] || '', getProductionShiftOptions(shiftSettings), shiftSettings);
+    const isSupplierInbound = mode === 'nhap' && loaiNhap === 'Nhập kho từ Nhà cung cấp';
+    const payloadCaList = isSupplierInbound ? [] : cas;
+    const tonRef = resolveDefaultTonDauRef(ngay, payloadCaList[0] || '', getProductionShiftOptions(shiftSettings), shiftSettings);
     const payloadLines = mode === 'xuat' ? lines.filter(line => line.maHang.trim()) : lines;
     const dest = mode === 'xuat' ? exportDestination() : { loai: '' as const, id: '' };
     return {
       loai: mode,
       ngay,
-      ca: formatWarehouseShiftSelection(cas),
-      ca_list: cas,
+      ca: formatWarehouseShiftSelection(payloadCaList),
+      ca_list: payloadCaList,
       // Xuất: nguồn nằm trên từng dòng (src_*), header để trống, BE tự suy nguồn chung.
       nguon_loai: mode === 'nhap' && nguonId ? nguonLoai : null,
       nguon_id: mode === 'nhap' && nguonId ? nguonId : null,
@@ -654,7 +656,8 @@ export function TongHopPanel({
   async function onSave() {
     setError('');
     setInfo('');
-    if (cas.length && shiftError) {
+    const isSupplierInbound = mode === 'nhap' && loaiNhap === 'Nhập kho từ Nhà cung cấp';
+    if (!isSupplierInbound && cas.length && shiftError) {
       setError(shiftError);
       return;
     }
@@ -837,7 +840,7 @@ export function TongHopPanel({
     setEditingId(row.id);
     setEditingCode(row.ma_phieu_chung || '');
     setNgay(String(row.ngay || '').slice(0, 10));
-    setCas(parseWarehouseShiftSelection(row.ca || ''));
+    setCas(row.loai === 'nhap' && row.loai_nhap === 'Nhập kho từ Nhà cung cấp' ? [] : parseWarehouseShiftSelection(row.ca || ''));
     setLoaiNhap(row.loai_nhap || '');
     setNguonLoai(
       row.loai === 'nhap'
@@ -1489,6 +1492,14 @@ export function TongHopPanel({
   // Đợt chỉ ở phiếu xuất NVL cho sản xuất (xuất đến máy); phiếu nhập không có đợt.
   const needsDotHeader = needsDotSo(mode, loaiXuat);
   const showLoaiSanXuat = needsLoaiSanXuat(mode, loaiNhap, loaiXuat);
+  const showShiftHeader = !(mode === 'nhap' && loaiNhap === 'Nhập kho từ Nhà cung cấp');
+  const headerFieldCount = 2 + (showLoaiSanXuat && mode !== 'nhap' ? 1 : 0) + (needsDotHeader ? 1 : 0) + (showShiftHeader ? 1 : 0);
+  const headerGridClass = ({
+    2: 'grid-cols-2',
+    3: 'grid-cols-3',
+    4: 'grid-cols-4',
+    5: 'grid-cols-5'
+  } as Record<number, string>)[headerFieldCount] || 'grid-cols-3';
   const isNhapLai = mode === 'nhap' && /nhap lai/i.test(
     loaiNhap.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
   );
@@ -1899,13 +1910,7 @@ export function TongHopPanel({
         {headerOpen ? (
         <div className="grid grid-cols-2 gap-x-2 gap-y-1 border-t border-zinc-100 pt-2">
           <div
-            className={`col-span-2 grid gap-x-2 gap-y-1 ${
-              loaiSxTrenCung && needsDotHeader
-                ? 'grid-cols-5'
-                : loaiSxTrenCung || needsDotHeader
-                  ? 'grid-cols-4'
-                  : 'grid-cols-3'
-            }`}
+            className={`col-span-2 grid gap-x-2 gap-y-1 ${headerGridClass}`}
           >
             <label className="block min-w-0 space-y-0.5">
               <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Ngày phiếu</span>
@@ -1918,6 +1923,7 @@ export function TongHopPanel({
                   value={loaiNhap}
                   onChange={value => {
                     setLoaiNhap(value);
+                    if (value === 'Nhập kho từ Nhà cung cấp') setCas([]);
                     // Loại nhập quyết định nguồn: nhập lại / phế / thành phẩm từ máy → Máy; từ NCC → NCC.
                     const nguonMacDinh = defaultNguonLoaiForLoaiNhap(value);
                     if (nguonMacDinh && nguonMacDinh !== nguonLoai) {
@@ -1985,7 +1991,7 @@ export function TongHopPanel({
                 </select>
               </label>
             ) : null}
-            <label className="block min-w-0 space-y-0.5">
+            {showShiftHeader ? <label className="block min-w-0 space-y-0.5">
               <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Ca</span>
               {shiftOptions.length === 0 ? (
                 <p className="text-xs font-semibold text-zinc-400">Chưa có ca trong cài đặt.</p>
@@ -2002,7 +2008,7 @@ export function TongHopPanel({
                   keepOptionsOrder
                 />
               )}
-            </label>
+            </label> : null}
           </div>
           {mode === 'nhap' ? (
             <div className="col-span-2 space-y-0.5">

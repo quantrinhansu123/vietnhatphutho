@@ -34,11 +34,11 @@ export const BAN_GIAO_DH_STEPS: BanGiaoDhStep[] = [
     tip: 'Chọn sai cặp miền và loại đơn thì máy không cho lưu. Đổi miền có thể hỏi lại vì hàng đã chọn có thể không còn đúng.',
     rules: [
       'Miền Tất cả: chỉ làm Đơn sản xuất (cần quyền Quản đốc). Danh sách hàng lấy cả Bắc và Nam.',
-      'Miền Bắc: Đơn bán, Đơn theo quy cách khách đặt, Đơn cắt lẻ miền Bắc (và Đơn sản xuất nếu có quyền). Chỉ lấy hàng miền Bắc.',
+      'Miền Bắc: Đơn bán, Đơn đặt sản xuất theo quy cách của khách, Đơn cắt lẻ miền Bắc (và Đơn sản xuất nếu có quyền). Chỉ lấy hàng miền Bắc.',
       'Miền Nam: Đơn miền nam, Đơn cắt lẻ miền Nam (và Đơn sản xuất nếu có quyền). Chỉ lấy hàng miền Nam.',
       'Chọn Đơn sản xuất thì miền tự về Tất cả.',
       'Đổi miền Bắc sang Nam (hoặc ngược lại): đơn cắt lẻ tự đổi sang cắt lẻ cùng miền; loại khác thì chọn lại loại đúng đầu tiên.',
-      'Sau khi lưu: đơn cắt lẻ Bắc/Nam đi làm Lệnh cắt lẻ (không vào Lệnh sản xuất). Đơn bán, đơn sản xuất, đơn theo quy cách khách đi làm Lệnh sản xuất.',
+      'Sau khi lưu: đơn cắt lẻ Bắc/Nam đi làm Lệnh cắt lẻ (không vào Lệnh sản xuất). Đơn bán, đơn sản xuất, đơn đặt sản xuất theo quy cách của khách đi làm Lệnh sản xuất.',
       'Đơn cũ ghi «Đơn cắt lẻ» khi mở lại được hiểu là Đơn cắt lẻ miền Bắc.'
     ],
     target: 'mien-loai'

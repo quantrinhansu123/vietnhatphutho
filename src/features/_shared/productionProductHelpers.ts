@@ -21,7 +21,7 @@ export interface OrderProductLine {
   conversionSource?: string;
   /** Thứ tự dòng trong JSON `san_pham` của đơn hàng. */
   stt?: number;
-  /** Chỉ dùng cho đơn "Đơn theo quy cách của khách đặt" (đơn cắt lẻ). */
+  /** Chỉ dùng cho đơn "Đơn đặt sản xuất theo quy cách của khách" (đơn cắt lẻ). */
   doLi?: string;
   /** Chỉ dùng cho "Đơn miền nam": định mức thực tế, dạng `(đm n li)` / `(đm n kg)`. */
   doLiDm?: string;

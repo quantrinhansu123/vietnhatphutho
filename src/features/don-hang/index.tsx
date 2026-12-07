@@ -409,11 +409,11 @@ export type OrderProductFormLine = {
 
   unit: string;
   quantity: string;
-  /** SL theo miền — dùng cho "Đơn sản xuất", "Đơn theo quy cách của khách đặt" và "Đơn miền nam". SL tổng = Bắc + Trung + Nam. */
+  /** SL theo miền — dùng cho "Đơn sản xuất", "Đơn đặt sản xuất theo quy cách của khách" và "Đơn miền nam". SL tổng = Bắc + Trung + Nam. */
   slBac?: string;
   slTrung?: string;
   slNam?: string;
-  /** Chỉ dùng cho đơn "Đơn theo quy cách của khách đặt" và "Đơn miền nam" (đơn cắt lẻ). */
+  /** Chỉ dùng cho đơn "Đơn đặt sản xuất theo quy cách của khách" và "Đơn miền nam" (đơn cắt lẻ). */
   doLi?: string;
   /** Đơn cắt lẻ + miền nam: định mức thực tế `do_li_dm`, dạng `(đm n li)` / `(đm n kg)`. */
   doLiDm?: string;
