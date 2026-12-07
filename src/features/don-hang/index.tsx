@@ -65,7 +65,7 @@ import {
 } from '../_shared/orderHelpers';
 import { useAccessControl } from '../../app/accessControl';
 import { catalogWeightLi, orderDoLiFieldToken, resolveOrderDoLiDmField } from './dacDoLiDm';
-import { detectOrderLineWidthMismatch, doLiDmWeightScale, extractMang, buildCutAmisCodeFull, buildMaAmisMoi, updateMasterOrderProductionName, buildSouthOrderProductAmis, classifyProductPxGroup, normalizeDoLiDm, normalizeDoLiToken, replaceMangInName, seedProductionSpecs, hasZemInName, stripDoLiDmLiSegment } from '../../utils/productProductionName';
+import { detectOrderLineWidthMismatch, doLiDmWeightScale, extractMang, buildCutAmisCodeFull, buildMaAmisMoi, updateMasterOrderProductionName, buildSouthOrderProductAmis, classifyProductPxGroup, normalizeDoLiToken, replaceMangInName, seedProductionSpecs, hasZemInName, stripDoLiDmLiSegment } from '../../utils/productProductionName';
 import {
   orderDuplicateDecimalText,
   parseSouthDinhMucKg,
@@ -77,7 +77,6 @@ import {
   southKhoScale,
   inferSpecsFromProductionName,
   orderDoLiDmLiNumber,
-  nextDoLiDmAfterTem,
   temMayReplaceDoLi,
   temLiLockedForGroup,
   alignSouthStandardKgToStoredDoLi
@@ -1007,21 +1006,14 @@ export function orderProductLinesToPayload(
         savedDoLiDm: String(line.sourceProduct?.do_li_dm ?? '')
       });
       const { isDacField: isDacLiField, fieldToken: dacDoLiFieldToken } = doLiFields;
-      // Dán tem chỉ đổi `(đm n li)` với nhóm Đặc. Sóng và Rỗng giữ độ li.
-      // Đã ghi vào `(đm n li)` thì tên không lặp `(Dán Tem …)`, chỉ giữ màu và 2 Đầu.
+      // Dán tem miền Nam đổi độ li thực của nhóm Đặc; giữ nguyên độ li ĐM và mọi trọng lượng.
+      // Độ li thực đã lấy từ tem nên không lặp nhãn `(Dán Tem …)` trong tên, chỉ giữ màu và 2 Đầu.
       const temLiNumber = temValue.match(/[\d.,]+/)?.[0] || '';
       const currentDoLiDm = doLiFields.doLiDmValue;
       const temChangesDoLi = temMayReplaceDoLi(productGroup);
-      const temReplacesDoLiDm = Boolean(
-        isCutLikeOrder && temChangesDoLi && !nameHasZem && temLiNumber && currentDoLiDm && !/\bkg\b/iu.test(currentDoLiDm)
-      );
-      const doLiDmValue = temReplacesDoLiDm
-        ? (normalizeDoLiDm(`${temLiNumber} li`) || currentDoLiDm)
-        : currentDoLiDm;
-      // Hệ số kg dùng độ li sẽ lưu (đã theo tem), không dùng ô còn độ li danh mục.
-      const weightDoLiDm = temReplacesDoLiDm
-        ? (String(doLiDmValue).match(/[\d.,]+/)?.[0] || line.doLiDm)
-        : line.doLiDm;
+      const temReplacesDoLi = Boolean(isCutLikeOrder && temChangesDoLi && !nameHasZem && temLiNumber);
+      // Dán tem ở đơn miền Nam đổi độ li thực; không thay độ li ĐM và không tính lại trọng lượng.
+      const doLiDmValue = currentDoLiDm;
       const lineProductId = selectedProduct?.id || line.productId.trim() || '';
       const lineConversion = lineProductId
         ? productConversions.find(item => item.sanPhamId === lineProductId)
@@ -1045,7 +1037,7 @@ export function orderProductLinesToPayload(
         : String(line.dinhMucTieuChuanKg ?? '');
       // Sóng định mức là kg, không ghi `(Dán Tem …)` vào tên. Chỉ giữ màu và 2 Đầu.
       const isSongGroup = classifyProductPxGroup(productGroup) === 'song';
-      const temSuffixOptions = { omitTemLabel: temReplacesDoLiDm || isSongGroup };
+      const temSuffixOptions = { omitTemLabel: temReplacesDoLi || isSongGroup };
       // Ghi đè stale trong sourceProduct khi user xóa tem/màu/bỏ tick 2 Đầu (undefined bị JSON.stringify loại bỏ).
       const moTaTem = isCutLikeOrder
         ? buildSouthTemSuffix(temValue, mauTemValue, danTem2DauValue, temSuffixOptions).trim()
@@ -1301,7 +1293,7 @@ export function orderProductLinesToPayload(
       // Có Định mức tiêu chuẩn thì hệ số độ li đã nằm trong số đó (recompute / align).
       // Chưa có thì KG/1m danh mục còn theo độ li chuẩn, phải nhân theo độ li sẽ lưu.
       const southSpecScale = parseSouthDinhMucKg(effectiveDinhMucTieuChuanKg) === null && !nameHasZem
-        ? (doLiDmWeightScale(weightDoLiDm, catalogWeightLi(weightCatalogProduct)) ?? 1)
+        ? (doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)) ?? 1)
         : 1;
       const southHasLength = southKgPerMeter !== null && Number.isFinite(daiM) && daiM > 0;
       const southFallback = isSouthOrder && !southHasLength
@@ -1337,7 +1329,7 @@ export function orderProductLinesToPayload(
       // Số nhập tay luôn ưu tiên hơn số tự tính (kể cả đơn miền nam đã cho sửa Tổng KG).
       const effectiveManualTotalKg = manualTotalKg ?? dinhMucTotalKg;
       const cutWeight = isCutLikeOrder
-        ? calculateCutOrderWeight(line.daiM, String(quantity), conversion, unit, productCode, productName, isSongLine ? '' : (line.kho || ''), doLiDmWeightScale(weightDoLiDm, catalogWeightLi(weightCatalogProduct)))
+        ? calculateCutOrderWeight(line.daiM, String(quantity), conversion, unit, productCode, productName, isSongLine ? '' : (line.kho || ''), doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)))
         : null;
 
       let cutQuyCach: string | undefined;
@@ -3630,24 +3622,13 @@ export function OrdersPanel({
                                   return;
                                 }
                                 const catalogForTem = matchedLineProduct ?? findOrderProductById(productOptions, line.productId);
-                                const nextDoLiDm = nextDoLiDmAfterTem({
-                                  tem: patch.tem,
-                                  previousTem: line.tem,
-                                  currentDoLiDm: line.doLiDm,
-                                  catalogDoLiDm: orderDoLiDmLiNumber(catalogForTem?.doLiDm, catalogForTem?.productionName),
-                                  allowReplace: temMayReplaceDoLi(catalogForTem?.group),
-                                  zem: hasZemInName(line.productionName, line.productName, line.productCode)
-                                });
-                                if (!isFormSouthOrder || nextDoLiDm === String(line.doLiDm || '').trim()) {
-                                  updateProductLine(line.key, patch);
-                                  return;
-                                }
-                                updateConversionProductLine(line.key, {
+                                const nextTemLi = String(patch.tem || '').match(/[\d.,]+/)?.[0]?.replace(',', '.') || '';
+                                const restoredProductLi = String(catalogForTem?.doLi || line.sourceProduct?.do_li || '').match(/[\d.,]+/)?.[0]?.replace(',', '.') || '';
+                                updateProductLine(line.key, {
                                   ...patch,
-                                  doLiDm: nextDoLiDm,
-                                  manualTongKg: false,
-                                  tongKg: '',
-                                  dinhMucKg: ''
+                                  ...(isFormSouthOrder && temMayReplaceDoLi(temProductGroup) && !lineHasZem
+                                    ? { doLi: nextTemLi || restoredProductLi }
+                                    : {})
                                 });
                               }}
                               showLabels
