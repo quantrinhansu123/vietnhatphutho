@@ -42,11 +42,13 @@ import {
   normalizeDotSo,
   pickNhapCoreWarehouses,
   takePendingTongHopEdit,
+  takePendingTongHopMachineReturn,
   takePendingTongHopMode,
   takePendingTongHopProcess,
   takePendingTongHopView,
   xuatDenKind,
   type TongHopHeader,
+  type MachineReturnDraft,
   type TongHopMode
 } from './model';
 import {
@@ -83,6 +85,9 @@ type Line = XuatNvlLine & {
   /** Xuất: kho/máy nguồn riêng từng dòng. */
   srcId: string;
   ton: number | null;
+  /** Liên kết dòng nhập lại trực tiếp từ tab Kiểm tra theo máy. */
+  soTronId?: string;
+  tonMayNhomKho?: string;
 };
 
 const emptyLine = (): Line => ({
@@ -649,7 +654,13 @@ export function TongHopPanel({
         kho_dong: mode === 'xuat' ? (dest.loai === 'kho' ? dest.id : '') : line.khoId,
         dich_dong_loai: mode === 'xuat' ? dest.loai : '',
         dich_dong_id: mode === 'xuat' ? dest.id : '',
-        chi_phi_kem_theo: kemStoredFromDraft(line.chiPhiKemTheo)
+        chi_phi_kem_theo: kemStoredFromDraft(line.chiPhiKemTheo),
+        ...(line.soTronId ? {
+          so_tron_id: line.soTronId,
+          ton_may_nhom_kho: line.tonMayNhomKho || line.khoId,
+          ngay_dong: ngay,
+          ca_dong: cas[0] || ''
+        } : {})
       }))
     };
   }
@@ -658,6 +669,11 @@ export function TongHopPanel({
     setError('');
     setInfo('');
     const isSupplierInbound = mode === 'nhap' && loaiNhap === 'Nhập kho từ Nhà cung cấp';
+    const linkedMachineReturn = mode === 'nhap' && lines.some(line => Boolean(line.soTronId));
+    if (linkedMachineReturn && !['Nhập lại từ máy giữa đợt', 'Nhập lại từ máy cuối đợt'].includes(loaiNhap)) {
+      setError('Chọn loại nhập lại: Giữa đợt hoặc Cuối đợt.');
+      return;
+    }
     if (!isSupplierInbound && cas.length && shiftError) {
       setError(shiftError);
       return;
@@ -933,6 +949,8 @@ export function TongHopPanel({
             sourceInboundLineId: String(item.id_dong_nhap_nguon || item.sourceInboundLineId || ''),
             sourceInboundSlipCode: String(item.ma_phieu_nhap_nguon || item.sourceInboundSlipCode || ''),
             lotTonCon: null,
+            soTronId: String(item.so_tron_id || ''),
+            tonMayNhomKho: String(item.ton_may_nhom_kho || ''),
             chiPhiKemTheo: kemDraftFromStored(item.chi_phi_kem_theo)
           };
         })
@@ -959,9 +977,45 @@ export function TongHopPanel({
     openedEdit.current = true;
     const row = takePendingTongHopEdit();
     if (row) loadRecord(row);
+    const machineReturnDraft = takePendingTongHopMachineReturn();
+    if (!row && machineReturnDraft) {
+      const draft: MachineReturnDraft = machineReturnDraft;
+      setMode('nhap');
+      setNgay(draft.date);
+      setCas(draft.shift ? [draft.shift] : []);
+      setNguonLoai('may');
+      setNguonId(draft.machineId);
+      setLoaiNhap('');
+      setLoaiSanXuat('');
+      setLyDo('');
+      setGhiChu('');
+      setInfo('Đã điền các dòng NVL còn theo Sổ trộn; chọn loại nhập giữa/cuối đợt và Loại sản xuất trước khi lưu.');
+      setLines(draft.lines.map((item, index) => ({
+        ...emptyLine(),
+        key: `machine-return-${draft.reportId}-${index}`,
+        sourceLoai: 'may',
+        khoLoai: 'kho',
+        khoId: item.sourceWarehouse,
+        srcLoai: 'may',
+        srcId: draft.machineId,
+        materialId: item.materialId,
+        maHang: item.code,
+        tenHang: item.name,
+        tenSanXuat: item.productionName,
+        donVi: item.unit,
+        soLuong: '',
+        donGia: String(item.unitPrice),
+        ton: item.available,
+        soTronId: draft.reportId,
+        tonMayNhomKho: item.sourceWarehouse
+      })));
+      setProcessId('');
+      setProcessStepId('');
+    }
     const pendingMode = takePendingTongHopMode();
-    if (!row && pendingMode) setMode(pendingMode);
-    const pending = takePendingTongHopProcess() || (initialProcessId ? { processId: initialProcessId, stepId: initialStepId } : null);
+    if (!row && !machineReturnDraft && pendingMode) setMode(pendingMode);
+    const queuedProcess = takePendingTongHopProcess();
+    const pending = machineReturnDraft ? null : queuedProcess || (initialProcessId ? { processId: initialProcessId, stepId: initialStepId } : null);
     if (pending?.processId) {
       setProcessId(pending.processId);
       const recipe = getNvlProcessRecipe(pending.processId);

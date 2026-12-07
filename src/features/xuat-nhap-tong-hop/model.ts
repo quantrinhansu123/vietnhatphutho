@@ -39,6 +39,35 @@ let pendingEdit: TongHopHeader | null = null;
 let pendingView: TongHopHeader | null = null;
 let pendingProcess: { processId?: string; stepId?: string } | null = null;
 
+export type MachineReturnDraft = {
+  reportId: string;
+  date: string;
+  shift: string;
+  machineId: string;
+  lines: Array<{
+    materialId: string;
+    code: string;
+    name: string;
+    productionName: string;
+    unit: string;
+    available: number;
+    unitPrice: number;
+    sourceWarehouse: string;
+  }>;
+};
+
+let pendingMachineReturn: MachineReturnDraft | null = null;
+
+export function queueTongHopMachineReturn(draft: MachineReturnDraft) {
+  pendingMachineReturn = draft;
+}
+
+export function takePendingTongHopMachineReturn() {
+  const draft = pendingMachineReturn;
+  pendingMachineReturn = null;
+  return draft;
+}
+
 export function queueTongHopProcess(opts: { processId?: string; stepId?: string }) {
   pendingProcess = opts;
 }

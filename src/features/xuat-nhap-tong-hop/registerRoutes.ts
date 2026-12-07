@@ -785,7 +785,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     return stock.get(code) || 0;
   }
 
-  async function assertMachineReturnStock(header: ParsedHeader) {
+  async function assertMachineReturnStock(header: ParsedHeader, inboundReturn = false) {
     if (!deps.supabase) return;
     const reportIds = [...new Set(header.lines.map(line => text(line.so_tron_id)).filter(Boolean))];
     if (reportIds.length !== 1 || header.lines.some(line => !text(line.so_tron_id))) {
@@ -799,8 +799,13 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     if (reportRes.error) throw new Error(reportRes.error.message || 'Không đọc được phiếu Sổ trộn.');
     const report = reportRes.data as Record<string, unknown> | null;
     if (!report) throw new Error('Không tìm thấy phiếu Sổ trộn đã chọn.');
+    if (inboundReturn && header.lines.some(line => !text(line.ton_may_nhom_kho))) {
+      throw new Error('Mỗi dòng nhập lại từ tab Kiểm tra theo máy phải giữ kho đã cấp để đối chiếu giá.');
+    }
     const first = header.lines[0];
-    const machineId = text(first?.nguon_dong_id || first?.src_id);
+    const machineId = inboundReturn
+      ? (header.nguon?.loai === 'may' ? text(header.nguon.id) : '')
+      : text(first?.nguon_dong_id || first?.src_id);
     const reportMachines = [text(report.ma_may), text(report.ten_may)].filter(Boolean);
     if (!machineId || !reportMachines.some(value => deps.normalizeKho(machineId) === deps.normalizeKho(value))) {
       throw new Error('Máy trên phiếu nhập lại không khớp máy của phiếu Sổ trộn.');
@@ -811,12 +816,14 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       throw new Error('Ngày/ca nhập lại phải khớp với phiếu Sổ trộn đang kiểm tra.');
     }
 
-    const { data: previousRows, error: previousError } = await deps.supabase
+    let previousReturnsQuery = deps.supabase
       .from(deps.tables.header)
-      .select('chi_tiet, trang_thai')
-      .eq('loai', 'xuat')
-      .eq('loai_xuat', header.loaiXuat)
-      .limit(5000);
+      .select('loai, loai_nhap, loai_xuat, chi_tiet, trang_thai')
+      .eq('loai', inboundReturn ? 'nhap' : 'xuat');
+    previousReturnsQuery = inboundReturn
+      ? previousReturnsQuery.in('loai_nhap', ['Nhập lại từ máy giữa đợt', 'Nhập lại từ máy cuối đợt'])
+      : previousReturnsQuery.eq('loai_xuat', header.loaiXuat);
+    const { data: previousRows, error: previousError } = await previousReturnsQuery.limit(5000);
     if (previousError && !deps.isMissingTable(previousError)) {
       throw new Error(previousError.message || 'Không kiểm tra được các lần nhập lại trước.');
     }
@@ -926,6 +933,17 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       text(header.loaiXuat).toLocaleLowerCase('vi') === 'nhập lại từ máy vào kho';
     if (isMachineReturn) {
       await assertMachineReturnStock(header);
+      return;
+    }
+    const hasSoTronReference = header.loai === 'nhap' && header.lines.some(line => Boolean(text(line.so_tron_id)));
+    if (hasSoTronReference && !['Nhập lại từ máy giữa đợt', 'Nhập lại từ máy cuối đợt'].includes(text(header.loaiNhap))) {
+      throw new Error('Phiếu gắn Sổ trộn phải chọn loại “Nhập lại từ máy giữa đợt” hoặc “Nhập lại từ máy cuối đợt”.');
+    }
+    const isLinkedMachineInboundReturn =
+      hasSoTronReference &&
+      ['Nhập lại từ máy giữa đợt', 'Nhập lại từ máy cuối đợt'].includes(text(header.loaiNhap));
+    if (isLinkedMachineInboundReturn) {
+      await assertMachineReturnStock(header, true);
       return;
     }
     type StockGroup = { party: { loai: 'kho' | 'may'; id: string }; qty: number; code: string };
@@ -1491,19 +1509,44 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     // Catalog names are used transiently when attaching an inbound catalog row, never saved on the slip.
     if (header.catalog !== 'san_pham' && deps.supabase) {
       for (const line of header.lines) {
-        let query = deps.supabase.from(deps.tables.materials)
-          .select('id,ma_npl,ten_npl,ten_nvl_sx,ten_kho').eq('ma_npl', line.ma_hang);
-        if (line.material_id) query = query.eq('id', line.material_id);
-        else {
-          if (line.ten_nvl_sx) query = query.eq('ten_nvl_sx', line.ten_nvl_sx);
-          const warehouse = line.kho_dong_ten || line.src_id;
-          if (warehouse && line.src_loai !== 'may') query = query.eq('ten_kho', warehouse);
+        const { data, error } = await deps.supabase.from(deps.tables.materials)
+          .select('id,ma_npl,ten_npl,ten_nvl_sx,ten_kho,don_vi')
+          .eq('ma_npl', line.ma_hang)
+          .limit(200);
+        if (error) throw new Error(`Không kiểm tra được NVL ${line.ma_hang}: ${error.message || 'Lỗi đọc danh mục.'}`);
+
+        const rows = (data || []) as Array<Record<string, unknown>>;
+        const sameText = (left: unknown, right: unknown) =>
+          text(left).replace(/\s+/g, ' ').toLocaleLowerCase('vi') === text(right).replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+        const sameWarehouse = (left: unknown, right: unknown) =>
+          deps.normalizeKho(text(left)) === deps.normalizeKho(text(right));
+        const lineWarehouse = line.kho_dong_ten || line.src_id;
+        const idCandidate = line.material_id
+          ? rows.find(row => text(row.id) === line.material_id)
+          : undefined;
+        const byId = idCandidate &&
+          (!line.ten_nvl_sx || sameText(idCandidate.ten_nvl_sx, line.ten_nvl_sx)) &&
+          (!lineWarehouse || sameWarehouse(idCandidate.ten_kho, lineWarehouse)) &&
+          (!line.don_vi || sameText(idCandidate.don_vi, line.don_vi))
+          ? idCandidate
+          : undefined;
+        // ID trên dòng có thể cũ/mất khi danh mục được đồng bộ lại. Chỉ tự khớp
+        // thay thế khi mã + tên SX + kho (+ đơn vị nếu có) tạo ra đúng một NVL.
+        const byIdentity = rows.filter(row =>
+          (!line.ten_nvl_sx || sameText(row.ten_nvl_sx, line.ten_nvl_sx)) &&
+          (!lineWarehouse || sameWarehouse(row.ten_kho, lineWarehouse)) &&
+          (!line.don_vi || sameText(row.don_vi, line.don_vi))
+        );
+        const material = byId || (byIdentity.length === 1 ? byIdentity[0] : null);
+        if (!material) {
+          const detail = byIdentity.length > 1
+            ? 'Có nhiều dòng cùng mã; hãy chọn đúng tên sản xuất và kho.'
+            : 'Không tìm thấy dòng khớp mã, tên sản xuất và kho; hãy chọn lại NVL từ danh mục.';
+          throw new Error(`NVL ${line.ma_hang}: ${detail}`);
         }
-        const { data, error } = await query;
-        if (error || data?.length !== 1) throw new Error(`NVL ${line.ma_hang}: cần chọn vật liệu và kho chính xác trước khi lưu.`);
-        line.material_id = text(data[0].id);
-        line.ten_hang = text(data[0].ten_npl);
-        line.ten_nvl_sx = line.ten_nvl_sx || text(data[0].ten_nvl_sx);
+        line.material_id = text(material.id);
+        line.ten_hang = text(material.ten_npl);
+        line.ten_nvl_sx = line.ten_nvl_sx || text(material.ten_nvl_sx);
       }
     }
     if (!deps.supabase) throw new Error('Supabase chưa được cấu hình.');
