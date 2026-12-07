@@ -393,7 +393,12 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       if (!ma) return { error: `Dòng ${index + 1}: thiếu mã.` };
       const qty = parseLocalizedNumber(item.so_luong ?? item.soLuong ?? item.quantity ?? '');
       if (!Number.isFinite(qty) || qty <= 0) return { error: `Dòng ${index + 1} (${ma}): số lượng phải lớn hơn 0.` };
-      const price = parseNvlPrice(item.don_gia ?? item.donGia ?? item.unitPrice ?? 0);
+      const rawPrice = item.don_gia ?? item.donGia ?? item.unitPrice;
+      const price = parseNvlPrice(rawPrice ?? 0);
+      if (loai === 'nhap' && text(item.so_tron_id ?? item.soTronId)
+        && (!text(rawPrice) || !Number.isFinite(price) || price < 0)) {
+        return { error: `Dòng ${index + 1} (${ma}): nhập đơn giá hợp lệ trước khi lưu.` };
+      }
       const donGia = Number.isFinite(price) && price >= 0 ? price : 0;
       const quyDoiRaw = parseLocalizedNumber(item.quy_doi_kg ?? item.quyDoiKg ?? item.weightKg ?? '');
       const quyDoi = Number.isFinite(quyDoiRaw) && quyDoiRaw > 0 ? round3(quyDoiRaw) : null;
@@ -790,7 +795,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     return stock.get(code) || 0;
   }
 
-  async function assertMachineReturnStock(header: ParsedHeader, inboundReturn = false) {
+  async function assertMachineReturnStock(header: ParsedHeader, inboundReturn = false, editingId?: string) {
     if (!deps.supabase) return;
     const reportIds = [...new Set(header.lines.map(line => text(line.so_tron_id)).filter(Boolean))];
     if (reportIds.length !== 1 || header.lines.some(line => !text(line.so_tron_id))) {
@@ -804,9 +809,6 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     if (reportRes.error) throw new Error(reportRes.error.message || 'Không đọc được phiếu Sổ trộn.');
     const report = reportRes.data as Record<string, unknown> | null;
     if (!report) throw new Error('Không tìm thấy phiếu Sổ trộn đã chọn.');
-    if (inboundReturn && header.lines.some(line => !text(line.ton_may_nhom_kho))) {
-      throw new Error('Mỗi dòng nhập lại từ tab Kiểm tra theo máy phải giữ kho đã cấp để đối chiếu giá.');
-    }
     const first = header.lines[0];
     const machineId = inboundReturn
       ? (header.nguon?.loai === 'may' ? text(header.nguon.id) : '')
@@ -817,17 +819,16 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     }
     const reportDate = text(report.ngay).slice(0, 10);
     const reportShift = text(report.ca);
-    if (text(first?.ngay_dong).slice(0, 10) !== reportDate || text(first?.ca_dong) !== reportShift) {
+    if (header.lines.some(line => text(line.ngay_dong).slice(0, 10) !== reportDate || text(line.ca_dong) !== reportShift)) {
       throw new Error('Ngày/ca nhập lại phải khớp với phiếu Sổ trộn đang kiểm tra.');
     }
 
     let previousReturnsQuery = deps.supabase
       .from(deps.tables.header)
       .select('loai, loai_nhap, loai_xuat, chi_tiet, trang_thai')
-      .eq('loai', inboundReturn ? 'nhap' : 'xuat');
-    previousReturnsQuery = inboundReturn
-      ? previousReturnsQuery.in('loai_nhap', ['Nhập lại từ máy giữa đợt', 'Nhập lại từ máy cuối đợt'])
-      : previousReturnsQuery.eq('loai_xuat', header.loaiXuat);
+      .contains('chi_tiet', [{ so_tron_id: reportIds[0] }]);
+    if (!inboundReturn) previousReturnsQuery = previousReturnsQuery.eq('loai', 'xuat').eq('loai_xuat', header.loaiXuat);
+    if (editingId) previousReturnsQuery = previousReturnsQuery.neq('id', editingId);
     const { data: previousRows, error: previousError } = await previousReturnsQuery.limit(5000);
     if (previousError && !deps.isMissingTable(previousError)) {
       throw new Error(previousError.message || 'Không kiểm tra được các lần nhập lại trước.');
@@ -836,13 +837,19 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     const returnedByPriceGroup = new Map<string, number>();
     for (const row of (previousRows || []) as Array<Record<string, unknown>>) {
       if (text(row.trang_thai) === 'huy') continue;
+      if (inboundReturn) {
+        const isInboundReceipt = row.loai === 'nhap'
+          && ['Nhập lại từ máy giữa đợt', 'Nhập lại từ máy cuối đợt'].includes(text(row.loai_nhap));
+        const isLegacyReceipt = row.loai === 'xuat' && text(row.loai_xuat) === 'Nhập lại từ máy vào kho';
+        if (!isInboundReceipt && !isLegacyReceipt) continue;
+      }
       const priorLines = Array.isArray(row.chi_tiet) ? row.chi_tiet as Array<Record<string, unknown>> : [];
       for (const line of priorLines) {
         if (text(line.so_tron_id) !== reportIds[0]) continue;
         const code = text(line.ma_hang);
         returnedByCode.set(code, (returnedByCode.get(code) || 0) + (Number(line.so_luong) || 0));
         const warehouse = text(line.ton_may_nhom_kho);
-        if (warehouse) {
+        if (!inboundReturn && warehouse) {
           const unitPrice = Number(line.don_gia) || 0;
           const key = machinePriceGroupKey(code, warehouse, unitPrice, deps.normalizeKho);
           returnedByPriceGroup.set(key, (returnedByPriceGroup.get(key) || 0) + (Number(line.so_luong) || 0));
@@ -850,8 +857,28 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       }
     }
 
-    // Tồn Sổ trộn là tổng theo mã; giới hạn thêm từng lớp giá theo lượng đã cấp lên đúng máy.
-    // Phần kiểm tra này giữ nguyên các phiếu cũ không có metadata kho/giá.
+    const reportedByCode = new Map<string, number>();
+    const handover = Array.isArray(report.bang_ban_giao)
+      ? report.bang_ban_giao as Array<Record<string, unknown>>
+      : [];
+    for (const line of handover) {
+      const code = text(line.ma_nvl || line.ma_npl);
+      if (code) reportedByCode.set(code, Number(line.ton_cuoi_ca) || 0);
+    }
+    const requestedByCode = new Map<string, number>();
+    for (const line of header.lines) {
+      requestedByCode.set(line.ma_hang, (requestedByCode.get(line.ma_hang) || 0) + line.so_luong);
+    }
+    for (const [code, requested] of requestedByCode) {
+      const reported = reportedByCode.get(code);
+      if (reported === undefined) throw new Error(`NVL ${code} không có trong phiếu Sổ trộn.`);
+      const available = Math.max(0, reported - (returnedByCode.get(code) || 0));
+      if (requested > available + 1e-9) {
+        throw new Error(`NVL ${code} chỉ còn ${round3(available)} theo Sổ trộn; không thể nhập lại ${round3(requested)}.`);
+      }
+    }
+    // Phiếu nhập dùng đơn giá do người lập nhập. Luồng phiếu xuất cũ vẫn đối chiếu lớp giá cấp.
+    if (inboundReturn) return;
     const { data: issuedRows, error: issuedError } = await deps.supabase
       .from(deps.tables.header)
       .select('ngay, trang_thai, nguon_loai, nguon_id, dich_loai, dich_id, chi_tiet')
@@ -910,34 +937,14 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       throw new Error(`NVL ${exceeded.code} tại ${exceeded.warehouse}, đơn giá ${exceeded.unitPrice} chỉ còn ${round3(exceeded.available)} theo lớp giá; không thể nhập lại ${round3(exceeded.quantity)}.`);
     }
 
-    const reportedByCode = new Map<string, number>();
-    const handover = Array.isArray(report.bang_ban_giao)
-      ? report.bang_ban_giao as Array<Record<string, unknown>>
-      : [];
-    for (const line of handover) {
-      const code = text(line.ma_nvl || line.ma_npl);
-      if (code) reportedByCode.set(code, Number(line.ton_cuoi_ca) || 0);
-    }
-    const requestedByCode = new Map<string, number>();
-    for (const line of header.lines) {
-      requestedByCode.set(line.ma_hang, (requestedByCode.get(line.ma_hang) || 0) + line.so_luong);
-    }
-    for (const [code, requested] of requestedByCode) {
-      const reported = reportedByCode.get(code);
-      if (reported === undefined) throw new Error(`NVL ${code} không có trong phiếu Sổ trộn.`);
-      const available = Math.max(0, reported - (returnedByCode.get(code) || 0));
-      if (requested > available + 1e-9) {
-        throw new Error(`NVL ${code} chỉ còn ${round3(available)} theo Sổ trộn; không thể nhập lại ${round3(requested)}.`);
-      }
-    }
   }
 
-  async function assertSourceStock(header: ParsedHeader, excludeCodes: string[]) {
+  async function assertSourceStock(header: ParsedHeader, excludeCodes: string[], editingId?: string) {
     const isMachineReturn =
       header.loai === 'xuat' &&
       text(header.loaiXuat).toLocaleLowerCase('vi') === 'nhập lại từ máy vào kho';
     if (isMachineReturn) {
-      await assertMachineReturnStock(header);
+      await assertMachineReturnStock(header, false, editingId);
       return;
     }
     const hasSoTronReference = header.loai === 'nhap' && header.lines.some(line => Boolean(text(line.so_tron_id)));
@@ -948,7 +955,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       hasSoTronReference &&
       ['Nhập lại từ máy giữa đợt', 'Nhập lại từ máy cuối đợt'].includes(text(header.loaiNhap));
     if (isLinkedMachineInboundReturn) {
-      await assertMachineReturnStock(header, true);
+      await assertMachineReturnStock(header, true, editingId);
       return;
     }
     type StockGroup = { party: { loai: 'kho' | 'may'; id: string }; qty: number; code: string };
@@ -1555,7 +1562,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       }
     }
     if (!deps.supabase) throw new Error('Supabase chưa được cấu hình.');
-    await assertSourceStock(header, []);
+    await assertSourceStock(header, [], text(existing?.id) || undefined);
     const oldNhapCodes = text(existing?.ma_phieu_nhap).split(',').map(item => item.trim()).filter(Boolean);
     const oldXuatCodes = text(existing?.ma_phieu_xuat).split(',').map(item => item.trim()).filter(Boolean);
     if (existing) {

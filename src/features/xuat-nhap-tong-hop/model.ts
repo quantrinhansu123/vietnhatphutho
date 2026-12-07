@@ -51,8 +51,7 @@ export type MachineReturnDraft = {
     productionName: string;
     unit: string;
     available: number;
-    unitPrice: number;
-    sourceWarehouse: string;
+    suggestedWarehouse: string;
   }>;
 };
 

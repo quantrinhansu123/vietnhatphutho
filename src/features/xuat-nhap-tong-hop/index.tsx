@@ -40,6 +40,7 @@ import {
   needsDotSo,
   needsLoaiSanXuat,
   normalizeDotSo,
+  parseNvlPrice,
   pickNhapCoreWarehouses,
   takePendingTongHopEdit,
   takePendingTongHopMachineReturn,
@@ -658,7 +659,7 @@ export function TongHopPanel({
         chi_phi_kem_theo: kemStoredFromDraft(line.chiPhiKemTheo),
         ...(line.soTronId ? {
           so_tron_id: line.soTronId,
-          ton_may_nhom_kho: line.tonMayNhomKho || line.khoId,
+          ...(line.tonMayNhomKho ? { ton_may_nhom_kho: line.tonMayNhomKho } : {}),
           ngay_dong: ngay,
           ca_dong: cas[0] || ''
         } : {})
@@ -674,6 +675,16 @@ export function TongHopPanel({
     if (linkedMachineReturn && !['Nhập lại từ máy giữa đợt', 'Nhập lại từ máy cuối đợt'].includes(loaiNhap)) {
       setError('Chọn loại nhập lại: Giữa đợt hoặc Cuối đợt.');
       return;
+    }
+    if (linkedMachineReturn) {
+      const invalidPriceLine = lines.find(line => {
+        const price = parseNvlPrice(line.donGia);
+        return !line.donGia.trim() || !Number.isFinite(price) || price < 0;
+      });
+      if (invalidPriceLine) {
+        setError(`Dòng ${invalidPriceLine.maHang}: nhập đơn giá hợp lệ trước khi lưu.`);
+        return;
+      }
     }
     if (!isSupplierInbound && cas.length && shiftError) {
       setError(shiftError);
@@ -991,13 +1002,13 @@ export function TongHopPanel({
       setLoaiSanXuat('');
       setLyDo('');
       setGhiChu('');
-      setInfo('Đã điền các dòng NVL còn theo Sổ trộn; chọn loại nhập giữa/cuối đợt và Loại sản xuất trước khi lưu.');
+      setInfo('Đã điền NVL còn tồn theo Sổ trộn. Chọn loại nhập giữa/cuối đợt, Loại sản xuất, kho nhận và điền số lượng, đơn giá trên phiếu.');
       setLines(draft.lines.map((item, index) => ({
         ...emptyLine(),
         key: `machine-return-${draft.reportId}-${index}`,
         sourceLoai: 'may',
         khoLoai: 'kho',
-        khoId: item.sourceWarehouse,
+        khoId: item.suggestedWarehouse,
         srcLoai: 'may',
         srcId: draft.machineId,
         materialId: item.materialId,
@@ -1006,10 +1017,8 @@ export function TongHopPanel({
         tenSanXuat: item.productionName,
         donVi: item.unit,
         soLuong: '',
-        donGia: String(item.unitPrice),
         ton: item.available,
-        soTronId: draft.reportId,
-        tonMayNhomKho: item.sourceWarehouse
+        soTronId: draft.reportId
       })));
       setProcessId('');
       setProcessStepId('');

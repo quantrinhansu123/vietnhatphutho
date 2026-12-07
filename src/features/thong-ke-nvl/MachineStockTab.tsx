@@ -170,7 +170,7 @@ export function MachineStockTab({
         if (text(line.so_tron_id) !== selectedReport.id) continue;
         const code = text(line.ma_hang);
         if (!code) continue;
-        const sourceWarehouse = text(line.ton_may_nhom_kho) || text(line.kho_dong_id);
+        const sourceWarehouse = text(line.ton_may_nhom_kho);
         const group = ensureGroup(code, sourceWarehouse, numberOf(line.don_gia));
         group.returnedQty += numberOf(line.so_luong);
       }
@@ -328,7 +328,7 @@ export function MachineStockTab({
         if (text(line.so_tron_id) !== report.id) continue;
         const code = text(line.ma_hang);
         if (!code) continue;
-        const sourceWarehouse = text(line.ton_may_nhom_kho) || text(line.kho_dong_id);
+        const sourceWarehouse = text(line.ton_may_nhom_kho);
         ensureGroup(code, sourceWarehouse, numberOf(line.don_gia)).returnedQty += numberOf(line.so_luong);
       }
     }
@@ -351,25 +351,21 @@ export function MachineStockTab({
   const displayedRows = multiMachineMode ? allMachineRows : stockRows;
   const returnableLines = useMemo(() => {
     if (!selectedReport || multiMachineMode) return [] as MachineReturnDraft['lines'];
-    return stockRows.flatMap(row => {
+    const rowsByCode = new Map(stockRows.map(row => [row.code, row]));
+    return [...rowsByCode.values()].flatMap(row => {
       const alreadyReturned = row.sourceGroups.reduce((sum, group) => sum + group.returnedQty, 0);
-      let reportBalance = Math.max(0, row.quantity - alreadyReturned);
-      return row.sourceGroups.flatMap(group => {
-        const groupBalance = Math.max(0, group.issuedQty - group.returnedQty);
-        const available = Math.min(groupBalance, reportBalance);
-        reportBalance -= available;
-        if (available <= 1e-9 || !group.warehouse) return [];
-        return [{
-          materialId: row.materialId,
-          code: row.code,
-          name: row.name,
-          productionName: row.productionName,
-          unit: row.unit,
-          available,
-          unitPrice: group.unitPrice,
-          sourceWarehouse: group.warehouse
-        }];
-      });
+      const available = Math.max(0, row.quantity - alreadyReturned);
+      if (available <= 1e-9) return [];
+      const warehouses = [...new Set(row.sourceGroups.filter(group => group.issuedQty > 0 && group.warehouse).map(group => group.warehouse))];
+      return [{
+        materialId: row.materialId,
+        code: row.code,
+        name: row.name,
+        productionName: row.productionName,
+        unit: row.unit,
+        available,
+        suggestedWarehouse: warehouses.length === 1 ? warehouses[0] : ''
+      }];
     });
   }, [selectedReport, multiMachineMode, stockRows]);
   const displayedTotalQuantity = displayedRows.reduce((sum, row) => sum + row.quantity, 0);
@@ -472,14 +468,14 @@ export function MachineStockTab({
                 })}
                 disabled={!returnableLines.length}
                 className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-3 text-xs font-extrabold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-                title={returnableLines.length ? 'Tạo phiếu nhập lại từ tồn Sổ trộn này' : 'Chưa có NVL nào đủ dữ liệu kho và giá để nhập lại'}
+                title={returnableLines.length ? 'Tạo phiếu nhập lại từ tồn Sổ trộn này' : 'Không có NVL còn tồn để nhập lại'}
               >
                 <Plus className="h-3.5 w-3.5" />Nhập lại kho
               </button>
             ) : null}
           </div>
           {!multiMachineMode && selectedReport && !returnableLines.length ? (
-            <p className="text-[11px] font-semibold text-amber-700">Chưa có NVL còn tồn kèm kho và giá cấp hợp lệ để tạo phiếu nhập lại.</p>
+            <p className="text-[11px] font-semibold text-amber-700">Không có NVL còn tồn để nhập lại theo Sổ trộn này.</p>
           ) : null}
           <p className="text-[11px] text-zinc-500">
             Đối chiếu: Tồn sổ trộn so với (Đã cấp − Đã nhập lại). Chênh lệch âm ≈ đã sử dụng; lệch bất thường khi thiếu chứng từ cấp/nhập lại.
@@ -515,7 +511,7 @@ export function MachineStockTab({
                       <td className="px-3 py-2">
                         {row.sourceGroups.length ? <div className="space-y-1">{row.sourceGroups.map(group => (
                           <div key={group.key} className="tabular-nums">
-                            <span className="font-bold">{group.warehouse}</span><span className="text-zinc-500"> · cấp {formatQty(group.issuedQty)} · đã nhập {formatQty(group.returnedQty)} · {formatMoney(group.unitPrice, 0)}/ĐVT</span>
+                            <span className="font-bold">{group.warehouse || 'Nhập lại theo Sổ trộn'}</span><span className="text-zinc-500">{group.warehouse ? ` · cấp ${formatQty(group.issuedQty)}` : ''} · đã nhập {formatQty(group.returnedQty)} · {formatMoney(group.unitPrice, 0)}/ĐVT</span>
                           </div>
                         ))}</div> : <span className="text-zinc-600">Chưa xác định giá cấp</span>}
                       </td>
