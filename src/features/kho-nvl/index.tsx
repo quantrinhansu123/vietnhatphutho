@@ -38,6 +38,7 @@ import type { WeighingPreviewImage } from '../../components/WeighingImagePreview
 import { productFieldClass } from '../san-pham/productFieldClass';
 import { readUnitSuggestions, saveUnitSuggestion } from '../_shared/orderHelpers';
 import { isNvlCoreWarehouse, matchesWarehouseFilter, normalizeWarehouseName, pickNvlCoreWarehouses } from '../kho-hang';
+import { MASTER_NVL_ORDER } from './masterMaterialOrder';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
 import { getCatalogCache, hasFreshCatalogCache, invalidateCatalogCache } from '../kho-hang/catalogCache';
 import {
@@ -119,6 +120,54 @@ export interface MaterialRow {
   inventoryBalanceOnly?: boolean;
 }
 
+const normalizeMaterialOrderPart = (value: string) => normalizeWarehouseName(value).replace(/\s+/g, ' ');
+const masterMaterialOrder = new Map<string, { index: number; defaultWarehouse: string }>(
+  MASTER_NVL_ORDER.map(([code, productionName, defaultWarehouse], index) => [
+    `${normalizeMaterialOrderPart(code)}\0${normalizeMaterialOrderPart(productionName)}`,
+    { index, defaultWarehouse: normalizeMaterialOrderPart(defaultWarehouse) }
+  ] as const)
+);
+const materialOrderCollator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
+const materialWarehouseOrder = ['kho nvl', 'kho nvl chinh', 'kho nvl phu', 'kho pc'];
+
+function sortMaterialsByMasterOrder(rows: MaterialRow[]): MaterialRow[] {
+  return rows
+    .map((row, originalIndex) => {
+      const key = `${normalizeMaterialOrderPart(row.code)}\0${normalizeMaterialOrderPart(row.productionName)}`;
+      return { row, originalIndex, master: masterMaterialOrder.get(key) };
+    })
+    .sort((a, b) => {
+      const rankA = a.master?.index ?? Number.MAX_SAFE_INTEGER;
+      const rankB = b.master?.index ?? Number.MAX_SAFE_INTEGER;
+      if (rankA !== rankB) return rankA - rankB;
+
+      if (a.master && b.master) {
+        const warehouseA = normalizeMaterialOrderPart(a.row.warehouse);
+        const warehouseB = normalizeMaterialOrderPart(b.row.warehouse);
+        const preferredA = warehouseA === a.master.defaultWarehouse ? 0 : 1;
+        const preferredB = warehouseB === b.master.defaultWarehouse ? 0 : 1;
+        if (preferredA !== preferredB) return preferredA - preferredB;
+      }
+
+      const warehouseA = normalizeMaterialOrderPart(a.row.warehouse);
+      const warehouseB = normalizeMaterialOrderPart(b.row.warehouse);
+      const warehouseRankA = materialWarehouseOrder.indexOf(warehouseA);
+      const warehouseRankB = materialWarehouseOrder.indexOf(warehouseB);
+      if (warehouseRankA !== warehouseRankB) {
+        return (warehouseRankA < 0 ? materialWarehouseOrder.length : warehouseRankA) -
+          (warehouseRankB < 0 ? materialWarehouseOrder.length : warehouseRankB);
+      }
+
+      const groupCompare = materialOrderCollator.compare(a.row.groupCode || '', b.row.groupCode || '');
+      if (groupCompare) return groupCompare;
+      const codeCompare = materialOrderCollator.compare(a.row.code, b.row.code);
+      if (codeCompare) return codeCompare;
+      const nameCompare = materialOrderCollator.compare(a.row.productionName, b.row.productionName);
+      return nameCompare || a.originalIndex - b.originalIndex;
+    })
+    .map(item => item.row);
+}
+
 export const AUXILIARY_MATERIAL_GROUPS = [
   'Băng Dính',
   'Bạt Bọc',
@@ -160,6 +209,11 @@ export function computeClosingStock(opening: string, inbound: string, outbound: 
   return formatQtyVN(openingVal + inboundVal - outboundVal);
 }
 
+function normalizeMaterialUnit(value: unknown): string {
+  const unit = String(value ?? '').trim();
+  return unit.toLocaleLowerCase('vi') === 'kg' ? 'kg' : unit;
+}
+
 export function normalizeMaterialsInventory(data: unknown): MaterialRow[] {
   if (!data || typeof data !== 'object') return [];
   const materials = (data as { materials?: unknown }).materials;
@@ -182,7 +236,7 @@ export function normalizeMaterialsInventory(data: unknown): MaterialRow[] {
         groupCode: String(record.ma_nhom ?? '').trim(),
         name,
         productionName: String(record.ten_nvl_sx ?? '').trim(),
-        unit: formatCell(record.don_vi),
+        unit: normalizeMaterialUnit(formatCell(record.don_vi)),
         warehouse: formatCell(record.ten_kho),
         loaiKho: String(record.loai_kho ?? '').trim(),
         totalWeight: formatQtyCell(record.tong_trong_luong),
@@ -1187,7 +1241,9 @@ export function MaterialsInventoryPanel({
   includeUnassigned = false,
   topControls = null,
   showWarehouseColumn,
-  hideToolButtons = false
+  hideToolButtons = false,
+  showUnitSummary = false,
+  sortByMasterOrder = false
 }: {
   onBack: () => void;
   warehouseFilter?: string;
@@ -1197,6 +1253,10 @@ export function MaterialsInventoryPanel({
   showWarehouseColumn?: boolean;
   /** Ẩn các nút In mã QR / Excel / Tổng kg khi nhúng xem tồn tại `/kho-hang`. */
   hideToolButtons?: boolean;
+  /** Hiện thẻ tổng tồn NVL theo đơn vị trên trang Kho hàng. */
+  showUnitSummary?: boolean;
+  /** Sắp thứ tự dòng theo danh sách DM_NVL của Master Data trên trang Kho hàng. */
+  sortByMasterOrder?: boolean;
 }) {
   /**
    * Kho NVL là nhóm gồm Kho NVL / Chính / Phụ / PC
@@ -1379,7 +1439,7 @@ export function MaterialsInventoryPanel({
           }) ||
           (Boolean(filterMaKho) && material.loaiKho === filterMaKho)
         : isNvlCoreWarehouse(material.warehouse) || (Boolean(material.loaiKho) && coreMaKho.has(material.loaiKho));
-      const matchesUnit = selectedUnit === 'all' || material.unit === selectedUnit;
+      const matchesUnit = selectedUnit === 'all' || normalizeMaterialUnit(material.unit) === selectedUnit;
       const matchesSearch =
         !normalizedSearch ||
         `${material.groupCode ?? ''} ${material.code} ${material.name} ${material.productionName} ${material.unit} ${material.warehouse}`
@@ -1500,13 +1560,13 @@ export function MaterialsInventoryPanel({
       if (used.has(row)) continue;
       const haystack = `${row.ma_npl} ${row.ten_npl} ${row.ten_nvl_sx} ${row.don_vi} ${row.nhom_vthh} ${row.ten_kho}`.toLowerCase();
       if (normalizedSearch && !haystack.includes(normalizedSearch)) continue;
-      if (selectedUnit !== 'all' && row.don_vi !== selectedUnit) continue;
+      if (selectedUnit !== 'all' && normalizeMaterialUnit(row.don_vi) !== selectedUnit) continue;
       extras.push({
         id: `period:${row.ma_npl}:${row.ten_npl}:${row.ten_nvl_sx}:${row.ten_kho}`,
         code: row.ma_npl,
         name: row.ten_npl || row.ma_npl,
         productionName: row.ten_nvl_sx,
-        unit: row.don_vi || '-',
+        unit: normalizeMaterialUnit(row.don_vi) || '-',
         warehouse: row.ten_kho,
         loaiKho: '',
         totalWeight: row.tong_kg === null || row.tong_kg === undefined ? '-' : String(row.tong_kg),
@@ -1532,9 +1592,30 @@ export function MaterialsInventoryPanel({
 
   /** View gộp (Tất cả / Kho NVL): ẩn dòng trùng mã 0/0/0 khi mã đó đã phát sinh ở kho khác. */
   const visibleMaterials = useMemo(() => {
-    if (!isWholeGroupFilter || !periodReady) return displayedMaterials;
-    return filterDuplicateZeroWarehouseRows(displayedMaterials);
-  }, [displayedMaterials, isWholeGroupFilter, periodReady]);
+    const filtered = isWholeGroupFilter && periodReady
+      ? filterDuplicateZeroWarehouseRows(displayedMaterials)
+      : displayedMaterials;
+    return sortByMasterOrder ? sortMaterialsByMasterOrder(filtered) : filtered;
+  }, [displayedMaterials, isWholeGroupFilter, periodReady, sortByMasterOrder]);
+
+  const unitStockSummaries = useMemo(() => {
+    const totals = new Map<string, { opening: number; inbound: number; outbound: number; closing: number }>();
+    for (const row of periodRows) {
+      const unit = normalizeMaterialUnit(row.don_vi) || 'Khác';
+      const current = totals.get(unit) || { opening: 0, inbound: 0, outbound: 0, closing: 0 };
+      const opening = Number(row.ton_dau) || 0;
+      const inbound = Number(row.nhap) || 0;
+      const outbound = Number(row.xuat) || 0;
+      current.opening += opening;
+      current.inbound += inbound;
+      current.outbound += outbound;
+      current.closing += opening + inbound - outbound;
+      totals.set(unit, current);
+    }
+    return [...totals.entries()]
+      .map(([unit, values]) => ({ unit, ...values }))
+      .sort((a, b) => a.unit.localeCompare(b.unit, 'vi'));
+  }, [periodRows]);
 
   const hasActiveFilters = selectedUnit !== 'all' || Boolean(searchText);
   const resetFilters = () => {
@@ -1989,6 +2070,52 @@ export function MaterialsInventoryPanel({
   return (
     <div className="mx-auto w-full max-w-[1680px] space-y-4">
       <section className="rounded-2xl border-2 border-zinc-900/10 bg-white p-3 shadow-sm">
+        {showUnitSummary ? (
+          <div className="mb-3 rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50/80 via-white to-white p-3 sm:p-4">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-black text-zinc-900">Tổng tồn kho NVL theo đơn vị</h2>
+                <p className="mt-0.5 text-xs font-medium text-zinc-500">Tổng hợp các kho NVL trong khoảng ngày đang chọn</p>
+              </div>
+              {periodReady ? (
+                <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-500 ring-1 ring-zinc-200">
+                  {fromDate.split('-').reverse().join('/')} – {toDate.split('-').reverse().join('/')}
+                </span>
+              ) : null}
+            </div>
+            {isLoadingPeriod ? (
+              <div className="rounded-xl border border-dashed border-sky-200 bg-white/80 px-4 py-5 text-center text-xs font-semibold text-zinc-500">
+                Đang tổng hợp tồn kho NVL…
+              </div>
+            ) : unitStockSummaries.length ? (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                {unitStockSummaries.map(summary => (
+                  <article key={summary.unit} className="min-w-0 rounded-xl border border-zinc-200 bg-white p-3 shadow-sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-black uppercase tracking-wide text-zinc-500">Đơn vị</span>
+                      <span className="rounded-lg bg-sky-100 px-2.5 py-1 text-sm font-black text-sky-800">{summary.unit}</span>
+                    </div>
+                    <div className="mt-3">
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-zinc-500">Tồn cuối</div>
+                      <div className="mt-0.5 break-words text-2xl font-black tabular-nums text-zinc-900">
+                        {formatQtyVN(summary.closing)} <span className="text-sm font-bold text-zinc-500">{summary.unit}</span>
+                      </div>
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-zinc-100 pt-2.5 text-[11px]">
+                      <div className="min-w-0"><div className="text-zinc-400">Tồn đầu</div><div className="truncate font-bold tabular-nums text-zinc-700">{formatQtyVN(summary.opening)}</div></div>
+                      <div className="min-w-0"><div className="text-zinc-400">Nhập</div><div className="truncate font-bold tabular-nums text-emerald-700">{formatQtyVN(summary.inbound)}</div></div>
+                      <div className="min-w-0"><div className="text-zinc-400">Xuất</div><div className="truncate font-bold tabular-nums text-rose-700">{formatQtyVN(summary.outbound)}</div></div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-zinc-200 bg-white/80 px-4 py-5 text-center text-xs font-semibold text-zinc-500">
+                {periodReady ? 'Không có số liệu tồn NVL trong khoảng ngày này.' : 'Chọn khoảng ngày hợp lệ để xem tổng tồn.'}
+              </div>
+            )}
+          </div>
+        ) : null}
         {showActionRow ? (
         <div className="flex flex-wrap items-center gap-2">
           {topControls}
