@@ -265,7 +265,6 @@ export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
           includeUnassigned={false}
           topControls={null}
           hideToolButtons
-          showUnitSummary
           sortByMasterOrder
         />
       ) : activeView?.kind === 'products' ? (

@@ -683,7 +683,9 @@ export interface MaterialMovementRow {
   slipCode: string;
   slipType: 'nhap' | 'xuat';
   slipDate: string;
+  createdAt?: string;
   quantity: number;
+  stockAfter?: number;
 }
 
 export function parseMaterialMovements(data: unknown): MaterialMovementRow[] {
@@ -710,6 +712,7 @@ export function parseMaterialMovements(data: unknown): MaterialMovementRow[] {
         slipCode: String(record.ma_phieu ?? record.slipCode ?? '').trim(),
         slipType: slipTypeRaw === 'xuat' ? 'xuat' : 'nhap',
         slipDate: String(record.ngay_phieu ?? record.slipDate ?? '').trim(),
+        createdAt: String(record.created_at ?? record.createdAt ?? '').trim(),
         quantity: Number.isFinite(quantity) ? quantity : 0
       };
     })
@@ -722,7 +725,7 @@ export function sumMaterialMovementQuantity(rows: MaterialMovementRow[], slipTyp
     .reduce((sum, row) => sum + row.quantity, 0);
 }
 
-export type MaterialViewTab = 'detail' | 'inbound-history' | 'outbound-history' | 'issued-qr';
+export type MaterialViewTab = 'detail' | 'history' | 'issued-qr';
 
 export function MaterialViewModal({
   material,
@@ -889,8 +892,19 @@ export function MaterialViewModal({
     }
   };
 
-  const inboundRows = useMemo(() => movements.filter(row => row.slipType === 'nhap'), [movements]);
-  const outboundRows = useMemo(() => movements.filter(row => row.slipType === 'xuat'), [movements]);
+  const movementsWithStock = useMemo(() => {
+    const ordered = [...movements].sort((a, b) => {
+      const dateOrder = String(a.slipDate || '').localeCompare(String(b.slipDate || ''));
+      if (dateOrder) return dateOrder;
+      const timeOrder = String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+      return timeOrder || a.slipCode.localeCompare(b.slipCode, 'vi');
+    });
+    let balance = parseInventoryNumber(material.openingStock) ?? 0;
+    return ordered.map(row => {
+      balance += row.slipType === 'nhap' ? row.quantity : -row.quantity;
+      return { ...row, stockAfter: Math.round(balance * 1_000_000) / 1_000_000 };
+    }).reverse();
+  }, [movements, material.openingStock]);
   const totalInbound = sumMaterialMovementQuantity(movements, 'nhap');
   const totalOutbound = sumMaterialMovementQuantity(movements, 'xuat');
   const inboundDisplay = tab !== 'detail' ? String(Math.round(totalInbound * 100) / 100) : material.inbound;
@@ -945,23 +959,13 @@ export function MaterialViewModal({
           </button>
           <button
             type="button"
-            onClick={() => setTab('inbound-history')}
+            onClick={() => setTab('history')}
             className={`flex items-center gap-1.5 border-b-2 px-4 py-3 text-xs font-black uppercase tracking-wider transition ${
-              tab === 'inbound-history' ? 'border-[#ef1b2d] text-[#ef1b2d]' : 'border-transparent text-zinc-500 hover:text-zinc-900'
+              tab === 'history' ? 'border-[#ef1b2d] text-[#ef1b2d]' : 'border-transparent text-zinc-500 hover:text-zinc-900'
             }`}
           >
             <History className="h-4 w-4" />
-            Lịch sử nhập
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('outbound-history')}
-            className={`flex items-center gap-1.5 border-b-2 px-4 py-3 text-xs font-black uppercase tracking-wider transition ${
-              tab === 'outbound-history' ? 'border-[#ef1b2d] text-[#ef1b2d]' : 'border-transparent text-zinc-500 hover:text-zinc-900'
-            }`}
-          >
-            <History className="h-4 w-4" />
-            Lịch sử xuất
+            Lịch sử
           </button>
           <button
             type="button"
@@ -980,7 +984,7 @@ export function MaterialViewModal({
             tab === 'issued-qr' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'
           }`}
         >
-          {tab === 'inbound-history' || tab === 'outbound-history' ? (
+          {tab === 'history' ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
@@ -1005,19 +1009,9 @@ export function MaterialViewModal({
               {isLoadingHistory ? (
                 <p className="py-8 text-center text-sm font-bold text-zinc-500">Đang tải lịch sử...</p>
               ) : (
-                <div className={`overflow-hidden rounded-xl border ${
-                  tab === 'inbound-history' ? 'border-emerald-200' : 'border-amber-200'
-                }`}>
-                    <div className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs font-black uppercase tracking-wider ${
-                      tab === 'inbound-history'
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'bg-amber-50 text-amber-800'
-                    }`}>
-                      <span>
-                        {tab === 'inbound-history'
-                          ? `Nhập kho (${inboundRows.length})`
-                          : `Xuất kho (${outboundRows.length})`}
-                      </span>
+                <div className="overflow-hidden rounded-xl border border-zinc-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-50 px-3 py-2 text-xs font-black uppercase tracking-wider text-zinc-700">
+                      <span>Lịch sử nhập / xuất ({movementsWithStock.length})</span>
                       <SlipViewModeToggle value={viewMode} onChange={setViewMode} />
                     </div>
                     <TableShell minWidthClassName="min-w-full" maxHeightClassName="max-h-64">
@@ -1028,17 +1022,19 @@ export function MaterialViewModal({
                         <TableHeadCell>Phiếu</TableHeadCell>
                         <TableHeadCell>Kho</TableHeadCell>
                         <TableHeadCell>Khách hàng</TableHeadCell>
-                        <TableHeadCell align="center">SL</TableHeadCell>
-                        <TableHeadCell>Đơn giá</TableHeadCell>
+                        <TableHeadCell align="center">Nhập</TableHeadCell>
+                        <TableHeadCell align="center">Xuất</TableHeadCell>
+                        <TableHeadCell align="center">Tồn sau phiếu</TableHeadCell>
+                        <TableHeadCell>Đơn giá nhập</TableHeadCell>
                         <TableHeadCell>Diễn giải</TableHeadCell>
                       </TableHead>
                       <TableBody>
-                        {(tab === 'inbound-history' ? inboundRows : outboundRows).map((row, index) => (
+                        {movementsWithStock.map((row, index) => (
                           <SlipDetailRows
                             key={`${row.id || index}-${index}`}
                             maPhieu={row.slipCode || ''}
                             productCode={material.code}
-                            columnCount={8}
+                            columnCount={10}
                             expandable={viewMode === 'phieu'}
                           >
                             <td className="px-4 py-3 font-bold text-zinc-900">{material.code || '—'}</td>
@@ -1046,18 +1042,22 @@ export function MaterialViewModal({
                             <td className="px-4 py-3 font-bold text-zinc-900">{row.slipCode || '-'}</td>
                             <td className="px-4 py-3">{row.warehouse || '—'}</td>
                             <td className="px-4 py-3">{row.customer || '—'}</td>
-                            <td className={`px-4 py-3 text-right font-mono font-bold ${
-                              tab === 'inbound-history' ? 'text-emerald-700' : 'text-amber-800'
-                            }`}>
-                              {formatNumberVN(row.quantity, 2)}
+                            <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700">
+                              {row.slipType === 'nhap' ? formatNumberVN(row.quantity, 2) : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-amber-800">
+                              {row.slipType === 'xuat' ? formatNumberVN(row.quantity, 2) : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-zinc-900">
+                              {formatNumberVN(row.stockAfter ?? 0, 2)}
                             </td>
                             <td className="px-4 py-3 text-right">{row.unitPrice == null ? '—' : formatMoneyVN(row.unitPrice, 2)}</td>
                             <td className="px-4 py-3">{row.explanation || '—'}</td>
                           </SlipDetailRows>
                         ))}
-                        {(tab === 'inbound-history' ? inboundRows : outboundRows).length === 0 && (
-                          <TableEmptyRow colSpan={viewMode === 'phieu' ? 9 : 8}>
-                            {tab === 'inbound-history' ? 'Chưa có phiếu nhập' : 'Chưa có phiếu xuất'}
+                        {movementsWithStock.length === 0 && (
+                          <TableEmptyRow colSpan={viewMode === 'phieu' ? 11 : 10}>
+                            Chưa có lịch sử nhập hoặc xuất
                           </TableEmptyRow>
                         )}
                       </TableBody>
@@ -1242,7 +1242,6 @@ export function MaterialsInventoryPanel({
   topControls = null,
   showWarehouseColumn,
   hideToolButtons = false,
-  showUnitSummary = false,
   sortByMasterOrder = false
 }: {
   onBack: () => void;
@@ -1253,8 +1252,6 @@ export function MaterialsInventoryPanel({
   showWarehouseColumn?: boolean;
   /** Ẩn các nút In mã QR / Excel / Tổng kg khi nhúng xem tồn tại `/kho-hang`. */
   hideToolButtons?: boolean;
-  /** Hiện thẻ tổng tồn NVL theo đơn vị trên trang Kho hàng. */
-  showUnitSummary?: boolean;
   /** Sắp thứ tự dòng theo danh sách DM_NVL của Master Data trên trang Kho hàng. */
   sortByMasterOrder?: boolean;
 }) {
@@ -1598,24 +1595,42 @@ export function MaterialsInventoryPanel({
     return sortByMasterOrder ? sortMaterialsByMasterOrder(filtered) : filtered;
   }, [displayedMaterials, isWholeGroupFilter, periodReady, sortByMasterOrder]);
 
-  const unitStockSummaries = useMemo(() => {
-    const totals = new Map<string, { opening: number; inbound: number; outbound: number; closing: number }>();
-    for (const row of periodRows) {
-      const unit = normalizeMaterialUnit(row.don_vi) || 'Khác';
-      const current = totals.get(unit) || { opening: 0, inbound: 0, outbound: 0, closing: 0 };
-      const opening = Number(row.ton_dau) || 0;
-      const inbound = Number(row.nhap) || 0;
-      const outbound = Number(row.xuat) || 0;
-      current.opening += opening;
-      current.inbound += inbound;
-      current.outbound += outbound;
-      current.closing += opening + inbound - outbound;
-      totals.set(unit, current);
+  const visibleMaterialTotals = useMemo(() => {
+    const totals = { opening: 0, inbound: 0, outbound: 0, closing: 0 };
+    let totalKg = 0;
+    let hasTotalKg = false;
+    let totalInventoryValue = 0;
+
+    for (const material of visibleMaterials) {
+      const opening = parseInventoryNumber(material.openingStock);
+      const inbound = parseInventoryNumber(material.inbound);
+      const outbound = parseInventoryNumber(material.outbound);
+      const closing = computeClosingStock(material.openingStock, material.inbound, material.outbound);
+      const closingValue = parseInventoryNumber(closing);
+      if (opening !== null) totals.opening += opening;
+      if (inbound !== null) totals.inbound += inbound;
+      if (outbound !== null) totals.outbound += outbound;
+      if (closingValue !== null) totals.closing += closingValue;
+
+      const kg = parseInventoryNumber(material.totalWeight);
+      if (kg !== null) {
+        totalKg += kg;
+        hasTotalKg = true;
+      }
+      totalInventoryValue += Number(material.totalInventoryValue) || 0;
     }
-    return [...totals.entries()]
-      .map(([unit, values]) => ({ unit, ...values }))
-      .sort((a, b) => a.unit.localeCompare(b.unit, 'vi'));
-  }, [periodRows]);
+
+    return {
+      ...totals,
+      totalKg: hasTotalKg ? totalKg : null,
+      totalInventoryValue
+    };
+  }, [visibleMaterials]);
+
+  const renderTotals = (key: 'opening' | 'inbound' | 'outbound' | 'closing') => {
+    if (!periodReady) return '—';
+    return formatQtyVN(visibleMaterialTotals[key]);
+  };
 
   const hasActiveFilters = selectedUnit !== 'all' || Boolean(searchText);
   const resetFilters = () => {
@@ -2070,52 +2085,6 @@ export function MaterialsInventoryPanel({
   return (
     <div className="mx-auto w-full max-w-[1680px] space-y-4">
       <section className="rounded-2xl border-2 border-zinc-900/10 bg-white p-3 shadow-sm">
-        {showUnitSummary ? (
-          <div className="mb-3 rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50/80 via-white to-white p-3 sm:p-4">
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-black text-zinc-900">Tổng tồn kho NVL theo đơn vị</h2>
-                <p className="mt-0.5 text-xs font-medium text-zinc-500">Tổng hợp các kho NVL trong khoảng ngày đang chọn</p>
-              </div>
-              {periodReady ? (
-                <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-500 ring-1 ring-zinc-200">
-                  {fromDate.split('-').reverse().join('/')} – {toDate.split('-').reverse().join('/')}
-                </span>
-              ) : null}
-            </div>
-            {isLoadingPeriod ? (
-              <div className="rounded-xl border border-dashed border-sky-200 bg-white/80 px-4 py-5 text-center text-xs font-semibold text-zinc-500">
-                Đang tổng hợp tồn kho NVL…
-              </div>
-            ) : unitStockSummaries.length ? (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                {unitStockSummaries.map(summary => (
-                  <article key={summary.unit} className="min-w-0 rounded-xl border border-zinc-200 bg-white p-3 shadow-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-black uppercase tracking-wide text-zinc-500">Đơn vị</span>
-                      <span className="rounded-lg bg-sky-100 px-2.5 py-1 text-sm font-black text-sky-800">{summary.unit}</span>
-                    </div>
-                    <div className="mt-3">
-                      <div className="text-[11px] font-bold uppercase tracking-wide text-zinc-500">Tồn cuối</div>
-                      <div className="mt-0.5 break-words text-2xl font-black tabular-nums text-zinc-900">
-                        {formatQtyVN(summary.closing)} <span className="text-sm font-bold text-zinc-500">{summary.unit}</span>
-                      </div>
-                    </div>
-                    <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-zinc-100 pt-2.5 text-[11px]">
-                      <div className="min-w-0"><div className="text-zinc-400">Tồn đầu</div><div className="truncate font-bold tabular-nums text-zinc-700">{formatQtyVN(summary.opening)}</div></div>
-                      <div className="min-w-0"><div className="text-zinc-400">Nhập</div><div className="truncate font-bold tabular-nums text-emerald-700">{formatQtyVN(summary.inbound)}</div></div>
-                      <div className="min-w-0"><div className="text-zinc-400">Xuất</div><div className="truncate font-bold tabular-nums text-rose-700">{formatQtyVN(summary.outbound)}</div></div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-zinc-200 bg-white/80 px-4 py-5 text-center text-xs font-semibold text-zinc-500">
-                {periodReady ? 'Không có số liệu tồn NVL trong khoảng ngày này.' : 'Chọn khoảng ngày hợp lệ để xem tổng tồn.'}
-              </div>
-            )}
-          </div>
-        ) : null}
         {showActionRow ? (
         <div className="flex flex-wrap items-center gap-2">
           {topControls}
@@ -2580,10 +2549,10 @@ export function MaterialsInventoryPanel({
           {showKhoColumn ? <TableHeadCell>Kho</TableHeadCell> : null}
           <TableHeadCell>ĐV</TableHeadCell>
           <TableHeadCell align="center">Tổng kg</TableHeadCell>
-          <TableHeadCell>Tồn đầu</TableHeadCell>
-          <TableHeadCell>Nhập</TableHeadCell>
-          <TableHeadCell>Xuất</TableHeadCell>
-          <TableHeadCell>Tồn cuối</TableHeadCell>
+          <TableHeadCell className="text-right">Tồn đầu</TableHeadCell>
+          <TableHeadCell className="text-right">Nhập</TableHeadCell>
+          <TableHeadCell className="text-right">Xuất</TableHeadCell>
+          <TableHeadCell className="text-right">Tồn cuối</TableHeadCell>
           <TableHeadCell>Tổng tiền tồn</TableHeadCell>
           <TableHeadCell align="center">Thao tác</TableHeadCell>
         </TableHead>
@@ -2614,10 +2583,10 @@ export function MaterialsInventoryPanel({
                 ) : null}
                 <td className="px-4 py-3 text-zinc-700">{material.unit}</td>
                 <td className="px-4 py-3 text-right font-mono font-bold text-zinc-800">{material.totalWeight}</td>
-                <td className="px-4 py-3 font-mono font-bold text-zinc-700">{material.openingStock}</td>
-                <td className="px-4 py-3 font-mono font-bold text-zinc-700"><button type="button" className="underline text-emerald-700" onClick={() => { setViewingMaterialTab('inbound-history'); setViewingMaterial(material); }}>{material.inbound}</button></td>
-                <td className="px-4 py-3 font-mono font-bold text-zinc-700"><button type="button" className="underline text-rose-700" onClick={() => { setViewingMaterialTab('outbound-history'); setViewingMaterial(material); }}>{material.outbound}</button></td>
-                <td className="px-4 py-3 font-mono font-bold text-zinc-900">
+                <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-zinc-700">{material.openingStock}</td>
+                <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-zinc-700"><button type="button" className="w-full text-right underline text-emerald-700" onClick={() => { setViewingMaterialTab('history'); setViewingMaterial(material); }}>{material.inbound}</button></td>
+                <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-zinc-700"><button type="button" className="w-full text-right underline text-rose-700" onClick={() => { setViewingMaterialTab('history'); setViewingMaterial(material); }}>{material.outbound}</button></td>
+                <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-zinc-900">
                   {material.openingStock === '—'
                     ? '—'
                     : computeClosingStock(material.openingStock, material.inbound, material.outbound)}
@@ -2677,6 +2646,26 @@ export function MaterialsInventoryPanel({
             </React.Fragment>
             );
           })}
+
+          {!isLoadingMaterials && visibleMaterials.length > 0 ? (
+            <tr className="border-t-2 border-zinc-300 bg-zinc-100 font-black text-zinc-900">
+              <td colSpan={showKhoColumn ? 4 : 3} className="px-4 py-3">
+                Tổng cộng <span className="ml-1 text-xs font-bold text-zinc-500">({visibleMaterials.length} dòng đang hiển thị)</span>
+              </td>
+              <td className="px-3 py-3" aria-label="Không cộng đơn vị trong hàng tổng" />
+              <td className="px-4 py-3 text-right font-mono tabular-nums">
+                {visibleMaterialTotals.totalKg === null ? '—' : formatQtyVN(visibleMaterialTotals.totalKg)}
+              </td>
+              <td className="px-4 py-3 text-right font-mono tabular-nums">{renderTotals('opening')}</td>
+              <td className="px-4 py-3 text-right font-mono tabular-nums">{renderTotals('inbound')}</td>
+              <td className="px-4 py-3 text-right font-mono tabular-nums">{renderTotals('outbound')}</td>
+              <td className="px-4 py-3 text-right font-mono tabular-nums">{renderTotals('closing')}</td>
+              <td className="px-4 py-3 text-right font-mono tabular-nums text-emerald-800">
+                {periodReady ? formatMoneyVN(visibleMaterialTotals.totalInventoryValue, 0) : '—'}
+              </td>
+              <td className="px-3 py-3" />
+            </tr>
+          ) : null}
 
           {!isLoadingMaterials && visibleMaterials.length === 0 && (
             <TableEmptyRow colSpan={showKhoColumn ? 12 : 11}>

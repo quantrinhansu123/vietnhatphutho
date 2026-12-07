@@ -160,9 +160,10 @@ export function SlipDetailRows({
         {children}
       </tr>
       {open && canOpen ? (
-        <tr className="border-t bg-zinc-50">
-          <td />
-          <td colSpan={columnCount} className="px-4 py-3">
+        <tr className="border-t-2 border-sky-300 bg-sky-100/80">
+          <td className="bg-sky-50" />
+          <td colSpan={columnCount} className="bg-sky-50 px-4 py-3">
+            <div className="rounded-xl border-2 border-sky-300 bg-sky-50 p-3 shadow-inner">
             {loading ? (
               <p className="text-sm font-semibold text-zinc-500">Đang tải chi tiết phiếu…</p>
             ) : error ? (
@@ -171,11 +172,11 @@ export function SlipDetailRows({
               <p className="text-sm font-semibold text-zinc-500">Phiếu chưa có dòng sản phẩm.</p>
             ) : (
               <div className="overflow-x-auto">
-                <p className="mb-2 text-xs font-black uppercase tracking-wide text-zinc-500">
+                <p className="mb-2 rounded-lg bg-sky-100 px-3 py-2 text-xs font-black uppercase tracking-wide text-sky-900">
                   Phiếu {maPhieu} · {lines.length} dòng{routeSummary ? ` · ${routeSummary}` : ''}
                 </p>
-                <table className="w-full min-w-[820px] text-xs">
-                  <thead className="bg-white text-left text-[10px] uppercase tracking-wide text-zinc-500">
+                <table className="w-full min-w-[820px] overflow-hidden rounded-lg bg-white text-xs">
+                  <thead className="bg-sky-100 text-left text-[10px] uppercase tracking-wide text-sky-900">
                     <tr>
                       {HEADERS.map((label, index) => (
                         <th key={label} className={`px-3 py-2 font-black ${index >= 3 && index !== 4 ? 'text-right' : ''}`}>{label}</th>
@@ -212,6 +213,7 @@ export function SlipDetailRows({
                 </table>
               </div>
             )}
+            </div>
           </td>
         </tr>
       ) : null}
