@@ -2416,12 +2416,13 @@ export function TongHopPanel({
                       getOptionLabel={item => {
                         const row = item as MaterialOption;
                         const sxName = String(row.productionName || '').trim();
-                        const groupCode = String(row.groupCode || '').trim();
-                        return [...new Set([groupCode, row.code, sxName].filter(Boolean))].join(' · ');
+                        const parentCode = String(row.groupCode || row.code || '').trim();
+                        return [...new Set([parentCode, sxName].filter(Boolean))].join(' · ');
                       }}
                       getSearchText={item => {
                         const row = item as MaterialOption;
-                        return [row.groupCode, row.code, row.name, row.productionName]
+                        const parentCode = String(row.groupCode || row.code || '').trim();
+                        return [parentCode, row.name, row.productionName]
                           .map(value => String(value || '').trim())
                           .filter(Boolean)
                           .join(' ');
