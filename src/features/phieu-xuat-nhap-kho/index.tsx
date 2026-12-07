@@ -262,6 +262,8 @@ export interface WarehouseSlipLineDraft {
   moTaTem?: string;
   /** Nhân viên kinh doanh của dòng TP, lấy theo đơn hàng liên kết với lệnh SX. */
   salesEmployee?: string;
+  /** Vùng nhân sự lúc nạp lệnh, giữ để vẫn áp dụng yêu cầu nếu ô nhân viên bị xóa. */
+  salesEmployeeRegion?: string;
   /** Khách hàng cho các luồng phiếu cũ/không phải nhập thành phẩm. */
   customer?: string;
 }
@@ -568,12 +570,25 @@ const warehouseLineFieldClass =
 const warehouseLineHeaderClass =
   'px-0.5 text-[10px] font-black uppercase tracking-wide text-white whitespace-nowrap';
 
+function normalizeWarehouseStaffKey(value: unknown): string {
+  return String(value || '')
+    .trim()
+    .toLocaleLowerCase('vi')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+}
+
+function resolveWarehouseSalesRegion(employee: unknown, fallback: unknown, regions: Map<string, string>): string {
+  return regions.get(normalizeWarehouseStaffKey(employee)) || String(fallback || '').trim();
+}
+
 const warehouseNhapLineGridClass =
   'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[50rem] md:grid-cols-[2.25rem_minmax(7rem,0.95fr)_minmax(7rem,1.15fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
 
 /** Nhập TP: Mã SP + Tên sản xuất (tên ghép) + quy đổi kg / m² / m dài. */
 const warehouseNhapTpLineGridClass =
-  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[86rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_3.25rem_5rem_5.5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
+  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[100rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_minmax(7rem,0.95fr)_3.25rem_5rem_5.5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
 
 /** Xuất TP: + SL CT / SL thực + quy đổi kg / m² / m dài + Giá / Thành tiền. */
 const warehouseXuatTpLineGridClass =
@@ -597,7 +612,7 @@ const warehouseNhapHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[50rem] md:grid-cols-[2.25rem_minmax(7rem,0.95fr)_minmax(7rem,1.15fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
 
 const warehouseNhapTpHeaderGridClass =
-  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[86rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_3.25rem_5rem_5.5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
+  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[100rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_minmax(7rem,0.95fr)_3.25rem_5rem_5.5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
 
 const warehouseXuatTpHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[76rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.2fr)_3.25rem_4.5rem_5rem_4.5rem_4.5rem_4.5rem_4.5rem_5.75rem_2rem]';
@@ -1089,6 +1104,8 @@ export function parseWarehouseSlipPayloadItems(
         moTaTem: String(line.moTaTem || '').trim() || undefined,
         salesEmployee:
           warehouseKind === 'san_pham' ? String(line.salesEmployee || '').trim() || undefined : undefined,
+        khachHang:
+          warehouseKind === 'san_pham' ? String(line.customer || '').trim() || undefined : undefined,
         damagedReportRowId: damagedReportRowId || undefined,
         acceptanceReportRowId: acceptanceReportRowId || undefined,
         actualWeightImageUrl: actualWeightImageUrl || undefined,
@@ -1468,6 +1485,7 @@ export function createWarehouseLineDraftFromPrefill(
     | 'moTaTem'
     | 'customer'
     | 'salesEmployee'
+    | 'salesEmployeeRegion'
   >
 ): WarehouseSlipLineDraft {
   return {
@@ -1510,7 +1528,8 @@ export function createWarehouseLineDraftFromPrefill(
     mDaiPerUnit: line.mDaiPerUnit,
     moTaTem: line.moTaTem || '',
     customer: line.customer || '',
-    salesEmployee: line.salesEmployee || ''
+    salesEmployee: line.salesEmployee || '',
+    salesEmployeeRegion: line.salesEmployeeRegion || ''
   };
 }
 
@@ -2089,6 +2108,8 @@ export function WarehouseSlipPanel({
   const [productionOrders, setProductionOrders] = useState<WarehouseProductionOrderOption[]>([]);
   /** Nhập TP: mã đơn hàng → khách hàng, để điền khách từng dòng theo lệnh SX. */
   const [orderSalesEmployeeIndex, setOrderSalesEmployeeIndex] = useState<OrderSalesEmployeeIndex>(() => new Map());
+  const [salesEmployeeRegionByName, setSalesEmployeeRegionByName] = useState<Map<string, string>>(() => new Map());
+  const [isLoadingSalesEmployeeRegions, setIsLoadingSalesEmployeeRegions] = useState(false);
   const [isAutofillingFromOrders, setIsAutofillingFromOrders] = useState(false);
   const [isAutofillingFromCanTuDong, setIsAutofillingFromCanTuDong] = useState(false);
   const [isLoadingProductionOrders, setIsLoadingProductionOrders] = useState(true);
@@ -3257,6 +3278,38 @@ export function WarehouseSlipPanel({
     })();
   }, [isTpInbound, editSlipCode]);
 
+  useEffect(() => {
+    if (!isTpInbound) {
+      setSalesEmployeeRegionByName(new Map());
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingSalesEmployeeRegions(true);
+    void fetch('/api/nhan-su?format=groups&scope=all')
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Không tải được khu vực nhân sự.');
+        const staffByName = new Map<string, string>();
+        for (const branch of Array.isArray(data.branches) ? data.branches : []) {
+          for (const department of Array.isArray(branch.departments) ? branch.departments : []) {
+            for (const staff of Array.isArray(department.members) ? department.members : []) {
+              const name = normalizeWarehouseStaffKey(staff.name || staff.nhan_su);
+              const region = String(staff.region || staff.khu_vuc || '').trim();
+              if (name && region) staffByName.set(name, region);
+            }
+          }
+        }
+        if (!cancelled) setSalesEmployeeRegionByName(staffByName);
+      })
+      .catch(() => {
+        if (!cancelled) setSalesEmployeeRegionByName(new Map());
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingSalesEmployeeRegions(false);
+      });
+    return () => { cancelled = true; };
+  }, [isTpInbound]);
+
   const tpInboundLenhSxOptions = useMemo(() => {
     if (!isTpInbound) return [];
     return enrichLenhSxSalesEmployees(
@@ -3366,7 +3419,9 @@ export function WarehouseSlipPanel({
           kgPerUnit,
           m2PerUnit,
           mDaiPerUnit,
-          salesEmployee: product.salesEmployee
+          salesEmployee: product.salesEmployee,
+          customer: product.customer,
+          salesEmployeeRegion: salesEmployeeRegionByName.get(normalizeWarehouseStaffKey(product.salesEmployee)) || ''
         });
       })
     );
@@ -4673,6 +4728,34 @@ export function WarehouseSlipPanel({
       return;
     }
     const orderedLines = slipType === 'xuat' ? reorderExportLinesKgFirst(lines) : lines;
+    if (isTpInbound && !isTpReturnInbound) {
+      if (isLoadingSalesEmployeeRegions) {
+        setFormError(showSaveFailure('Đang tải khu vực nhân sự, vui lòng đợi rồi lưu lại.'));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      for (const line of orderedLines) {
+        if (!String(line.code || '').trim()) continue;
+        const staffRegion = resolveWarehouseSalesRegion(
+          line.salesEmployee,
+          line.salesEmployeeRegion,
+          salesEmployeeRegionByName
+        );
+        const normalizedRegion = normalizeWarehouseStaffKey(staffRegion);
+        if (normalizedRegion === 'trung' && !String(line.customer || '').trim()) {
+          setFormError(
+            showSaveFailure(`Sản phẩm ${line.code || ''} thuộc nhân sự miền Trung cần có tên khách hàng.`)
+          );
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        if (normalizedRegion === 'bac' && !String(line.salesEmployee || '').trim()) {
+          setFormError(showSaveFailure(`Sản phẩm ${line.code || ''} thuộc nhân sự miền Bắc cần có tên nhân viên kinh doanh.`));
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+      }
+    }
     const mergedLines = isNvlExport ? mergeWarehouseExportLineDrafts(orderedLines) : orderedLines;
     if (slipType === 'xuat') setLines(mergedLines);
     // phieu xuat 1 ngay + N ca cung loai_ca — chan truoc khi parse dong.
@@ -5784,6 +5867,9 @@ export function WarehouseSlipPanel({
               {isTpInbound ? (
               <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Nhân viên kinh doanh</span>
               ) : null}
+              {isTpInbound ? (
+                <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Khách hàng</span>
+              ) : null}
               <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>ĐVT</span>
               {isNvlExport ? (
                 <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
@@ -6076,13 +6162,51 @@ export function WarehouseSlipPanel({
                   ) : null}
                   {isTpInbound ? (
                     <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
-                      <input
-                        value={line.salesEmployee || ''}
-                        onChange={event => updateLine(line.key, { salesEmployee: event.target.value })}
-                        className={warehouseLineFieldClass}
-                        title={line.salesEmployee || 'Nhân viên kinh doanh của đơn hàng liên kết với lệnh SX'}
-                        placeholder="Nhân viên kinh doanh"
-                      />
+                      {normalizeWarehouseStaffKey(
+                        resolveWarehouseSalesRegion(line.salesEmployee, line.salesEmployeeRegion, salesEmployeeRegionByName)
+                      ) === 'trung' ? (
+                        <span
+                          className="block truncate rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-xs text-zinc-400"
+                          title="Nhân sự miền Trung: nhập khách hàng ở cột kế bên"
+                        >
+                          —
+                        </span>
+                      ) : (
+                        <input
+                          value={line.salesEmployee || ''}
+                          onChange={event => updateLine(line.key, {
+                            salesEmployee: event.target.value,
+                            salesEmployeeRegion:
+                              salesEmployeeRegionByName.get(normalizeWarehouseStaffKey(event.target.value)) ||
+                              resolveWarehouseSalesRegion(line.salesEmployee, line.salesEmployeeRegion, salesEmployeeRegionByName)
+                          })}
+                          className={warehouseLineFieldClass}
+                          title={line.salesEmployee || 'Nhân viên kinh doanh của đơn hàng liên kết với lệnh SX'}
+                          placeholder="Nhân viên kinh doanh"
+                        />
+                      )}
+                    </div>
+                  ) : null}
+                  {isTpInbound ? (
+                    <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                      {normalizeWarehouseStaffKey(
+                        resolveWarehouseSalesRegion(line.salesEmployee, line.salesEmployeeRegion, salesEmployeeRegionByName)
+                      ) === 'trung' ? (
+                        <input
+                          value={line.customer || ''}
+                          onChange={event => updateLine(line.key, { customer: event.target.value })}
+                          className={warehouseLineFieldClass}
+                          title={line.customer || 'Khách hàng được điền từ đơn hàng gốc; có thể chỉnh lại'}
+                          placeholder="Tên khách hàng *"
+                        />
+                      ) : (
+                        <span
+                          className="block truncate rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-xs text-zinc-400"
+                          title="Chỉ yêu cầu khách hàng với nhân sự miền Trung"
+                        >
+                          —
+                        </span>
+                      )}
                     </div>
                   ) : null}
                   <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
@@ -7727,8 +7851,10 @@ export function WarehouseHistoryPanel({
                   ['Người lập', viewingRows[0].createdBy || '-'],
                   ...(viewingRows[0].deliverer ? [['Người giao hàng', viewingRows[0].deliverer] as [string, string]] : []),
                   ...((() => {
-                    const values = [...new Set(viewingRows.map(row => String(viewingTpInbound && !viewingTpReturnInbound ? row.salesEmployee : row.customer || '').trim()).filter(Boolean))];
-                    const label = viewingTpInbound && !viewingTpReturnInbound ? 'Nhân viên kinh doanh' : 'Khách hàng';
+                    const values = [...new Set(viewingRows.map(row => String(viewingTpInbound && !viewingTpReturnInbound
+                      ? (row.customer || row.salesEmployee)
+                      : row.customer || '').trim()).filter(Boolean))];
+                    const label = viewingTpInbound && !viewingTpReturnInbound ? 'Khách hàng / Nhân viên kinh doanh' : 'Khách hàng';
                     return values.length > 0 ? [[label, values.join(' / ')] as [string, string]] : [];
                   })()),
                   ...(viewingRows[0].warehouseLocation ? [['Địa điểm', viewingRows[0].warehouseLocation] as [string, string]] : []),
@@ -7755,8 +7881,8 @@ export function WarehouseHistoryPanel({
                     {!viewingNhapMaterial && viewingRows[0].warehouseKind !== 'san_pham' ? (
                       <th className="py-2 pr-3 font-black">Tên sản xuất</th>
                     ) : null}
-                    {viewingTpInbound && viewingRows.some(row => String(viewingTpReturnInbound ? row.customer : row.salesEmployee || '').trim()) ? (
-                      <th className="py-2 pr-3 font-black">{viewingTpReturnInbound ? 'Khách hàng' : 'Nhân viên kinh doanh'}</th>
+                    {viewingTpInbound && viewingRows.some(row => String(viewingTpReturnInbound ? row.customer : row.customer || row.salesEmployee || '').trim()) ? (
+                      <th className="py-2 pr-3 font-black">{viewingTpReturnInbound ? 'Khách hàng' : 'Khách hàng / Nhân viên kinh doanh'}</th>
                     ) : null}
                     <th className="py-2 pr-3 font-black">SL</th>
                     <th className="py-2 pr-3 font-black">ĐVT</th>
@@ -7782,8 +7908,8 @@ export function WarehouseHistoryPanel({
                       {!viewingNhapMaterial && viewingRows[0].warehouseKind !== 'san_pham' ? (
                         <td className="py-2 pr-3 text-zinc-700">{row.itemProductionName || '-'}</td>
                       ) : null}
-                      {viewingTpInbound && viewingRows.some(item => String(viewingTpReturnInbound ? item.customer : item.salesEmployee || '').trim()) ? (
-                        <td className="py-2 pr-3 text-zinc-700">{(viewingTpReturnInbound ? row.customer : row.salesEmployee) || '-'}</td>
+                      {viewingTpInbound && viewingRows.some(item => String(viewingTpReturnInbound ? item.customer : item.customer || item.salesEmployee || '').trim()) ? (
+                        <td className="py-2 pr-3 text-zinc-700">{(viewingTpReturnInbound ? row.customer : row.customer || row.salesEmployee) || '-'}</td>
                       ) : null}
                       <td className="py-2 pr-3 font-mono font-bold text-zinc-800">{formatQtyVN(row.quantity)}</td>
                       <td className="py-2 pr-3 text-zinc-700">{row.unit}</td>

@@ -180,7 +180,7 @@ export type TpInboundLenhSxOption = {
     mDaiPerUnit?: number | null;
     /** Nhân viên kinh doanh phụ trách dòng, suy từ đơn hàng gốc của lệnh SX. */
     salesEmployee?: string;
-    /** Tương thích dữ liệu lệnh SX cũ; không còn dùng làm nhân viên kinh doanh. */
+    /** Khách hàng của dòng đơn hàng gốc (tương thích lệnh SX cũ). */
     customer?: string;
     /** Mã đơn hàng của dòng lệnh SX (`san_pham[].ma_don_hang`). */
     orderRef?: string;
@@ -372,8 +372,8 @@ export function mergeProductsFromLenhSx(
  * mang `ma_don_hang` + `san_pham_id` để tra đúng dòng và đơn hàng.
  */
 
-export type OrderSalesEmployeeLine = { productId: string; productCode: string; salesEmployee: string };
-export type OrderSalesEmployeeEntry = { salesEmployee: string; lines: OrderSalesEmployeeLine[] };
+export type OrderSalesEmployeeLine = { productId: string; productCode: string; salesEmployee: string; customer: string };
+export type OrderSalesEmployeeEntry = { salesEmployee: string; customer: string; lines: OrderSalesEmployeeLine[] };
 export type OrderSalesEmployeeIndex = Map<string, OrderSalesEmployeeEntry>;
 
 function orderKey(value: unknown): string {
@@ -413,9 +413,14 @@ export function buildOrderSalesEmployeeIndex(orders: unknown[]): OrderSalesEmplo
     const lines = readJsonArray(order.san_pham).map(line => ({
       productId: String(line.san_pham_id ?? '').trim(),
       productCode: String(line.ma_sp ?? line.ma_hang ?? '').trim(),
-      salesEmployee: String(line.nhan_vien_kinh_doanh ?? line.nhan_vien ?? '').trim()
+      salesEmployee: String(line.nhan_vien_kinh_doanh ?? line.nhan_vien ?? '').trim(),
+      customer: String(line.khach_hang ?? '').trim()
     }));
-    index.set(code, { salesEmployee: String(order.nhan_vien_kinh_doanh ?? order.nhan_vien ?? '').trim(), lines });
+    index.set(code, {
+      salesEmployee: String(order.nhan_vien_kinh_doanh ?? order.nhan_vien ?? '').trim(),
+      customer: String(order.khach_hang ?? '').trim(),
+      lines
+    });
   }
   return index;
 }
@@ -449,16 +454,25 @@ export function enrichLenhSxSalesEmployees<T extends TpInboundLenhSxOption>(
   index: OrderSalesEmployeeIndex
 ): T[] {
   if (index.size === 0) return orders;
+  const customerIndex = buildCustomerIndexFromSalesIndex(index);
   return orders.map(order => {
     const refs = order.orderRefs && order.orderRefs.length > 0 ? order.orderRefs : [];
     return {
       ...order,
       lines: order.lines.map(line => ({
         ...line,
-        salesEmployee: resolveLenhSxLineSalesEmployee(line, refs, index) || line.salesEmployee || ''
+        salesEmployee: resolveLenhSxLineSalesEmployee(line, refs, index) || line.salesEmployee || '',
+        customer: resolveLenhSxLineCustomer(line, refs, customerIndex) || line.customer || ''
       }))
     };
   });
+}
+
+function buildCustomerIndexFromSalesIndex(index: OrderSalesEmployeeIndex): OrderCustomerIndex {
+  return new Map([...index].map(([code, entry]) => [code, {
+    customer: entry.customer,
+    lines: entry.lines.map(line => ({ productId: line.productId, productCode: line.productCode, customer: line.customer }))
+  }]));
 }
 
 /** Các khách hàng khác nhau của cùng một SP trong các lệnh đã chọn (ưu tiên khớp cả tên SX). */
