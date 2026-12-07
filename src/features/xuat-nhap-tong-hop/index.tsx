@@ -98,6 +98,7 @@ function mapKhoNvlRows(rows: Array<Record<string, unknown>>): KhoNvlOption[] {
   return rows
     .map(row => ({
       id: String(row.id ?? '').trim(),
+      groupCode: String(row.ma_nhom ?? '').trim(),
       code: String(row.ma_npl ?? '').trim(),
       name: String(row.ten_npl ?? '').trim(),
       unit: String(row.don_vi ?? '').trim(),
@@ -2357,17 +2358,22 @@ export function TongHopPanel({
                       }}
                       options={khoMaterials}
                       getValue={item => String((item as MaterialOption).id || '').trim()}
-                      getLabel={item => (item as MaterialOption).code}
+                      getLabel={item => String((item as MaterialOption).groupCode || (item as MaterialOption).code)}
                       getOptionLabel={item => {
                         const row = item as MaterialOption;
                         const sxName = String(row.productionName || '').trim();
-                        return [row.code, sxName].filter(Boolean).join(' · ');
+                        const groupCode = String(row.groupCode || '').trim();
+                        return [...new Set([groupCode, row.code, sxName].filter(Boolean))].join(' · ');
                       }}
                       getSearchText={item => {
                         const row = item as MaterialOption;
-                        return `${row.code} ${row.productionName || ''}`;
+                        return [row.groupCode, row.code, row.name, row.productionName]
+                          .map(value => String(value || '').trim())
+                          .filter(Boolean)
+                          .join(' ');
                       }}
                       placeholder={khoId ? 'Mã' : nguonLoai === 'kho' ? 'Chọn nguồn' : 'Chọn kho'}
+                      searchPlaceholder="Tìm mã hoặc tên sản xuất; nhiều từ khóa cách nhau bằng dấu phẩy"
                       disabled={viewOnly || !khoId}
                       inputClassName={fieldClass}
                       comboboxMode
