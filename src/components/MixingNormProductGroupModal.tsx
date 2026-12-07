@@ -89,7 +89,7 @@ const GROUP_HEADER_CLASS: Record<MixingNormCategoryGroup, string> = {
   song: 'bg-sky-100 text-sky-900 border-sky-200',
   dac: 'bg-amber-100 text-amber-900 border-amber-200',
   rong: 'bg-emerald-100 text-emerald-900 border-emerald-200',
-  other: 'bg-zinc-200 text-zinc-800 border-zinc-300'
+  other: 'bg-red-50 text-red-700 border-red-400'
 };
 
 const DRAG_MIME = 'application/x-mixing-norm-product-keys';
@@ -409,7 +409,11 @@ export default function MixingNormProductGroupModal({
                     onClick={() => setActiveProductType(group)}
                     aria-pressed={isActive}
                     className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
-                      isActive ? GROUP_HEADER_CLASS[group] : 'border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50'
+                      isActive
+                        ? GROUP_HEADER_CLASS[group]
+                        : group === 'other'
+                          ? 'border-red-300 bg-white text-red-600 hover:bg-red-50'
+                          : 'border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50'
                     }`}
                   >
                     {group === 'other' ? 'KHÁC' : mixingNormCategoryGroupLabel(group)}
@@ -468,7 +472,9 @@ export default function MixingNormProductGroupModal({
                           ? 'border-amber-400 bg-amber-100/80 ring-2 ring-amber-300'
                           : isChecked
                             ? 'border-[#ef1b2d]/45 bg-red-50/50 ring-1 ring-[#ef1b2d]/20'
-                            : 'border-zinc-200 bg-zinc-50'
+                            : category.group === 'other'
+                              ? 'border-red-300 bg-zinc-50'
+                              : 'border-zinc-200 bg-zinc-50'
                       }`}
                     >
                       <div className="shrink-0 border-b border-zinc-200/80 px-2.5 py-2">
@@ -486,7 +492,7 @@ export default function MixingNormProductGroupModal({
                             )}
                           </button>
                           <div className="min-w-0 flex-1">
-                            <p className="text-[11px] font-black uppercase leading-snug tracking-wide text-zinc-800">
+                            <p className={`text-[11px] font-black uppercase leading-snug tracking-wide ${category.group === 'other' ? 'text-red-600' : 'text-zinc-800'}`}>
                               {category.label}
                             </p>
                             <p className="mt-0.5 text-[10px] font-semibold leading-snug text-zinc-500">

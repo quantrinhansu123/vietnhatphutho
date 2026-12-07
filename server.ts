@@ -22948,6 +22948,32 @@ async function loadKiemKhoLiveTongHopForDot(
     }
 
     try {
+      if (String(req.query.order_codes ?? '') === '1') {
+        const codes = new Set<string>();
+        const pageSize = 1000;
+        let offset = 0;
+        while (true) {
+          const page = await supabase
+            .from(SUPABASE_MIXING_NORM_TABLE)
+            .select('ma_lenh_sx')
+            .order('ma_lenh_sx', { ascending: true })
+            .range(offset, offset + pageSize - 1);
+          if (page.error) {
+            console.error('Supabase mixing norm order-code query error:', page.error);
+            return res.status(500).json({ error: mixingNormWriteError(page.error) });
+          }
+          const records = Array.isArray(page.data) ? page.data : [];
+          records.forEach(row => {
+            String((row as Record<string, unknown>).ma_lenh_sx ?? '')
+              .split(/[,;|/]+/).map(value => value.trim()).filter(Boolean)
+              .forEach(code => codes.add(code));
+          });
+          if (records.length < pageSize) break;
+          offset += pageSize;
+        }
+        return res.json({ orderCodes: [...codes] });
+      }
+
       const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
       const ngay =
         typeof req.query.ngay === 'string'
@@ -23059,7 +23085,8 @@ async function loadKiemKhoLiveTongHopForDot(
       const normOrderCodes = String(parsed.record.ma_lenh_sx ?? '')
         .split(/[,;|/]+/).map(value => value.trim()).filter(Boolean);
       if (normOrderCodes.length > 0 && supabase) {
-        const requestedOrderCodes = new Set(normOrderCodes.map(value => value.toLocaleLowerCase('vi')));
+        const normalizeOrderCode = (value: unknown) => String(value ?? '').trim().toLocaleLowerCase('vi').replace(/\s+/g, '');
+        const requestedOrderCodes = new Set(normOrderCodes.map(normalizeOrderCode));
         let offset = 0;
         const pageSize = 1000;
         while (true) {
@@ -23074,7 +23101,7 @@ async function loadKiemKhoLiveTongHopForDot(
           const duplicateCode = (Array.isArray(existingResult.data) ? existingResult.data : [])
             .flatMap(row => String((row as Record<string, unknown>).ma_lenh_sx ?? '')
               .split(/[,;|/]+/).map(value => value.trim()).filter(Boolean))
-            .find(code => requestedOrderCodes.has(code.toLocaleLowerCase('vi')));
+            .find(code => requestedOrderCodes.has(normalizeOrderCode(code)));
           if (duplicateCode) {
             return res.status(409).json({
               error: `Lệnh SX ${duplicateCode} đã có tỷ lệ phiếu trộn định mức. Vui lòng chọn lệnh khác trong danh sách.`
@@ -23084,26 +23111,36 @@ async function loadKiemKhoLiveTongHopForDot(
           offset += pageSize;
         }
 
-        try {
-          const { data: linkedOrders } = await supabase
-            .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
-            .select('ma_lenh_sx, trang_thai')
-            .in('ma_lenh_sx', normOrderCodes);
-          const normStatus = (value: unknown) =>
-            String(value ?? '').trim().toLowerCase().normalize('NFD')
-              .replace(/[\u0300-\u036f]/g, '')
-              .replace(/đ/g, 'd');
-          const done = (Array.isArray(linkedOrders) ? linkedOrders : []).find(row => {
-            const status = normStatus((row as Record<string, unknown>).trang_thai);
-            return status === 'hoan thanh' || status === 'huy';
-          }) as Record<string, unknown> | undefined;
-          if (done) {
+        const { data: linkedOrders, error: linkedOrdersError } = await supabase
+          .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
+          .select('ma_lenh_sx, trang_thai, can_ty_le_tron')
+          .in('ma_lenh_sx', normOrderCodes);
+        if (linkedOrdersError) {
+          console.error('Supabase mixing norm production-order validation error:', linkedOrdersError);
+          return res.status(500).json({ error: `Không thể xác thực lệnh SX cần tỷ lệ trộn. ${linkedOrdersError.message || ''}`.trim() });
+        }
+        const normStatus = (value: unknown) =>
+          String(value ?? '').trim().toLowerCase().normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd');
+        for (const code of normOrderCodes) {
+          const order = (Array.isArray(linkedOrders) ? linkedOrders : []).find(
+            row => normalizeOrderCode((row as Record<string, unknown>).ma_lenh_sx) === normalizeOrderCode(code)
+          ) as Record<string, unknown> | undefined;
+          if (!order) {
+            return res.status(400).json({ error: `Không tìm thấy lệnh SX ${code} để xác thực tỷ lệ trộn.` });
+          }
+          const needsMixing = order.can_ty_le_tron === true ||
+            ['true', '1', 'yes'].includes(String(order.can_ty_le_tron ?? '').trim().toLowerCase());
+          if (!needsMixing) {
+            return res.status(400).json({ error: `Lệnh SX ${code} chưa được đánh dấu “Cần tỷ lệ trộn”.` });
+          }
+          const status = normStatus(order.trang_thai);
+          if (status === 'hoan thanh' || status === 'huy') {
             return res.status(400).json({
-              error: `Lệnh SX ${String(done.ma_lenh_sx ?? '').trim()} đã ${String(done.trang_thai ?? '').trim()}, không thể tạo phiếu trộn định mức.`
+              error: `Lệnh SX ${String(order.ma_lenh_sx ?? '').trim()} đã ${String(order.trang_thai ?? '').trim()}, không thể tạo phiếu trộn định mức.`
             });
           }
-        } catch {
-          // Bỏ qua kiểm tra khi không tra được trạng thái lệnh.
         }
       }
 

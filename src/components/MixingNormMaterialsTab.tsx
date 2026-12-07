@@ -1417,6 +1417,8 @@ export default function MixingNormMaterialsTab() {
   /** Phạm vi máy của người đăng nhập (null = không giới hạn). */
   const { scope: machineScope } = useMyMachineScope();
   const [rows, setRows] = useState<MixingNormRow[]>([]);
+  const [normOrderCodes, setNormOrderCodes] = useState<string[]>([]);
+  const [hasLoadedNormOrderCodes, setHasLoadedNormOrderCodes] = useState(false);
   const [materials, setMaterials] = useState<MaterialOption[]>([]);
   const [productionOrders, setProductionOrders] = useState<MixingProductionOrder[]>([]);
   const [machines, setMachines] = useState<Array<{ code: string; name: string; type: string }>>([]);
@@ -1596,6 +1598,10 @@ export default function MixingNormMaterialsTab() {
 
   const orderCodesWithMixingNorm = useMemo(() => {
     const codes = new Set<string>();
+    normOrderCodes.forEach(code => {
+      const key = normalizeProductLookupKey(code);
+      if (key) codes.add(key);
+    });
     rows.forEach(row => {
       splitLsxCodes(row.ma_lenh_sx).forEach(code => {
         const key = normalizeProductLookupKey(code);
@@ -1603,14 +1609,22 @@ export default function MixingNormMaterialsTab() {
       });
     });
     return codes;
-  }, [rows]);
+  }, [rows, normOrderCodes]);
+
+  const editingOrderCodes = useMemo(() => {
+    const current = rows.find(row => row.id === editingId);
+    return new Set(splitLsxCodes(current?.ma_lenh_sx || '').map(normalizeProductLookupKey));
+  }, [rows, editingId]);
 
   /** Lệnh SX hiện trong ô select2: ẩn lệnh đã xong, lọc theo máy phiếu (nếu đã chọn), mới → cũ. */
   const eligibleOrderOptions = useMemo(() => {
+    if (!hasLoadedNormOrderCodes) return [];
     return productionOrders
       .filter(order => {
+        if (!order.requiresMixingRatio) return false;
         if (isMixingDoneOrderStatus(order.status)) return false;
-        if (!editingId && orderCodesWithMixingNorm.has(normalizeProductLookupKey(order.orderCode))) return false;
+        const orderKey = normalizeProductLookupKey(order.orderCode);
+        if (orderCodesWithMixingNorm.has(orderKey) && !editingOrderCodes.has(orderKey)) return false;
         if (!normalizeMachineKey(form.may)) return true;
         const orderMachine = normalizeMachineKey(order.machine);
         return !orderMachine || isSameMachineGroup(order.machine, form.may);
@@ -1620,7 +1634,7 @@ export default function MixingNormMaterialsTab() {
         const tb = Date.parse(b.createdAt || '');
         return (Number.isFinite(tb) ? tb : -1) - (Number.isFinite(ta) ? ta : -1);
       });
-  }, [productionOrders, form.may, editingId, orderCodesWithMixingNorm]);
+  }, [productionOrders, form.may, orderCodesWithMixingNorm, editingOrderCodes, hasLoadedNormOrderCodes]);
 
   /**
    * Gộp các lệnh đã chọn thành 1 context để toàn bộ logic SP/cân/trọng lượng
@@ -1861,12 +1875,23 @@ export default function MixingNormMaterialsTab() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/bang-tron-vat-tu-dinh-muc');
-      const data = await res.json().catch(() => ({}));
+      const [res, codesRes] = await Promise.all([
+        fetch('/api/bang-tron-vat-tu-dinh-muc'),
+        fetch('/api/bang-tron-vat-tu-dinh-muc?order_codes=1')
+      ]);
+      const [data, codesData] = await Promise.all([
+        res.json().catch(() => ({})),
+        codesRes.json().catch(() => ({}))
+      ]);
       if (!res.ok) throw new Error(data.error || 'Không tải được phiếu trộn định mức.');
+      if (!codesRes.ok) throw new Error(codesData.error || 'Không tải được danh sách lệnh đã có phiếu trộn.');
       setRows(normalizeRows(data));
+      setNormOrderCodes(Array.isArray(codesData.orderCodes) ? codesData.orderCodes.map(String) : []);
+      setHasLoadedNormOrderCodes(true);
     } catch (err: any) {
       setRows([]);
+      setNormOrderCodes([]);
+      setHasLoadedNormOrderCodes(false);
       setError(err?.message || 'Không tải được phiếu trộn định mức.');
     } finally {
       setLoading(false);
@@ -2470,6 +2495,10 @@ export default function MixingNormMaterialsTab() {
     const currentKeys = new Set(selectedOrders.map(order => order.id));
     const added = next.filter(order => !currentKeys.has(order.id));
     for (const order of added) {
+      if (!editingId && !order.requiresMixingRatio) {
+        setError(`Lệnh SX ${order.orderCode} chưa được đánh dấu “Cần tỷ lệ trộn”.`);
+        return;
+      }
       if (!editingId && orderCodesWithMixingNorm.has(normalizeProductLookupKey(order.orderCode))) {
         setError(`Lệnh SX ${order.orderCode} đã có tỷ lệ phiếu trộn định mức. Vui lòng chọn lệnh khác trong danh sách.`);
         return;
@@ -3177,6 +3206,13 @@ export default function MixingNormMaterialsTab() {
     const matchedOrders = orderCodes
       .map(code => orderByCode.get(normalizeProductLookupKey(code)))
       .filter((order): order is MixingProductionOrder => Boolean(order));
+    if (!editingId) {
+      const notRequired = matchedOrders.find(order => !order.requiresMixingRatio);
+      if (notRequired) {
+        setError(`Lệnh SX ${notRequired.orderCode} chưa được đánh dấu “Cần tỷ lệ trộn”.`);
+        return;
+      }
+    }
     const effectiveMay =
       form.may.trim() ||
       matchedOrders.find(order => normalizeMachineKey(order.machine))?.machine.trim() ||
@@ -3571,6 +3607,12 @@ export default function MixingNormMaterialsTab() {
       // Ghép record trả về vào list — không tải lại toàn bộ danh sách sau mỗi lần lưu.
       const savedRecord = data && typeof data === 'object' ? (data as { record?: unknown }).record : null;
       const savedRows = savedRecord ? normalizeRows([savedRecord]) : [];
+      if (!editingId) {
+        setNormOrderCodes(prev => [...new Set([
+          ...prev,
+          ...splitLsxCodes(payload.ma_lenh_sx)
+        ])]);
+      }
       if (savedRows.length > 0) {
         const saved = savedRows[0];
         setRows(prev => {
