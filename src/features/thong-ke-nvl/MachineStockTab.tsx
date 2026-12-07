@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Loader2, Search } from 'lucide-react';
+import { Loader2, Plus, Search } from 'lucide-react';
 import { VnCalendarPicker } from '../so-che-do-may';
 import type { ShiftOption } from '../../utils/shiftSettings';
 import { formatMoney, formatQty } from '../../utils';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { reconcilePhysicalStock } from './stockModel';
+import type { MachineReturnDraft } from '../xuat-nhap-tong-hop/model';
 
 type Option = { id: string; label: string };
 type SoTronHandoverLine = {
@@ -32,6 +33,7 @@ type ExportHeader = {
   loai: string;
   ngay: string;
   loai_xuat: string;
+  loai_nhap: string | null;
   trang_thai: string;
   nguon_loai: string;
   nguon_id: string;
@@ -50,6 +52,7 @@ type SourcePriceGroup = {
 type MachineStockRow = {
   reportId?: string;
   machine?: string;
+  materialId: string;
   code: string;
   name: string;
   productionName: string;
@@ -58,6 +61,8 @@ type MachineStockRow = {
   sourceGroups: SourcePriceGroup[];
 };
 const RETURN_KIND = 'Nhập lại từ máy vào kho';
+const MID_RUN_RETURN_KIND = 'Nhập lại từ máy giữa đợt';
+const END_RUN_RETURN_KIND = 'Nhập lại từ máy cuối đợt';
 const ALL_MACHINES = '__ALL_MACHINES__';
 
 function text(value: unknown) {
@@ -85,10 +90,12 @@ function formatDateVN(value: string) {
 
 export function MachineStockTab({
   machines,
-  shifts
+  shifts,
+  onCreateReturn
 }: {
   machines: Option[];
   shifts: ShiftOption[];
+  onCreateReturn: (draft: MachineReturnDraft) => void;
 }) {
   const [date, setDate] = useState('');
   const [shift, setShift] = useState('');
@@ -221,18 +228,30 @@ export function MachineStockTab({
 
       const exportParams = new URLSearchParams({ loai: 'xuat', to: date, limit: '2000' });
       const returnParams = new URLSearchParams({ loai: 'xuat', loai_xuat: RETURN_KIND, limit: '2000' });
-      const [exportResponse, returnResponse] = await Promise.all([
+      const midReturnParams = new URLSearchParams({ loai: 'nhap', loai_nhap: MID_RUN_RETURN_KIND, limit: '2000' });
+      const endReturnParams = new URLSearchParams({ loai: 'nhap', loai_nhap: END_RUN_RETURN_KIND, limit: '2000' });
+      const [exportResponse, returnResponse, midReturnResponse, endReturnResponse] = await Promise.all([
         fetch(`/api/xuat-nhap-tong-hop?${exportParams.toString()}`),
-        fetch(`/api/xuat-nhap-tong-hop?${returnParams.toString()}`)
+        fetch(`/api/xuat-nhap-tong-hop?${returnParams.toString()}`),
+        fetch(`/api/xuat-nhap-tong-hop?${midReturnParams.toString()}`),
+        fetch(`/api/xuat-nhap-tong-hop?${endReturnParams.toString()}`)
       ]);
-      const [exportData, returnData] = await Promise.all([
+      const [exportData, returnData, midReturnData, endReturnData] = await Promise.all([
         exportResponse.json().catch(() => ({})),
-        returnResponse.json().catch(() => ({}))
+        returnResponse.json().catch(() => ({})),
+        midReturnResponse.json().catch(() => ({})),
+        endReturnResponse.json().catch(() => ({}))
       ]);
       if (!exportResponse.ok) throw new Error(exportData.error || 'Không tải được lịch sử xuất NVL cho máy.');
       if (!returnResponse.ok) throw new Error(returnData.error || 'Không tải được lịch sử nhập lại máy.');
+      if (!midReturnResponse.ok) throw new Error(midReturnData.error || 'Không tải được phiếu nhập lại giữa đợt.');
+      if (!endReturnResponse.ok) throw new Error(endReturnData.error || 'Không tải được phiếu nhập lại cuối đợt.');
       setLoadedExports((Array.isArray(exportData.records) ? exportData.records : []) as ExportHeader[]);
-      setLoadedReturns((Array.isArray(returnData.records) ? returnData.records : []) as ExportHeader[]);
+      setLoadedReturns([
+        ...(Array.isArray(returnData.records) ? returnData.records : []),
+        ...(Array.isArray(midReturnData.records) ? midReturnData.records : []),
+        ...(Array.isArray(endReturnData.records) ? endReturnData.records : [])
+      ] as ExportHeader[]);
       setReports(matched);
       setSelectedReportId(matched[0].id);
 
@@ -253,6 +272,7 @@ export function MachineStockTab({
       const code = text(line.ma_nvl || line.ma_npl);
       const material = catalog.find(item => text(item.ma_npl) === code || text(item.id) === text(line.material_id));
       return {
+        materialId: text(line.material_id),
         code,
         name: text(line.ten_nvl) || text(material?.ten_npl),
         productionName: text(line.ten_nvl_sx) || text(material?.ten_nvl_sx),
@@ -318,6 +338,7 @@ export function MachineStockTab({
       return {
         reportId: report.id,
         machine,
+        materialId: text(line.material_id),
         code,
         name: text(line.ten_nvl) || text(material?.ten_npl),
         productionName: text(line.ten_nvl_sx) || text(material?.ten_nvl_sx),
@@ -328,6 +349,29 @@ export function MachineStockTab({
     }).filter(line => Boolean(line.code));
   }), [reports, machines, catalog, exportHeaders, returnHeaders]);
   const displayedRows = multiMachineMode ? allMachineRows : stockRows;
+  const returnableLines = useMemo(() => {
+    if (!selectedReport || multiMachineMode) return [] as MachineReturnDraft['lines'];
+    return stockRows.flatMap(row => {
+      const alreadyReturned = row.sourceGroups.reduce((sum, group) => sum + group.returnedQty, 0);
+      let reportBalance = Math.max(0, row.quantity - alreadyReturned);
+      return row.sourceGroups.flatMap(group => {
+        const groupBalance = Math.max(0, group.issuedQty - group.returnedQty);
+        const available = Math.min(groupBalance, reportBalance);
+        reportBalance -= available;
+        if (available <= 1e-9 || !group.warehouse) return [];
+        return [{
+          materialId: row.materialId,
+          code: row.code,
+          name: row.name,
+          productionName: row.productionName,
+          unit: row.unit,
+          available,
+          unitPrice: group.unitPrice,
+          sourceWarehouse: group.warehouse
+        }];
+      });
+    });
+  }, [selectedReport, multiMachineMode, stockRows]);
   const displayedTotalQuantity = displayedRows.reduce((sum, row) => sum + row.quantity, 0);
   const rowReconKey = (row: MachineStockRow, index: number) =>
     `${row.reportId || ''}|${row.machine || ''}|${row.code}|${index}`;
@@ -416,7 +460,27 @@ export function MachineStockTab({
                 Tồn sổ khớp phần còn theo chứng từ cấp
               </span>
             ) : null}
+            {!multiMachineMode && selectedReport ? (
+              <button
+                type="button"
+                onClick={() => onCreateReturn({
+                  reportId: selectedReport.id,
+                  date: text(selectedReport.ngay).slice(0, 10),
+                  shift: text(selectedReport.ca),
+                  machineId: selectedMachine?.id || text(selectedReport.ma_may),
+                  lines: returnableLines
+                })}
+                disabled={!returnableLines.length}
+                className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-3 text-xs font-extrabold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                title={returnableLines.length ? 'Tạo phiếu nhập lại từ tồn Sổ trộn này' : 'Chưa có NVL nào đủ dữ liệu kho và giá để nhập lại'}
+              >
+                <Plus className="h-3.5 w-3.5" />Nhập lại kho
+              </button>
+            ) : null}
           </div>
+          {!multiMachineMode && selectedReport && !returnableLines.length ? (
+            <p className="text-[11px] font-semibold text-amber-700">Chưa có NVL còn tồn kèm kho và giá cấp hợp lệ để tạo phiếu nhập lại.</p>
+          ) : null}
           <p className="text-[11px] text-zinc-500">
             Đối chiếu: Tồn sổ trộn so với (Đã cấp − Đã nhập lại). Chênh lệch âm ≈ đã sử dụng; lệch bất thường khi thiếu chứng từ cấp/nhập lại.
           </p>

@@ -24,7 +24,7 @@
 |------|----------|
 | `src/features/thong-ke-nvl/index.tsx` | `ThongKeNvlPanel`: bốn tab Tổng quan, Chứng từ nhập–xuất (tab con Xuất/Nhập, mỗi tab một bảng toàn chiều rộng), Tồn & sử dụng theo chứng từ, Kiểm tra theo máy. Bộ lọc chung cho ba tab đầu chỉ áp dụng khi nhấn Xem; CSV dùng cùng snapshot. |
 | `src/features/thong-ke-nvl/stockModel.ts` | Phân loại nguồn/đích từng dòng, số dư theo phạm vi kho/máy, khử trùng Sổ trộn; test `tests/unit/nvlStockModel.test.ts` |
-| `src/features/thong-ke-nvl/MachineStockTab.tsx` | Lọc Sổ trộn theo ngày/ca và chọn một/nhiều máy hoặc tất cả; kiểm tra tồn cuối ca và theo dõi kho cấp/đơn giá, chỉ xem, không tạo phiếu nhập lại |
+| `src/features/thong-ke-nvl/MachineStockTab.tsx` | Lọc Sổ trộn theo ngày/ca và chọn một/nhiều máy hoặc tất cả; kiểm tra tồn cuối ca và theo dõi kho cấp/đơn giá. Với một máy, có thể mở phiếu nhập lại đã điền NVL và chọn kho/giá nguồn; người dùng bắt buộc chọn Nhập lại giữa đợt hoặc cuối đợt trong form trước khi lưu. |
 | `src/features/xuat-nhap-tong-hop/registerRoutes.ts` | Kiểm tra nhập lại từ máy theo Sổ trộn đã chọn, tổng lượng đã nhập trước đó và số dư từng lớp giá |
 | `src/features/xuat-nhap-tong-hop/machineReturnPriceGroups.ts` | Tạo khóa và kiểm tra hạn mức nhập lại theo mã NVL + kho nguồn + đơn giá |
 
@@ -33,6 +33,7 @@
 - Bỏ phiếu `trang_thai = huy`; ngày phiếu trong `[from, to]`.
 - Gọi API riêng nhập + xuất, đọc hết trang có cursor; nếu trang lỗi, không xuất số liệu thiếu.
 - Tồn chứng từ theo phạm vi: chuyển nội bộ kho↔máy không cộng hai lần khi chọn cả hai; sử dụng trừ tại máy một lần từ Sổ trộn. Lọc đợt: tồn đầu/nhập/xuất/tồn cuối tính từ chứng từ gắn đúng đợt (`excludeUsage`); cột Sử dụng ghi «Chưa trừ (lọc đợt)» vì sổ trộn không gắn đợt. Tab Kiểm tra theo máy đối chiếu tồn sổ với (cấp − nhập lại).
+- Nhập lại từ tab Kiểm tra theo máy gắn từng dòng với một `so_tron_id`, kho cấp và đơn giá. API kiểm tra ngày/ca/máy của dòng khớp Sổ trộn; giới hạn theo tồn cuối ca còn lại và từng nhóm mã NVL + kho cấp + giá, tính cả các phiếu nhập lại giữa/cuối đợt đã lưu. Phiếu không có metadata liên kết Sổ trộn vẫn theo luồng nhập lại cũ.
 - Mỗi dòng gom mọi chuỗi định danh (`collectLineTokens`: mọi cột id/tên nguồn-đích header + dòng, trừ số liệu), tra loại theo GIÁ TRỊ qua `buildPartyAliasKind` (`ma_may` + `ten_may` + `ten_kho`) — phiếu lưu máy bằng mã hay tên, ở cột kho hay cột máy đều khớp (`matchTokenFilter`, so khớp `foldPartyKey` bỏ dấu/hoa thường).
 - Trống máy/kho = tất cả. Có chọn: dòng được giữ khi khớp ≥1 máy HOẶC ≥1 kho đã chọn (OR).
 - Giá nhập kho dòng = đơn giá + chi phí đi kèm/1kg của phiếu (giống `tong-hop-ncc` + `ViewModal`).

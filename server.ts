@@ -6152,6 +6152,8 @@ type WarehouseSlipLineInput = {
   salesEmployee?: string;
   /** Khách hàng cho các luồng phiếu cũ/không phải nhập TP. */
   khachHang?: string;
+  /** Diễn giải riêng trên dòng phiếu NVL. */
+  lineNote?: string;
   sourceInboundLineId?: string;
   sourceInboundSlipCode?: string;
 };
@@ -6672,6 +6674,7 @@ function parseWarehouseSlipLines(
     const moTaTem = String(record.moTaTem ?? record.mo_ta_tem ?? '').trim();
     const khachHangDong = String(record.khachHang ?? record.khach_hang ?? '').trim().slice(0, 200);
     const salesEmployee = String(record.salesEmployee ?? record.nhan_vien_kinh_doanh ?? '').trim().slice(0, 200);
+    const lineNote = String(record.lineNote ?? record.ghi_chu_dong ?? record.dien_giai ?? '').trim().slice(0, 2000);
 
     if (!code) {
       return { error: loaiKho === 'san_pham' ? 'Mỗi dòng cần có mã sản phẩm.' : 'Mỗi dòng cần có mã NPL.' };
@@ -6737,6 +6740,7 @@ function parseWarehouseSlipLines(
       ...(moTaTem ? { moTaTem } : {}),
       ...(salesEmployee && loaiKho === 'san_pham' ? { salesEmployee } : {}),
       ...(khachHangDong && loaiKho === 'san_pham' ? { khachHang: khachHangDong } : {}),
+      ...(lineNote ? { lineNote } : {}),
       ...(sourceInboundLineId ? { sourceInboundLineId } : {}),
       ...(sourceInboundSlipCode ? { sourceInboundSlipCode } : {})
     });
@@ -6981,7 +6985,7 @@ function buildWarehouseSlipInsertRecords(
       thanh_tien: item.lineAmount,
       chi_phi_kem_theo: Array.isArray(item.chi_phi_kem_theo) ? item.chi_phi_kem_theo : [],
       ly_do: parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && (parsed.loaiNhapKho || '').toLocaleLowerCase('vi').startsWith('bán trả lại') ? '' : parsed.lyDo || '',
-      ghi_chu: parsed.ghiChu || '',
+      ghi_chu: [parsed.ghiChu, item.lineNote].map(value => String(value || '').trim()).filter(Boolean).join(' · '),
       nguoi_lap: parsed.nguoiLap || nhanSu,
       nhan_su: nhanSu,
       ca: parsed.ca || '',
@@ -15593,6 +15597,58 @@ export function createApp() {
       }
 
       const merged = mergeWarehouseMovementRows(...lists);
+      if (khoFilter === 'nvl' && maNpl && req.query.dien_giai_dong === '1') {
+        const inboundCodes = [...new Set<string>(merged
+          .filter(row => row.loai_phieu === 'nhap')
+          .map(row => String(row.ma_phieu ?? ''))
+          .filter(code => /^PN-\d{8}-\d{6}$/.test(code)))];
+        const headersByCode = new Map<string, { ghi_chu: unknown; chi_tiet: unknown }>();
+        for (let offset = 0; offset < inboundCodes.length; offset += 20) {
+          const codes = inboundCodes.slice(offset, offset + 20);
+          const filters = codes.flatMap(code => [
+            `ma_phieu_nhap.eq.${code}`,
+            `ma_phieu_nhap.like."${code},*"`,
+            `ma_phieu_nhap.like."*,${code},*"`,
+            `ma_phieu_nhap.like."*,${code}"`
+          ]);
+          const { data, error } = await supabase.from('phieu_nhap_xuat_tong_hop')
+            .select('ma_phieu_nhap, ghi_chu, chi_tiet')
+            .eq('loai', 'nhap')
+            .or(filters.join(','));
+          if (error) {
+            if (isMissingTableError(error)) break;
+            throw error;
+          }
+          for (const header of data || []) {
+            for (const code of String(header.ma_phieu_nhap ?? '').split(',')) {
+              headersByCode.set(code.trim(), header);
+            }
+          }
+        }
+        for (const row of merged) {
+          if (row.loai_phieu !== 'nhap') continue;
+          const header = headersByCode.get(String(row.ma_phieu ?? ''));
+          if (!header) continue;
+          const detail = Array.isArray(header.chi_tiet) ? header.chi_tiet : [];
+          const matchingNotes = new Set(detail
+            .filter(line => line && line.ma_hang === row.ma_npl
+              && normalizeKhoLabel(line.kho_dong_ten || line.kho_dong_id) === normalizeKhoLabel(row.ten_kho)
+              && String(line.ten_nvl_sx ?? '').trim() === String(row.ten_nvl_sx ?? '').trim()
+              && Number(line.so_luong) === Number(row.so_luong)
+              && roundWarehouseMoney(Number(line.don_gia)) === Number(row.don_gia))
+            .map(line => String(line.ghi_chu_dong ?? line.lineNote ?? line.dien_giai ?? '').trim()));
+          if (matchingNotes.size === 1) {
+            row.ghi_chu_dong = [...matchingNotes][0];
+            continue;
+          }
+          // Các dòng trùng thông số vẫn có ghi chú riêng trên từng vế nhập.
+          const headerNote = String(header.ghi_chu ?? '').trim();
+          const note = String(row.ghi_chu ?? '').trim();
+          const prefix = headerNote + ' · ';
+          row.ghi_chu_dong = !headerNote ? note : note === headerNote ? ''
+            : note.startsWith(prefix) ? note.slice(prefix.length) : note;
+        }
+      }
       merged.sort((a, b) => {
         const dateCmp = String(b?.ngay_phieu ?? '').localeCompare(String(a?.ngay_phieu ?? ''));
         if (dateCmp !== 0) return dateCmp;

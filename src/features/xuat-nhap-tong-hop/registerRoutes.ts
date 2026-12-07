@@ -18,6 +18,7 @@ type SlipLine = {
   unitPrice: number;
   lineAmount: number;
   chi_phi_kem_theo?: ChiPhiKemTheo[];
+  lineNote?: string;
   materialClass: 'nvl_chinh' | 'nvl_phu' | 'chua_phan_loai';
   documentQuantity?: number;
   weightKg?: number;
@@ -41,6 +42,7 @@ type DetailLine = {
   thanh_tien: number;
   /** Chi phí kèm theo, độc lập với don_gia/thanh_tien của dòng. */
   chi_phi_kem_theo: ChiPhiKemTheo[];
+  ghi_chu_dong?: string;
   quy_doi_kg: number | null;
   /** Tên NVL sản xuất (snapshot từng dòng, tra kho_nvl theo mã khi thiếu). */
   ten_nvl_sx: string;
@@ -296,6 +298,7 @@ function slipItems(lines: DetailLine[], machine?: string): SlipLine[] {
     unitPrice: line.don_gia,
     lineAmount: line.thanh_tien,
     chi_phi_kem_theo: line.chi_phi_kem_theo || [],
+    ...(text(line.ghi_chu_dong) ? { lineNote: text(line.ghi_chu_dong) } : {}),
     materialClass: materialClassOf(line.phan_loai_nvl),
     ...(Number.isFinite(Number(line.so_luong_ct)) && Number(line.so_luong_ct) > 0
       ? { documentQuantity: Number(line.so_luong_ct) }
@@ -421,6 +424,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const tenNvlSx = text(
         item.ten_nvl_sx ?? item.tenNvlSx ?? item.ten_san_xuat ?? item.tenSanXuat ?? item.productionName
       );
+      const ghiChuDong = text(item.ghi_chu_dong ?? item.lineNote ?? item.dien_giai).slice(0, 2000);
       const srcLoai = text(item.src_loai ?? item.srcLoai).toLowerCase();
       const srcId = text(item.src_id ?? item.srcId ?? item.src_ten ?? item.srcTen);
       const ngayDong = text(item.ngay_dong ?? item.ngayDong).slice(0, 10);
@@ -447,6 +451,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         don_gia: donGia,
         thanh_tien: round3(qty * donGia),
         chi_phi_kem_theo: kem.items,
+        ...(ghiChuDong ? { ghi_chu_dong: ghiChuDong } : {}),
         quy_doi_kg: quyDoi,
         // Nguồn riêng từng dòng (phiếu xuất kiểu mới). Kiểu cũ không gửi 2 key này.
         ...(srcLoai === 'kho' || srcLoai === 'may' ? { src_loai: srcLoai } : {}),

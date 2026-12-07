@@ -703,7 +703,9 @@ export function parseMaterialMovements(data: unknown): MaterialMovementRow[] {
       return {
         id: String(record.id ?? ''),
         unitPrice: record.don_gia != null && Number.isFinite(Number(record.don_gia)) ? Number(record.don_gia) : null,
-        explanation: [record.ly_do, record.ghi_chu].map(value => String(value ?? '').trim()).filter(Boolean).join(' · '),
+        explanation: typeof record.ghi_chu_dong === 'string'
+          ? record.ghi_chu_dong
+          : [record.ly_do, record.ghi_chu].map(value => String(value ?? '').trim()).filter(Boolean).join(' · '),
         catalogId: String(record.id_danh_muc ?? ''),
         itemName: String(record.ten_npl ?? '').trim(),
         productionName: String(record.ten_nvl_sx ?? '').trim(),
@@ -771,6 +773,7 @@ export function MaterialViewModal({
         const params = new URLSearchParams();
         params.set('loai_kho', 'nvl');
         params.set('ma_npl', material.code);
+        params.set('dien_giai_dong', '1');
         if (period?.from) params.set('from', period.from);
         if (period?.to) params.set('to', period.to);
         const res = await fetch(`/api/phieu-xuat-nhap-kho?${params.toString()}`);
@@ -1052,7 +1055,7 @@ export function MaterialViewModal({
                               {formatNumberVN(row.stockAfter ?? 0, 2)}
                             </td>
                             <td className="px-4 py-3 text-right">{row.unitPrice == null ? '—' : formatMoneyVN(row.unitPrice, 2)}</td>
-                            <td className="px-4 py-3">{row.explanation || '—'}</td>
+                            <td className="whitespace-pre-wrap px-4 py-3">{row.explanation || '—'}</td>
                           </SlipDetailRows>
                         ))}
                         {movementsWithStock.length === 0 && (

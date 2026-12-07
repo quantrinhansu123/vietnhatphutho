@@ -63,6 +63,8 @@ export type XuatNvlLine = {
   maHang: string;
   tenHang: string;
   tenSanXuat: string;
+  /** Diễn giải riêng từng dòng nhập NVL. */
+  lineNote?: string;
   donVi: string;
   nhomVthh: string;
   auxiliaryGroup: string;
@@ -230,6 +232,7 @@ export function emptyXuatNvlFields(patch?: Partial<XuatNvlLine>): XuatNvlLine {
     maHang: '',
     tenHang: '',
     tenSanXuat: '',
+    lineNote: '',
     donVi: '',
     nhomVthh: '',
     auxiliaryGroup: '',

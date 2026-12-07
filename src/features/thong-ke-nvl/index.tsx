@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Boxes, FileDown, LayoutDashboard, Loader2, Search } from 'lucide-react';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { VnCalendarPicker } from '../so-che-do-may';
-import { queueTongHopEdit, type TongHopHeader } from '../xuat-nhap-tong-hop/model';
+import { queueTongHopEdit, queueTongHopMachineReturn, type MachineReturnDraft, type TongHopHeader } from '../xuat-nhap-tong-hop/model';
 import { sumKemStored } from '../xuat-nhap-tong-hop/chiPhiKemTheo';
 import { formatMoney, formatNumber, formatQty } from '../../utils';
 import { normalizeWarehouseName } from '../kho-hang';
@@ -1029,7 +1029,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
           <p className="text-sm font-bold text-zinc-700">{loading ? 'Đang tải…' : error ? 'Không thể hiển thị số liệu' : 'Chưa có số liệu'}</p>
         </div>
       )}
-      </div> : <div role="tabpanel" id="nvl-panel-machine-stock" aria-labelledby="nvl-tab-machine-stock"><MachineStockTab machines={machineOptions} shifts={shiftOptions} /></div>}
+      </div> : <div role="tabpanel" id="nvl-panel-machine-stock" aria-labelledby="nvl-tab-machine-stock"><MachineStockTab machines={machineOptions} shifts={shiftOptions} onCreateReturn={(draft: MachineReturnDraft) => { queueTongHopMachineReturn(draft); onEdit(); }} /></div>}
     </div>
   );
 }
