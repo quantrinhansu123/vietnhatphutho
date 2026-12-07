@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Printer, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { MoreVertical, Printer, Search } from 'lucide-react';
 import WarehouseSlipPrintModal, { type WarehouseSlipPrintData } from '../../components/WarehouseSlipPrintModal';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { VnCalendarPicker } from '../so-che-do-may';
@@ -65,6 +66,56 @@ export function TongHopListPanel({
   const [machines, setMachines] = useState<PickOption[]>([]);
   const [warehouses, setWarehouses] = useState<PickOption[]>([]);
   const [loading, setLoading] = useState(false);
+  const [actionMenu, setActionMenu] = useState<{ id: string; top: number; left: number } | null>(null);
+  const actionMenuRef = useRef<HTMLDivElement>(null);
+  const actionTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!actionMenu) return;
+    const closeIfOutside = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && (actionMenuRef.current?.contains(target) || actionTriggerRef.current?.contains(target))) return;
+      setActionMenu(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActionMenu(null);
+        actionTriggerRef.current?.focus();
+      }
+    };
+    const closeOnViewportChange = () => setActionMenu(null);
+    document.addEventListener('pointerdown', closeIfOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    window.addEventListener('resize', closeOnViewportChange);
+    window.addEventListener('scroll', closeOnViewportChange, true);
+    return () => {
+      document.removeEventListener('pointerdown', closeIfOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('resize', closeOnViewportChange);
+      window.removeEventListener('scroll', closeOnViewportChange, true);
+    };
+  }, [actionMenu]);
+
+  function toggleActionMenu(row: TongHopHeader, event: React.MouseEvent<HTMLButtonElement>) {
+    const id = text(row.id);
+    if (!id) return;
+    if (actionMenu?.id === id) {
+      setActionMenu(null);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const menuHeight = row.trang_thai === 'huy' ? 88 : 184;
+    const top = rect.bottom + menuHeight <= window.innerHeight - 8
+      ? rect.bottom + 4
+      : Math.max(8, rect.top - menuHeight - 4);
+    const left = Math.max(8, Math.min(rect.right - 176, window.innerWidth - 184));
+    actionTriggerRef.current = event.currentTarget;
+    setActionMenu({ id, top, left });
+  }
+
+  function closeActionMenu() {
+    setActionMenu(null);
+  }
 
   useEffect(() => {
     let alive = true;
@@ -440,36 +491,13 @@ export function TongHopListPanel({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        queueTongHopView(row);
-                        setViewOpen(true);
-                      }}
-                      className="text-xs font-extrabold text-blue-600"
+                      aria-label={`Thao tác phiếu ${row.ma_phieu_chung}`}
+                      aria-haspopup="menu"
+                      aria-expanded={actionMenu?.id === text(row.id)}
+                      onClick={event => toggleActionMenu(row, event)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
                     >
-                      Xem
-                    </button>
-                    {row.trang_thai !== 'huy' ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            queueTongHopEdit(row);
-                            onEdit();
-                          }}
-                          className="text-xs font-extrabold text-[#ef1b2d]"
-                        >
-                          Sửa
-                        </button>
-                        <button type="button" onClick={() => void cancelRecord(row)} className="text-sm font-semibold text-rose-600">Hủy</button>
-                      </>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => void deleteRecord(row)}
-                      className="text-xs font-extrabold text-rose-700"
-                      title="Xóa vĩnh viễn phiếu và các phiếu kho liên quan"
-                    >
-                      Xóa
+                      <MoreVertical className="h-4 w-4" />
                     </button>
                   </div>
                 </td>
@@ -479,6 +507,76 @@ export function TongHopListPanel({
           </tbody>
         </table>
       </section>
+      ) : null}
+
+      {actionMenu && typeof document !== 'undefined' ? createPortal(
+        <div
+          ref={actionMenuRef}
+          role="menu"
+          aria-label="Thao tác phiếu NVL"
+          className="min-w-44 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+          style={{ position: 'fixed', top: actionMenu.top, left: actionMenu.left, zIndex: 1000 }}
+        >
+          {(() => {
+            const row = visibleRecords.find(item => text(item.id) === actionMenu.id);
+            if (!row) return null;
+            return <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeActionMenu();
+                  queueTongHopView(row);
+                  setViewOpen(true);
+                }}
+                className="flex h-9 w-full items-center rounded-lg px-3 text-left text-xs font-bold text-blue-700 hover:bg-blue-50"
+              >
+                Xem phiếu
+              </button>
+              {row.trang_thai !== 'huy' ? (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeActionMenu();
+                      queueTongHopEdit(row);
+                      onEdit();
+                    }}
+                    className="flex h-9 w-full items-center rounded-lg px-3 text-left text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    Sửa phiếu
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeActionMenu();
+                      void cancelRecord(row);
+                    }}
+                    className="flex h-9 w-full items-center rounded-lg px-3 text-left text-xs font-bold text-amber-700 hover:bg-amber-50"
+                  >
+                    Hủy phiếu
+                  </button>
+                  <div className="my-1 border-t border-slate-100" />
+                </>
+              ) : null}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeActionMenu();
+                  void deleteRecord(row);
+                }}
+                className="flex h-9 w-full items-center rounded-lg px-3 text-left text-xs font-bold text-rose-700 hover:bg-rose-50"
+                title="Xóa vĩnh viễn phiếu và các phiếu kho liên quan"
+              >
+                Xóa phiếu
+              </button>
+            </>;
+          })()}
+        </div>,
+        document.body
       ) : null}
 
       <WarehouseSlipPrintModal open={Boolean(printSlips)} slips={printSlips} onClose={() => setPrintSlips(null)} />
