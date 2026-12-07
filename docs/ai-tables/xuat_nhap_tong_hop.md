@@ -28,7 +28,7 @@
 
 **Loại sản xuất:** UI label «Loại sản xuất» (Đặc/Sóng/Rỗng), lưu cột `phan_xuong`. Không tạo mới «Xuất/Nhập theo phân xưởng» — dùng «Xuất theo máy» + Loại SX (phân biệt Máy Sóng 1 chạy đặc/sóng). Phiếu cũ PX vẫn đọc được.
 
-**Wizard bán tự động:** chọn quy trình + bước → prefill `loai_nhap`/`loai_xuat`, mã, kho; user sửa rồi lưu từng phiếu. Nhập lại: nút gợi ý kho từ phiếu xuất cùng đợt–máy. Nhập phế: validate SX01→Kho PC, SX06→Kho NVL Chính.
+**Wizard bán tự động:** chọn quy trình + bước → prefill `loai_nhap`/`loai_xuat`, mã, kho; user sửa rồi lưu từng phiếu. Nhập thành phẩm từ máy tạo hạt và từ máy băm là hai loại riêng; phiếu lịch sử vẫn giữ nhãn cũ. Nhập lại: nút gợi ý kho từ phiếu xuất cùng đợt–máy. Nhập phế: validate SX01→Kho PC, SX06→Kho NVL Chính.
 
 Khi xuất theo PTĐM, sau khi chọn phiếu tỷ lệ trộn định mức có thể mở ngăn trượt bên phải để xem các sản phẩm của lệnh sản xuất liên kết, theo các trường in trên phiếu lệnh. NVL trùng theo mã + tên sản xuất được cộng khối lượng thành một dòng trước; sau đó chọn một đơn giá cho dòng đã gộp.
 

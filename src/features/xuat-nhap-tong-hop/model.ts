@@ -309,7 +309,7 @@ export const LOAI_NHAP_OPTIONS = [
   'Nhập lại từ máy giữa đợt',
   'Nhập lại từ máy cuối đợt',
   'Nhập phế của các máy sóng, rỗng, đặc, tạo hạt',
-  'Nhập thành phẩm từ máy tạo hạt, máy băm',
+  'Nhập thành phẩm từ máy tạo hạt',
   'Nhập lại phế băm xuất cho máy tạo hạt (khi chưa tạo hạt xong)',
   'Nhập thành phẩm từ máy băm',
   'Nhập lại phế cái xuất cho máy băm (khi chưa băm xong)',
