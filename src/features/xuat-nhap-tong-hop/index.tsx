@@ -799,14 +799,9 @@ export function TongHopPanel({
           return;
         }
         if (line.srcLoai !== 'may') {
-          if (!String(line.sourceInboundLineId || '').trim()) {
-            setError(
-              `Dòng ${line.maHang}: không có lô tồn đủ số lượng tại kho đã chọn. ` +
-              'Kho cần có phiếu nhập còn tồn cho đúng NVL này (tồn đầu kỳ trong danh mục chưa phải là lô nhập).'
-            );
-            return;
-          }
-          if (line.lotTonCon !== null && qty > line.lotTonCon + 1e-9) {
+          // Tồn đầu kỳ không có lô/giá FIFO; vẫn cho xuất theo số tồn kho tổng hợp.
+          // API sẽ kiểm tra tồn gồm tồn đầu kỳ và các phiếu nhập/xuất trước khi ghi.
+          if (line.sourceInboundLineId && line.lotTonCon !== null && qty > line.lotTonCon + 1e-9) {
             setError(
               `Dòng ${line.maHang}: SL ${formatQty(qty)} vượt tồn khả dụng ${formatQty(line.lotTonCon)}.`
             );

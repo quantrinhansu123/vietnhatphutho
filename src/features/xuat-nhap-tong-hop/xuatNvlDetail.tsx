@@ -757,8 +757,8 @@ export function XuatNvlDetail({
                 }} disabled={viewOnly} className={`${field} border-emerald-200 bg-emerald-50/50`} />
                 <div className={`${field} flex items-center bg-emerald-50/60 font-mono font-bold text-emerald-800`}>{formatNumber(kg || 0, 3)}</div>
                 <div className={`${field} flex items-center justify-end bg-sky-50 font-mono text-[11px] font-bold tabular-nums ${needsWarehousePick ? 'text-rose-700' : 'text-sky-800'}`}
-                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : 'Số lượng còn của lô nhập đã chọn'}>
-                  {needsWarehousePick ? 'Sai kho' : selectedLot ? formatNumber(selectedLot.so_luong_con, 3) : '—'}
+                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : selectedLot ? 'Số lượng còn của lô nhập đã chọn' : 'Tồn đầu kỳ (không có lô giá)'}>
+                  {needsWarehousePick ? 'Sai kho' : selectedLot ? formatNumber(selectedLot.so_luong_con, 3) : line.ton !== null ? formatNumber(line.ton, 3) : '—'}
                 </div>
                 {sourceKind === 'kho' && !viewOnly && lotsFor(line).length > 0 ? (
                   <select aria-label={'Lô nhập ' + line.maHang} className={field}

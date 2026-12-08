@@ -441,9 +441,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const lotSlip = text(
         item.ma_phieu_nhap_nguon ?? item.maPhieuNhapNguon ?? item.sourceInboundSlipCode ?? item.source_inbound_slip_code
       );
-      if (loai === 'xuat' && srcLoai !== 'may' && !lotId) {
-        return { error: `Dòng ${index + 1} (${ma}): chọn lô nhập (giá) khi xuất từ kho.` };
-      }
+      // Xuất từ tồn đầu kỳ có thể không gắn lô nhập; khi đó giá vốn không tự suy đoán.
       const kem = parseChiPhiKemTheo(item.chi_phi_kem_theo ?? item.chiPhiKemTheo, index + 1, ma);
       if ('error' in kem) return kem;
       lines.push({
@@ -734,6 +732,26 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     if (!deps.supabase || !codes.length) return totals;
     const liveIdsByCode = matchCatalogId ? await deps.liveKhoNvlIds(codes, party.id) : null;
     const codeColumn = catalog === 'nvl' ? 'ma_npl' : 'ma_sp';
+    // Tồn đầu kỳ NVL là số dư hợp lệ để xuất dù không có phiếu nhập/lô giá.
+    // Các phát sinh vẫn lấy từ sổ phiếu bên dưới.
+    if (catalog === 'nvl' && party.loai === 'kho') {
+      const { data: openingRows, error: openingError } = await deps.supabase
+        .from(deps.tables.materials)
+        .select('id, ma_npl, ten_kho, ton_dau_ky')
+        .in('ma_npl', codes);
+      if (openingError && !deps.isMissingTable(openingError) && !deps.isMissingColumn(openingError)) {
+        throw new Error(openingError.message || 'Không đọc được tồn đầu kỳ NVL.');
+      }
+      for (const row of (openingRows || []) as Array<Record<string, unknown>>) {
+        const code = text(row.ma_npl);
+        if (!totals.has(code) || deps.normalizeKho(text(row.ten_kho)) !== deps.normalizeKho(party.id)) continue;
+        if (matchCatalogId && !liveIdsByCode?.get(code)?.has(text(row.id))) continue;
+        const opening = Number(row.ton_dau_ky);
+        if (Number.isFinite(opening) && opening > 0) {
+          totals.set(code, round3((totals.get(code) || 0) + opening));
+        }
+      }
+    }
     const pageSize = 1000;
     for (const table of tables) {
       let offset = 0;
