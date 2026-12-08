@@ -28,7 +28,7 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 ## Frontend
 
-- **Danh sách đơn:** ô thông tin chung có `rowSpan` được căn trên cùng (`align-top`); mỗi đơn tô nền theo sọc trắng/xám nhạt theo đơn, các dòng sản phẩm của cùng đơn cùng màu.
+- **Danh sách đơn:** sắp xếp giảm dần theo mã đơn (so sánh số tự nhiên, ví dụ `DH10` trước `DH2`); ô thông tin chung có `rowSpan` được căn trên cùng (`align-top`); mỗi đơn tô nền theo sọc trắng/xám nhạt theo đơn, các dòng sản phẩm của cùng đơn cùng màu.
 
 - **Trọng lượng 1 SP (đơn thường):** khi có Tổng KG và SL hiện tại, hiển thị Tổng KG / SL (cắt 4 số lẻ), kể cả KG nhập tay; không ưu tiên `tl_tam` cũ. Khi tính lại mà chưa có SL, lấy trọng lượng danh mục theo ĐVT. Đổi sản phẩm xóa cache `tlTam` / `tlCuon` / `kg1Sp` của sản phẩm trước.
 

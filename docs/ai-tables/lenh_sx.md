@@ -53,7 +53,7 @@ Form KHSX cho sửa `nhan_su` của dòng lệnh bằng dropdown tick nhiều ng
 
 ### Danh sách lệnh SX
 
-Mỗi dòng lệnh: cột **Mã hàng / Tên hàng / Số lượng** trình bày bảng con (mỗi SP một dòng), không ghép bằng `|`.
+Danh sách mặc định sắp xếp giảm dần theo **mã lệnh SX** (so sánh số tự nhiên, ví dụ `LSX-10` trước `LSX-2`); không còn bộ chọn sắp xếp mới nhất/cũ nhất theo thời gian tạo. Mỗi dòng lệnh: cột **Mã hàng / Tên hàng / Số lượng** trình bày bảng con (mỗi SP một dòng), không ghép bằng `|`.
 
 Gộp dòng tiến độ (`buildProductionProgressForOrder` trong `src/utils/productionProgressByProduct.ts`) giống bản in: cùng **mã hàng chuẩn hóa + ĐVT + m dài quy cách** mới là một dòng (cắt lẻ khác mét, Tấm/Cuộn tách riêng); Đã SX tính 1 lần theo mã rồi phân bổ theo thứ tự dòng.
 

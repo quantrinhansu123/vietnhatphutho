@@ -3047,6 +3047,12 @@ export function OrdersPanel({
         (!dateFrom || (orderIso && orderIso >= dateFrom)) &&
         (!dateTo || (orderIso && orderIso <= dateTo));
       return matchesType && matchesSearch && matchesDate;
+    }).sort((left, right) => {
+      const byCode = String(left.orderCode || '').localeCompare(String(right.orderCode || ''), 'vi', {
+        numeric: true,
+        sensitivity: 'base'
+      });
+      return -byCode || right.id.localeCompare(left.id, 'vi');
     });
   }, [visibleOrders, normalizedSearch, selectedType, dateFrom, dateTo]);
 

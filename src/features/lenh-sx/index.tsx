@@ -168,7 +168,6 @@ export function ProductionOrdersPanel({
   const [selectedMachines, setSelectedMachines] = useState<string[]>(() => readDefaultMachinesFromUrl());
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [viewingRow, setViewingRow] = useState<ProductionOrderRow | null>(null);
@@ -453,18 +452,12 @@ export function ProductionOrdersPanel({
             .includes(normalizedSearch);
         return matchesStatus && matchesMachine && matchesFrom && matchesTo && matchesSearch;
       })
-      // Bản ghi tạo mới nhất đứng trước; dữ liệu không có created_at được đặt sau cùng.
       .sort((left, right) => {
-        const leftTime = Date.parse(left.createdAt);
-        const rightTime = Date.parse(right.createdAt);
-        const leftValid = Number.isFinite(leftTime);
-        const rightValid = Number.isFinite(rightTime);
-        if (leftValid && rightValid) {
-          return sortOrder === 'newest' ? rightTime - leftTime : leftTime - rightTime;
-        }
-        if (leftValid) return -1;
-        if (rightValid) return 1;
-        return left.id.localeCompare(right.id, 'vi');
+        const byCode = String(left.code || '').localeCompare(String(right.code || ''), 'vi', {
+          numeric: true,
+          sensitivity: 'base'
+        });
+        return -byCode || right.id.localeCompare(left.id, 'vi');
       });
   }, [
     currentUser?.name,
@@ -475,7 +468,6 @@ export function ProductionOrdersPanel({
     selectedMachines,
     dateFrom,
     dateTo,
-    sortOrder
   ]);
 
   const activeCount = filteredRows.filter(row => /đang|cho|chờ|active|sx/i.test(row.status)).length;
@@ -587,19 +579,6 @@ export function ProductionOrdersPanel({
         <TableDateFilter label="Từ ngày" value={dateFrom} onChange={setDateFrom} />
         <TableDateFilter label="Đến ngày" value={dateTo} onChange={setDateTo} />
 
-        <FilterCombobox
-          label="Sắp xếp"
-          options={['newest', 'oldest']}
-          value={sortOrder}
-          onChange={value => setSortOrder(value as 'newest' | 'oldest')}
-          searchPlaceholder="Tìm kiểu sắp xếp..."
-          includeAll={false}
-          compact
-          searchable={false}
-          alignDropdown="right"
-          dropdownWidth="w-full"
-          formatOption={value => (value === 'newest' ? 'Mới nhất' : 'Cũ nhất')}
-        />
       </TableToolbar>
 
       <AddProductionOrderModal
