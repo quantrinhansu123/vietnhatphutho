@@ -1818,7 +1818,7 @@ export function TongHopPanel({
       <SearchableSelect
         value={loaiSanXuat}
         onChange={viewOnly ? undefined : setLoaiSanXuat}
-        options={LOAI_SAN_XUAT_OPTIONS.filter(item => mode !== 'xuat' || item === 'Đặc' || item === 'Sóng' || item === loaiSanXuat).map(item => ({ id: item, label: item }))}
+        options={LOAI_SAN_XUAT_OPTIONS.map(item => ({ id: item, label: item }))}
         getValue={(item: unknown) => String((item as { id: string }).id)}
         getLabel={(item: unknown) => String((item as { label: string }).label)}
         placeholder={`Chọn ${LOAI_SAN_XUAT_LABEL}`}
