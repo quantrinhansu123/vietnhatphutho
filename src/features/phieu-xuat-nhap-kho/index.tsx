@@ -568,7 +568,7 @@ const warehouseLineFieldClass =
   'h-9 w-full cursor-text rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
 
 const warehouseLineHeaderClass =
-  'px-0.5 text-[10px] font-black uppercase tracking-wide text-white whitespace-nowrap';
+  'min-w-0 px-0.5 text-center text-[10px] font-black uppercase leading-tight tracking-wide text-white whitespace-normal break-words';
 
 function normalizeWarehouseStaffKey(value: unknown): string {
   return String(value || '')
@@ -588,11 +588,11 @@ const warehouseNhapLineGridClass =
 
 /** Nhập TP: Mã SP + Tên sản xuất (tên ghép) + quy đổi kg / m² / m dài. */
 const warehouseNhapTpLineGridClass =
-  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[100rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_minmax(7rem,0.95fr)_3.25rem_5rem_5.5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
+  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-2 border-b border-zinc-200/80 py-1.5 md:min-w-[116rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(8rem,0.95fr)_minmax(8rem,0.95fr)_3.5rem_6rem_6rem_5.5rem_5.5rem_5.5rem_5rem_6rem_2.25rem]';
 
 /** Xuất TP: + SL CT / SL thực + quy đổi kg / m² / m dài + Giá / Thành tiền. */
 const warehouseXuatTpLineGridClass =
-  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 border-b border-zinc-200/80 py-1.5 md:min-w-[76rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.2fr)_3.25rem_4.5rem_5rem_4.5rem_4.5rem_4.5rem_4.5rem_5.75rem_2rem]';
+  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-2 border-b border-zinc-200/80 py-1.5 md:min-w-[92rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.2fr)_3.5rem_5rem_6rem_5rem_5rem_5rem_5rem_6rem_2.25rem]';
 
 /** Nhập NVL: Mã + Tên sản xuất, không cột Tên NVL. */
 const warehouseNhapNvlLineGridClass =
@@ -612,10 +612,10 @@ const warehouseNhapHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[50rem] md:grid-cols-[2.25rem_minmax(7rem,0.95fr)_minmax(7rem,1.15fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
 
 const warehouseNhapTpHeaderGridClass =
-  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[100rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(7rem,0.95fr)_minmax(7rem,0.95fr)_3.25rem_5rem_5.5rem_4.75rem_4.75rem_4.75rem_4.5rem_5.75rem_2rem]';
+  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-2 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[116rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(8rem,0.95fr)_minmax(8rem,0.95fr)_3.5rem_6rem_6rem_5.5rem_5.5rem_5.5rem_5rem_6rem_2.25rem]';
 
 const warehouseXuatTpHeaderGridClass =
-  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[76rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.2fr)_3.25rem_4.5rem_5rem_4.5rem_4.5rem_4.5rem_4.5rem_5.75rem_2rem]';
+  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-2 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[92rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.2fr)_3.5rem_5rem_6rem_5rem_5rem_5rem_5rem_6rem_2.25rem]';
 
 const warehouseNhapNvlHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[58rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.45fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
@@ -5183,7 +5183,7 @@ export function WarehouseSlipPanel({
         </div>
 
         <div
-          className="grid gap-x-2 gap-y-1.5"
+          className="grid gap-x-2 gap-y-3"
           style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
         >
           <label className="block min-w-0 w-full max-w-full space-y-1 overflow-hidden">
