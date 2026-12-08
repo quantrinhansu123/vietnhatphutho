@@ -116,9 +116,21 @@ function materialRowId(item: MaterialOption) {
   return [item.code, item.productionName || ''].join('\u0001');
 }
 
+function materialDisplayCode(item: MaterialOption) {
+  return String(item.groupCode || item.code || '').trim();
+}
+
 function materialMenuLabel(item: MaterialOption) {
   const sxName = String(item.productionName || '').trim();
-  return [item.code, sxName].filter(Boolean).join(' · ');
+  return [materialDisplayCode(item), sxName].filter(Boolean).join(' · ');
+}
+
+function materialSearchText(item: MaterialOption) {
+  // Vẫn cho phép tìm bằng mã con, nhưng không hiển thị mã con trong lựa chọn xuất.
+  return [item.groupCode, item.code, item.name, item.productionName]
+    .map(value => String(value || '').trim())
+    .filter(Boolean)
+    .join(' ');
 }
 
 function classLabel(value: string) {
@@ -709,9 +721,9 @@ export function XuatNvlDetail({
                   }}
                   options={sourceMaterials}
                   getValue={item => materialRowId(item as MaterialOption)}
-                  getLabel={item => (item as MaterialOption).code}
+                  getLabel={item => materialDisplayCode(item as MaterialOption)}
                   getOptionLabel={item => materialMenuLabel(item as MaterialOption)}
-                  getSearchText={item => materialMenuLabel(item as MaterialOption)}
+                  getSearchText={item => materialSearchText(item as MaterialOption)}
                   placeholder={line.srcId ? 'Mã NPL' : 'Chọn xuất từ trước'}
                   inputClassName={`${field} ${needsWarehousePick ? 'border-amber-300 bg-amber-50' : ''}`}
                   comboboxMode
