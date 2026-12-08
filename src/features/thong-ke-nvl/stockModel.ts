@@ -10,7 +10,7 @@ export type Movement = {
   unit: string;
   /** Khóa đợt gắn chứng từ (dot_san_xuat_id hoặc legacy:dot_so). Rỗng = phiếu không gắn đợt. */
   dot?: string;
-  /** Loại sản xuất của phiếu (Đặc | Sóng | Rỗng) từ `phan_xuong`. Rỗng = phiếu không gắn loại SX. */
+  /** Loại sản xuất của phiếu (Đặc | Sóng | Rỗng | Nẹp) từ `phan_xuong`. Rỗng = phiếu không gắn loại SX. */
   loaiSx?: string;
 };
 type Party = { kind: string; id: string };

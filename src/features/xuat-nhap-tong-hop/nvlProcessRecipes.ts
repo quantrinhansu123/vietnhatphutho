@@ -3,7 +3,7 @@
  * Wizard chọn quy trình + bước → gợi ý loại phiếu / mã / kho; user sửa rồi lưu từng phiếu.
  */
 
-export const LOAI_SAN_XUAT_OPTIONS = ['Đặc', 'Sóng', 'Rỗng'] as const;
+export const LOAI_SAN_XUAT_OPTIONS = ['Đặc', 'Sóng', 'Rỗng', 'Nẹp'] as const;
 export type LoaiSanXuat = (typeof LOAI_SAN_XUAT_OPTIONS)[number];
 
 /** Alias semantic: cột DB vẫn `phan_xuong`, UI gọi Loại sản xuất. */
@@ -273,7 +273,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
   {
     id: 'xuat-sx',
     title: '5. Xuất NVL cho sản xuất',
-    summary: 'Xuất theo máy + đợt + loại sản xuất (Đặc/Sóng/Rỗng). Không còn đích «phân xưởng».',
+    summary: 'Xuất theo máy + đợt + loại sản xuất (Đặc/Sóng/Rỗng/Nẹp). Không còn đích «phân xưởng».',
     steps: [
       {
         id: 'xuat-theo-may',

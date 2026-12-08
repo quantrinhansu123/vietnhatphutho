@@ -106,12 +106,12 @@ function xuatLineDestOf(line: DetailLine): { loai: 'kho' | 'may' | 'ncc' | 'phan
   return { loai: 'kho', id: line.kho_dong_id };
 }
 
-const PHAN_XUONG_DEST = new Set(['Đặc', 'Sóng', 'Rỗng']);
+const PHAN_XUONG_DEST = new Set(['Đặc', 'Sóng', 'Rỗng', 'Nẹp']);
 
 function phanXuongParty(id: string): Party | { error: string } {
   const value = text(id);
   if (!PHAN_XUONG_DEST.has(value)) {
-    return { error: 'Xuất đến phân xưởng phải là Đặc, Sóng hoặc Rỗng.' };
+    return { error: 'Xuất đến phân xưởng phải là Đặc, Sóng, Rỗng hoặc Nẹp.' };
   }
   return { loai: 'phan_xuong', id: value, ten: `Phân xưởng ${value}`, maKho: null, vatTu: true };
 }
@@ -603,7 +603,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
             if (!sourceNvl) {
               return {
                 error: destParty.loai === 'phan_xuong'
-                  ? `${tag}: xuất theo phân xưởng chỉ xuất từ kho NVL hoặc máy.`
+                  ? `${tag}: xuất theo loại sản xuất chỉ xuất từ kho NVL hoặc máy.`
                   : `${tag}: trả nhà cung cấp chỉ xuất từ kho NVL.`
               };
             }

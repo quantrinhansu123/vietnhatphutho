@@ -40,7 +40,7 @@ type SlipRecord = {
   chi_tiet: SlipLine[];
   dot_san_xuat_id?: string;
   dot_so?: number;
-  /** Loại sản xuất (Đặc | Sóng | Rỗng). */
+  /** Loại sản xuất (Đặc | Sóng | Rỗng | Nẹp). */
   phan_xuong?: string | null;
 };
 
@@ -843,6 +843,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
               <option value="Đặc">Đặc</option>
               <option value="Sóng">Sóng</option>
               <option value="Rỗng">Rỗng</option>
+              <option value="Nẹp">Nẹp</option>
             </select>
           </label>
           <div className="block min-w-0 space-y-1">

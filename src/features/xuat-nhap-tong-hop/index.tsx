@@ -260,7 +260,7 @@ export function TongHopPanel({
   const [nguoiGiao, setNguoiGiao] = useState('');
   const [diaDiem, setDiaDiem] = useState('Phú Thọ');
   const [lyDo, setLyDo] = useState('');
-  /** Loại sản xuất (Đặc/Sóng/Rỗng) — lưu cột `phan_xuong`. */
+  /** Loại sản xuất (Đặc/Sóng/Rỗng/Nẹp) — lưu cột `phan_xuong`. */
   const [loaiSanXuat, setLoaiSanXuat] = useState('');
   const [dotSo, setDotSo] = useState('');
   const [processId, setProcessId] = useState(initialProcessId || '');
@@ -708,7 +708,7 @@ export function TongHopPanel({
     if (mode === 'nhap' && isSxRelatedLoaiNhap(loaiNhap)) {
       const foldedNhap = loaiNhap.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
       if (!loaiSanXuat.trim()) {
-        setError(`Chọn ${LOAI_SAN_XUAT_LABEL} (Đặc / Sóng / Rỗng) cho phiếu nhập SX.`);
+        setError(`Chọn ${LOAI_SAN_XUAT_LABEL} (Đặc / Sóng / Rỗng / Nẹp) cho phiếu nhập SX.`);
         return;
       }
       if ((foldedNhap.includes('nhap lai') || foldedNhap.includes('phe')) && (nguonLoai !== 'may' || !nguonId)) {
@@ -750,7 +750,7 @@ export function TongHopPanel({
         return;
       }
       if (needsLoaiSanXuat('xuat', '', loaiXuat) && !loaiSanXuat.trim()) {
-        setError(`Chọn ${LOAI_SAN_XUAT_LABEL} (Đặc / Sóng / Rỗng).`);
+        setError(`Chọn ${LOAI_SAN_XUAT_LABEL} (Đặc / Sóng / Rỗng / Nẹp).`);
         return;
       }
       const mayLabel =
@@ -773,7 +773,7 @@ export function TongHopPanel({
             : destKind === 'ncc'
               ? 'Chọn nhà cung cấp xuất đến.'
               : destKind === 'phan-xuong'
-                ? 'Chọn xuất đến phân xưởng (Đặc / Sóng / Rỗng).'
+                ? 'Chọn xuất đến phân xưởng (Đặc / Sóng / Rỗng / Nẹp).'
                 : 'Chọn xuất đến.'
         );
         return;
@@ -1812,7 +1812,7 @@ export function TongHopPanel({
   const loaiSxTrenCung = showLoaiSanXuat && mode !== 'nhap';
   const loaiSanXuatField = (
     <label className="block min-w-0 space-y-0.5">
-      <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500" title="Đặc / Sóng / Rỗng — gõ tìm hoặc thêm mới">
+      <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500" title="Đặc / Sóng / Rỗng / Nẹp — gõ tìm hoặc thêm mới">
         {LOAI_SAN_XUAT_LABEL}
       </span>
       <SearchableSelect
@@ -2603,7 +2603,7 @@ export function TongHopPanel({
               : destKind === 'may-ptdm'
                 ? 'Xuất đến là máy nhận hàng, tự điền từ phiếu trộn định mức đã tick. Mỗi dòng vẫn chọn Xuất từ là kho hoặc máy.'
                 : destKind === 'phan-xuong'
-                  ? 'Xuất đến phân xưởng (Đặc / Sóng / Rỗng). Không chọn máy. Mỗi dòng chọn Xuất từ là kho hoặc máy.'
+                  ? 'Xuất đến phân xưởng (Đặc / Sóng / Rỗng / Nẹp). Không chọn máy. Mỗi dòng chọn Xuất từ là kho hoặc máy.'
                   : destKind === 'may'
                     ? 'Xuất đến là máy nhận hàng. Mỗi dòng chọn Xuất từ là kho hoặc máy.'
                     : 'Xuất đến là nơi nhận (kho hoặc máy). Mỗi dòng chọn Xuất từ là kho hoặc máy. Chọn kho thì danh sách NVL là NVL của kho đó.'}

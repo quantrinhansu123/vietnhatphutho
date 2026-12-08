@@ -26,7 +26,7 @@
 
 `src/features/xuat-nhap-tong-hop/index.tsx` — `TongHopPanel` (form + **wizard quy trình**). `NvlDotMayPanel.tsx` — theo dõi xuất/nhập lại/phế theo đợt–máy–loại SX. `MoPhongNvlPanel.tsx` — trang mô phỏng nguồn dữ liệu mẫu. `list.tsx` — danh sách (+ cột Loại SX). `huong-dan-nhap-nvl` — hướng dẫn 7 quy trình. **Ca không bắt buộc**. **In đúng 1 phiếu** (`printSlips.ts`).
 
-**Loại sản xuất:** UI label «Loại sản xuất» (Đặc/Sóng/Rỗng), lưu cột `phan_xuong`. Không tạo mới «Xuất/Nhập theo phân xưởng» — dùng «Xuất theo máy» + Loại SX (phân biệt Máy Sóng 1 chạy đặc/sóng). Phiếu cũ PX vẫn đọc được.
+**Loại sản xuất:** UI label «Loại sản xuất» (Đặc/Sóng/Rỗng/Nẹp), lưu cột `phan_xuong`. Không tạo mới «Xuất/Nhập theo phân xưởng» — dùng «Xuất theo máy» + Loại SX (phân biệt Máy Sóng 1 chạy đặc/sóng). Phiếu cũ PX vẫn đọc được.
 
 **Wizard bán tự động:** chọn quy trình + bước → prefill `loai_nhap`/`loai_xuat`, mã, kho; user sửa rồi lưu từng phiếu. Nhập thành phẩm từ máy tạo hạt và từ máy băm là hai loại riêng; phiếu lịch sử vẫn giữ nhãn cũ. Nhập lại: nút gợi ý kho từ phiếu xuất cùng đợt–máy. Từ tab Kiểm tra theo máy có thể mở phiếu nhập lại đã gắn NVL, ngày/ca/máy, Sổ trộn, kho cấp và giá; người dùng chọn loại nhập giữa/cuối đợt. Nhập phế: validate SX01→Kho PC, SX06→Kho NVL Chính.
 
