@@ -32,6 +32,8 @@ Gợi ý sang form phối trộn: `MixingReportForm.tsx` + `utils/mixingNormSugg
 
 ## Mô hình
 
+**Tìm NVL chính/phụ:** nhãn và chỉ mục tìm kiếm dùng mã chính `kho_nvl.ma_nhom` (thiếu mới dùng `ma_npl`), không hiển thị mã con. Giữ riêng từng ID danh mục, kể cả trùng mã chính. `ma_nvl` trên snapshot vẫn giữ mã gốc cùng `material_id` để đối chiếu phiếu kho hiện có.
+
 ### Tên sản phẩm
 
 JSON `chi_tiet` không lưu khóa `ten_ghep`; dùng `ten_sp` làm nhãn phiếu và `ten_san_xuat` khi cần tên sản xuất. Dữ liệu cũ được dọn bằng `scripts/remove-ten-ghep-json-keys.mjs` sau khi có thể kết nối Supabase.
@@ -65,7 +67,7 @@ JSON `chi_tiet` không lưu khóa `ten_ghep`; dùng `ten_sp` làm nhãn phiếu 
 
 `ten_sp` là ô nhập tự do, **không tự động điền** từ catalog dù chọn 1 hay nhiều mã SP — người dùng luôn phải tự gõ tên hiển thị cho công nhân trộn.
 
-Trong danh sách NVL của form thêm/sửa, ô chọn mã NVL tìm được theo mã, tên và tên NVL sản xuất. Dropdown hiện `mã - tên sản xuất` (không có tên sản xuất thì `mã - tên NVL`). Sau khi chọn, ô chỉ hiện `mã - tên NVL` vì tên sản xuất có cột riêng. NVL chính load mọi dòng phân loại **Nguyên vật liệu chính** ở mọi kho. Nếu trùng bộ mã + tên + tên sản xuất thì chỉ giữ một dòng, ưu tiên **Kho NVL Chính**, rồi **Kho NVL Phụ**, rồi **Kho PC** (kho khác chỉ giữ khi bộ đó không có ở ba kho này). NVL phụ load mọi dòng phân loại **Nguyên vật liệu phụ** ở mọi kho. Nếu trùng bộ mã + tên + tên sản xuất thì chỉ giữ một dòng, ưu tiên **Kho NVL Phụ**, rồi **Kho NVL Chính**, rồi **Kho PC** (kho khác chỉ giữ khi bộ đó không có ở ba kho này), rồi lọc tiếp theo nhóm VTHH của xưởng. `material_id` lưu là id của đúng dòng kho được chọn. Ô **Tên NVL sản xuất** là searchable select được lọc theo mã và tên NVL đang chọn, đồng thời cho phép nhập tùy chỉnh.
+Trong danh sách NVL của form thêm/sửa, ô chọn mã NVL tìm được theo mã, tên, tên NVL sản xuất và kho. Dropdown hiện `mã - tên sản xuất (kho)` (không có tên sản xuất thì dùng tên NVL); khi chọn, ô giữ mã + kho để phân biệt bản ghi trùng mã. NVL chính và NVL phụ được chọn ở hai danh sách riêng, mỗi danh sách giữ từng dòng danh mục theo `material_id`, không gộp các dòng trùng mã/tên và không giới hạn 50 kết quả tìm kiếm. NVL chính lọc loại **Nguyên vật liệu chính** ở mọi kho; NVL phụ lọc **Nguyên vật liệu phụ** ở mọi kho rồi lọc tiếp theo nhóm VTHH của xưởng. `material_id` lưu là id của đúng dòng kho được chọn; hai dòng có cùng mã nhưng ID khác nhau được coi là NVL khác nhau. Ô **Tên NVL sản xuất** là searchable select được lọc theo mã và tên NVL đang chọn, đồng thời cho phép nhập tùy chỉnh.
 
 **Ô "Mã sản phẩm" trong mỗi dòng SP là multi-select, hiển thị `ma_amis — ten_san_xuat`** — 1 dòng SP (1 công thức "cối trộn tiêu chuẩn") có thể gán cho nhiều mã SP cùng lúc (`ma_sp` lưu dạng chuỗi nối bằng dấu phẩy, ví dụ `"A, B"`). **NVL chính không tự điền** khi chọn mã SP (không lấy từ `san_pham.npl_phan_tram`); người dùng tự bấm “Thêm NVL chính”. Đổi/thêm/bớt mã SP trên cùng 1 dòng **không xóa** NVL chính đã nhập.
 

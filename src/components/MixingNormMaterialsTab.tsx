@@ -150,6 +150,7 @@ export type MixingNormRow = {
 type MaterialOption = {
   id: string;
   code: string;
+  mainCode: string;
   name: string;
   productionName: string;
   unit: string;
@@ -521,6 +522,7 @@ function normalizeMaterials(data: unknown): MaterialOption[] {
       return {
         id: String(row.id ?? '').trim() || `${code}|${name}|${productionName}`,
         code,
+        mainCode: String(row.ma_nhom ?? '').trim() || code,
         name,
         productionName,
         unit: unitRaw === '%' ? '%' : 'kg',
@@ -641,16 +643,19 @@ function normalizeProductLookupKey(value: string) {
   return value.trim().toLocaleLowerCase('vi').replace(/\s+/g, '');
 }
 
-/** Ô đã chọn: mã - tên NVL. Tên sản xuất có cột riêng nên không hiện ở đây. */
-function materialSelectedLabel(item: Pick<MaterialOption, 'code' | 'name'>) {
-  return item.code.trim();
+/** Ô đã chọn giữ rõ kho để phân biệt các NVL có cùng mã. */
+function materialSelectedLabel(item: Pick<MaterialOption, 'mainCode' | 'warehouse'>) {
+  const code = item.mainCode.trim();
+  const warehouse = item.warehouse.trim();
+  return warehouse ? `${code} · ${warehouse}` : code;
 }
 
 /** Dropdown: mã và tên sản xuất. Không có tên sản xuất thì dùng tên NVL. */
-function materialDropdownLabel(item: Pick<MaterialOption, 'code' | 'name' | 'productionName'> & { nhomVatTuPhu?: string }) {
-  const detail = item.productionName.trim();
-  const base = [item.code.trim(), detail].filter(Boolean).join(' - ');
-  return item.nhomVatTuPhu ? `${base} (${item.nhomVatTuPhu})` : base;
+function materialDropdownLabel(item: Pick<MaterialOption, 'mainCode' | 'name' | 'productionName' | 'warehouse'> & { nhomVatTuPhu?: string }) {
+  const detail = item.productionName.trim() || item.name.trim();
+  const base = [item.mainCode.trim(), detail].filter(Boolean).join(' - ');
+  const tags = [item.nhomVatTuPhu, item.warehouse].map(value => String(value || '').trim()).filter(Boolean);
+  return tags.length > 0 ? `${base} (${tags.join(' · ')})` : base;
 }
 
 
@@ -659,10 +664,13 @@ function materialDropdownLabel(item: Pick<MaterialOption, 'code' | 'name' | 'pro
  * Cùng mã + một dòng có tên SX, dòng kia để trống → không trùng.
  */
 function isDuplicateMixingMaterialLine(
-  a: Pick<LineForm, 'maNvl' | 'tenNvl' | 'tenNvlSanXuat'> & { nhomVthh?: string },
-  b: Pick<LineForm, 'maNvl' | 'tenNvl' | 'tenNvlSanXuat'> & { nhomVthh?: string },
+  a: Pick<LineForm, 'materialId' | 'maNvl' | 'tenNvl' | 'tenNvlSanXuat'> & { nhomVthh?: string },
+  b: Pick<LineForm, 'materialId' | 'maNvl' | 'tenNvl' | 'tenNvlSanXuat'> & { nhomVthh?: string },
   isSecondary = false
 ) {
+  const aId = String(a.materialId || '').trim();
+  const bId = String(b.materialId || '').trim();
+  if (aId && bId && aId !== bId) return false;
   const aCode = normalizeProductLookupKey(a.maNvl);
   const bCode = normalizeProductLookupKey(b.maNvl);
   const sameCode = Boolean(aCode && aCode === bCode);
@@ -2473,19 +2481,11 @@ export default function MixingNormMaterialsTab() {
     };
   };
 
-  /** Nhãn 1 lệnh SX trong ô chọn nhiều lệnh: `<mã lệnh> - <tên lệnh> - <tên máy>`. */
-  const orderOptionLabel = (order: MixingProductionOrder) => {
-    const machineName = getMachineDisplayName(order.machine);
-    const orderName = resolveMixingOrderDisplayName(order);
-    const code = order.orderCode.trim();
-    const parts = [code];
-    if (orderName && orderName !== code) parts.push(orderName);
-    if (machineName) parts.push(machineName);
-    return parts.filter(Boolean).join(' - ');
-  };
+  /** Chip lệnh SX chỉ hiện mã lệnh; danh sách tìm kiếm vẫn tra được tên lệnh/máy. */
+  const orderOptionLabel = (order: MixingProductionOrder) => order.orderCode.trim();
 
   const orderOptionSearchText = (order: MixingProductionOrder) =>
-    `${order.orderCode} ${order.orderName || ''} ${order.machine} ${getMachineDisplayName(order.machine)} ${order.productLines.map(l => `${l.productCode} ${l.productName}`).join(' ')}`;
+    `${order.orderCode} ${order.orderName || ''} ${order.machine} ${getMachineDisplayName(order.machine)}`;
 
   /**
    * Chọn nhiều lệnh SX (select2) — các lệnh phải cùng máy, bỏ qua lệnh đã xong.
@@ -4370,8 +4370,9 @@ export default function MixingNormMaterialsTab() {
                                       getOptionLabel={item => materialDropdownLabel(item as MaterialOption)}
                                       getSearchText={item => {
                                         const m = item as MaterialOption;
-                                        return `${m.code} ${m.name} ${m.productionName}`;
+                                        return `${m.mainCode} ${m.name} ${m.productionName} ${m.warehouse}`;
                                       }}
+                                      maxResults={mainMaterialOptions.length}
                                       inputClassName={`${inputClass} text-[13px]`}
                                       openUpward
                                       showAllWhenQueryMatchesSelection
@@ -4617,8 +4618,9 @@ export default function MixingNormMaterialsTab() {
                                         getOptionLabel={item => materialDropdownLabel(item as MaterialOption)}
                                         getSearchText={item => {
                                           const m = item as MaterialOption;
-                                          return `${m.code} ${m.name} ${m.productionName} ${m.nhomVatTuPhu || ''}`;
+                                          return `${m.mainCode} ${m.name} ${m.productionName} ${m.nhomVatTuPhu || ''} ${m.warehouse}`;
                                         }}
+                                        maxResults={filteredOptions.length}
                                         inputClassName={inputClass}
                                         openUpward
                                         showAllWhenQueryMatchesSelection
