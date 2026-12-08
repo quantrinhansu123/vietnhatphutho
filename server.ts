@@ -12167,21 +12167,25 @@ export function createApp() {
       }
 
       const source = req.body && typeof req.body === 'object' ? { ...(req.body as Record<string, unknown>) } : {};
-      const productsInput = parseOrderProductsInput(source);
-      if ('error' in productsInput) {
-        return res.status(400).json({ error: productsInput.error });
-      }
-
       let orderType = String(source.orderType ?? '').trim();
       if (!orderType) {
-        const { data: existingOrder } = await supabase
+        const { data: existingOrder, error: existingOrderError } = await supabase
           .from(SUPABASE_ORDERS_TABLE)
           .select('loai_don_hang')
           .eq('id', id)
           .maybeSingle();
+        if (existingOrderError) {
+          return res.status(500).json({ error: 'Không đọc được loại đơn hàng hiện tại.' });
+        }
+        if (!existingOrder) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
         orderType = String(existingOrder?.loai_don_hang ?? '').trim();
       }
       source.orderType = orderType;
+
+      const productsInput = parseOrderProductsInput(source);
+      if ('error' in productsInput) {
+        return res.status(400).json({ error: productsInput.error });
+      }
 
       const enrichedProducts = await enrichOrderProductsWithConversionData(productsInput.products, orderType);
       source.products = enrichedProducts;

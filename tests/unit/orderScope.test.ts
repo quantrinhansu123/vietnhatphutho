@@ -8,7 +8,7 @@ import { filterOrderProductsByRegion, type OrderProductOption } from '../../src/
 
 const pairs = [
   ['Đơn bán', 'Miền Bắc'], ['Đơn sản xuất', 'Tất cả'],
-  ['Đơn theo quy cách của khách đặt', 'Miền Bắc'], ['Đơn cắt lẻ miền Bắc', 'Miền Bắc'],
+  ['Đơn đặt sản xuất theo quy cách của khách', 'Miền Bắc'], ['Đơn cắt lẻ miền Bắc', 'Miền Bắc'],
   ['Đơn miền nam', 'Miền Nam'], ['Đơn cắt lẻ miền Nam', 'Miền Nam']
 ] as const;
 

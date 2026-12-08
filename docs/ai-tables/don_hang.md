@@ -36,6 +36,8 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 - **Danh sách `/don-hang`:** mỗi đơn hiển thị gọn trên **1 dòng duy nhất** (dùng helper `src/features/don-hang/orderListRowSummary.ts` tóm tắt khách hàng, số lượng dòng SP + tên SP đầu, tổng SL và tổng SL LSX); nhấn vào dòng đơn để mở modal `Chi tiết đơn hàng` (xem đầy đủ từng dòng sản phẩm và thao tác In/Sửa/Xóa/Khôi phục). Cột Thao tác chặn propagation để mở menu không bật modal chi tiết.
 
+- **Định dạng số trên nhãn quy đổi đơn hàng:** dùng dấu chấm cho phần thập phân và dấu phẩy phân tách hàng nghìn (ví dụ `1,234.5`), qua `formatNumber`. KG tối đa 4 chữ số thập phân; m² và mét dài tối đa 3 chữ số.
+
 ### Khách hàng của đơn
 
 - Bỏ chọn **Nhiều khách hàng** để dùng một khách chung. Bật checkbox sẽ hiện ô khách hàng bên cạnh tên sản xuất của từng dòng. Khách hàng là tùy chọn ở cả hai chế độ.
@@ -45,6 +47,7 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 | File | Nội dung |
 |------|----------|
 | `src/features/don-hang/index.tsx` | Panel / logic chính |
+| `src/features/don-hang/BulkSouthProductsModal.tsx` | Chọn nhiều sản phẩm miền Nam theo khổ, màu và nhiều cặp quy cách; mỗi cặp có độ li/ĐM/đơn vị/SL, lọc màng-phế riêng, màu tem và 2 đầu riêng; danh sách sắp theo thứ tự màu đã chọn rồi quy cách, xem trọng lượng trước khi thêm vào đơn |
 | `src/features/don-hang/orderListRowSummary.ts` | Helper tóm tắt 1 dòng danh sách đơn hàng (khách hàng, sản phẩm, số lượng) |
 | `src/features/don-hang/dacDoLiDm.ts` | Ô Độ li ĐM = số trong `(đm n li)` mọi nhóm, kể cả Đặc; không điền độ li thực |
 | `src/features/don-hang/OrderProductCreateModal.tsx` | Thêm biến thể từ dòng đang chọn; đọc lại SP + quy đổi theo ID, xử lý dùng lại |

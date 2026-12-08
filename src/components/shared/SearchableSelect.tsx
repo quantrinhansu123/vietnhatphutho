@@ -22,6 +22,34 @@ const MAX_COMMA_SEARCH_TOKENS = 16;
 /** Debounce lọc khi danh sách lớn (ô AMIS đơn hàng). Input vẫn cập nhật tức thì. */
 const LARGE_OPTIONS_DEBOUNCE_MS = 120;
 const LARGE_OPTIONS_THRESHOLD = 300;
+type OptionSearchIndexRow = { item: unknown; haystack: SearchIndex };
+type OptionSearchIndexCacheEntry = {
+  getSearchText?: (item: unknown) => string;
+  getLabel: (item: unknown) => string;
+  getValue: (item: unknown) => string;
+  index: OptionSearchIndexRow[];
+};
+const optionSearchIndexCache = new WeakMap<unknown[], OptionSearchIndexCacheEntry[]>();
+
+function getSharedOptionSearchIndex(
+  options: unknown[],
+  getLabel: (item: unknown) => string,
+  getValue: (item: unknown) => string,
+  getSearchText?: (item: unknown) => string
+): OptionSearchIndexRow[] {
+  const entries = optionSearchIndexCache.get(options) || [];
+  const cached = entries.find(entry => entry.getLabel === getLabel && entry.getValue === getValue && entry.getSearchText === getSearchText);
+  if (cached) return cached.index;
+
+  const index = options.map(item => ({
+    item,
+    haystack: buildSearchIndex(getSearchText ? getSearchText(item) : `${getLabel(item)} ${getValue(item)}`)
+  }));
+  entries.push({ getLabel, getValue, getSearchText, index });
+  if (entries.length > 4) entries.shift();
+  optionSearchIndexCache.set(options, entries);
+  return index;
+}
 
 export type CommaSearchMode = 'and' | 'or';
 
@@ -214,22 +242,13 @@ export function SearchableSelect({
 
   /** Index search đã normalize sẵn — tránh normalize lại từng option mỗi lần gõ. */
   const optionSearchIndex = useMemo(() => {
-    // Có getSearchText: chỉ index chuỗi tìm (không nối UUID/value).
-    if (getSearchText) {
-      return options.map(item => ({
-        item,
-        haystack: buildSearchIndex(getSearchText(item))
-      }));
-    }
-    return options.map(item => ({
-      item,
-      haystack: buildSearchIndex(`${getLabel(item)} ${getValue(item)}`)
-    }));
+    return getSharedOptionSearchIndex(options, getLabel, getValue, getSearchText);
   }, [options, getSearchText, getLabel, getValue]);
 
   const filterQuery = useDebouncedFilter ? debouncedQuery : query;
 
   const filteredOptions = useMemo(() => {
+    if (!open) return [];
     // Combobox không có ô tìm: luôn hiện đủ danh sách.
     // Nếu lọc theo `query` (= giá trị đang chọn) thì đổi ca sẽ mất option khác
     // (vd đang HC1 → "hc2" không chứa "hc1" → không chọn được HC2).
@@ -269,6 +288,7 @@ export function SearchableSelect({
   }, [
     optionSearchIndex,
     options,
+    open,
     filterQuery,
     maxResults,
     comboboxMode,
