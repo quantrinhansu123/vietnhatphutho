@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, Eye, Loader2, MessageSquarePlus, Pencil, Plus, Printer, RotateCcw, Trash2, UserPlus, X } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
 import { DateInputVi } from '../../components/shared/DateInputVi';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import { TimePicker24h } from '../../components/shared/TimePicker24h';
+import { RowActionsMenu } from '../../components/shared/table';
 import {
   getProductionShiftOptions,
   normalizeShiftSettings,
@@ -16,6 +17,7 @@ import {
   isExternalStaffCode,
   resolveScheduleStaffName
 } from '../../utils/externalStaff';
+import { isPhongBanSanXuat } from '../nhan-su/phongBanSanXuat';
 
 /** Máy bổ sung (không thuộc danh_sach_may) — luôn có trong dropdown chọn máy. */
 const EXTRA_MACHINE_OPTS = [
@@ -28,9 +30,6 @@ const EXTRA_MACHINE_OPTS = [
 const ROLES_DAC_SONG_4 = ['Trưởng ca', 'Trộn', 'Ra Tấm', 'Ra Tấm'] as const;
 const ROLES_RONG_3 = ['Trưởng ca', 'Trộn', 'Ra Tấm'] as const;
 const ROLES_BAM_NEP = ['Trưởng ca', 'Thợ'] as const;
-
-/** Tên phòng ban được lọc — chỉ load nhân sự thuộc phòng ban này. */
-const PRODUCTION_WORKSHOP_DEPT = 'PHÂN XƯỞNG SẢN XUẤT';
 
 const inputClass =
   'h-10 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
@@ -359,11 +358,6 @@ function storedStaffCode(person: Pick<PersonForm, 'maNhanSu' | 'thueNgoai'>): st
   return person.thueNgoai ? encodeExternalStaffCode(name) : name;
 }
 
-function personLabel(person: Pick<PersonForm, 'maNhanSu' | 'thueNgoai'>, lookup: (code: string) => string): string {
-  if (person.thueNgoai) return person.maNhanSu.trim() || 'Thuê ngoài';
-  return lookup(person.maNhanSu);
-}
-
 function rolePriority(role: string): number {
   const text = normalizeMachineText(role);
   if (text.includes('truong ca')) return 0;
@@ -598,6 +592,7 @@ function PersonEditorRow({
   activeStaff,
   directory,
   roleOptions,
+  workOptions,
   onPatch,
   onRemove
 }: {
@@ -605,25 +600,27 @@ function PersonEditorRow({
   activeStaff: StaffOpt[];
   directory: Map<string, StaffOpt>;
   roleOptions: string[];
+  workOptions: string[];
   onPatch: (patch: Partial<PersonForm>) => void;
   onRemove: () => void;
 }) {
+  const roleListId = useId();
   const timeClass =
     'h-9 w-[58px] rounded-md border border-zinc-200 bg-white px-1 text-center text-xs font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d]';
   return (
     <tr className="border-t border-zinc-100 hover:bg-zinc-50/80">
       <td className="px-2 py-1.5 align-middle">
-        <SearchableSelect
+        <input
           value={person.vaiTro}
-          onChange={value => onPatch({ vaiTro: value })}
-          options={roleOptions}
-          allowCustomValue
-          placeholder="Vai trò"
-          getValue={item => String(item)}
-          getLabel={item => String(item)}
-          maxResults={50}
-          inputClassName="h-9 min-w-[7rem]"
+          onChange={event => onPatch({ vaiTro: event.target.value })}
+          list={roleListId}
+          placeholder="Chọn hoặc gõ vai trò mới"
+          aria-label="Vai trò"
+          className={`${inputClass} h-9 min-w-[12rem]`}
         />
+        <datalist id={roleListId}>
+          {roleOptions.map(role => <option key={role} value={role} />)}
+        </datalist>
       </td>
       <td className="min-w-[11rem] px-2 py-1.5 align-middle">
         {person.thueNgoai ? (
@@ -648,11 +645,16 @@ function PersonEditorRow({
         )}
       </td>
       <td className="min-w-[9rem] px-2 py-1.5 align-middle">
-        <input
+        <SearchableSelect
           value={person.congViec}
-          onChange={e => onPatch({ congViec: e.target.value })}
-          className={`${inputClass} h-9 min-w-0`}
-          placeholder="Công việc"
+          onChange={value => onPatch({ congViec: value })}
+          options={workOptions}
+          allowCustomValue
+          placeholder="Chọn hoặc nhập công việc"
+          getValue={item => String(item)}
+          getLabel={item => String(item)}
+          maxResults={100}
+          inputClassName="h-9 min-w-[12rem]"
         />
       </td>
       <td className="whitespace-nowrap px-2 py-1.5 align-middle">
@@ -690,6 +692,7 @@ function PeopleEditorTable({
   activeStaff,
   directory,
   roleOptions,
+  workOptions,
   onPatch,
   onRemove,
   emptyLabel = 'Chưa có nhân sự — bấm Thêm người.'
@@ -698,6 +701,7 @@ function PeopleEditorTable({
   activeStaff: StaffOpt[];
   directory: Map<string, StaffOpt>;
   roleOptions: string[];
+  workOptions: string[];
   onPatch: (personKey: string, patch: Partial<PersonForm>) => void;
   onRemove: (personKey: string) => void;
   emptyLabel?: string;
@@ -729,9 +733,12 @@ function PeopleEditorTable({
                 <PersonEditorRow
                   key={person.key}
                   person={person}
-                  activeStaff={activeStaff}
+                  activeStaff={activeStaff.filter(staff => !people.some(other =>
+                    other.key !== person.key && !other.thueNgoai && other.maNhanSu.trim() === staff.code
+                  ))}
                   directory={directory}
                   roleOptions={roleOptions}
+                  workOptions={workOptions}
                   onPatch={patch => onPatch(person.key, patch)}
                   onRemove={() => onRemove(person.key)}
                 />
@@ -750,6 +757,7 @@ interface Props {
   embedded?: boolean;
   initialDate?: string;
   reloadToken?: number;
+  onScheduleChanged?: (date: string, machine: string, shift: string, rows: Array<{ ma_nhan_su: string; vai_tro: string; thoi_gian_bat_dau: string; thoi_gian_ket_thuc: string; ghi_chu: string }>) => void;
 }
 
 function normalizeIsoDateProp(value?: string): string {
@@ -798,7 +806,7 @@ function groupByDateShift(groups: SchedGroup[]): DateShiftBlock[] {
   });
 }
 
-export default function SapXepLichLamViecPanel({ onBack, embedded = false, initialDate, reloadToken }: Props) {
+export default function SapXepLichLamViecPanel({ onBack, embedded = false, initialDate, reloadToken, onScheduleChanged }: Props) {
   const { canCreate, canEdit, canDelete } = useTabAccess('production-plan-history');
 
   const [rows, setRows] = useState<SchedRow[]>([]);
@@ -844,8 +852,22 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     return map;
   }, [staff]);
 
-  /** Dropdown chọn mới chỉ hiện người đang làm; lịch cũ vẫn tra tên qua staffByCode. */
-  const activeStaff = useMemo(() => staff.filter(s => s.department.trim().toUpperCase() === PRODUCTION_WORKSHOP_DEPT.toUpperCase() && isActiveStaffStatus(s.status)), [staff]);
+  /** Dropdown chọn mới chỉ hiện người đang làm thuộc Phân xưởng sản xuất; lịch cũ vẫn tra tên qua staffByCode. */
+  const activeStaff = useMemo(
+    () => staff.filter(s => isPhongBanSanXuat(s.department) && isActiveStaffStatus(s.status)),
+    [staff]
+  );
+
+  const availableStaffForShift = (date: string, shift: string, excludedGroupKey: string, otherPeople: PersonForm[] = []) => {
+    const assigned = new Set(otherPeople.filter(person => !person.thueNgoai).map(person => person.maNhanSu.trim()));
+    if (date && shift) {
+      for (const group of groups) {
+        if (group.key === excludedGroupKey || group.ngay_lam_viec !== date || group.ca_lam_viec !== shift) continue;
+        for (const row of group.rows) assigned.add(row.ma_nhan_su.trim());
+      }
+    }
+    return activeStaff.filter(person => !assigned.has(person.code));
+  };
 
   const machineByCode = useMemo(() => {
     const map = new Map<string, string>();
@@ -902,6 +924,18 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   }, [initialDate]);
 
   const groups = useMemo(() => buildGroups(rows, machineName), [rows, machineName]);
+
+  const workOptions = useMemo(() => {
+    const unique = new Map<string, string>();
+    for (const row of rows) {
+      const work = row.ghi_chu.trim();
+      if (work) {
+        const key = work.replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+        if (!unique.has(key)) unique.set(key, work);
+      }
+    }
+    return [...unique.values()].sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [rows]);
 
   const groupsForFilterDate = useMemo(
     () => (filterDate ? groups.filter(g => g.ngay_lam_viec === filterDate) : groups),
@@ -983,61 +1017,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       return key !== editingKey && groups.some(g => g.key === key);
     });
   }, [formBlocks, editingKey, groups, formNgayLamViec]);
-
-  const formPreviewGroups = useMemo(() => {
-    const map = new Map<string, {
-      key: string;
-      maMay: string;
-      tenMay: string;
-      ca: string;
-      people: PersonForm[];
-      isDraft: boolean;
-    }>();
-
-    if (formNgayLamViec) {
-      for (const group of groups.filter(g => g.ngay_lam_viec === formNgayLamViec && g.key !== editingKey)) {
-      map.set(groupKey(group.ma_may, group.ngay_lam_viec, group.ca_lam_viec), {
-        key: group.key,
-        maMay: group.ma_may,
-        tenMay: group.ten_may || machineName(group.ma_may),
-        ca: group.ca_lam_viec,
-        people: sortPeopleForPreview(
-          group.rows
-            .filter(row => row.ma_nhan_su)
-            .map(row =>
-              personFromStoredCode(row.ma_nhan_su, {
-                key: row.id,
-                vaiTro: row.vai_tro || '',
-                congViec: row.ghi_chu || '',
-                thoiGianBatDau: row.thoi_gian_bat_dau || '',
-                thoiGianKetThuc: row.thoi_gian_ket_thuc || '',
-                removable: row.removable
-              })
-            )
-        ),
-        isDraft: false
-      });
-      }
-    }
-
-    for (const block of formBlocks) {
-      const filledPeople = block.people.filter(person => person.maNhanSu.trim());
-      if (!block.maMay && filledPeople.length === 0) continue;
-      const key = groupKey(block.maMay || block.key, formNgayLamViec || 'draft', block.caLamViec || 'draft');
-      map.set(key, {
-        key,
-        maMay: block.maMay,
-        tenMay: block.maMay ? machineName(block.maMay) : 'Chưa chọn máy',
-        ca: block.caLamViec || 'Chưa chọn ca',
-        people: sortPeopleForPreview(filledPeople),
-        isDraft: true
-      });
-    }
-
-    return [...map.values()].sort((a, b) =>
-      a.tenMay.localeCompare(b.tenMay, 'vi') || a.ca.localeCompare(b.ca, 'vi')
-    );
-  }, [editingKey, formBlocks, formNgayLamViec, groups, machineName]);
 
   const updateBlock = (blockKey: string, patch: Partial<ScheduleBlock>) => {
     setFormBlocks(prev => prev.map(b => (b.key === blockKey ? { ...b, ...patch } : b)));
@@ -1546,6 +1525,13 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `Không lưu được lịch ca ${ca}.`);
+        onScheduleChanged?.(formNgayLamViec.trim(), block.maMay.trim(), ca, nhanSuList.map(person => ({
+          ma_nhan_su: person.ma_nhan_su,
+          vai_tro: person.vai_tro,
+          thoi_gian_bat_dau: person.thoi_gian_bat_dau,
+          thoi_gian_ket_thuc: person.thoi_gian_ket_thuc,
+          ghi_chu: person.ghi_chu
+        })));
       }
 
       setMessage(
@@ -1639,8 +1625,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         ) : null}
 
         {/* Filter bar */}
-        <section className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm">
-          {/* Thanh thao tác: in lịch bên trái, thêm / sửa bên phải */}
+        <section className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-sm ring-1 ring-zinc-950/5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap items-end gap-3">
               <label className="space-y-1.5">
@@ -1651,7 +1636,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                 type="button"
                 onClick={() => setPrintOpen(true)}
                 disabled={!printDate}
-                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-zinc-300 bg-white px-4 text-xs font-extrabold text-zinc-800 transition hover:border-zinc-950 disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-4 text-xs font-extrabold text-zinc-800 shadow-sm transition hover:border-zinc-400 hover:bg-zinc-50 disabled:opacity-50"
               >
                 <Printer className="h-4 w-4 shrink-0" />
                 Xem trước &amp; in lịch làm việc
@@ -1662,7 +1647,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                 <button
                   type="button"
                   onClick={openCreate}
-                  className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#ef1b2d] px-4 text-xs font-extrabold text-white transition hover:bg-[#b30d1c]"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#ef1b2d] px-4 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#b30d1c]"
                   title="Thêm ca làm việc"
                 >
                   <Plus className="h-4 w-4 shrink-0" />
@@ -1686,144 +1671,195 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                 : 'Chưa có lịch làm việc. Bấm "Thêm ca làm việc".'}
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white shadow-sm">
-              <table className="w-full min-w-[1040px] border-collapse text-left text-sm">
-                <thead className="bg-zinc-950 text-[11px] uppercase tracking-wider text-white">
-                  <tr>
-                    <th className="px-3 py-2.5">Ngày</th>
-                    <th className="px-3 py-2.5">Ca</th>
-                    <th className="px-3 py-2.5">Máy</th>
-                    <th className="px-3 py-2.5">Lệnh SX</th>
-                    <th className="px-3 py-2.5">Vai trò</th>
-                    <th className="px-3 py-2.5">Nhân sự</th>
-                    <th className="px-3 py-2.5">Thời gian</th>
-
-                    <th className="px-3 py-2.5 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                {groupByDateShift(filteredGroups).map(dateBlock => (
-                  <tbody key={dateBlock.date} className="text-xs">
-                    {dateBlock.shifts.flatMap((shift, shiftIndex) =>
-                      shift.items.flatMap((item, itemIndex) =>
-                        item.lines.map((row, lineIndex) => {
-                          const { group } = item;
-                          const isDateStart = shiftIndex === 0 && itemIndex === 0 && lineIndex === 0;
-                          const isShiftStart = itemIndex === 0 && lineIndex === 0;
-                          const isGroupStart = lineIndex === 0;
-                          const level = isDateStart
-                            ? 'border-t-2 border-zinc-300'
-                            : isShiftStart
-                              ? 'border-t border-zinc-300'
-                              : isGroupStart
+            <div className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-sm ring-1 ring-zinc-950/5">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
+                  <thead className="sticky top-0 z-10 bg-zinc-950 text-[11px] font-black uppercase tracking-[0.08em] text-white">
+                    <tr>
+                      <th className="px-4 py-3">Ngày</th>
+                      <th className="px-4 py-3">Ca</th>
+                      <th className="px-4 py-3">Máy</th>
+                      <th className="px-4 py-3">Lệnh SX</th>
+                      <th className="min-w-[180px] px-4 py-3">Tên nhân sự</th>
+                      <th className="min-w-[140px] px-4 py-3">Vị trí / Vai trò</th>
+                      <th className="min-w-[220px] px-4 py-3">Công việc</th>
+                      <th className="px-4 py-3">Thời gian</th>
+                      <th className="w-[72px] px-3 py-3 text-center">Thao tác</th>
+                    </tr>
+                  </thead>
+                  {groupByDateShift(filteredGroups).map(dateBlock => (
+                    <tbody key={dateBlock.date} className="text-sm">
+                      {dateBlock.shifts.flatMap((shift, shiftIndex) =>
+                        shift.items.flatMap((item, itemIndex) =>
+                          item.lines.map((row, lineIndex) => {
+                            const { group } = item;
+                            const isDateStart = shiftIndex === 0 && itemIndex === 0 && lineIndex === 0;
+                            const isShiftStart = itemIndex === 0 && lineIndex === 0;
+                            const isGroupStart = lineIndex === 0;
+                            const level = isDateStart
+                              ? 'border-t-2 border-zinc-300'
+                              : isShiftStart
                                 ? 'border-t border-zinc-200'
-                                : 'border-t border-zinc-100';
-                          const spanCell = `${level} px-3 py-2 align-top`;
-                          const rowCell = `${level} px-3 py-1.5`;
-                          const external = row ? isExternalStaffCode(row.ma_nhan_su) : false;
-                          return (
-                            <tr key={row ? row.id : `${group.key}-empty`} className="hover:bg-zinc-50/70">
-                              {isDateStart ? (
-                                <td rowSpan={dateBlock.rowCount} className={`${spanCell} whitespace-nowrap font-black text-zinc-800`}>
-                                  {formatDate(dateBlock.date)}
-                                </td>
-                              ) : null}
-                              {isShiftStart ? (
-                                <td rowSpan={shift.rowCount} className={`${spanCell} whitespace-nowrap font-bold text-zinc-600`}>
-                                  <div>{shift.ca}</div>
-                                  <div className="text-[10px] font-bold text-zinc-400">{shift.peopleCount} nhân sự</div>
-                                </td>
-                              ) : null}
-                              {isGroupStart ? (
-                                <>
-                                  <td rowSpan={item.lines.length} className={spanCell}>
-                                    <span className="rounded-lg bg-zinc-950 px-2 py-1 text-xs font-bold text-white">
-                                      {group.ten_may || group.ma_may}
-                                    </span>
+                                : isGroupStart
+                                  ? 'border-t border-zinc-100'
+                                  : 'border-t border-zinc-50';
+                            const spanCell = `${level} px-4 py-3 align-top`;
+                            const rowCell = `${level} px-4 py-3.5 align-top`;
+                            const external = row ? isExternalStaffCode(row.ma_nhan_su) : false;
+                            const timeLabel =
+                              row && (row.thoi_gian_bat_dau || row.thoi_gian_ket_thuc)
+                                ? `${row.thoi_gian_bat_dau || '--:--'} – ${row.thoi_gian_ket_thuc || '--:--'}`
+                                : '';
+                            return (
+                              <tr
+                                key={row ? row.id : `${group.key}-empty`}
+                                className="transition-colors hover:bg-red-50/30"
+                              >
+                                {isDateStart ? (
+                                  <td
+                                    rowSpan={dateBlock.rowCount}
+                                    className={`${spanCell} whitespace-nowrap bg-zinc-50/90`}
+                                  >
+                                    <div className="flex items-center gap-2.5">
+                                      <span className="h-7 w-1 shrink-0 rounded-full bg-[#ef1b2d]" aria-hidden />
+                                      <span className="text-[13px] font-black tracking-tight text-zinc-950">
+                                        {formatDate(dateBlock.date)}
+                                      </span>
+                                    </div>
                                   </td>
-                                  <td rowSpan={item.lines.length} className={`${spanCell} font-mono font-bold text-zinc-500`}>
-                                    {group.ma_lenh_sx || '—'}
-                                  </td>
-                                </>
-                              ) : null}
-                              <td className={`${rowCell} font-bold text-zinc-500`}>{row?.vai_tro || '—'}</td>
-                              <td className={`${rowCell} font-black text-zinc-800`}>
-                                {row ? staffName(row.ma_nhan_su) : <span className="font-bold text-zinc-400">Chưa có nhân sự</span>}
-                                {external ? (
-                                  <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-black uppercase text-amber-800">
-                                    Thuê ngoài
-                                  </span>
                                 ) : null}
-                              </td>
-                              <td className={`${rowCell} whitespace-nowrap font-bold text-zinc-500`}>
-                                {row && (row.thoi_gian_bat_dau || row.thoi_gian_ket_thuc)
-                                  ? `${row.thoi_gian_bat_dau || '--:--'} → ${row.thoi_gian_ket_thuc || '--:--'}`
-                                  : '—'}
-                              </td>
-
-                              {isGroupStart ? (
-                                <td rowSpan={item.lines.length} className={`${spanCell} text-right`}>
-                                  <div className="flex flex-col items-stretch gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setPrintDate(group.ngay_lam_viec);
-                                        setPrintOpen(true);
-                                      }}
-                                      className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2 text-[11px] font-bold text-violet-700 hover:bg-violet-100"
-                                      title="Thêm mới hoặc sửa nhiều ghi chú theo máy / ca"
+                                {isShiftStart ? (
+                                  <td
+                                    rowSpan={shift.rowCount}
+                                    className={`${spanCell} whitespace-nowrap bg-zinc-50/50`}
+                                  >
+                                    <span className="inline-flex rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs font-black text-zinc-800 shadow-sm">
+                                      {shift.ca}
+                                    </span>
+                                    <div className="mt-1.5 text-[10px] font-semibold text-zinc-400">
+                                      {shift.peopleCount} nhân sự
+                                    </div>
+                                  </td>
+                                ) : null}
+                                {isGroupStart ? (
+                                  <>
+                                    <td rowSpan={item.lines.length} className={spanCell}>
+                                      <span className="inline-flex max-w-[12rem] items-center rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-bold leading-snug text-zinc-800">
+                                        {group.ten_may || group.ma_may}
+                                      </span>
+                                    </td>
+                                    <td
+                                      rowSpan={item.lines.length}
+                                      className={`${spanCell} font-mono text-xs font-semibold text-zinc-500`}
                                     >
-                                      <MessageSquarePlus className="h-3.5 w-3.5" />
-                                      Thêm ghi chú
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setDetailGroup(group)}
-                                      className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 text-[11px] font-bold text-sky-700 hover:bg-sky-100"
-                                    >
-                                      <Eye className="h-3.5 w-3.5" />
-                                      Chi tiết
-                                    </button>
-                                    {canEdit ? (
-                                      <button
-                                        type="button"
-                                        onClick={() => openEdit(group)}
-                                        className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 text-[11px] font-bold text-amber-700 hover:bg-amber-100"
-                                      >
-                                        <Pencil className="h-3.5 w-3.5" />
-                                        Sửa
-                                      </button>
-                                    ) : null}
-                                    {canDelete ? (
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleDeleteGroup(group)}
-                                        className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                        Xóa
-                                      </button>
-                                    ) : null}
-                                  </div>
+                                      {group.ma_lenh_sx || (
+                                        <span className="font-sans font-medium text-zinc-300">—</span>
+                                      )}
+                                    </td>
+                                  </>
+                                ) : null}
+                                <td className={`${rowCell} whitespace-normal break-words`}>
+                                  {row ? (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-bold leading-6 text-zinc-950">
+                                        {staffName(row.ma_nhan_su)}
+                                      </span>
+                                      {external ? (
+                                        <span className="inline-flex rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
+                                          Thuê ngoài
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  ) : (
+                                    <span className="font-medium text-zinc-400">Chưa có nhân sự</span>
+                                  )}
                                 </td>
-                              ) : null}
-                            </tr>
-                          );
-                        })
-                      )
-                    )}
-                  </tbody>
-                ))}
-              </table>
+                                <td className={`${rowCell} whitespace-normal break-words leading-6`}>
+                                  {row?.vai_tro?.trim() ? (
+                                    <span className="font-semibold text-zinc-800">{row.vai_tro.trim()}</span>
+                                  ) : (
+                                    <span className="text-zinc-400">Chưa phân vị trí</span>
+                                  )}
+                                </td>
+                                <td className={`${rowCell} whitespace-pre-wrap break-words leading-6 text-zinc-700`}>
+                                  {row?.ghi_chu?.trim() || (
+                                    <span className="text-zinc-400">Chưa nhập công việc</span>
+                                  )}
+                                </td>
+                                <td className={`${rowCell} whitespace-nowrap`}>
+                                  {timeLabel ? (
+                                    <span className="inline-flex rounded-md bg-zinc-100 px-2 py-1 font-mono text-xs font-semibold tabular-nums text-zinc-700">
+                                      {timeLabel}
+                                    </span>
+                                  ) : (
+                                    <span className="text-zinc-300">—</span>
+                                  )}
+                                </td>
+
+                                {isGroupStart ? (
+                                  <td rowSpan={item.lines.length} className={`${spanCell} text-center`}>
+                                    <RowActionsMenu label={`Thao tác ${group.ten_may || group.ma_may} · ${group.ca}`}>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setPrintDate(group.ngay_lam_viec);
+                                          setPrintOpen(true);
+                                        }}
+                                        title="Thêm ghi chú"
+                                        className="text-violet-700"
+                                      >
+                                        <MessageSquarePlus className="h-4 w-4" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setDetailGroup(group)}
+                                        title="Chi tiết"
+                                        className="text-sky-700"
+                                      >
+                                        <Eye className="h-4 w-4" />
+                                      </button>
+                                      {canEdit ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => openEdit(group)}
+                                          title="Sửa"
+                                          className="text-amber-700"
+                                        >
+                                          <Pencil className="h-4 w-4" />
+                                        </button>
+                                      ) : null}
+                                      {canDelete ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleDeleteGroup(group)}
+                                          title="Xóa"
+                                          className="text-rose-700"
+                                        >
+                                          <Trash2 className="h-4 w-4" />
+                                        </button>
+                                      ) : null}
+                                    </RowActionsMenu>
+                                  </td>
+                                ) : null}
+                              </tr>
+                            );
+                          })
+                        )
+                      )}
+                    </tbody>
+                  ))}
+                </table>
+              </div>
             </div>
           )}
         </section>
       </div>
 
-      {/* Form modal + panel lịch trong ngày (ô đỏ) */}
+      {/* Form thêm / sửa ca làm việc */}
       {showForm && (canCreate || canEdit)
         ? renderModal(
             <div className="fixed inset-0 z-[70] flex items-end justify-center bg-zinc-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="flex max-h-[94vh] w-full max-w-[1500px] flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
+          <div className="flex max-h-[94vh] w-full max-w-[1180px] flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
             <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
               <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
                 {editingKey ? 'Sửa ca làm việc' : 'Thêm ca làm việc'}
@@ -1837,9 +1873,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
               </button>
             </div>
 
-            <div className="grid flex-1 grid-cols-1 gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_400px]">
-              {/* Cột trái: form xếp lịch (mobile ở trên) */}
-              <div className="space-y-4 overflow-y-auto p-4">
+            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden">
+              <div className="space-y-5 overflow-y-auto bg-zinc-50/50 p-4 sm:p-5">
               {error ? (
                 <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{error}</p>
               ) : null}
@@ -1849,7 +1884,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                 </p>
               ) : null}
 
-              <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-zinc-200 bg-white px-3 py-2">
+              <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
                 <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                   Ngày làm việc <span className="text-[#ef1b2d]">*</span>
                   <span className="ml-1 font-normal normal-case text-zinc-400">(chọn 1 lần cho toàn bộ máy / ca)</span>
@@ -1898,8 +1933,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       ) : null}
                     </div>
 
-                    <div className="space-y-2 border-b border-zinc-100 p-2.5">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-4 border-b border-zinc-100 p-4">
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <label className="block space-y-1">
                           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                             Máy <span className="text-[#ef1b2d]">*</span>
@@ -1958,8 +1993,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-                        <label className="block space-y-1">
+                      <div className="grid grid-cols-2 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_156px_156px]">
+                        <label className="col-span-2 block min-w-0 space-y-1 lg:col-span-1">
                           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                             Công việc
                           </span>
@@ -1971,7 +2006,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                           />
                         </label>
                         <div className="space-y-1">
-                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Từ</span>
+                          <span className="block text-[11px] font-black uppercase tracking-wider text-zinc-500">Bắt đầu</span>
                           <TimePicker24h
                             value={block.thoiGianBatDau}
                             onChange={v => applyBlockWorkTotals(block.key, { thoiGianBatDau: v })}
@@ -1980,7 +2015,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                           />
                         </div>
                         <div className="space-y-1">
-                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Đến</span>
+                          <span className="block text-[11px] font-black uppercase tracking-wider text-zinc-500">Kết thúc</span>
                           <TimePicker24h
                             value={block.thoiGianKetThuc}
                             onChange={v => applyBlockWorkTotals(block.key, { thoiGianKetThuc: v })}
@@ -2029,8 +2064,14 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       </div>
 
                       <PeopleEditorTable
+                        workOptions={workOptions}
                         people={block.people}
-                        activeStaff={activeStaff}
+                        activeStaff={availableStaffForShift(
+                          formNgayLamViec,
+                          block.caLamViec,
+                          editingKey,
+                          formBlocks.filter(other => other.key !== block.key && other.caLamViec === block.caLamViec).flatMap(other => other.people)
+                        )}
                         directory={staffByCode}
                         roleOptions={roleOptionsForMachine(machines.find(m => m.code === block.maMay)?.name || '', block.maMay)}
                         onPatch={(personKey, patch) => updatePerson(block.key, personKey, patch)}
@@ -2051,59 +2092,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
               </button>
               </div>
 
-              {/* Cột phải: lịch đang sắp trong ngày (ô đỏ) — desktop bên phải, mobile ở dưới */}
-              <aside className="flex min-h-[200px] flex-col border-t border-zinc-200 bg-zinc-50/70 lg:border-l lg:border-t-0">
-                <div className="border-b border-zinc-200 px-4 py-3">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-zinc-800">
-                    Lịch làm việc ngày {formNgayLamViec ? formatDate(formNgayLamViec) : '—'}
-                  </h4>
-                  <p className="mt-0.5 text-[11px] font-semibold text-zinc-500">Đang sắp trong ngày (theo máy và ca)</p>
-                </div>
-                <div className="max-h-[40vh] flex-1 space-y-3 overflow-y-auto p-3 lg:max-h-none">
-                  {!formNgayLamViec && formPreviewGroups.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-zinc-300 bg-white px-3 py-6 text-center text-xs font-bold text-zinc-400">
-                      Chọn ngày làm việc để xem lịch đang sắp.
-                    </p>
-                  ) : formPreviewGroups.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-zinc-300 bg-white px-3 py-6 text-center text-xs font-bold text-zinc-400">
-                      Ngày {formatDate(formNgayLamViec)} chưa có lịch nào.
-                    </p>
-                  ) : (
-                    formPreviewGroups.map(group => (
-                      <div key={group.key} className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-                        <div className="flex items-center justify-between gap-2 bg-zinc-950 px-3 py-1.5 text-white">
-                          <p className="min-w-0 truncate text-xs font-black">{group.tenMay || group.maMay}</p>
-                          {group.isDraft ? (
-                            <span className="shrink-0 rounded-full bg-[#ef1b2d] px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
-                              Đang chọn
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="grid grid-cols-[5rem_minmax(0,1fr)] border-t border-zinc-100 text-xs">
-                          <div className="px-2.5 py-2 font-black text-zinc-700">{group.ca}</div>
-                          <div className="space-y-1 px-2.5 py-2">
-                            {group.people.length > 0 ? (
-                              group.people.map(person => (
-                                <div key={person.key} className="font-semibold text-zinc-800">
-                                  {person.vaiTro ? <span className="font-black text-zinc-950">{person.vaiTro}: </span> : null}
-                                  {personLabel(person, staffName)}
-                                  {(person.thoiGianBatDau || person.thoiGianKetThuc) ? (
-                                    <span className="ml-1 text-[11px] font-bold text-zinc-400">
-                                      {person.thoiGianBatDau || '--:--'}→{person.thoiGianKetThuc || '--:--'}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              ))
-                            ) : (
-                              <span className="font-semibold text-zinc-400">Chưa chọn nhân sự</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </aside>
+
             </div>
 
             <div className="flex items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3">
@@ -2422,8 +2411,9 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     </div>
 
                     <PeopleEditorTable
+                      workOptions={workOptions}
                       people={batchPeople}
-                      activeStaff={activeStaff}
+                      activeStaff={availableStaffForShift(batchDate, batchCa, groupKey(batchMachine, batchDate, batchCa))}
                       directory={staffByCode}
                       roleOptions={roleOptionsForMachine(machines.find(m => m.code === batchMachine)?.name || '', batchMachine)}
                       onPatch={updateBatchPerson}

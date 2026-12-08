@@ -10,7 +10,7 @@ import { WorkTaskDetails } from '../../src/features/ke-hoach-san-xuat/WorkTaskDe
 import { getAvailablePlanStaffIds } from '../../src/features/ke-hoach-san-xuat/staffOptions';
 
 const task: PlanWorkTask = {
-  id: 'task-1', staff: 'NS01', description: 'Bảo trì máy', startTime: '23:00', endTime: '02:00', note: 'Kiểm tra ổ bi'
+  id: 'task-1', staff: 'NS01', description: 'Bảo trì máy', startTime: '23:00', endTime: '02:00', note: 'Kiểm tra ổ bi', moTaCv: 'Kiểm tra và thay ổ bi máy'
 };
 const parent = {
   id: 'cv-1', nguon: 'ke_hoach_cv', staff: 'NS01', congViec: 'Bảo trì máy', note: '',
@@ -21,15 +21,16 @@ test('old flat snapshot becomes one child without losing staff, description or n
   const tasks = workTasksForLine({ staff: 'NS01, NS02', congViec: 'Bảo trì', note: 'Ghi chú cũ' });
   assert.equal(tasks.length, 1);
   assert.deepEqual(tasks[0], {
-    id: 'legacy-task', staff: 'NS01, NS02', description: 'Bảo trì', note: 'Ghi chú cũ', startTime: '', endTime: ''
+    id: 'legacy-task', staff: 'NS01, NS02', description: 'Bảo trì', note: 'Ghi chú cũ', startTime: '', endTime: '', moTaCv: ''
   });
   assert.equal(validateWorkTasks(tasks, '12C1 (06:00 - 18:00)'), '');
 });
 
 test('JSON save/reopen roundtrip retains every child field and stable IDs', () => {
+  const detailed: PlanWorkTask = { ...task, staffDetails: [{ staff: 'NS01', startTime: '23:00', endTime: '02:00', note: 'Phụ trách ổ bi số 3' }] };
   const second = { ...task, id: 'task-2', staff: 'NS02', description: 'Vệ sinh', startTime: '02:00', endTime: '04:00' };
-  const stored = JSON.parse(JSON.stringify({ chi_tiet_cong_viec: [task, second] }));
-  assert.deepEqual(normalizeWorkTasks(stored.chi_tiet_cong_viec), [task, second]);
+  const stored = JSON.parse(JSON.stringify({ chi_tiet_cong_viec: [detailed, second] }));
+  assert.deepEqual(normalizeWorkTasks(stored.chi_tiet_cong_viec), [detailed, second]);
 });
 
 test('deleted children are not silently recreated from legacy summary', () => {
@@ -61,6 +62,12 @@ test('reject malformed hours, incomplete pairs and zero-duration tasks', () => {
   }
 });
 
+test('per-worker times must be a valid pair inside the shift', () => {
+  assert.equal(validateWorkTasks([{ ...task, staffDetails: [{ staff: 'NS01', startTime: '', endTime: '', note: '' }] }], '12C2 (18:00 - 06:00)'), '');
+  assert.ok(validateWorkTasks([{ ...task, staffDetails: [{ staff: 'NS01', startTime: '23:00', endTime: '', note: '' }] }], '12C2 (18:00 - 06:00)'));
+  assert.ok(validateWorkTasks([{ ...task, staffDetails: [{ staff: 'NS01', startTime: '06:00', endTime: '08:00', note: '' }] }], '12C2 (18:00 - 06:00)'));
+});
+
 test('reject empty description, duplicate child IDs and empty parents', () => {
   assert.ok(validateWorkTasks([{ ...task, description: ' ' }]));
   assert.ok(validateWorkTasks([task, task]));
@@ -90,10 +97,10 @@ test('child options keep their own people; removal releases staff and other shif
 
 test('shared print/history details include every child, staff name, hours and notes', () => {
   const html = renderToStaticMarkup(React.createElement(WorkTaskDetails, {
-    line: { ...parent, workTasks: [task, { ...task, id: '2', description: 'Vệ sinh máy', staff: 'NS02' }] },
+    line: { ...parent, workTasks: [{ ...task, staffDetails: [{ staff: 'NS01', startTime: '23:00', endTime: '02:00', note: 'Phụ trách ổ bi số 3' }] }, { ...task, id: '2', description: 'Vệ sinh máy', staff: 'NS02' }] },
     staffMap: new Map([['NS01', 'Công nhân A'], ['NS02', 'Công nhân B']])
   }));
-  for (const text of ['Bảo trì máy', 'Vệ sinh máy', 'Công nhân A', 'Công nhân B', '23:00', '02:00', 'Kiểm tra ổ bi', 'ngày hôm sau']) {
+  for (const text of ['Bảo trì máy', 'Vệ sinh máy', 'Công nhân A', 'Công nhân B', '23:00', '02:00', 'Kiểm tra ổ bi', 'Kiểm tra và thay ổ bi máy', 'Phụ trách ổ bi số 3', 'ngày hôm sau']) {
     assert.ok(html.includes(text), text);
   }
 });

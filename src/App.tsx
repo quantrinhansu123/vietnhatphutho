@@ -1791,7 +1791,7 @@ export default function App() {
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.15 }}
               >
-                <LenCatLePanel onBack={() => goBack('factory-kho')} />
+                <LenCatLePanel onBack={() => goBack('factory-kho')} currentUser={authUser} />
               </motion.div>
             ) : activeTab === 'bao-cao-don-cat-le' ? (
               <motion.div

@@ -178,6 +178,8 @@ export interface CatLeSanPhamNguon extends CatLePiece {
   hang_phe: string;
   ma_amis: string;
   mo_ta_tem?: string;
+  /** Kho thật của tấm nguồn (nhập thành phẩm/thừa/phế về đúng kho này). */
+  kho?: string;
 }
 
 /**
@@ -565,6 +567,7 @@ export function resolveOriginMaCu(
 
 export function buildCatLeSanPhamLine(args: {
   idSanPhamTrongKho?: string | null;
+  khoNguon?: string | null;
   mother: CatLeMother;
   nhomVthh?: string;
   qty: number;
@@ -713,6 +716,7 @@ export function buildCatLeSanPhamLine(args: {
       hang_phe: mother.hangPhe,
       ma_amis: mother.maAmis,
       mo_ta_tem: mother.moTaTem || '',
+      kho: String(args.khoNguon || '').trim(),
       kg: mother.kg1,
       m2: mother.a1,
       m_dai: mother.l1
@@ -902,7 +906,8 @@ export function normalizeCatLeSanPhamLine(raw: unknown): CatLeSanPhamLine | null
         mang: catLeText(nguon.mang),
         hang_phe: catLeText(nguon.hang_phe),
         ma_amis: catLeText(nguon.ma_amis),
-        mo_ta_tem: catLeText(nguon.mo_ta_tem)
+        mo_ta_tem: catLeText(nguon.mo_ta_tem),
+        kho: catLeText(nguon.kho)
       },
       san_pham_cat_1: catLePiece(cat1),
       san_pham_cat_2: cat2 && cat2.ten_sp ? cat2 : null,
@@ -1106,6 +1111,8 @@ export function buildCatLePrintSlips(lenh: {
   const khoDichMacDinh = isRetiredCatLeKho(lenh.kho_dich) ? '' : String(lenh.kho_dich || '').trim();
   const khoNguonCua = (line: CatLeSanPhamLine) => {
     const nguon = line.san_pham_nguon as unknown as Record<string, unknown> | null;
+    const khoThat = String(nguon?.kho || '').trim();
+    if (khoThat && !isRetiredCatLeKho(khoThat)) return khoThat;
     const nhom = resolveCatLeNhomVthh(nguon?.nhom_vthh, nguon?.ten_sp, nguon?.ma_sp || nguon?.ma_amis);
     const chosen = isRetiredCatLeKho(khoNguonMacDinh) ? '' : khoNguonMacDinh;
     return chosen || inferKhoChinhTuNhom(nhom) || '';

@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import type { MachineRow } from '../danh-sach-may';
-import { validateWorkTasks } from './workTasks';
 
 export type WorkerAssignment = {
   workerRef: string;
@@ -10,9 +8,7 @@ export type WorkerAssignment = {
   shift: string;
   /** Có khi là điều chuyển: gỡ công nhân khỏi việc này rồi giao sang target. */
   from?: { lineId: string; taskId?: string };
-  target:
-    | { kind: 'existing'; lineId: string; taskId?: string }
-    | { kind: 'new'; description: string; position: string; startTime: string; endTime: string };
+  target: { kind: 'existing'; lineId: string; taskId?: string };
 };
 
 export type AssignTargetOption = {
@@ -30,27 +26,22 @@ type Props = {
   worker: { id: string; name: string };
   shift: string;
   options: AssignTargetOption[];
-  machines: MachineRow[];
   /** true = điều chuyển từ việc hiện tại sang việc khác. */
   transfer?: boolean;
   onClose: () => void;
-  onSubmit: (assignment: WorkerAssignment) => void;
+  onSubmit: (assignment: WorkerAssignment) => void | Promise<void>;
 };
 
-const NEW_VALUE = '__new__';
 const input = 'h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/10';
 
-export function AssignWorkerModal({ worker, shift, options, machines, transfer = false, onClose, onSubmit }: Props) {
+export function AssignWorkerModal({ worker, shift, options, transfer = false, onClose, onSubmit }: Props) {
   const sources = transfer ? options.filter(option => option.hasWorker) : [];
   const targets = transfer ? options.filter(option => !option.hasWorker) : options;
   const firstFree = targets.find(option => !option.owner && !option.hasWorker);
   const [source, setSource] = useState(sources[0]?.value || '');
   const [keepOld, setKeepOld] = useState(false);
-  const [target, setTarget] = useState(firstFree?.value || NEW_VALUE);
-  const [description, setDescription] = useState('');
-  const [position, setPosition] = useState('');
-  const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
+  const [target, setTarget] = useState(firstFree?.value || '');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -61,7 +52,7 @@ export function AssignWorkerModal({ worker, shift, options, machines, transfer =
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const submit = () => {
+  const submit = async () => {
     const sourceOption = transfer ? sources.find(item => item.value === source) : undefined;
     if (transfer && !sourceOption) {
       setError('Chọn việc cần điều chuyển đi.');
@@ -69,26 +60,24 @@ export function AssignWorkerModal({ worker, shift, options, machines, transfer =
     }
     const from = sourceOption && !keepOld ? { lineId: sourceOption.lineId, taskId: sourceOption.taskId } : undefined;
     const aliases = [worker.id, worker.name];
-    if (target === NEW_VALUE) {
-      const task = { id: 'new', staff: worker.id, description: description.trim(), startTime: startTime.trim(), endTime: endTime.trim(), note: '' };
-      const message = validateWorkTasks([task], shift);
-      if (message) {
-        setError(message.replace(/^Dòng công việc 1: /, ''));
-        return;
-      }
-      onSubmit({ workerRef: worker.id, aliases, from, shift, target: { kind: 'new', description: task.description, position, startTime: task.startTime, endTime: task.endTime } });
-      return;
-    }
     const option = targets.find(item => item.value === target);
     if (!option) {
-      setError('Chọn công việc cần giao.');
+      setError('Chưa có công việc hoặc lệnh sản xuất để phân công.');
       return;
     }
     if (option.hasWorker) {
       setError('Công nhân này đã được phân công vào việc đó.');
       return;
     }
-    onSubmit({ workerRef: worker.id, aliases, from, shift, target: { kind: 'existing', lineId: option.lineId, taskId: option.taskId } });
+    const assignment: WorkerAssignment = { workerRef: worker.id, aliases, from, shift, target: { kind: 'existing', lineId: option.lineId, taskId: option.taskId } };
+    setSaving(true);
+    setError('');
+    try {
+      await onSubmit(assignment);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không phân công được. Thử lại.');
+      setSaving(false);
+    }
   };
 
   return (
@@ -142,67 +131,22 @@ export function AssignWorkerModal({ worker, shift, options, machines, transfer =
                   {option.label}{option.owner ? ` — đang: ${option.owner}` : ' — chưa có người'}
                 </option>
               ))}
-              <option value={NEW_VALUE}>+ Công việc mới (kế hoạch CV)</option>
             </select>
           </label>
 
-          {target === NEW_VALUE ? (
-            <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
-              <label className="block space-y-1.5">
-                <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                  Tên công việc <span className="text-rose-500">*</span>
-                </span>
-                <input
-                  autoFocus
-                  value={description}
-                  onChange={event => {
-                    setDescription(event.target.value);
-                    setError('');
-                  }}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter') submit();
-                  }}
-                  className={input}
-                  placeholder="VD: Vệ sinh máy, hỗ trợ đóng gói…"
-                />
-              </label>
-              <label className="block space-y-1.5">
-                <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Máy / khu vực</span>
-                <select value={position} onChange={event => setPosition(event.target.value)} className={input}>
-                  <option value="">Chưa gán máy</option>
-                  {machines.map(machine => (
-                    <option key={machine.id} value={machine.id}>
-                      {machine.name} ({machine.code})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block space-y-1.5">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Từ giờ (HH:mm)</span>
-                  <input value={startTime} onChange={event => { setStartTime(event.target.value); setError(''); }} maxLength={5} className={input} placeholder="07:00" />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Đến giờ (HH:mm)</span>
-                  <input value={endTime} onChange={event => { setEndTime(event.target.value); setError(''); }} maxLength={5} className={input} placeholder="19:00" />
-                </label>
-              </div>
-            </div>
-          ) : (
-            <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
-              {transfer && !keepOld ? 'Công nhân được gỡ khỏi việc cũ rồi thêm vào' : 'Công nhân sẽ được thêm vào'} phần “Phụ trách” của việc đã chọn (áp dụng cho các ca của việc đó).
-            </p>
-          )}
+          <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
+            {transfer && !keepOld ? 'Công nhân được gỡ khỏi việc cũ rồi thêm vào' : 'Công nhân sẽ được thêm vào'} phần “Phụ trách” của việc đã chọn (áp dụng cho các ca của việc đó).
+          </p>
 
           {error ? <p role="alert" className="text-xs font-bold text-rose-600">{error}</p> : null}
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3">
-          <button type="button" onClick={onClose} className="h-9 rounded-lg border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-700 hover:bg-zinc-100">
+          <button type="button" onClick={onClose} disabled={saving} className="h-9 rounded-lg border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
             Hủy
           </button>
-          <button type="button" onClick={submit} className="h-9 rounded-lg bg-sky-600 px-4 text-xs font-extrabold text-white hover:bg-sky-700">
-            {transfer ? 'Luân chuyển' : 'Phân công'}
+          <button type="button" onClick={() => void submit()} disabled={saving} className="h-9 rounded-lg bg-sky-600 px-4 text-xs font-extrabold text-white hover:bg-sky-700 disabled:opacity-50">
+            {saving ? 'Đang lưu…' : transfer ? 'Luân chuyển' : 'Phân công'}
           </button>
         </div>
       </section>

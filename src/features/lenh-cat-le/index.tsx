@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ClipboardCheck, FileText, Loader2, MoreVertical, Pencil, Play, Plus, Printer, Search, Trash2, X } from 'lucide-react';
+import { ClipboardCheck, FileText, Loader2, MoreVertical, Pencil, Plus, Printer, Search, Trash2, X } from 'lucide-react';
 import { BackButton } from '../../components/layout/NavButtons';
 import { RepeatableLineRow, RepeatableLinesBlock } from '../../components/RepeatableLinesBlock';
 import { useTabAccess } from '../../app/useTabAccess';
@@ -16,8 +16,8 @@ import { normalizeProducts, type ProductRow } from '../san-pham';
 import { parseLocalizedNumber } from '../../utils';
 import { northCutConversion } from '../../utils/northCutConversion';
 import { DEFAULT_RONG_WIDTH_M, buildOrderProductionName, classifyProductPxGroup, extractDinhMucKg, extractDoLiDmNumber, normalizeDoLiDm, parseProductionNameParts, parseSongLengthMeters, replaceCutWidthMeters, sortProductsByKgThenMeters } from '../../utils/productProductionName';
+import { isPhongBanSanXuat } from '../nhan-su/phongBanSanXuat';
 import { CatLeApproveModal } from './CatLeApproveModal';
-import { CutOrderMultiSelect } from './CutOrderMultiSelect';
 import {
   clearSelectedCutOrders,
   reconcileSelectedCutOrderIds,
@@ -25,13 +25,17 @@ import {
   toggleSelectedCutOrder
 } from './cutOrderSelection';
 import { invalidateCutStockCache } from './CutStockHint';
-import { CatLeDemoModal, type CatLeDemoSlipContext } from './CatLeDemoModal';
 import CatLeSlipPrintModal from './CatLeSlipPrintModal';
 import { buildCatLeSlipPrintModel, type CatLeSlipPrintModel } from './catLeSlipPrint';
-import { buildCatLeDemoArgsFromSavedLine, buildCatLeSavedLineLedger } from './demoModel';
 import { cutOrderQuantityRegion, loadCutProductCatalog, readCutFormApi } from './formData';
-import { summarizeCatLeLineMeters } from './meterSummary';
 import { SourceStockLookupPanel } from './SourceStockLookupPanel';
+import {
+  CutMaterialTables,
+  type CutMaterialRow,
+  type FinishedProductRow,
+  type LeftoverMaterialRow
+} from './CutMaterialTables';
+import { BatchSourcePlanModal, type BatchApplyEntry, type BatchJob } from './BatchSourcePlanModal';
 import type { SourceStockItem } from './sourceStock';
 import { cutStockMother } from './stockSuggestions';
 import type { CutSourcePlanOptions } from './sourcePlan';
@@ -143,21 +147,29 @@ interface CutSource {
   nhomVthh: string;
   sourceStockSnapshot?: CatLeMother | null;
   sourceOriginMaCu?: string;
+  /** Kho thật của tấm nguồn. */
+  tenKho?: string;
 }
 
 const inputClass = orderFieldClass;
 const cutFieldClass =
-  'h-10 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-2.5 text-sm leading-5 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
+  'h-11 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-3 text-[15px] leading-6 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
 const cutNumFieldClass = `${cutFieldClass} px-2 text-right tabular-nums`;
 const cutFieldLabelClass =
-  'block text-[10px] font-black uppercase tracking-wide text-zinc-500 leading-3.5';
+  'block text-xs font-bold uppercase tracking-wide text-zinc-600 leading-4';
+const targetFieldClass =
+  'h-12 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-3 text-base leading-6 font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
+const targetNumFieldClass =
+  'h-12 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-2.5 text-right text-base leading-6 font-bold tabular-nums text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
+const targetFieldLabelClass =
+  'block text-[13px] font-bold leading-4 text-zinc-700';
 const CUT_SOURCE_GRID =
   'grid grid-cols-2 gap-2 sm:grid-cols-6 items-end';
 const CUT_TARGET_SPEC_GRID =
   'grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-[minmax(12rem,2.6fr)_minmax(5.25rem,0.95fr)_minmax(6.25rem,1.15fr)_minmax(4.5rem,0.85fr)_minmax(5.25rem,1fr)] items-end';
 const AUTOFILL_PRODUCT_GRID =
-  'grid-cols-[7rem_minmax(9rem,1fr)_minmax(11rem,1.25fr)_4.5rem_5rem_6rem_8.5rem_6rem_4.5rem_4.5rem_4.5rem_5rem_6rem_6.5rem_6.5rem_5rem_minmax(8rem,1fr)]';
-const AUTOFILL_PRODUCT_MIN_WIDTH = 'min-w-[2220px]';
+  'grid-cols-[4rem_minmax(9rem,1fr)_minmax(11rem,1.25fr)_4.5rem_5.5rem_8rem_6.5rem_4.5rem_4.5rem_4.5rem_6rem_7.5rem_minmax(8rem,1fr)]';
+const AUTOFILL_PRODUCT_MIN_WIDTH = 'min-w-[1800px]';
 const autofillReadClass = `${orderFieldClass} bg-zinc-50`;
 
 function doLiDmSo(value: string): string {
@@ -961,7 +973,7 @@ function lengthFromProductName(tenSp: string, width: number | null): number | nu
   return rest[rest.length - 1];
 }
 
-export function LenCatLePanel({ onBack }: { onBack: () => void }) {
+export function LenCatLePanel({ onBack, currentUser }: { onBack: () => void; currentUser?: { name?: string; username?: string } | null }) {
   const { canCreate, canEdit, canDelete } = useTabAccess('lenh-cat-le');
   const [lenhList, setLenhList] = useState<CatLeLenh[]>([]);
   const [listLoading, setListLoading] = useState(true);
@@ -978,12 +990,8 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
   const [activeView, setActiveView] = useState<'list' | 'stock'>('list');
   const [stockRefreshNonce, setStockRefreshNonce] = useState(0);
   const [slipPrintModel, setSlipPrintModel] = useState<CatLeSlipPrintModel | null>(null);
-  const [savedDemoState, setSavedDemoState] = useState<{
-    lenhId: string;
-    lenhFallback: CatLeLenh;
-    lineIndex: number;
-  } | null>(null);
   const [stockPickerLineKey, setStockPickerLineKey] = useState<string | null>(null);
+  const [batchPlanOpen, setBatchPlanOpen] = useState(false);
   const [stockPickerSourceKey, setStockPickerSourceKey] = useState<string | null>(null);
   const loadStockWarehouses = useCallback(async () => {
     setStockWarehousesLoading(true);
@@ -1018,7 +1026,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmedByKey, setConfirmedByKey] = useState<Record<string, CatLeSanPhamLine>>({});
-  const [demoLineKey, setDemoLineKey] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<ProductRow[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState('');
@@ -1033,9 +1040,34 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
   const [ngayCat, setNgayCat] = useState(todayISO());
   const [nguoiThucHien, setNguoiThucHien] = useState('');
   const [nguoiLap, setNguoiLap] = useState('');
+  /** Người lập phiếu = tên đăng nhập hiện tại (không cho sửa). */
+  const loggedInName = String(currentUser?.name || currentUser?.username || '').trim();
+  /** Nhân sự phòng ban Phân xưởng sản xuất, để chọn Người thực hiện. */
+  const [productionStaff, setProductionStaff] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch('/api/nhan-su?format=groups&scope=all');
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || cancelled) return;
+        const names = new Set<string>();
+        for (const branch of (data as any)?.branches || []) {
+          for (const department of branch.departments || []) {
+            if (!isPhongBanSanXuat(String(department?.name || ''))) continue;
+            for (const member of department.members || []) {
+              const name = String(member?.name || '').trim();
+              if (name) names.add(name);
+            }
+          }
+        }
+        setProductionStaff([...names].sort((a, b) => a.localeCompare(b, 'vi')));
+      } catch { /* danh sách nhân sự lỗi: vẫn cho lưu với người đã chọn */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const [lines, setLines] = useState<CutLine[]>([newCutLine()]);
   const [activeLineKey, setActiveLineKey] = useState('');
-  const [sourceHost, setSourceHost] = useState<HTMLElement | null>(null);
   // Tạo lệnh từ đơn cắt lẻ kho (chỉ load Đơn cắt lẻ; Đơn theo quy cách đi Lệnh SX).
   const [cutOrders, setCutOrders] = useState<OrderRow[]>([]);
   const [cutOrdersLoading, setCutOrdersLoading] = useState(false);
@@ -1141,7 +1173,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
     setSourceOrderIds(result.nextIds);
     setLines(result.nextLines);
     setConfirmedByKey({});
-    setDemoLineKey(null);
     setModalError(result.error);
   };
 
@@ -1241,10 +1272,9 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
     setEditingId(null);
     setNgayCat(todayISO());
     setNguoiThucHien('');
-    setNguoiLap('');
+    setNguoiLap(loggedInName);
     setLines([newCutLine()]);
     setConfirmedByKey({});
-    setDemoLineKey(null);
     setModalError('');
     setShowModal(true);
   };
@@ -1260,7 +1290,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
     setNguoiLap(row.nguoi_lap || '');
     setLines(products.length > 0 ? products.map(item => withCanonicalName(cutLineFromSaved(item), catalog)) : [newCutLine()]);
     setConfirmedByKey({});
-    setDemoLineKey(null);
     setModalError('');
     setShowModal(true);
   };
@@ -1399,7 +1428,8 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
         sheetKg: mother.kg1 > 0 ? String(mother.kg1) : '',
         nhomVthh: item.nhomVthh || '',
         sourceStockSnapshot: mother,
-        sourceOriginMaCu: item.maSpCu || ''
+        sourceOriginMaCu: item.maSpCu || '',
+        tenKho: item.tenKho || ''
       } satisfies CutSource
     };
   };
@@ -1504,6 +1534,62 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
     };
   };
 
+  /** Dòng đích chưa có nguồn → đưa vào gợi ý cả đơn; tồn của dòng đã có nguồn được giữ lại. */
+  const batchPlanInput = (): { jobs: BatchJob[]; reservedByCode: Record<string, number> } => {
+    const reservedByCode: Record<string, number> = {};
+    const jobs: BatchJob[] = [];
+    lines.forEach((line, index) => {
+      const hasSource = line.sources.some(source => source.amisCode.trim());
+      if (hasSource) {
+        for (const source of line.sources) {
+          const qty = parseLocalizedNumber(source.qtyText);
+          const code = source.amisCode.trim().toLocaleLowerCase('vi');
+          if (code && Number.isFinite(qty) && qty > 0) reservedByCode[code] = (reservedByCode[code] || 0) + qty;
+        }
+        return;
+      }
+      const suggestion = stockSuggestionFor(line.key);
+      if (suggestion) jobs.push({ lineKey: line.key, no: index + 1, target: suggestion.target, options: suggestion.options });
+    });
+    return { jobs, reservedByCode };
+  };
+
+  const applyBatchPlan = (entries: BatchApplyEntry[], skipped: string[] = [], sharedSheets = 0) => {
+    const failed: string[] = [];
+    const resolved = new Map<string, CutSource[]>();
+    for (const entry of entries) {
+      const current = lines.find(line => line.key === entry.lineKey);
+      if (!current) continue;
+      const prepared = entry.items.map(item => buildLineFromStockItem(current, item));
+      const bad = prepared.find(result => result.error || !result.source);
+      if (bad) { failed.push(bad.error || 'Nguồn thiếu thông số.'); continue; }
+      resolved.set(entry.lineKey, prepared.map((result, index) => ({
+        ...result.source!,
+        qtyText: String(entry.qtyByKey[entry.items[index].key] || '')
+      })));
+    }
+    if (resolved.size) {
+      setLines(prev => prev.map(line => resolved.has(line.key) ? applySources(line, resolved.get(line.key)!) : line));
+      setConfirmedByKey({});
+      setModalError('');
+      // Bảng nguồn bên phải chỉ hiện dòng đang chọn → chuyển sang dòng vừa được điền.
+      const current = lines.some(line => line.key === activeLineKey) ? activeLineKey : lines[0]?.key;
+      if (!current || !resolved.has(current)) {
+        const first = lines.find(line => resolved.has(line.key));
+        if (first) setActiveLineKey(first.key);
+      }
+    }
+    setBatchPlanOpen(false);
+    if (resolved.size) {
+      const sheets = [...resolved.values()].reduce((sum, list) => sum + list.length, 0);
+      showAppToast(`Đã điền ${resolved.size} dòng (${sheets} nguồn).${skipped.length ? ` Bỏ qua: ${skipped.join('; ')}.` : ''}`, 'success');
+    }
+    if (resolved.size && sharedSheets > 0) {
+      showAppToast(`${sharedSheets} tấm dùng chung cho nhiều dòng: SL xuất đang tính theo từng dòng, kiểm tra lại trước khi Duyệt.`, 'error');
+    }
+    if (failed.length) showAppToast(failed[0], 'error');
+  };
+
   const openDraftFromSourceStock = (item: SourceStockItem) => {
     const fresh = newCutLine();
     const mother = cutStockMother(item.raw);
@@ -1520,24 +1606,23 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
       sheetKg: mother.kg1 > 0 ? String(mother.kg1) : '',
       nhomVthh: item.nhomVthh || '',
       sourceStockSnapshot: mother,
-      sourceOriginMaCu: item.maSpCu || ''
+      sourceOriginMaCu: item.maSpCu || '',
+      tenKho: item.tenKho || ''
     }]);
     setSourceOrderIds([]);
     setShowAutofill(false);
     setEditingId(null);
     setNgayCat(todayISO());
     setNguoiThucHien('');
-    setNguoiLap('');
+    setNguoiLap(loggedInName);
     setLines([populated]);
     setConfirmedByKey({});
-    setDemoLineKey(null);
     setModalError('');
     setShowModal(true);
   };
 
   const removeLine = (key: string) => {
     setConfirmedByKey({});
-    setDemoLineKey(prev => (prev === key ? null : prev));
     if (lines.length <= 1) return;
     const nextLines = lines.filter(line => line.key !== key);
     setLines(nextLines);
@@ -1577,6 +1662,85 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
       };
     });
   }, [lines, catalog, northCatalog]);
+
+  /** Bảng thành phẩm + vật tư cắt + vật tư thừa, tính từ phương án nguồn của từng dòng. */
+  const materialTables = useMemo(() => {
+    const finished: FinishedProductRow[] = [];
+    const cut: CutMaterialRow[] = [];
+    const leftover: LeftoverMaterialRow[] = [];
+    const r3 = (value: number) => Math.round(value * 1000) / 1000;
+    lines.forEach((line, index) => {
+      const preview = previews[index];
+      if (!preview || preview.error) return;
+      const unit = line.unit.trim() || 'Tấm';
+      const no = index + 1;
+      const lengthOf = (text: string, meters: number) => text || (meters > 0 ? `${fmtQty(meters)}m` : '');
+      let allocatedQty = 0;
+      let allocatedM2 = 0;
+      let allocatedKg = 0;
+      let finishedName = line.productionName.trim();
+      let finishedWidth = '';
+      let finishedLength = '';
+      for (const plan of preview.plans) {
+        const result = plan.result;
+        if (!result || plan.error || !(plan.qty > 0)) continue;
+        const source = line.sources.find(item => item.key === plan.sourceKey);
+        const sourceCode = String(source?.amisCode || plan.mother?.maSp || '').trim();
+        if (plan.allocated > 0) {
+          cut.push({
+            key: `${line.key}:${plan.sourceKey}:cut`, no, sourceCode, sourceSheets: plan.qty,
+            name: result.tenSpCon, width: result.doDayMCon, length: lengthOf(result.doDaiMCon, result.mDaiCon),
+            qty: plan.allocated, unit, m2: r3(result.m2Con * plan.allocated), kg: r3(result.kgCon * plan.allocated)
+          });
+          allocatedQty = r3(allocatedQty + plan.allocated);
+          allocatedM2 = r3(allocatedM2 + result.m2Con * plan.allocated);
+          allocatedKg = r3(allocatedKg + result.kgCon * plan.allocated);
+          if (!finishedName) finishedName = result.tenSpCon;
+          if (!finishedWidth) finishedWidth = result.doDayMCon;
+          if (!finishedLength) finishedLength = lengthOf(result.doDaiMCon, result.mDaiCon);
+        }
+        if (result.m2Thua > 0) {
+          leftover.push({
+            key: `${line.key}:${plan.sourceKey}:thua`, no, sourceCode, kind: 'Phần thừa',
+            name: result.tenSpThua, width: result.doDayMThua, length: lengthOf(result.doDaiMThua, result.mDaiThua),
+            qty: plan.qty, unit, m2: r3(result.m2Thua * plan.qty), kg: r3(result.kgThua * plan.qty)
+          });
+        }
+        if ((result.m2Thua2 || 0) > 0) {
+          leftover.push({
+            key: `${line.key}:${plan.sourceKey}:duoi`, no, sourceCode, kind: 'Đuôi',
+            name: result.tenSpThua2 || '', width: result.doDayMThua2 || '', length: lengthOf(result.doDaiMThua2 || '', result.mDaiThua2 || 0),
+            qty: plan.qty, unit, m2: r3((result.m2Thua2 || 0) * plan.qty), kg: r3((result.kgThua2 || 0) * plan.qty)
+          });
+        }
+        const surplus = r3(plan.output - plan.allocated);
+        if (surplus > 0) {
+          leftover.push({
+            key: `${line.key}:${plan.sourceKey}:du`, no, sourceCode, kind: 'Cắt dư',
+            name: result.tenSpCon, width: result.doDayMCon, length: lengthOf(result.doDaiMCon, result.mDaiCon),
+            qty: surplus, unit, m2: r3(result.m2Con * surplus), kg: r3(result.kgCon * surplus)
+          });
+        }
+      }
+      if (allocatedQty > 0) {
+        const ordered = parseLocalizedNumber(line.conCanText);
+        finished.push({
+          key: `${line.key}:finished`,
+          no,
+          code: line.targetCode.trim() || line.amisCode.trim(),
+          name: finishedName || 'Thành phẩm',
+          width: finishedWidth,
+          length: finishedLength,
+          qty: Number.isFinite(ordered) && ordered > 0 ? ordered : allocatedQty,
+          unit,
+          m2: allocatedM2,
+          kg: allocatedKg
+        });
+      }
+    });
+    return { finished, cut, leftover };
+  }, [lines, previews]);
+
 
   const totals = useMemo(() => {
     let qtyCon = 0;
@@ -1664,6 +1828,7 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
     const mother = (chosen?.mother || preview.mother) as CatLeMother;
     return buildCatLeSanPhamLine({
       idSanPhamTrongKho: view.productId,
+      khoNguon: source?.tenKho,
       mother,
       nhomVthh: chosen?.nhomVthh || preview.nhomVthh,
       qty: chosen?.qty || preview.qty,
@@ -1688,85 +1853,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
       const plans = preview?.plans.filter(plan => plan.mother && plan.result && !plan.error) || [];
       return (plans.length > 0 ? plans : [undefined]).map(plan => buildSanPhamLineForForm(line, preview, plan));
     });
-
-  const demoTarget = useMemo(() => {
-    if (!showModal || !demoLineKey) return null;
-    const index = lines.findIndex(line => line.key === demoLineKey);
-    if (index < 0) return null;
-    const line = lines[index];
-    const regionTotal = regionSlTotal(line);
-    const demoLine = {
-      ...line,
-      conCanText: regionTotal > 0 ? String(regionTotal) : line.conCanText
-    };
-    const preview = previews[index] || {
-      mother: null,
-      nhomVthh: '',
-      w2: null,
-      l2: null,
-      qty: 0,
-      pieces: 1,
-      result: null,
-      error: '',
-      plans: [],
-      covered: 0
-    };
-    let built: CatLeSanPhamLine | null = confirmedByKey[line.key] || null;
-    if (!built && preview.mother && preview.result && !preview.error) {
-      try {
-        built = buildSanPhamLineForForm(line, preview);
-      } catch {
-        built = null;
-      }
-    }
-    const meterSummary = built
-      ? summarizeCatLeLineMeters(built, { lineIndex: index, ngayCat, trangThai: 'moi' })
-      : null;
-    return { index, line: demoLine, preview, built, meterSummary };
-  }, [showModal, demoLineKey, lines, previews, confirmedByKey, catalog, ngayCat]);
-
-  const savedDemoTarget = useMemo(() => {
-    if (!savedDemoState) return null;
-    const lenh = lenhList.find(item => item.id === savedDemoState.lenhId) || savedDemoState.lenhFallback;
-    const products = normalizeCatLeSanPhamList(lenh.san_pham);
-    if (products.length === 0) return null;
-    const safeIndex = Math.max(0, Math.min(savedDemoState.lineIndex, products.length - 1));
-    const currentLine = products[safeIndex];
-    const args = buildCatLeDemoArgsFromSavedLine(currentLine, {
-      lineIndex: safeIndex,
-      ngayCat: lenh.ngay_cat,
-      trangThai: lenh.trang_thai,
-      khoActions: lenh.kho_actions
-    });
-    const lineTabs = products.map((productLine, idx) => {
-      const ledgerState = buildCatLeSavedLineLedger(productLine, idx, lenh.kho_actions, lenh.trang_thai);
-      return {
-        index: idx,
-        label: `SP ${idx + 1}`,
-        code: String(productLine.san_pham_nguon.ma_amis || productLine.san_pham_nguon.ma_sp || '').trim(),
-        postedLabel:
-          ledgerState.dataMode === 'actual'
-            ? 'Thực tế'
-            : ledgerState.dataMode === 'partial_actual'
-              ? 'Một phần'
-              : 'Dự kiến'
-      };
-    });
-    const slipContext: CatLeDemoSlipContext = {
-      maLenh: lenh.ma_lenh,
-      ngayCat: lenh.ngay_cat,
-      trangThai: lenh.trang_thai,
-      nguoiLap: lenh.nguoi_lap,
-      nguoiThucHien: lenh.nguoi_thuc_hien,
-      totalLines: products.length,
-      activeLineIndex: safeIndex,
-      lineTabs,
-      onSelectLine: nextIndex =>
-        setSavedDemoState(prev => (prev ? { ...prev, lineIndex: nextIndex } : null)),
-      ledger: args.ledger
-    };
-    return { index: safeIndex, args, slipContext };
-  }, [savedDemoState, lenhList]);
 
   const confirmLine = (key: string, index: number) => {
     if (confirmedByKey[key]) {
@@ -1863,7 +1949,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(readApiErrorMessage(res, data, editingId ? 'Không sửa được lệnh cắt.' : 'Không tạo được lệnh cắt.'));
       showAppToast(editingId ? 'Đã lưu sửa. Bấm Duyệt để ghi kho.' : 'Đã lưu lệnh chờ duyệt. Bấm Duyệt để ghi kho.', 'success');
-      setDemoLineKey(null);
       setShowModal(false);
     } catch (err: any) {
       setModalError(err?.message || 'Không lưu được lệnh cắt.');
@@ -1873,9 +1958,41 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
     }
   };
 
-  const openApproveModal = (row: CatLeLenh) => {
-    setApproveError('');
-    setApproveLenh(row);
+  /** Duyệt một chạm: xuất kho nguồn rồi nhập kho thành phẩm/phần thừa; kho tự suy theo nhóm VTHH từng dòng. */
+  const openApproveModal = async (row: CatLeLenh) => {
+    if (!canEdit || completingId) return;
+    if (!window.confirm(`Duyệt lệnh ${row.ma_lenh}?\nXuất kho các tấm nguồn; nhập thành phẩm, phần còn lại và phế về đúng kho cũ.`)) return;
+    setCompletingId(row.id);
+    try {
+      const post = async (path: string, body: Record<string, unknown>, fallback: string) => {
+        const res = await fetch(`/api/lenh-cat-le/${encodeURIComponent(row.id)}/${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 409) void loadLenh();
+          throw new Error(readApiErrorMessage(res, data, fallback));
+        }
+        return data as { record?: CatLeLenh; warning?: string };
+      };
+      await post('duyet-xuat', {}, 'Không duyệt được phiếu xuất kho.');
+      const done = await post('hoan-thanh', { requireExportedFirst: true }, 'Đã xuất kho nhưng chưa tạo được phiếu nhập kho. Bấm Duyệt lại để tiếp tục.');
+      if (done.record) {
+        setViewLenh(current => (current?.id === done.record!.id ? done.record! : current));
+        openPrint(done.record);
+      }
+      showAppToast('Đã duyệt: tạo phiếu xuất kho nguồn và phiếu nhập kho tương ứng.', 'success');
+      if (done.warning) showAppToast(String(done.warning), 'error');
+      invalidateCutStockCache();
+      setStockRefreshNonce(n => n + 1);
+    } catch (err: any) {
+      showAppToast(err?.message || 'Không duyệt được lệnh cắt.', 'error');
+    } finally {
+      setCompletingId('');
+      void loadLenh();
+    }
   };
 
   const handleApproveExport = async () => {
@@ -2120,7 +2237,7 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
           )}
         </div>
         <div className="overflow-auto">
-          <table className="w-full min-w-[980px] text-left text-xs">
+          <table className="w-full min-w-[880px] text-left text-xs">
             <thead className="bg-zinc-50 text-[10px] uppercase text-zinc-500">
               <tr>
                 <th className="px-3 py-2">Ngày</th>
@@ -2129,7 +2246,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                 <th className="px-3 py-2">Sản phẩm cắt 2</th>
                 <th className="px-3 py-2 text-right">SL thành phẩm</th>
                 <th className="px-3 py-2">Trạng thái</th>
-                <th className="px-3 py-2">Phiếu</th>
                 <th className="px-3 py-2 text-right">Thao tác</th>
               </tr>
             </thead>
@@ -2226,22 +2342,8 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                       return trangThaiLabel(row.trang_thai);
                     })()}
                   </td>
-                  <td className="px-3 py-2 font-mono text-[11px]">
-                    {[row.ma_phieu_xuat, row.ma_phieu_nhap_tp, row.ma_phieu_nhap_thua]
-                      .filter(Boolean)
-                      .join(' · ') || '—'}
-                  </td>
                   <td className="px-3 py-2">
                     <CatLeRowMenu>
-                      {products.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setSavedDemoState({ lenhId: row.id, lenhFallback: row, lineIndex: 0 })}
-                          className={rowMenuItemClass('sky')}
-                        >
-                          <Play size={14} /> Demo
-                        </button>
-                      )}
                       <button
                         type="button"
                         onClick={() => setSlipPrintModel(buildCatLeSlipPrintModel(row))}
@@ -2308,13 +2410,10 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
           <div className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl">
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-white px-4 py-3">
               <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">{editingId ? 'Sửa lệnh cắt lẻ' : 'Thêm lệnh cắt lẻ mới'}</h3>
-              <span className="text-xs font-semibold text-zinc-500">Đủ trường như đơn cắt lẻ. Bấm Xem để xem số liệu xuất/cắt/còn, bấm Xem demo để mở hoạt ảnh mô phỏng cắt.</span>
+              <span className="text-xs font-semibold text-zinc-500">Đủ trường như đơn cắt lẻ. Bấm Xem để xem số liệu xuất/cắt/còn.</span>
               <button
                 type="button"
-                onClick={() => {
-                  setDemoLineKey(null);
-                  setShowModal(false);
-                }}
+                onClick={() => setShowModal(false)}
                 className="ml-auto rounded border p-2 text-zinc-600"
               >
                 <X size={14} />
@@ -2330,11 +2429,15 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                 </div>
                 <label className="space-y-1.5">
                   <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Người thực hiện</span>
-                  <input value={nguoiThucHien} onChange={e => setNguoiThucHien(e.target.value)} placeholder="Người trực tiếp cắt" className={inputClass} />
+                  <select value={nguoiThucHien} onChange={e => setNguoiThucHien(e.target.value)} className={inputClass}>
+                    <option value="">Chọn người trực tiếp cắt</option>
+                    {nguoiThucHien && !productionStaff.includes(nguoiThucHien) ? <option value={nguoiThucHien}>{nguoiThucHien}</option> : null}
+                    {productionStaff.map(name => <option key={name} value={name}>{name}</option>)}
+                  </select>
                 </label>
                 <label className="space-y-1.5">
                   <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Người lập phiếu</span>
-                  <input value={nguoiLap} onChange={e => setNguoiLap(e.target.value)} placeholder="Người lập lệnh" className={inputClass} />
+                  <input value={nguoiLap} readOnly title="Tự điền theo tên đăng nhập" placeholder="Người lập lệnh" className={`${inputClass} bg-zinc-50`} />
                 </label>
               </section>
 
@@ -2350,22 +2453,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                     <option value="Miền Bắc">Miền Bắc</option>
                     <option value="Miền Nam">Miền Nam</option>
                   </select>
-                  <span className={`${cutFieldLabelClass} shrink-0`}>Chọn đơn cắt lẻ để tự điền</span>
-                  <div className="min-w-0 flex-1">
-                    <CutOrderMultiSelect
-                      selectedIds={sourceOrderIds}
-                      orders={regionCutOrders}
-                      allOrders={cutOrders}
-                      onToggleOrder={toggleSourceOrder}
-                      onSelectOrders={selectMultipleSourceOrders}
-                      onClearAll={clearSourceOrders}
-                      isLoading={cutOrdersLoading}
-                      disabled={catalogLoading}
-                      errorText={cutOrdersError}
-                      totalOrderCount={cutOrders.length}
-                      inputClassName={cutFieldClass}
-                    />
-                  </div>
                   <button
                     type="button"
                     disabled={catalogLoading || cutOrdersLoading}
@@ -2401,6 +2488,13 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                 addButtonClassName="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
                 extraHeaderButtons={
                   <>
+                    <button
+                      type="button"
+                      onClick={() => setBatchPlanOpen(true)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-extrabold text-blue-800 transition hover:bg-blue-100"
+                    >
+                      <Search className="h-3 w-3" /> Gợi ý nguồn
+                    </button>
                     {canSave && (
                       <button
                         type="button"
@@ -2423,7 +2517,7 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                         }}
                         className="inline-flex h-8 items-center gap-1 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-black text-zinc-800 hover:bg-zinc-50"
                       >
-                        <FileText size={14} /> Mẫu phiếu cắt lẻ
+                        <FileText size={14} /> Mẫu phiếu
                       </button>
                     )}
                     {canSave && (
@@ -2444,17 +2538,14 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                         }}
                         className="inline-flex h-8 items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-3 text-xs font-black text-sky-800"
                       >
-                        <Printer size={14} /> Xem trước phiếu
+                        <Printer size={14} /> Xem trước
                       </button>
                     )}
                   </>
                 }
               >
-                <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] xl:items-start">
+                <div className="grid grid-cols-1 gap-3">
                 <div className="min-w-0 space-y-2">
-                <div className="hidden xl:grid-cols-[2.25rem_minmax(8.5rem,1.4fr)_minmax(8.5rem,1.7fr)_3.75rem_3.75rem_3.75rem_3.75rem_3.75rem_3.75rem_3.75rem_6.5rem] gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wide text-emerald-900 xl:grid" data-cut-header>
-                  <span>#</span><span>Mã SP đích *</span><span>Tên sản xuất đích</span><span className="text-right">SL *</span><span className="text-right">m dài *</span><span className="text-right">M2</span><span className="text-right">Hạ khổ</span><span className="text-right">Độ li ĐM</span><span className="text-right">ĐM kg</span><span className="text-right">Tổng kg</span><span />
-                </div>
                 {lines.map((line, index) => {
                   const isActiveLine = (lines.some(item => item.key === activeLineKey) ? activeLineKey : lines[0]?.key) === line.key;
                   const preview = previews[index];
@@ -2485,168 +2576,18 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                       className={`space-y-2.5 rounded-xl border bg-white p-3 shadow-xs ${isActiveLine ? 'border-sky-400 ring-1 ring-sky-300' : 'border-zinc-200'}`}
                     >
                       <div className="grid grid-cols-1 gap-2.5">
-                      {/* SP nguồn — chọn sau đơn đích, có thể nhiều tấm */}
-                      {isActiveLine && sourceHost ? createPortal(
-                      <div
-                        data-cut-section="source"
-                        className="space-y-2 rounded-lg border border-sky-200/90 bg-sky-50/40 p-2.5"
-                      >
-                        <p className="text-[11px] font-black text-sky-900">Nguồn cho dòng {index + 1}{line.targetCode ? ` · ${line.targetCode}` : ''}</p>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-md bg-sky-600 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
-                              2. SP nguồn
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setStockPickerSourceKey(line.sources.find(source => !source.amisCode.trim())?.key || line.sources[0]?.key || null);
-                                setStockPickerLineKey(line.key);
-                              }}
-                              className="inline-flex h-6 items-center gap-1 rounded-md border border-sky-300 bg-white px-2 text-[11px] font-black text-sky-800 hover:bg-sky-50"
-                            >
-                              <Search className="h-3 w-3" /> Tra cứu tồn cuối
-                            </button>
-                            <span className="text-[11px] font-semibold text-sky-900/75">
-                              Chọn nhiều tấm để cắt đủ 1 đơn đích
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => commitSources(line.key, [...line.sources, newCutSource()])}
-                              className="inline-flex h-6 items-center gap-1 rounded-md border border-sky-400 bg-white px-2 text-[11px] font-black text-sky-800 hover:bg-sky-50"
-                            >
-                              <Plus className="h-3 w-3" /> Thêm tấm nguồn
-                            </button>
-                          </div>
-                          {preview?.mother ? (
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                              {sourceWidthM != null ? (
-                                <span className="rounded-md border border-sky-200 bg-white/90 px-2 py-0.5 text-zinc-700">
-                                  Khổ nguồn: {fmtQty(sourceWidthM)}m
-                                </span>
-                              ) : null}
-                              <span className="rounded-md border border-sky-200 bg-white/90 px-2 py-0.5 text-zinc-700">
-                                Dài nguồn: {fmtQty(preview.mother.l1)}m
-                              </span>
-                              {preview.mother.doLi ? (
-                                <span className="rounded-md border border-sky-200 bg-white/90 px-2 py-0.5 text-zinc-700">
-                                  Độ li: {preview.mother.doLi}
-                                </span>
-                              ) : null}
-                              {preview.mother.kg1 > 0 ? (
-                                <span className="rounded-md border border-sky-200 bg-white/90 px-2 py-0.5 text-zinc-700">
-                                  TL: {fmtQty(preview.mother.kg1)} kg/{unitLabel}
-                                </span>
-                              ) : null}
-                              {preview.result && !preview.error ? (
-                                <span className="rounded-md border border-sky-300 bg-sky-100 px-2 py-0.5 font-black text-sky-900">
-                                  Xuất {fmtQty(preview.qty)} {unitLabel}
-                                </span>
-                              ) : null}
-                            </div>
-                          ) : null}
-                        </div>
-                        <div className="overflow-x-auto rounded-md border border-sky-100 bg-white/70">
-                          <div className="grid min-w-[760px] grid-cols-[minmax(200px,1.2fr)_minmax(240px,1.6fr)_80px_96px_80px] gap-2 border-b border-sky-100 bg-sky-50 px-2 py-2 text-[10px] font-black uppercase tracking-wide text-zinc-500">
-                            <span>Mã AMIS nguồn</span><span>Tên SP nguồn</span><span>ĐVT</span><span>SL đem cắt</span><span>Thao tác</span>
-                          </div>
-                          {line.sources.map((source, sourceIndex) => {
-                            const sourceRow = source.productId ? catalogOptions.find(item => item.id === source.productId) : undefined;
-                            const sourcePlan = preview?.plans.find(item => item.sourceKey === source.key);
-                            const sourceName = sourcePlan?.mother?.tenSp || sourceRow?.productionName || sourceRow?.name || '';
-                            return (
-                              <div key={source.key} data-cut-row="source" className="min-w-[760px] border-b border-sky-100 p-2 last:border-b-0">
-                                <div className="grid grid-cols-[minmax(200px,1.2fr)_minmax(240px,1.6fr)_80px_96px_80px] items-center gap-2">
-                                  <div className="min-w-0">
-                                    <SearchableSelect
-                                      value={sourceRow ? sourceRow.id : source.amisCode}
-                                      onChange={picked => pickCatalogProduct(line.key, picked, source.key)}
-                                      options={catalogOptions}
-                                      placeholder="Tìm mã AMIS hoặc tên SX..."
-                                      emptyInputText={catalogLoading ? 'Đang tải mã AMIS nguồn...' : catalogOptions.length ? undefined : catalogError ? 'Chưa tải được mã — bấm Tải lại dữ liệu' : 'Danh mục sản phẩm đang trống'}
-                                      title="Chọn tấm nguồn. Có thể thêm nhiều tấm để đủ số lượng đích."
-                                      isLoading={catalogLoading}
-                                      comboboxMode
-                                      allowCustomValue
-                                      skipUnchangedBlurCommit
-                                      showAllWhenQueryMatchesSelection
-                                      desktopAutoFlip
-                                      dropdownMaxHeight={280}
-                                      maxResults={CUT_AMIS_SEARCH_MAX_RESULTS}
-                                      commaSearchMode="and"
-                                      inputClassName={cutFieldClass}
-                                      getValue={getCutAmisValue}
-                                      getLabel={getCutAmisLabel}
-                                      getOptionLabel={getCutAmisOptionLabel}
-                                      getSearchText={getCutAmisSearchText}
-                                      resolveSelectedItem={(options, value) => source.productId
-                                        ? (options as ProductRow[]).find(product => product.id === source.productId) || null
-                                        : resolveCutAmisSelectedItem(options, value)}
-                                    />
-                                  </div>
-                                  <input value={sourceName} readOnly placeholder="Tên SP nguồn" aria-label={`Tên SP nguồn ${sourceIndex + 1}`} className={`${cutFieldClass} bg-white/80 text-zinc-700`} />
-                                  <label>
-                                    <input aria-label={`ĐVT nguồn ${sourceIndex + 1}`} value={source.unit} onChange={e => commitSources(line.key, line.sources.map(item => item.key === source.key ? { ...item, unit: e.target.value } : item))} className={`${cutFieldClass} text-center`} />
-                                  </label>
-                                  <label>
-                                    <input
-                                      aria-label={`SL đem cắt nguồn ${sourceIndex + 1}`}
-                                      value={source.qtyText}
-                                      onChange={e => commitSources(line.key, line.sources.map(item => item.key === source.key ? { ...item, qtyText: e.target.value } : item))}
-                                      inputMode="numeric"
-                                      placeholder={sourcePlan ? fmtQty(sourcePlan.qty) : 'Tự tính'}
-                                      className={`${cutFieldClass} text-center`}
-                                    />
-                                  </label>
-                                  <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    title="Tra cứu tồn của tấm này"
-                                    onClick={() => {
-                                      setStockPickerLineKey(line.key);
-                                      setStockPickerSourceKey(source.key);
-                                    }}
-                                    className="mb-0.5 rounded-lg border border-sky-200 p-2 text-sky-800 hover:bg-sky-50"
-                                  >
-                                    <Search size={14} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    title="Bỏ tấm nguồn"
-                                    disabled={line.sources.length <= 1}
-                                    onClick={() => commitSources(line.key, line.sources.filter(item => item.key !== source.key))}
-                                    className="mb-0.5 rounded-lg border border-zinc-200 p-2 text-red-600 hover:bg-red-50 disabled:opacity-30"
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                  </div>
-                                </div>
-                                {sourcePlan && !sourcePlan.error ? (
-                                  <p className="mt-1 text-[11px] font-bold text-sky-900">
-                                    Xuất {fmtQty(sourcePlan.qty)} · ra {fmtQty(sourcePlan.output)} thành phẩm · tính vào đơn {fmtQty(sourcePlan.allocated)}
-                                  </p>
-                                ) : null}
-                              </div>
-                            );
-                          })}
-                          {preview && destinationQuantity(line) > 0 ? (
-                            <p className="text-[11px] font-black text-sky-950">
-                              Đã đủ {fmtQty(preview.covered)} / {fmtQty(destinationQuantity(line))} thành phẩm đích
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>,
-                      sourceHost) : null}
 
-                      {/* SP đích: một dòng dạng bảng (tiêu đề cột ở đầu danh sách) */}
-                      <div data-cut-section="target" className="space-y-1.5">
-                        <div data-cut-row="target-1" className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-[2.25rem_minmax(8.5rem,1.4fr)_minmax(8.5rem,1.7fr)_3.75rem_3.75rem_3.75rem_3.75rem_3.75rem_3.75rem_3.75rem_6.5rem] items-end xl:items-center">
-                          <div className="col-span-full flex items-center gap-1.5 xl:col-span-1 xl:flex-col xl:gap-0.5">
-                            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-zinc-100 px-1.5 text-xs font-black tabular-nums text-zinc-700">{index + 1}</span>
-                            {line.orderCode ? <span title={`Đơn ${line.orderCode}`} className="truncate rounded border border-zinc-200 bg-zinc-50 px-1 text-[10px] font-bold text-zinc-600">{line.orderCode}</span> : null}
-                          </div>
-                          <div className="col-span-2 min-w-0 space-y-1 sm:col-span-2 xl:col-span-1">
-                            <span className={`${cutFieldLabelClass} xl:sr-only`}>Mã SP đích *</span>
+                      {/* SP đích: đầu khối có STT/mã đơn/nút xóa, rồi hàng mã+tên, hàng thông số số */}
+                      <div data-cut-section="target" className="space-y-2.5 rounded-lg border border-zinc-200 bg-zinc-50/60 p-3">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-md bg-zinc-800 px-2 text-sm font-black tabular-nums text-white">{index + 1}</span>
+                          <span className="text-sm font-black text-zinc-800">Sản phẩm đích</span>
+                          {line.orderCode ? <span title={`Đơn ${line.orderCode}`} className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-xs font-bold text-zinc-600">{line.orderCode}</span> : null}
+                          <button type="button" title="Xóa dòng" aria-label={`Xóa dòng SP đích ${index + 1}`} onClick={() => removeLine(line.key)} disabled={lines.length <= 1} className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-red-600 transition hover:bg-red-50 disabled:opacity-30"><Trash2 size={16} /></button>
+                        </div>
+                        <div data-cut-row="target-1" className="grid grid-cols-1 gap-2.5 lg:grid-cols-[minmax(15rem,2fr)_minmax(0,3fr)]">
+                          <div className="min-w-0 space-y-1.5">
+                            <span className={targetFieldLabelClass}>Mã SP đích *</span>
                             <SearchableSelect
                               value={line.targetProductId || line.targetCode}
                               onChange={picked => pickTargetProduct(line.key, picked)}
@@ -2663,7 +2604,7 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                               dropdownMaxHeight={280}
                               maxResults={CUT_AMIS_SEARCH_MAX_RESULTS}
                               commaSearchMode="and"
-                              inputClassName={cutFieldClass}
+                              inputClassName={targetFieldClass}
                               getValue={getCutAmisValue}
                               getLabel={getCutAmisLabel}
                               getOptionLabel={getCutAmisOptionLabel}
@@ -2673,18 +2614,20 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                                 : resolveCutAmisSelectedItem(options, value)}
                             />
                           </div>
-                          <label className="col-span-2 min-w-0 space-y-1 sm:col-span-2 xl:col-span-1">
-                            <span className={`${cutFieldLabelClass} xl:sr-only`}>Tên sản xuất đích</span>
+                          <label className="min-w-0 space-y-1.5">
+                            <span className={targetFieldLabelClass}>Tên sản xuất đích</span>
                             <input
                               value={line.productionName}
                               title={line.productionName}
                               onChange={e => updateLine(line.key, { productionName: e.target.value, dinhMucKgText: doLiDmSo(extractDinhMucKg(e.target.value)) })}
                               placeholder="Tên sản xuất đích"
-                              className={cutFieldClass}
+                              className={targetFieldClass}
                             />
                           </label>
-                          <label className="min-w-0 space-y-1">
-                            <span className={`${cutFieldLabelClass} xl:sr-only`}>Số lượng *</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5 min-[560px]:grid-cols-3 xl:grid-cols-7">
+                          <label className="min-w-0 space-y-1.5">
+                            <span className={targetFieldLabelClass}>Số lượng *</span>
                             <input
                               value={slTongText}
                               disabled={!line.region}
@@ -2692,12 +2635,12 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                                 if (line.region) updateLine(line.key, { slBac: '', slTrung: '', slNam: '', [line.region]: e.target.value, conCanText: e.target.value, m2Text: '' });
                               }}
                               inputMode="decimal"
-                              className={cutNumFieldClass}
+                              className={targetNumFieldClass}
                               placeholder="0"
                             />
                           </label>
-                          <label className="min-w-0 space-y-1">
-                            <span className={`${cutFieldLabelClass} xl:sr-only`}>m dài *</span>
+                          <label className="min-w-0 space-y-1.5">
+                            <span className={targetFieldLabelClass}>m dài *</span>
                             <input
                               value={line.mDaiText}
                               onChange={e => {
@@ -2705,16 +2648,16 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                                 updateLine(line.key, { mDaiText: e.target.value, m2Text: '', productionName: next.productionName });
                               }}
                               inputMode="decimal"
-                              className={cutNumFieldClass}
+                              className={targetNumFieldClass}
                               placeholder="m"
                             />
                           </label>
-                          <label className="min-w-0 space-y-1">
-                            <span className={`${cutFieldLabelClass} xl:sr-only`}>M2</span>
-                            <input value={destinationM2Text(line)} readOnly className={`${cutNumFieldClass} bg-emerald-50/80`} title="M2 của đơn đích" />
+                          <label className="min-w-0 space-y-1.5">
+                            <span className={targetFieldLabelClass}>M2</span>
+                            <input value={destinationM2Text(line)} readOnly className={`${targetNumFieldClass} bg-emerald-50/80`} title="M2 của đơn đích" />
                           </label>
-                          <label className="min-w-0 space-y-1">
-                            <span className={`${cutFieldLabelClass} xl:sr-only`}>Hạ khổ rộng (m)</span>
+                          <label className="min-w-0 space-y-1.5">
+                            <span className={targetFieldLabelClass}>Hạ khổ rộng (m)</span>
                             <input
                               value={line.khoRongText}
                               onChange={e => {
@@ -2725,69 +2668,37 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                               inputMode="decimal"
                               title="Hạ khổ rộng (m). Trống = giữ khổ tấm chính. Khổ mới ghi vào mã AMIS."
                               placeholder={sourceWidthM != null ? `${fmtQty(sourceWidthM)}` : 'Khổ'}
-                              className={cutNumFieldClass}
+                              className={targetNumFieldClass}
                             />
                           </label>
-                          <label className="min-w-0 space-y-1">
-                            <span className={`${cutFieldLabelClass} xl:sr-only`}>Độ li ĐM</span>
-                            <input
-                              value={/\(|đm/iu.test(line.doLiDmText) ? doLiDmSo(line.doLiDmText) : line.doLiDmText}
-                              onChange={e => {
-                                const next = withCanonicalName({ ...line, doLiDmText: e.target.value }, catalog);
-                                updateLine(line.key, { doLiDmText: e.target.value, productionName: next.productionName });
-                              }}
-                              onWheel={e => e.currentTarget.blur()}
-                              inputMode="decimal"
-                              title="Độ li ĐM — chỉ số"
-                              placeholder="Độ li"
-                              className={cutNumFieldClass}
-                            />
-                          </label>
-                          <label className="min-w-0 space-y-1">
-                            <span className={`${cutFieldLabelClass} xl:sr-only`}>Định mức KG</span>
+                          <label className="min-w-0 space-y-1.5">
+                            <span className={targetFieldLabelClass}>Định mức KG</span>
                             <input
                               value={line.dinhMucKgText}
                               onChange={e => updateLine(line.key, { dinhMucKgText: e.target.value })}
                               onWheel={e => e.currentTarget.blur()}
                               inputMode="decimal"
                               placeholder="ĐM"
-                              className={cutNumFieldClass}
+                              className={targetNumFieldClass}
                             />
                           </label>
-                          <label className="min-w-0 space-y-1">
-                            <span className={`${cutFieldLabelClass} xl:sr-only`}>Tổng KG</span>
+                          <label className="min-w-0 space-y-1.5">
+                            <span className={targetFieldLabelClass}>Tổng KG</span>
                             <input
                               value={tongKgShown}
                               onChange={e => updateLine(line.key, { tongKgText: e.target.value })}
                               onWheel={e => e.currentTarget.blur()}
                               inputMode="decimal"
                               placeholder="Tổng"
-                              className={cutNumFieldClass}
+                              className={targetNumFieldClass}
                             />
                           </label>
-                          <div className="col-span-full flex items-center justify-end gap-1 xl:col-span-1">
-                            <button type="button" onClick={() => confirmLine(line.key, index)} className={`h-8 rounded-lg border px-2 text-xs font-black whitespace-nowrap transition ${confirmed ? 'border-emerald-400 bg-emerald-100 text-emerald-900' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}>{confirmed ? 'Ẩn' : 'Xem'}</button>
-                            <button type="button" title="Xem demo" onClick={() => setDemoLineKey(line.key)} className="inline-flex h-8 items-center rounded-lg border border-sky-300 bg-sky-50 px-2 text-sky-800 transition hover:bg-sky-100"><Play className="h-3.5 w-3.5" /></button>
-                            <button type="button" title="Xóa dòng" onClick={() => removeLine(line.key)} disabled={lines.length <= 1} className="h-8 rounded-lg border border-zinc-200 px-2 text-red-600 transition hover:bg-red-50 disabled:opacity-30"><Trash2 size={14} /></button>
-                          </div>
                         </div>
-                        {preview?.result && !preview.error ? (
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                            <span className="rounded-md border border-emerald-300 bg-emerald-100 px-2 py-0.5 font-black text-emerald-900">
-                              Cắt {fmtQty(targetCutQty)} {unitLabel} ({preview.result.doDayMCon ? `${preview.result.doDayMCon} × ` : ''}{preview.result.doDaiMCon || `${fmtQty(preview.l2)}m`}) · {preview.result.pieces} TP/nguồn
-                            </span>
-                            {preview.result.m2Thua > 0 ? (
-                              <span className="rounded-md border border-amber-300 bg-amber-100/90 px-2 py-0.5 text-amber-900">
-                                Thừa {preview.result.doDayMThua ? `${preview.result.doDayMThua} × ` : ''}{preview.result.doDaiMThua || `${fmtQty(preview.result.mDaiThua)}m`}{preview.result.m2Thua2 && preview.result.m2Thua2 > 0 ? ' + đuôi' : ''}
-                              </span>
-                            ) : null}
-                          </div>
-                        ) : null}
                       </div>
                       </div>
 
                       {preview?.error ? (
-                        <p className="px-1 text-[11px] font-bold text-red-600">{preview.error}</p>
+                        <p className="px-1 text-sm font-bold text-red-600">{preview.error}</p>
                       ) : null}
                       {confirmed?.san_pham_cat_1 ? (() => {
                         const xuatChinh = Number(confirmed.san_pham_nguon.so_luong) || 0;
@@ -2919,11 +2830,15 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                   );
                 })}
                 </div>
-                <aside ref={setSourceHost} className="min-w-0 xl:sticky xl:top-2" data-cut-source-host />
                 </div>
               </RepeatableLinesBlock>
+              <CutMaterialTables
+                finished={materialTables.finished}
+                cut={materialTables.cut}
+                leftover={materialTables.leftover}
+              />
               <p className="text-[11px] font-semibold text-zinc-500">
-                Chọn SP đích trước: mã SP, số lượng, m dài và m² của đơn. Sau đó chọn nhiều tấm nguồn bên cạnh để cắt đủ đơn đích đó. Bấm Xem để xem số liệu xuất/cắt/còn.
+                Chọn SP đích trước: mã SP, số lượng, m dài và m² của đơn. Sau đó bấm Gợi ý nguồn để lấy tấm nguồn cắt đủ đơn đích đó. Bấm Xem để xem số liệu xuất/cắt/còn.
               </p>
 
               {modalError && <p className="text-xs font-bold text-red-600">{modalError}</p>}
@@ -2931,10 +2846,7 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
               <div className="flex items-center justify-end gap-2 border-t pt-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    setDemoLineKey(null);
-                    setShowModal(false);
-                  }}
+                  onClick={() => setShowModal(false)}
                   className="rounded-lg border px-4 py-2 text-sm font-bold text-zinc-600"
                 >
                   Hủy
@@ -3054,23 +2966,19 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                         </button>
                       }
                       columns={[
-                        { key: 'stt', label: 'STT' },
-                        { key: 'code', label: 'Mã AMIS', required: true },
-                        { key: 'productionName', label: 'Tên sản xuất' },
-                        { key: 'unit', label: 'ĐVT' },
-                        { key: 'daiM', label: 'Dài (m)', required: true },
-                        { key: 'khoRong', label: 'Hạ khổ rộng (m)' },
-                        { key: 'doLi', label: 'Độ li ĐM' },
-                        { key: 'dinhMucKg', label: 'Định mức KG' },
-                        { key: 'bac', label: 'Bắc' },
-                        { key: 'trung', label: 'Trung' },
-                        { key: 'nam', label: 'Nam' },
-                        { key: 'qty', label: 'SL (tổng)', required: true },
-                        { key: 'tongKg', label: 'Tổng KG (nhập)' },
-                        { key: 'tem', label: 'Tem' },
-                        { key: 'mauTem', label: 'Màu tem' },
-                        { key: 'haiDau', label: '2 Đầu' },
-                        { key: 'note', label: 'Ghi chú' }
+                        { key: 'stt', label: 'STT', className: 'whitespace-nowrap' },
+                        { key: 'code', label: 'Mã AMIS', required: true, className: 'whitespace-nowrap' },
+                        { key: 'productionName', label: 'Tên sản xuất', className: 'whitespace-nowrap' },
+                        { key: 'unit', label: 'ĐVT', className: 'whitespace-nowrap' },
+                        { key: 'daiM', label: 'Dài (m)', required: true, className: 'whitespace-nowrap' },
+                        { key: 'khoRong', label: 'Hạ khổ rộng (m)', className: 'whitespace-nowrap' },
+                        { key: 'dinhMucKg', label: 'Định mức KG', className: 'whitespace-nowrap' },
+                        { key: 'bac', label: 'Bắc', className: 'whitespace-nowrap' },
+                        { key: 'trung', label: 'Trung', className: 'whitespace-nowrap' },
+                        { key: 'nam', label: 'Nam', className: 'whitespace-nowrap' },
+                        { key: 'qty', label: 'SL (tổng)', required: true, className: 'whitespace-nowrap' },
+                        { key: 'tongKg', label: 'Tổng KG (nhập)', className: 'whitespace-nowrap' },
+                        { key: 'note', label: 'Ghi chú', className: 'whitespace-nowrap' }
                       ]}
                     >
                       {autofillProducts.map((item, index) => {
@@ -3093,18 +3001,12 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                             <input readOnly value={item.line.unit || ''} className={`${autofillReadClass} text-center`} />
                             <input readOnly value={item.line.daiM || ''} className={`${autofillReadClass} text-right`} />
                             <input readOnly value={item.line.kho || ''} className={`${autofillReadClass} text-right`} />
-                            <input readOnly value={doLiDmSo(item.line.doLiDm || '')} className={`${autofillReadClass} text-right`} />
                             <input readOnly value={item.line.dinhMucKg || ''} className={`${autofillReadClass} text-right`} />
                             <input readOnly value={item.line.soLuongBac || ''} className={`${autofillReadClass} text-right`} />
                             <input readOnly value={item.line.soLuongTrung || ''} className={`${autofillReadClass} text-right`} />
                             <input readOnly value={item.line.soLuongNam || ''} className={`${autofillReadClass} text-right`} />
                             <input readOnly value={fmtQty(orderFinishedQty(item.line))} className={`${autofillReadClass} text-right font-black`} />
                             <input readOnly value={item.line.tongKg || ''} className={`${autofillReadClass} text-right`} />
-                            <input readOnly value={item.line.tem || ''} className={autofillReadClass} />
-                            <input readOnly value={item.line.mauTem || ''} className={autofillReadClass} />
-                            <div className="flex h-11 items-center justify-center">
-                              <input type="checkbox" checked={Boolean(item.line.danTem2Dau)} readOnly />
-                            </div>
                             <input readOnly value={item.line.note || ''} className={autofillReadClass} />
                           </RepeatableLineRow>
                         );
@@ -3160,30 +3062,15 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
               {normalizeCatLeSanPhamList(viewLenh.san_pham).length > 0 ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2">
                   <span className="text-xs font-semibold text-zinc-600">
-                    Chế độ xem chi tiết phiếu (không tự ghi kho khi mở demo hoặc mẫu phiếu).
+                    Chế độ xem chi tiết phiếu (không tự ghi kho khi mở mẫu phiếu).
                   </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSavedDemoState({
-                          lenhId: viewLenh.id,
-                          lenhFallback: viewLenh,
-                          lineIndex: 0
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-black text-sky-800 hover:bg-sky-100"
-                    >
-                      <Play className="h-3.5 w-3.5" /> Xem demo phiếu
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSlipPrintModel(buildCatLeSlipPrintModel(viewLenh))}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-black text-zinc-800 hover:bg-zinc-100"
-                    >
-                      <FileText className="h-3.5 w-3.5" /> Mẫu phiếu cắt lẻ
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSlipPrintModel(buildCatLeSlipPrintModel(viewLenh))}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-black text-zinc-800 hover:bg-zinc-100"
+                  >
+                    <FileText className="h-3.5 w-3.5" /> Mẫu phiếu cắt lẻ
+                  </button>
                 </div>
               ) : null}
               {normalizeCatLeSanPhamList(viewLenh.san_pham).map((item, index) => {
@@ -3196,22 +3083,7 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
                 return (
                   <section key={index} className="space-y-2 rounded-xl border border-zinc-200 p-3">
                     <h4 className="text-xs font-black uppercase tracking-wider text-zinc-700">
-                      <span className="flex flex-wrap items-center justify-between gap-2">
-                        <span>SP {index + 1} — Sản phẩm chính</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSavedDemoState({
-                              lenhId: viewLenh.id,
-                              lenhFallback: viewLenh,
-                              lineIndex: index
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 text-[11px] font-black normal-case tracking-normal text-sky-800 hover:bg-sky-100"
-                        >
-                          <Play className="h-3 w-3" /> Xem demo dòng
-                        </button>
-                      </span>
+                      SP {index + 1} — Sản phẩm chính
                     </h4>
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
                       <div><dt className="font-bold text-zinc-500">Mã AMIS</dt><dd className="font-black">{nguonCode || '—'}</dd></div>
@@ -3326,18 +3198,6 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
         </div>
       ) : null}
 
-      {demoTarget ? (
-        <CatLeDemoModal
-          open
-          lineIndex={demoTarget.index}
-          line={demoTarget.line}
-          preview={demoTarget.preview}
-          built={demoTarget.built}
-          meterSummary={demoTarget.meterSummary}
-          onClose={() => setDemoLineKey(null)}
-        />
-      ) : null}
-
       {approveLenh ? (
         <CatLeApproveModal
           lenh={approveLenh}
@@ -3357,24 +3217,23 @@ export function LenCatLePanel({ onBack }: { onBack: () => void }) {
 
       <WarehouseSlipPrintModal open={Boolean(printSlips?.length)} slips={printSlips} onClose={() => setPrintSlips(null)} />
 
-      {savedDemoTarget ? (
-        <CatLeDemoModal
-          open
-          lineIndex={savedDemoTarget.index}
-          line={savedDemoTarget.args.line}
-          preview={savedDemoTarget.args.preview}
-          built={savedDemoTarget.args.built}
-          meterSummary={savedDemoTarget.args.meterSummary}
-          slipContext={savedDemoTarget.slipContext}
-          onClose={() => setSavedDemoState(null)}
-        />
-      ) : null}
-
       <CatLeSlipPrintModal
         open={Boolean(slipPrintModel)}
         model={slipPrintModel}
         onClose={() => setSlipPrintModel(null)}
       />
+
+      {batchPlanOpen ? (() => {
+        const { jobs, reservedByCode } = batchPlanInput();
+        return (
+          <BatchSourcePlanModal
+            jobs={jobs}
+            reservedByCode={reservedByCode}
+            onClose={() => setBatchPlanOpen(false)}
+            onApply={applyBatchPlan}
+          />
+        );
+      })() : null}
 
       {stockPickerLineKey ? (
         <div

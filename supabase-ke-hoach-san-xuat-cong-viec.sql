@@ -4,7 +4,7 @@ alter table public.ke_hoach_san_xuat_dong
   add column if not exists cong_viec text;
 
 alter table public.ke_hoach_san_xuat
-  add column if not exists so_cong_viec integer not null default 0;
+  drop column if exists so_cong_viec;
 
 comment on column public.ke_hoach_san_xuat_dong.nguon is
   'lenh_sx: dòng lệnh sản xuất; ke_hoach_cv: công việc độc lập, không có sản phẩm/PTĐM/NVL.';
