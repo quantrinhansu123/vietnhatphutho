@@ -38,7 +38,6 @@ import type { WeighingPreviewImage } from '../../components/WeighingImagePreview
 import { productFieldClass } from '../san-pham/productFieldClass';
 import { readUnitSuggestions, saveUnitSuggestion } from '../_shared/orderHelpers';
 import { isNvlCoreWarehouse, matchesWarehouseFilter, normalizeWarehouseName, pickNvlCoreWarehouses } from '../kho-hang';
-import { MASTER_NVL_ORDER } from './masterMaterialOrder';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
 import { getCatalogCache, hasFreshCatalogCache, invalidateCatalogCache } from '../kho-hang/catalogCache';
 import {
@@ -120,52 +119,20 @@ export interface MaterialRow {
   inventoryBalanceOnly?: boolean;
 }
 
-const normalizeMaterialOrderPart = (value: string) => normalizeWarehouseName(value).replace(/\s+/g, ' ');
-const masterMaterialOrder = new Map<string, { index: number; defaultWarehouse: string }>(
-  MASTER_NVL_ORDER.map(([code, productionName, defaultWarehouse], index) => [
-    `${normalizeMaterialOrderPart(code)}\0${normalizeMaterialOrderPart(productionName)}`,
-    { index, defaultWarehouse: normalizeMaterialOrderPart(defaultWarehouse) }
-  ] as const)
-);
 const materialOrderCollator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
-const materialWarehouseOrder = ['kho nvl', 'kho nvl chinh', 'kho nvl phu', 'kho pc'];
 
-function sortMaterialsByMasterOrder(rows: MaterialRow[]): MaterialRow[] {
-  return rows
-    .map((row, originalIndex) => {
-      const key = `${normalizeMaterialOrderPart(row.code)}\0${normalizeMaterialOrderPart(row.productionName)}`;
-      return { row, originalIndex, master: masterMaterialOrder.get(key) };
-    })
-    .sort((a, b) => {
-      const rankA = a.master?.index ?? Number.MAX_SAFE_INTEGER;
-      const rankB = b.master?.index ?? Number.MAX_SAFE_INTEGER;
-      if (rankA !== rankB) return rankA - rankB;
-
-      if (a.master && b.master) {
-        const warehouseA = normalizeMaterialOrderPart(a.row.warehouse);
-        const warehouseB = normalizeMaterialOrderPart(b.row.warehouse);
-        const preferredA = warehouseA === a.master.defaultWarehouse ? 0 : 1;
-        const preferredB = warehouseB === b.master.defaultWarehouse ? 0 : 1;
-        if (preferredA !== preferredB) return preferredA - preferredB;
-      }
-
-      const warehouseA = normalizeMaterialOrderPart(a.row.warehouse);
-      const warehouseB = normalizeMaterialOrderPart(b.row.warehouse);
-      const warehouseRankA = materialWarehouseOrder.indexOf(warehouseA);
-      const warehouseRankB = materialWarehouseOrder.indexOf(warehouseB);
-      if (warehouseRankA !== warehouseRankB) {
-        return (warehouseRankA < 0 ? materialWarehouseOrder.length : warehouseRankA) -
-          (warehouseRankB < 0 ? materialWarehouseOrder.length : warehouseRankB);
-      }
-
-      const groupCompare = materialOrderCollator.compare(a.row.groupCode || '', b.row.groupCode || '');
-      if (groupCompare) return groupCompare;
-      const codeCompare = materialOrderCollator.compare(a.row.code, b.row.code);
-      if (codeCompare) return codeCompare;
-      const nameCompare = materialOrderCollator.compare(a.row.productionName, b.row.productionName);
-      return nameCompare || a.originalIndex - b.originalIndex;
-    })
-    .map(item => item.row);
+function sortMaterialsByCode(rows: MaterialRow[]): MaterialRow[] {
+  return [...rows].sort((a, b) => {
+    // Màn hình hiển thị Mã tổng; gom theo mã này trước để cùng nhóm không bị ngắt
+    // bởi mã con của nhóm khác. Dòng chưa có Mã tổng dùng mã con làm khóa thay thế.
+    const groupCompare = materialOrderCollator.compare(a.groupCode || a.code || '', b.groupCode || b.code || '');
+    if (groupCompare) return groupCompare;
+    const codeCompare = materialOrderCollator.compare(a.code || '', b.code || '');
+    if (codeCompare) return codeCompare;
+    const nameCompare = materialOrderCollator.compare(a.productionName || '', b.productionName || '');
+    if (nameCompare) return nameCompare;
+    return materialOrderCollator.compare(a.warehouse || '', b.warehouse || '');
+  });
 }
 
 export const AUXILIARY_MATERIAL_GROUPS = [
@@ -1245,7 +1212,7 @@ export function MaterialsInventoryPanel({
   topControls = null,
   showWarehouseColumn,
   hideToolButtons = false,
-  sortByMasterOrder = false
+  sortByCode = true
 }: {
   onBack: () => void;
   warehouseFilter?: string;
@@ -1255,8 +1222,8 @@ export function MaterialsInventoryPanel({
   showWarehouseColumn?: boolean;
   /** Ẩn các nút In mã QR / Excel / Tổng kg khi nhúng xem tồn tại `/kho-hang`. */
   hideToolButtons?: boolean;
-  /** Sắp thứ tự dòng theo danh sách DM_NVL của Master Data trên trang Kho hàng. */
-  sortByMasterOrder?: boolean;
+  /** Sắp xếp mã NVL theo A–Z (tự nhiên theo số trong mã). */
+  sortByCode?: boolean;
 }) {
   /**
    * Kho NVL là nhóm gồm Kho NVL / Chính / Phụ / PC
@@ -1595,8 +1562,8 @@ export function MaterialsInventoryPanel({
     const filtered = isWholeGroupFilter && periodReady
       ? filterDuplicateZeroWarehouseRows(displayedMaterials)
       : displayedMaterials;
-    return sortByMasterOrder ? sortMaterialsByMasterOrder(filtered) : filtered;
-  }, [displayedMaterials, isWholeGroupFilter, periodReady, sortByMasterOrder]);
+    return sortByCode ? sortMaterialsByCode(filtered) : filtered;
+  }, [displayedMaterials, isWholeGroupFilter, periodReady, sortByCode]);
 
   const visibleMaterialTotals = useMemo(() => {
     const totals = { opening: 0, inbound: 0, outbound: 0, closing: 0 };
