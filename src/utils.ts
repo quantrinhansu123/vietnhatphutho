@@ -170,9 +170,10 @@ export function formatQtyVN(val: number): string {
 }
 
 /**
- * Đọc số nhập tay theo chuẩn mới, vẫn chịu được số cũ.
- * Mới: 25,000 -> 25000, 1,250.5 -> 1250.5.
- * Cũ: 1.250.000 -> 1250000, 1.250,5 -> 1250.5 (cùng quy ước sổ trộn).
+ * Đọc số theo quy ước hiện tại: dấu chấm luôn là thập phân, dấu phẩy là hàng nghìn.
+ * Ví dụ: 6.125 -> 6.125, 6,125 -> 6125, 1,250.5 -> 1250.5.
+ * Giữ tương thích số nguyên cũ có nhiều nhóm chấm (1.250.000 -> 1250000),
+ * nhưng một nhóm chấm duy nhất không bao giờ bị hiểu thành hàng nghìn.
  */
 export function parseLocalizedNumber(value: unknown): number {
   const text = String(value ?? '').trim().replace(/\s/g, '');
@@ -181,25 +182,13 @@ export function parseLocalizedNumber(value: unknown): number {
   const lastComma = text.lastIndexOf(',');
   let normalized = text;
   if (lastDot >= 0 && lastComma >= 0) {
-    if (lastComma > lastDot) {
-      // Kiểu cũ: 1.250.000,5 — dấu phẩy cuối là thập phân.
-      const parts = text.replace(/\./g, '').split(',');
-      const dec = parts.pop() as string;
-      normalized = `${parts.join('')}.${dec}`;
-    } else {
-      // Kiểu mới: 1,250,000.5 — dấu chấm cuối là thập phân.
-      const parts = text.replace(/,/g, '').split('.');
-      const dec = parts.pop() as string;
-      normalized = parts.length ? `${parts.join('')}.${dec}` : `0.${dec}`;
-    }
+    // Dấu chấm là thập phân; mọi dấu phẩy đều là phân nhóm hàng nghìn.
+    normalized = text.replace(/,/g, '');
   } else if (lastComma >= 0) {
-    // Chỉ có dấu phẩy: nhóm 3 số là hàng nghìn, còn lại là thập phân.
-    normalized = /^-?\d{1,3}(,\d{3})+$/.test(text) ? text.replace(/,/g, '') : text.replace(/,/g, '.');
-  } else if (lastDot >= 0 && /^-?\d{1,3}(\.\d{3})+$/.test(text)) {
-    // Một hoặc nhiều nhóm nghìn kiểu VN: 120.000 / 1.250.000 — không để Number('120.000') = 120.
-    normalized = text.replace(/\./g, '');
-  } else if ((text.match(/\./g) || []).length > 1) {
-    // Nhiều dấu chấm không khớp nhóm 3: bỏ hết.
+    // Dấu phẩy chỉ dùng phân nhóm hàng nghìn, không dùng làm dấu thập phân.
+    normalized = text.replace(/,/g, '');
+  } else if ((text.match(/\./g) || []).length > 1 && /^-?\d{1,3}(\.\d{3})+$/.test(text)) {
+    // Tương thích số nguyên cũ kiểu 1.250.000; 6.125 vẫn là số thập phân.
     normalized = text.replace(/\./g, '');
   }
   return Number(normalized);

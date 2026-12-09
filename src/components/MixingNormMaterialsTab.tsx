@@ -634,6 +634,20 @@ function parseNumberOrNull(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Giới hạn số chữ số sau dấu thập phân theo quy ước dấu chấm. */
+function limitDecimalPlaces(value: string, maxPlaces = 4): string {
+  const dotIndex = value.indexOf('.');
+  if (dotIndex < 0) return value;
+  const integerPart = value.slice(0, dotIndex);
+  const fractionPart = value.slice(dotIndex + 1).replace(/\./g, '');
+  return `${integerPart}.${fractionPart.slice(0, maxPlaces)}`;
+}
+
+function hasTooManyDecimalPlaces(value: string, maxPlaces = 4): boolean {
+  const dotIndex = value.indexOf('.');
+  return dotIndex >= 0 && value.slice(dotIndex + 1).replace(/\./g, '').length > maxPlaces;
+}
+
 /** Khối lượng (kg): % → tổng TL × % / 100; kg → = giá trị. */
 export function calcNvlKhoiLuong(
   tongTrongLuong: number | null,
@@ -2437,15 +2451,6 @@ export default function MixingNormMaterialsTab() {
     }));
   };
 
-  const updateMixingBatch = (productKey: string, value: string) => {
-    setForm(prev => ({
-      ...prev,
-      products: prev.products.map(product => product.key === productKey
-        ? { ...product, dinhLuongCoi: value }
-        : product)
-    }));
-  };
-
   // Giữ đúng vị trí từng mã (kể cả ô trống '') để maSpIds[index] luôn ứng với maSpCodes[index].
   const resolveValidProductIds = (codes: string[], currentIds: string[] = []): string[] =>
     codes.map((code, index) => {
@@ -3077,11 +3082,12 @@ export default function MixingNormMaterialsTab() {
   const updateLine = (productKey: string, lineKey: string, patch: Partial<LineForm>) => {
     setForm(prev => ({
       ...prev,
-      products: prev.products.map(product =>
-        product.key !== productKey
-          ? product
-          : { ...product, lines: product.lines.map(line => line.key === lineKey ? { ...line, ...patch } : line) }
-      )
+      products: prev.products.map(product => {
+        if (product.key !== productKey) return product;
+        const lines = product.lines.map(line => line.key === lineKey ? { ...line, ...patch } : line);
+        const batchTotal = lines.reduce((sum, line) => sum + (parseNumberOrNull(line.giaTri) ?? 0), 0);
+        return { ...product, lines, dinhLuongCoi: batchTotal > 0 ? String(roundMixing(batchTotal)) : '' };
+      })
     }));
   };
 
@@ -3198,7 +3204,9 @@ export default function MixingNormMaterialsTab() {
       products: prev.products.map(product => {
         if (product.key !== productKey) return product;
         if (product.lines.length <= 1) return product;
-        return { ...product, lines: product.lines.filter(line => line.key !== lineKey) };
+        const lines = product.lines.filter(line => line.key !== lineKey);
+        const batchTotal = lines.reduce((sum, line) => sum + (parseNumberOrNull(line.giaTri) ?? 0), 0);
+        return { ...product, lines, dinhLuongCoi: batchTotal > 0 ? String(roundMixing(batchTotal)) : '' };
       })
     }));
   };
@@ -3356,6 +3364,11 @@ export default function MixingNormMaterialsTab() {
       }
       for (const [lineIndex, line] of product.lines.entries()) {
         if (!line.maNvl.trim() && !line.tenNvl.trim()) continue;
+        if (hasTooManyDecimalPlaces(line.giaTri)) {
+          setErrorProductKey(product.key);
+          setError(`Giá trị NVL #${lineIndex + 1} của SP ${product.maSp} chỉ được có tối đa 4 chữ số sau dấu chấm.`);
+          return;
+        }
         const value = parseNumberOrNull(line.giaTri);
         if (value === null || value < 0) {
           setErrorProductKey(product.key);
@@ -3412,6 +3425,10 @@ export default function MixingNormMaterialsTab() {
       }
       for (const [lineIndex, line] of product.lines.entries()) {
         if (!line.maNvl.trim() && !line.tenNvl.trim()) continue;
+        if (hasTooManyDecimalPlaces(line.giaTri)) {
+          setError(`Giá trị NVL phụ #${lineIndex + 1} của SP ${product.maSp} chỉ được có tối đa 4 chữ số sau dấu chấm.`);
+          return;
+        }
         const lineMat = findMaterialForLine(line, secondaryMaterialOptions);
         const nhomVatTuPhuKey = normalizeNhomVatTuPhuKey(lineMat?.nhomVatTuPhu || line.tenNvl || line.maNvl);
         if (nhomVatTuPhuKey === 'Băng Dính' || nhomVatTuPhuKey === 'Tem') {
@@ -4210,7 +4227,7 @@ export default function MixingNormMaterialsTab() {
                     };
                   });
                   const quantityChars = Math.max(12, ...numericValues.map(value => value.quantity.length + 4),
-                    new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(lineTotals.gia).length + 4);
+                    new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(lineTotals.gia).length + 4);
                   const percentChars = Math.max(10, ...numericValues.map(value => value.percent.length + 4), `${roundPercent(lineTotals.percent)}%`.length + 4);
                   const weightChars = Math.max(18, ...numericValues.map(value => value.weight.length + 4),
                     formatKhoiLuongDisplay(productTotal > 0 ? productTotal : lineTotals.kg).length + 4);
@@ -4375,10 +4392,11 @@ export default function MixingNormMaterialsTab() {
                           <span className="text-[11px] font-bold text-zinc-500">Định lượng 1 cối trộn mẫu tiêu chuẩn (kg)</span>
                           <input
                             value={product.dinhLuongCoi}
-                            onChange={event => updateMixingBatch(product.key, event.target.value)}
-                            className={inputClass}
+                            readOnly
+                            className={`${inputClass} bg-zinc-100 font-black`}
                             inputMode="decimal"
-                            placeholder="VD: 500"
+                            placeholder="Tự tính từ tổng NVL chính"
+                            title="Tự động bằng tổng Giá trị các dòng NVL chính"
                           />
                         </label>
                       </div>
@@ -4461,7 +4479,7 @@ export default function MixingNormMaterialsTab() {
                                       value={line.giaTri}
                                       onChange={event =>
                                         updateLine(product.key, line.key, {
-                                          giaTri: event.target.value
+                                          giaTri: limitDecimalPlaces(event.target.value)
                                         })
                                       }
                                       className={`${inputClass} min-w-0 px-2 text-right font-mono text-[13px] font-bold tabular-nums`}
@@ -4498,7 +4516,7 @@ export default function MixingNormMaterialsTab() {
                                   <span className="flex items-center text-xs font-black uppercase tracking-wide text-zinc-700">Tổng</span>
                                   <span />
                                   <span className="whitespace-nowrap text-right font-mono text-[13px] font-black tabular-nums text-zinc-800">
-                                    {new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(lineTotals.gia)}
+                                    {new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(lineTotals.gia)}
                                   </span>
                                   <span className="whitespace-nowrap text-right font-mono text-[13px] font-black tabular-nums text-zinc-700">{roundPercent(lineTotals.percent)}%</span>
                                   <span className="whitespace-nowrap text-right font-mono text-[13px] font-black tabular-nums text-zinc-700">{roundPercent(lineTotals.percent)}%</span>
@@ -4747,7 +4765,7 @@ export default function MixingNormMaterialsTab() {
                                       <input
                                         value={line.giaTri}
                                         onChange={event => updateSecondaryLine(product.key, line.key, {
-                                          giaTri: event.target.value
+                                          giaTri: limitDecimalPlaces(event.target.value)
                                         })}
                                         className={inputClass + ' text-right'}
                                         inputMode="decimal"

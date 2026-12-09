@@ -49,6 +49,7 @@ JSON `chi_tiet` không lưu khóa `ten_ghep`; dùng `ten_sp` làm nhãn phiếu 
 - Mỗi SP lưu thêm `so_luong_goc`, `ty_le_hao_hut`, `tong_trong_luong`, `dinh_luong_coi`, `so_lan_tron`, `ten_ghep`.
 - `tong_trong_luong = so_luong_goc × (1 + ty_le_hao_hut / 100)` — % hàng hỏng cộng thêm vào SL quy đổi trước hao hụt (mặc định lấy từ `san_pham.ty_le_hao_hut`), không phải trừ đi.
 - Form chỉ nhập **1 công thức "cối trộn tiêu chuẩn"** cho mỗi SP (không còn nhập riêng từng "Lần trộn N"); `so_lan_tron = ceil(tong_trong_luong / dinh_luong_coi)` chỉ mang tính thông tin. Khi lưu, hệ thống tự nhân bản công thức này thành `so_lan_tron` phần tử trong `lan_tron` (cối cuối lấy phần khối lượng còn lại) để tương thích với Phiếu trộn thực tế (`phieu_tron_thuc_te`), vốn cần theo dõi thực tế theo từng cối.
+- **Định lượng 1 cối mẫu** tự điền bằng tổng Giá trị các dòng NVL chính và cập nhật khi sửa/xóa dòng; tổng giữ tối đa 4 chữ số thập phân. Giá trị nhập ở NVL chính/phụ cũng giới hạn 4 số lẻ. Quy ước số chung: `.` là thập phân, `,` là hàng nghìn; một dấu chấm như `6.125` luôn là số thập phân.
 - `chi_tiet` jsonb = mảng sản phẩm:
 
 ```json
