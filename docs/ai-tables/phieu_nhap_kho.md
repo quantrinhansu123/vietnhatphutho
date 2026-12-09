@@ -9,6 +9,8 @@
 
 ## API (`server.ts`)
 
+**Mã phiếu TP tạo mới qua API phiếu kho:** `PNTP-YYYYMM-01`, tăng theo tháng của `ngay_phieu`, dãy riêng với xuất (`PXTP`). RPC `next_thanh_pham_slip_code` cấp số nguyên tử; chạy `supabase-thanh-pham-slip-number.sql` trước khi dùng. Không sửa mã cũ khi cập nhật phiếu; không đổi mã NVL. Số đã cấp không tái sử dụng khi phiếu lỗi/xóa nên có thể có khoảng trống STT.
+
 | Method | Path | Ghi chú |
 |--------|------|---------|
 | GET | `/api/phieu-nhap-kho` | `handleWarehouseList` forced `nhap` |
@@ -18,6 +20,8 @@
 | GET | `/api/phieu-nhap-kho/gia-tb-nhap`, `/lo-ton`, `/:slipCode/lich-su` | Alias sub-endpoint |
 
 ## Frontend
+
+**Nhập TP từ Sổ trộn:** bỏ khối lọc/chọn Lệnh SX. Chọn ngày Sổ trộn, một ca và đúng một máy (select đơn), rồi chọn sổ khớp để nạp các dòng thành phẩm có SL thực tế > 0. Giữ riêng từng dòng, tên SX/ID/quy đổi từ snapshot sổ; tra lệnh gốc để bổ sung ĐVT, khách hàng, NV kinh doanh. Lưu `so_tron_ids`, máy, ca và các mã lệnh nguồn; Ngày phiếu độc lập với Ngày Sổ trộn. Đổi bộ lọc thì bỏ lựa chọn sổ và các dòng đã nạp để chọn lại. Phiếu mới loại Nhập từ sản xuất chặn lưu nếu chưa chọn sổ hợp lệ. Phiếu cũ đang sửa giữ snapshot, không ép nạp lại.
 
 `src/features/phieu-nhap-kho/api.ts` (client) — panel vẫn dùng `src/features/phieu-xuat-nhap-kho/index.tsx` qua facade `/api/phieu-xuat-nhap-kho` cho tới khi tách UI.
 

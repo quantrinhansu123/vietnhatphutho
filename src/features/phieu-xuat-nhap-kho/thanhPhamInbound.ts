@@ -13,7 +13,13 @@ export type SoTronOptionForTp = {
   ca: string;
   ma_may: string;
   ten_may: string;
-  bang_san_pham: SoTronProductLineInput[];
+  bang_san_pham: (SoTronProductLineInput & {
+    ma_lenh_sx: string;
+    san_pham_id: string;
+    kg_1_sp: number;
+    m2_1_sp: number;
+    m_dai_1_sp: number;
+  })[];
 };
 
 export function formatSoTronOptionLabel(row: {
@@ -39,10 +45,15 @@ export function mapSoTronApiRecords(records: unknown[]): SoTronOptionForTp[] {
       const id = String(row.id ?? '').trim();
       if (!id) return null;
       const bang = Array.isArray(row.bang_san_pham) ? row.bang_san_pham : [];
-      const products: SoTronProductLineInput[] = bang.map(item => {
+      const products: SoTronOptionForTp['bang_san_pham'] = bang.map(item => {
         const line = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
         return {
           soTronId: id,
+          ma_lenh_sx: String(line.ma_lenh_sx ?? row.ma_lenh_sx ?? '').trim(),
+          san_pham_id: String(line.san_pham_id ?? '').trim(),
+          kg_1_sp: parseLocalizedNumber(line.kg_1_sp ?? 0) || 0,
+          m2_1_sp: parseLocalizedNumber(line.m2_1_sp ?? 0) || 0,
+          m_dai_1_sp: parseLocalizedNumber(line.m_dai_1_sp ?? 0) || 0,
           ma_sp: String(line.ma_sp ?? '').trim(),
           ten_sp: String(line.ten_sp ?? '').trim(),
           so_luong: line.so_luong as string | number | null,

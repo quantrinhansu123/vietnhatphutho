@@ -2674,6 +2674,10 @@ export function OrdersPanel({
   };
 
   const handleSaveOrder = async () => {
+    if (!orderForm.staffName.trim()) {
+      setFormError('Vui lòng chọn nhân viên.');
+      return;
+    }
     const scopeError = orderScopeValidationError(
       orderForm.orderType,
       resolveOrderRegion(orderForm.orderType, orderForm.khu_vuc)
@@ -3354,10 +3358,13 @@ export function OrdersPanel({
               {wrapGuide(
                 'trang-thai-nv',
                 <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Nhân viên</span>
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Nhân viên *</span>
                   <SearchableSelect
                     value={orderForm.staffName}
-                    onChange={staffName => setOrderForm(prev => ({ ...prev, staffName }))}
+                    onChange={staffName => {
+                      setOrderForm(prev => ({ ...prev, staffName }));
+                      setFormError(current => current === 'Vui lòng chọn nhân viên.' ? '' : current);
+                    }}
                     options={staffOptions}
                     placeholder="NV Kinh doanh"
                     isLoading={isLoadingLookups}
@@ -3367,7 +3374,7 @@ export function OrdersPanel({
                       const staff = item as StaffOption;
                       return `${staff.name}`;
                     }}
-                    inputClassName={`${orderFieldClass} h-9 px-2.5 font-bold`}
+                    inputClassName={`${orderFieldClass} h-9 px-2.5 font-bold ${formError === 'Vui lòng chọn nhân viên.' ? 'border-red-400 bg-red-50' : ''}`}
                     allowCustomValue={false}
                   />
                 </label>

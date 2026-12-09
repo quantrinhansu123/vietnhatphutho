@@ -7053,6 +7053,23 @@ function generateWarehouseSlipCode(loaiPhieu: 'nhap' | 'xuat') {
   return `${loaiPhieu === 'nhap' ? 'PN' : 'PX'}-${date}-${time}`;
 }
 
+/** Cấp số TP nguyên tử trong DB: riêng loại nhập/xuất và tháng của ngày phiếu. */
+async function allocateThanhPhamSlipCode(loaiPhieu: 'nhap' | 'xuat', ngayPhieu: string) {
+  if (!supabase) throw new Error('Chưa kết nối cơ sở dữ liệu.');
+  const { data, error } = await supabase.rpc('next_thanh_pham_slip_code', {
+    p_loai_phieu: loaiPhieu,
+    p_ngay: ngayPhieu
+  });
+  if (error) {
+    throw new Error(`Không cấp được mã phiếu thành phẩm. Kiểm tra migration supabase-thanh-pham-slip-number.sql. ${error.message}`);
+  }
+  const prefix = `${loaiPhieu === 'nhap' ? 'PNTP' : 'PXTP'}-${ngayPhieu.slice(0, 7).replace('-', '')}-`;
+  if (typeof data !== 'string' || !data.startsWith(prefix) || !/^\d{2,}$/.test(data.slice(prefix.length))) {
+    throw new Error('Cơ sở dữ liệu trả mã phiếu thành phẩm không hợp lệ.');
+  }
+  return data;
+}
+
 /** Xóa các liên kết phiếu trộn định mức của 1 phiếu xuất kho NVL. */
 async function deleteWarehouseLenhSxLinks(maPhieu: string) {
   if (!supabase || !maPhieu) return;
@@ -9216,6 +9233,8 @@ function parseOrderBody(
   const orderCode = typeof source.orderCode === 'string' ? source.orderCode.trim() : '';
 
   if (!orderCode) return { error: 'Vui lòng nhập mã đơn hàng.' };
+  const staffName = typeof source.staffName === 'string' ? source.staffName.trim() : '';
+  if (!staffName) return { error: 'Vui lòng chọn nhân viên.' };
 
   const rawOrderType = typeof source.orderType === 'string' ? source.orderType.trim() : '';
   const scopeError = orderScopeValidationError(rawOrderType || 'Đơn bán', String(source.khu_vuc || ''));
@@ -9242,7 +9261,7 @@ function parseOrderBody(
     ma_don_hang: orderCode,
     loai_don_hang: orderType,
     trang_thai: status,
-    nhan_vien: typeof source.staffName === 'string' ? source.staffName.trim() : '',
+    nhan_vien: staffName,
     khach_hang: products.some(product => product.nhieu_khach_hang || product.khach_hang) ? lineCustomerSummary : defaultCustomer,
     san_pham: products,
     ghi_chu: typeof source.note === 'string' ? source.note.trim() : '',
@@ -15670,6 +15689,12 @@ export function createApp() {
         if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu nhân viên kinh doanh. Hãy chạy supabase-phieu-nhap-kho-nhan-vien-kinh-doanh.sql. ${schemaCheck.error.message}` });
       }
 
+      if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && parsed.items.some(item => item.khachHang)) {
+        const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
+        const schemaCheck = await supabase.from(target).select('khach_hang').limit(1);
+        if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu khách hàng. Cần chạy migration supabase-phieu-kho-khach-hang.sql. ${schemaCheck.error.message}` });
+      }
+
       if (parsed.loaiPhieu === 'xuat' && parsed.loaiKho === 'nvl') {
         const lotError = await validateNvlExportLots(parsed.items, undefined, { requireLot: true });
         if (lotError) {
@@ -15683,7 +15708,9 @@ export function createApp() {
         parsed.loaiKho === 'nvl' ? 'kho_nvl' : 'kho_thanh_pham'
       );
 
-      const maPhieu = generateWarehouseSlipCode(parsed.loaiPhieu);
+      const maPhieu = parsed.loaiKho === 'san_pham'
+        ? await allocateThanhPhamSlipCode(parsed.loaiPhieu, parsed.ngayPhieu)
+        : generateWarehouseSlipCode(parsed.loaiPhieu);
       let records = buildWarehouseSlipInsertRecords(parsed, maPhieu);
       let khoNvlResult: { ensured: number; skipped: number; error?: string } | undefined;
       if (parsed.loaiKho === 'nvl' && String(parsed.tenKho || '').trim()) {

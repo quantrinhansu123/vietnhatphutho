@@ -715,14 +715,11 @@ import {
   validateWarehouseShiftsSameLoaiCa as validateShiftsSameLoaiCaPure
 } from './nvlSlipLogic';
 import {
-  nhapKhoProductKey,
-  type ProductConversionHint
+  nhapKhoProductKey
 } from './thanhPham';
 import {
   buildOrderSalesEmployeeIndex,
-  buildTpLinesFromSelectedSoTron,
   enrichLenhSxSalesEmployees,
-  filterLenhSxForTpInbound,
   filterSoTronByShifts,
   mapSoTronApiRecords,
   mergeProductsFromLenhSx,
@@ -1723,6 +1720,7 @@ export type WarehouseProductionOrderLine = {
   moTaTem?: string;
   /** Nhân viên kinh doanh phụ trách từ đơn hàng gốc. */
   salesEmployee?: string;
+  customer?: string;
   /** Mã đơn hàng của dòng (`san_pham[].ma_don_hang`). */
   orderRef?: string;
   /** `san_pham[].san_pham_id` — khớp đúng dòng trong đơn hàng. */
@@ -2046,9 +2044,8 @@ export function WarehouseSlipPanel({
   const productionOrderPanelRef = useRef<HTMLDivElement>(null);
   const [machine, setMachine] = useState('');
   /** Nhập TP: ngày lọc lệnh SX (khác Ngày phiếu). */
-  const [tpLenhSxFilterDate, setTpLenhSxFilterDate] = useState('');
+  const [tpSoTronFilterDate, setTpSoTronFilterDate] = useState('');
   /** Nhập TP: chọn nhiều máy để lọc lệnh SX. */
-  const [tpLenhSxMachines, setTpLenhSxMachines] = useState<string[]>([]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [recipient, setRecipient] = useState('');
   const [deliverer, setDeliverer] = useState('');
@@ -2418,13 +2415,7 @@ export function WarehouseSlipPanel({
     setLoaiNhapKho(draft.loaiNhapKho || '');
     setBatch(draft.batch || '');
     if (resolvedKind === 'san_pham' && nextSlipType === 'nhap') {
-      setTpLenhSxFilterDate(draft.slipDate || '');
-      setTpLenhSxMachines(
-        String(draft.machine || '')
-          .split(',')
-          .map(part => part.trim())
-          .filter(Boolean)
-      );
+      setTpSoTronFilterDate(draft.slipDate || '');
       setDeliveryAddress(draft.deliveryAddress || '');
       setSelectedSoTronIds(Array.isArray(draft.soTronIds) ? draft.soTronIds : []);
     }
@@ -3243,7 +3234,7 @@ export function WarehouseSlipPanel({
   const isNvlInbound = isMaterialWarehouse && slipType === 'nhap';
   /** phieu nhap NVL KHONG can May — chi goi y chon may khi Nhap lai VTSX / Tao hat. */
   const showMachineForInbound = isNvlInbound && isMachineSuggestedInboundKind(loaiNhapKho);
-  /** Nhập TP: máy lọc nằm trong khối "Lọc lệnh sản xuất", không hiện ô Máy header. */
+  /** Nhập TP: chọn một máy trong bộ lọc Sổ trộn. */
   const showMachineInput = showNvlShiftAndMachine && (!isNvlInbound || showMachineForInbound);
   /**
    * Phiếu xuất 1 ngày + N ca, chỉ các ca cùng loai_ca (/cai-dat).
@@ -3255,8 +3246,15 @@ export function WarehouseSlipPanel({
   // Xuất kho treo dùng báo cáo hàng hỏng, không dùng PTĐM.
   const showOrderFields = isNvlExport;
   const filteredSoTronOptions = useMemo(
-    () => filterSoTronByShifts(soTronOptions, slipDate, selectedShifts),
-    [soTronOptions, slipDate, selectedShifts]
+    () => {
+      if (!tpSoTronFilterDate || selectedShifts.length === 0 || !machine.trim()) return [];
+      const selected = machineSelectOptions.find(option => [option.label, option.code, option.name].includes(machine));
+      const keys = new Set([machine, selected?.code, selected?.name].map(value => normalizeWarehouseStaffKey(value)) .filter(Boolean));
+      return filterSoTronByShifts(soTronOptions, tpSoTronFilterDate, selectedShifts).filter(report =>
+        [report.ma_may, report.ten_may].some(value => keys.has(normalizeWarehouseStaffKey(value)))
+      );
+    },
+    [soTronOptions, tpSoTronFilterDate, selectedShifts, machine, machineSelectOptions]
   );
 
   /** Lệnh SX khớp ngày phiếu + máy (nhập TP). */
@@ -3313,10 +3311,10 @@ export function WarehouseSlipPanel({
   const tpInboundLenhSxOptions = useMemo(() => {
     if (!isTpInbound) return [];
     return enrichLenhSxSalesEmployees(
-      filterLenhSxForTpInbound(productionOrders, tpLenhSxFilterDate, tpLenhSxMachines, machineOptions),
+      productionOrders,
       orderSalesEmployeeIndex
     );
-  }, [isTpInbound, productionOrders, tpLenhSxFilterDate, tpLenhSxMachines, machineOptions, orderSalesEmployeeIndex]);
+  }, [isTpInbound, productionOrders, orderSalesEmployeeIndex]);
 
   const tpInboundSelectedOrders = useMemo(
     () =>
@@ -3355,85 +3353,7 @@ export function WarehouseSlipPanel({
   }, [isTpInbound, editSlipCode, itemOptions, tpInboundSelectedOrders]);
 
   useEffect(() => {
-    if (!isTpInbound || isLoadingProductionOrders) return;
-    if (!tpLenhSxFilterDate.trim() || tpLenhSxMachines.length === 0) return;
-    const allowed = new Set(tpInboundLenhSxOptions.map(order => order.orderCode.trim()));
-    setProductionOrderCodes(current => {
-      const next = current.filter(code => allowed.has(code.trim()));
-      return next.length === current.length ? current : next;
-    });
-  }, [isTpInbound, isLoadingProductionOrders, tpLenhSxFilterDate, tpLenhSxMachines, tpInboundLenhSxOptions]);
-
-  const applyTpInboundLenhSxToLines = (nextOrderCodes: string[]) => {
-    const selectedOrders = tpInboundLenhSxOptions.filter(order =>
-      nextOrderCodes.some(code => code.trim() === order.orderCode.trim())
-    );
-    const products = mergeProductsFromLenhSx(selectedOrders);
-    if (products.length === 0) {
-      setLines([createWarehouseLineDraft()]);
-      if (nextOrderCodes.length > 0) {
-        setActionMessage('Các lệnh SX đã chọn chưa có sản phẩm.');
-      }
-      return;
-    }
-    const catalogByCode = new Map(
-      itemOptions.map(opt => [normalizeMaterialKey(opt.code), opt] as const)
-    );
-    setLines(
-      products.map(product => {
-        const catalog = catalogByCode.get(normalizeMaterialKey(product.code));
-        const qty = product.quantity > 0 ? product.quantity : 0;
-        const salesName = product.name || catalog?.name || product.productionName;
-        const sxName = product.productionName || salesName;
-        const kgPerUnit =
-          product.kgPerUnit > 0
-            ? product.kgPerUnit
-            : qty > 0 && product.weightKg > 0
-              ? product.weightKg / qty
-              : 0;
-        const m2PerUnit =
-          product.m2PerUnit > 0
-            ? product.m2PerUnit
-            : qty > 0 && product.areaM2 > 0
-              ? product.areaM2 / qty
-              : 0;
-        const mDaiPerUnit =
-          product.mDaiPerUnit > 0
-            ? product.mDaiPerUnit
-            : qty > 0 && product.lengthM > 0
-              ? product.lengthM / qty
-              : 0;
-        return createWarehouseLineDraftFromPrefill({
-          code: product.code,
-          name: salesName,
-          productionName: sxName,
-          amisCode: product.amisCode,
-          unit: product.unit || catalog?.unit || '',
-          // Lệnh SX là định mức; số lượng nhập thực tế được nhập riêng tại phiếu.
-          quantity: '',
-          documentQuantity: qty > 0 ? String(qty) : '',
-          unitPrice: '',
-          weightKg: '',
-          areaM2: '',
-          lengthM: '',
-          kgPerUnit,
-          m2PerUnit,
-          mDaiPerUnit,
-          salesEmployee: product.salesEmployee,
-          customer: product.customer,
-          salesEmployeeRegion: salesEmployeeRegionByName.get(normalizeWarehouseStaffKey(product.salesEmployee)) || ''
-        });
-      })
-    );
-    const salesEmployeeCount = products.filter(product => product.salesEmployee).length;
-    setActionMessage(
-      `Đã nạp ${products.length} sản phẩm từ ${selectedOrders.length} lệnh SX (tên ghép + quy đổi kg/m²/m dài + nhân viên kinh doanh ${salesEmployeeCount}/${products.length} dòng).`
-    );
-  };
-
-
-  useEffect(() => {
-    if (!isTpInbound || !slipDate) {
+    if (!isTpInbound || !tpSoTronFilterDate) {
       setSoTronOptions([]);
       return;
     }
@@ -3441,7 +3361,7 @@ export function WarehouseSlipPanel({
     const load = async () => {
       setIsLoadingSoTron(true);
       try {
-        const params = new URLSearchParams({ ngay: slipDate, limit: '300' });
+        const params = new URLSearchParams({ ngay: tpSoTronFilterDate, limit: '300' });
         const response = await fetch(`/api/so-tron?${params.toString()}`);
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || 'Không thể tải sổ trộn.');
@@ -3461,55 +3381,74 @@ export function WarehouseSlipPanel({
     return () => {
       cancelled = true;
     };
-  }, [isTpInbound, slipDate]);
+  }, [isTpInbound, tpSoTronFilterDate]);
+
+  const resetTpSoTronSelection = () => {
+    setSelectedSoTronIds([]);
+    setProductionOrderCodes([]);
+    if (selectedSoTronIds.length > 0) {
+      setLines([createWarehouseLineDraft()]);
+      setActionMessage('Đã đổi bộ lọc. Chọn lại Sổ trộn để nạp thành phẩm đúng ngày, ca và máy.');
+    }
+  };
 
   const applySoTronProductsToLines = (nextSelectedIds: string[]) => {
-    if (nextSelectedIds.length === 0) {
-      setLines([createWarehouseLineDraft()]);
-      return;
-    }
-    const catalogHints: ProductConversionHint[] = itemOptions.map(item => ({
-      ma_sp: String((item as { code?: string; ma_sp?: string }).code || (item as { ma_sp?: string }).ma_sp || '').trim(),
-      ten_sp: String((item as { name?: string; ten_sp?: string }).name || (item as { ten_sp?: string }).ten_sp || '').trim(),
-      don_vi: String((item as { unit?: string; don_vi?: string }).unit || (item as { don_vi?: string }).don_vi || '').trim(),
-      nhom_vthh: String(
-        (item as { group?: string; nhom_vthh?: string }).group ||
-          (item as { nhom_vthh?: string }).nhom_vthh ||
-          ''
-      ).trim(),
-      dien_tich_m2: Number((item as { areaM2?: string | number }).areaM2) || null,
-      do_dai_m: Number((item as { doDaiM?: string | number }).doDaiM) || null,
-      trong_luong_kg_tam: Number((item as { kgPerSheet?: string | number }).kgPerSheet) || null,
-      trong_luong_kg_cuon: Number((item as { kgPerRoll?: string | number }).kgPerRoll) || null
-    }));
-    const merged = buildTpLinesFromSelectedSoTron(filteredSoTronOptions, nextSelectedIds, catalogHints);
-    if (merged.length === 0) {
-      setActionMessage('Các sổ trộn đã chọn chưa có sản phẩm để gộp.');
-      setLines([createWarehouseLineDraft()]);
-      return;
-    }
-    setLines(
-      merged.map(line =>
-        createWarehouseLineDraftFromPrefill({
-          code: line.ma_sp,
-          name: line.ten_sp,
-          unit: line.don_vi,
-          nhomVthh: line.nhom_vthh,
-          quantity: line.so_luong > 0 ? String(line.so_luong) : '',
-          documentQuantity: line.so_luong > 0 ? String(line.so_luong) : '',
-          unitPrice: '',
-          weightKg: line.trong_luong_kg > 0 ? String(line.trong_luong_kg) : '',
-          areaM2: line.tong_m2 > 0 ? String(line.tong_m2) : '',
-          lengthM: line.tong_m_dai > 0 ? String(line.tong_m_dai) : '',
-          kgPerUnit: line.kg_per_unit,
-          m2PerUnit: line.m2_per_unit,
-          mDaiPerUnit: line.m_dai_per_unit
-        })
-      )
-    );
-    setActionMessage(
-      `Đã gộp ${merged.length} sản phẩm từ ${nextSelectedIds.length} sổ trộn (khóa ma_sp + ten_sp).`
-    );
+    const selected = filteredSoTronOptions.filter(report => nextSelectedIds.includes(report.id));
+    setSelectedSoTronIds(selected.map(report => report.id));
+    const products = selected.flatMap(report => report.bang_san_pham)
+      .filter(line => String(line.ma_sp || '').trim() && parseLocalizedNumberVN(line.so_luong || 0) > 0);
+    const sourceCodes = [...new Set(products.flatMap(line => line.ma_lenh_sx.split(/[,;|]+/).map(code => code.trim()).filter(Boolean)))];
+    setProductionOrderCodes(sourceCodes);
+    const linkedOrders = enrichLenhSxSalesEmployees(productionOrders, orderSalesEmployeeIndex);
+    setLines(products.length ? products.map(line => {
+      const sourceOrder = linkedOrders.find(order =>
+        order.orderRefs?.includes(line.ma_lenh_sx) || order.orderCode === line.ma_lenh_sx
+      );
+      const sourceLines = sourceOrder?.lines || [];
+      const identified = line.san_pham_id
+        ? sourceLines.filter(item => item.productId === line.san_pham_id)
+        : [];
+      const codeMatches = sourceLines.filter(item =>
+        normalizeMaterialCodeKey(item.code) === normalizeMaterialCodeKey(line.ma_sp));
+      const namedMatches = codeMatches.filter(item =>
+        normalizeMaterialKey(item.productionName || item.name) === normalizeMaterialKey(line.ten_sp));
+      const original = identified.length === 1
+        ? identified[0]
+        : namedMatches.length === 1
+          ? namedMatches[0]
+          : codeMatches.length === 1 ? codeMatches[0] : undefined;
+      const idMatches = line.san_pham_id
+        ? itemOptions.filter(item => String(item.id) === String(line.san_pham_id))
+        : [];
+      const catalogCodeMatches = itemOptions.filter(item =>
+        normalizeMaterialCodeKey(item.code) === normalizeMaterialCodeKey(line.ma_sp));
+      const catalogNameMatches = catalogCodeMatches.filter(item =>
+        normalizeMaterialKey(item.productionName || item.name) === normalizeMaterialKey(line.ten_sp));
+      const catalog = idMatches.length === 1
+        ? idMatches[0]
+        : catalogNameMatches.length === 1
+          ? catalogNameMatches[0]
+          : catalogCodeMatches.length === 1 ? catalogCodeMatches[0] : undefined;
+      const qty = parseLocalizedNumberVN(line.so_luong || 0) || 0;
+      const weight = parseLocalizedNumberVN(line.trong_luong || 0) || 0;
+      const kg = line.kg_1_sp || (qty > 0 ? weight / qty : 0);
+      const area = line.m2_1_sp || 0;
+      const length = line.m_dai_1_sp || 0;
+      const standardName = String(catalog?.name || line.ten_sp || '').trim();
+      const standardProductionName = String(catalog?.productionName || catalog?.name || line.ten_sp || '').trim();
+      return createWarehouseLineDraftFromPrefill({
+        materialId: catalog?.id || line.san_pham_id || '',
+        code: line.ma_sp || '', name: standardName, productionName: standardProductionName,
+        unit: line.dvt || line.don_vi || original?.unit || catalog?.unit || '',
+        quantity: String(qty), documentQuantity: String(qty), unitPrice: '',
+        weightKg: weight > 0 ? String(weight) : kg > 0 ? String(qty * kg) : '',
+        areaM2: area > 0 ? String(qty * area) : '', lengthM: length > 0 ? String(qty * length) : '',
+        kgPerUnit: kg, m2PerUnit: area, mDaiPerUnit: length,
+        salesEmployee: original?.salesEmployee || '', customer: original?.customer || '',
+        salesEmployeeRegion: salesEmployeeRegionByName.get(normalizeWarehouseStaffKey(original?.salesEmployee)) || ''
+      });
+    }) : [createWarehouseLineDraft()]);
+    setActionMessage(`Đã nạp ${products.length} dòng thành phẩm từ ${selected.length} Sổ trộn; giữ riêng từng dòng sản phẩm.`);
   };
 
   useEffect(() => {
@@ -4618,7 +4557,7 @@ export function WarehouseSlipPanel({
 
   const shiftLabel = formatWarehouseShiftSelection(selectedShifts);
   const productionOrderCodesForSave = showOrderFields ? productionOrderCodes : [];
-  const shiftLabelForSave = showShiftPicker ? shiftLabel : '';
+  const shiftLabelForSave = showShiftPicker || isTpProductionInbound ? shiftLabel : '';
   const productionOrderLabelForSave = showOrderFields ? productionOrderLabel : '';
   const savedReason = composeReasonWithProductionOrderCodes(reason, productionOrderCodesForSave);
 
@@ -4680,6 +4619,14 @@ export function WarehouseSlipPanel({
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
+    }
+    if (isTpProductionInbound && !editSlipCode && (
+      !tpSoTronFilterDate || selectedShifts.length !== 1 || !machine.trim() ||
+      selectedSoTronIds.length === 0 || isLoadingSoTron ||
+      selectedSoTronIds.some(id => !filteredSoTronOptions.some(report => report.id === id))
+    )) {
+      setFormError(showSaveFailure('Nhập từ sản xuất cần chọn ngày, ca, một máy và Sổ trộn hợp lệ.'));
+      return;
     }
     if (isTpProductionInbound && !batch.trim()) {
       setFormError(showSaveFailure('Nhập từ sản xuất bắt buộc nhập Đợt.'));
@@ -4806,9 +4753,9 @@ export function WarehouseSlipPanel({
       loaiNhapKho: slipType === 'nhap' && (isMaterialWarehouse || isTpInbound) ? loaiNhapKho.trim() || null : null,
       dot: isTpInbound ? batch.trim() || null : null,
       ca: shiftLabelForSave || null,
-      caList: showShiftPicker ? selectedShifts : [],
+      caList: showShiftPicker || isTpProductionInbound ? selectedShifts : [],
       may: isTpInbound
-        ? tpLenhSxMachines.join(', ') || null
+        ? machine.trim() || null
         : showMachineInput
           ? machine.trim() || null
           : null,
@@ -5376,12 +5323,16 @@ export function WarehouseSlipPanel({
                 <>
                   <label className="block min-w-0 space-y-1.5">
                     <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Đợt{isTpProductionInbound ? ' *' : ''}</span>
-                    <input
+                    <select
                       value={batch}
                       onChange={event => setBatch(event.target.value)}
                       className={warehouseFieldClass}
-                      placeholder="Nhập đợt thành phẩm..."
-                    />
+                    >
+                      <option value="">Chọn đợt thành phẩm...</option>
+                      {Array.from({ length: 10 }, (_, index) => `Đợt ${index + 1}`).map(option => (
+                        <option key={option} value={option}>{option}</option>
+                      ))}
+                    </select>
                   </label>
                   <label className="block min-w-0 space-y-1.5">
                     <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Loại nhập</span>
@@ -5445,146 +5396,38 @@ export function WarehouseSlipPanel({
             </label>
           )}
 
-          {isTpInbound && !editSlipCode ? (
-            <div className="col-span-2 space-y-3 rounded-xl border-2 border-amber-400 bg-amber-50/60 p-3 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-amber-800">
-                  Lọc lệnh sản xuất (tùy chọn)
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const codes =
-                        productionOrderCodes.length > 0
-                          ? productionOrderCodes
-                          : tpInboundLenhSxOptions.map(order => order.orderCode);
-                      if (codes.length === 0) {
-                        setActionMessage('Chọn ngày lệnh SX và máy. Chưa có lệnh thì không điền được.');
-                        return;
-                      }
-                      if (productionOrderCodes.length === 0) setProductionOrderCodes(codes);
-                      applyTpInboundLenhSxToLines(codes);
-                    }}
-                    disabled={
-                      isLoadingProductionOrders ||
-                      !tpLenhSxFilterDate.trim() ||
-                      tpLenhSxMachines.length === 0 ||
-                      tpInboundLenhSxOptions.length === 0
-                    }
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#ef1b2d]/25 bg-red-50 px-2.5 text-[11px] font-extrabold text-[#ef1b2d] transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
-                    title="Điền dòng sản phẩm từ lệnh đã tick. Chưa tick thì lấy mọi lệnh khớp ngày và máy."
-                  >
-                    <ClipboardCheck className="h-3.5 w-3.5" />
-                    Tự động điền
-                  </button>
-                  {isLoadingProductionOrders ? (
-                  <span className="text-[11px] font-semibold text-amber-700/70">Đang tải lệnh SX…</span>
-                ) : (
-                  <span className="text-[11px] font-semibold text-amber-800/80">
-                    {tpInboundLenhSxOptions.length} lệnh · đã chọn {productionOrderCodes.length}
-                  </span>
-                  )}
-                </div>
+          {isTpInbound && !isTpReturnInbound && !editSlipCode ? (
+            <section className="col-span-2 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <h3 className="text-sm font-bold text-slate-800">Nhập thành phẩm từ Sổ trộn</h3>
+              <div className="grid gap-3 md:grid-cols-3">
+                <label className="space-y-1"><span className="text-xs font-bold">Ngày Sổ trộn</span>
+                  <SoTronDatePicker value={tpSoTronFilterDate} onChange={value => { resetTpSoTronSelection(); setTpSoTronFilterDate(value); }} placeholder="Chọn ngày Sổ trộn" />
+                </label>
+                <label className="space-y-1"><span className="text-xs font-bold">Ca</span>
+                  <SearchableSelect value={selectedShifts[0] || ''} options={shiftOptions} placeholder="Chọn ca"
+                    getValue={item => (item as { value: string }).value} getLabel={item => (item as { label: string }).label}
+                    onChange={value => { resetTpSoTronSelection(); setSelectedShifts(value ? [value] : []); }} />
+                </label>
+                <label className="space-y-1"><span className="text-xs font-bold">Máy (chọn 1)</span>
+                  <SearchableSelect value={machine} options={machineSelectOptions} placeholder="Chọn một máy" isLoading={isLoadingMachines}
+                    getValue={item => (item as WarehouseMachineSelectOption).label} getLabel={item => (item as WarehouseMachineSelectOption).label}
+                    getSearchText={item => { const option = item as WarehouseMachineSelectOption; return `${option.code} ${option.name}`; }}
+                    onChange={value => { resetTpSoTronSelection(); setMachine(value); }} />
+                </label>
               </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-amber-900/70">
-                    Ngày lệnh SX
-                  </span>
-                  <SoTronDatePicker
-                    value={tpLenhSxFilterDate}
-                    onChange={setTpLenhSxFilterDate}
-                    placeholder="Chọn ngày lọc lệnh"
-                  />
-                  <p className="text-[10px] font-semibold text-amber-800/60">
-                    Khác Ngày phiếu phía trên — dùng để lọc lệnh SX theo ngày sản xuất.
-                  </p>
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-amber-900/70">
-                    Máy{' '}
-                    <span className="font-semibold normal-case tracking-normal text-amber-800/60">
-                      (chọn nhiều, tùy chọn)
-                    </span>
-                  </span>
-                  {machineSelectOptions.length === 0 ? (
-                    <p className="text-xs font-semibold text-zinc-400">
-                      {isLoadingMachines ? 'Đang tải máy…' : 'Chưa có danh sách máy.'}
-                    </p>
-                  ) : (
-                    <SearchableMultiSelect<string>
-                      values={tpLenhSxMachines}
-                      onChange={setTpLenhSxMachines}
-                      options={machineSelectOptions.map(option => option.label)}
-                      allowCustomValues={false}
-                      hideSelectedFromList
-                      placeholder="Gõ để tìm máy..."
-                      disabled={isLoadingMachines}
-                    />
-                  )}
-                </div>
-              </div>
-              <p className="text-[10px] font-semibold text-amber-800/70">
-                Có thể bỏ trống bộ lọc và lệnh SX để nhập dòng sản phẩm thủ công; các mục này không bắt buộc khi lưu phiếu.
-              </p>
-
-              <div className="space-y-2 border-t border-amber-300/70 pt-3">
-                <span className="text-[11px] font-black uppercase tracking-wider text-amber-900/70">
-                  Danh sách lệnh SX{' '}
-                  <span className="font-semibold normal-case tracking-normal text-amber-800/60">
-                    (tick nhiều lệnh rồi bấm Tự động điền)
-                  </span>
-                </span>
-                {!tpLenhSxFilterDate.trim() || tpLenhSxMachines.length === 0 ? (
-                  <p className="text-xs font-semibold text-amber-800/70">
-                    Chọn ngày lệnh SX và ít nhất một máy để hiện danh sách lệnh.
-                  </p>
-                ) : tpInboundLenhSxOptions.length === 0 ? (
-                  <p className="text-xs font-semibold text-amber-800/70">
-                    Không có lệnh sản xuất khớp bộ lọc ngày/máy.
-                  </p>
-                ) : (
-                  <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
-                    {tpInboundLenhSxOptions.map(order => {
-                      const checked = productionOrderCodes.includes(order.orderCode);
-                      const productCount = order.lines.filter(line => line.code.trim()).length;
-                      return (
-                        <label
-                          key={order.orderCode}
-                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
-                            checked
-                              ? 'border-[#ef1b2d] bg-red-50 text-[#ef1b2d]'
-                              : 'border-amber-200 bg-white text-zinc-700 hover:border-amber-400'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => {
-                              setProductionOrderCodes(current =>
-                                checked
-                                  ? current.filter(code => code !== order.orderCode)
-                                  : [...current, order.orderCode]
-                              );
-                            }}
-                            className="h-3.5 w-3.5 rounded border-zinc-300 text-[#ef1b2d] focus:ring-[#ef1b2d]/20"
-                          />
-                          <span>
-                            {order.orderCode}
-                            <span className="mt-0.5 block font-semibold text-zinc-400">
-                              {order.machine || '—'} · {productCount} SP
-                              {order.shift ? ` · ${order.shift}` : ''}
-                            </span>
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
+              {!tpSoTronFilterDate || selectedShifts.length === 0 || !machine ? (
+                <p className="text-xs text-slate-500">Chọn ngày, ca và một máy để xem Sổ trộn.</p>
+              ) : isLoadingSoTron ? <p className="text-xs text-slate-500">Đang tải Sổ trộn…</p> : filteredSoTronOptions.length === 0 ? (
+                <p className="text-xs text-amber-700">Không có Sổ trộn khớp ngày, ca và máy đã chọn.</p>
+              ) : (
+                <SearchableMultiSelect<SoTronOptionForTp> values={filteredSoTronOptions.filter(report => selectedSoTronIds.includes(report.id))}
+                  options={filteredSoTronOptions} getValue={report => report.id}
+                  getLabel={report => `${report.label} · ${report.bang_san_pham.filter(line => parseLocalizedNumberVN(line.so_luong || 0) > 0).length} dòng thành phẩm`}
+                  onChange={reports => applySoTronProductsToLines(reports.map(report => report.id))}
+                  placeholder="Chọn Sổ trộn để nạp thành phẩm..." allowCustomValues={false} hideSelectedFromList />
+              )}
+              <p className="text-xs text-slate-500">Danh sách thành phẩm bên dưới lấy từ Sổ trộn đã chọn. Đổi ngày, ca hoặc máy sẽ yêu cầu chọn lại sổ.</p>
+            </section>
           ) : null}
 
           {showOrderFields ? (

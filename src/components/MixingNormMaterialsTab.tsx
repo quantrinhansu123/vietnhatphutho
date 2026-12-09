@@ -3697,8 +3697,8 @@ export default function MixingNormMaterialsTab() {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm lg:flex lg:items-center lg:gap-3">
-        <label className="flex h-11 flex-1 items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 focus-within:border-[#ef1b2d] focus-within:ring-2 focus-within:ring-[#ef1b2d]/10">
+      <section className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm">
+        <label className="flex h-10 min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 focus-within:border-[#ef1b2d] focus-within:ring-2 focus-within:ring-[#ef1b2d]/10">
           <Search className="h-4 w-4 text-zinc-400" />
           <input
             value={query}
@@ -3710,7 +3710,7 @@ export default function MixingNormMaterialsTab() {
         <button
           type="button"
           onClick={handlePrintFiltered}
-          className="mt-3 flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-extrabold text-zinc-800 transition hover:border-zinc-950 lg:mt-0"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-300 bg-white px-3 text-xs font-extrabold text-zinc-800 transition hover:border-zinc-950"
         >
           <Printer className="h-4 w-4" />
           In danh sách
@@ -3719,7 +3719,7 @@ export default function MixingNormMaterialsTab() {
           <button
             type="button"
             onClick={openCreate}
-            className="mt-3 flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#ef1b2d] px-4 text-xs font-extrabold text-white transition hover:bg-[#b30d1c] lg:mt-0"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#ef1b2d] px-3 text-xs font-extrabold text-white transition hover:bg-[#b30d1c]"
           >
             <Plus className="h-4 w-4" />
             Thêm phiếu định mức
@@ -4157,14 +4157,14 @@ export default function MixingNormMaterialsTab() {
                       key={product.key}
                       className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 shadow-sm"
                     >
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <p className="flex flex-wrap items-center gap-1.5 text-xs font-black uppercase tracking-wider text-zinc-600">
+                      <div className="mb-2 flex flex-nowrap items-center justify-between gap-2 overflow-x-auto pb-1">
+                        <p className="min-w-0 flex-1 break-words text-xs font-black uppercase tracking-wider text-zinc-600">
                           <span>
                             SP #{productIndex + 1}
                             {product.maSp ? ` · ${product.maSp}` : ''}
                           </span>
                         </p>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex shrink-0 flex-nowrap items-center gap-2 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => openProductGroupModal(product.key)}
@@ -4722,7 +4722,7 @@ export default function MixingNormMaterialsTab() {
               </section>
             </div>
 
-            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3 sm:px-5">
+            <div className="flex shrink-0 flex-nowrap items-center justify-end gap-2 overflow-x-auto border-t border-zinc-200 bg-zinc-50 px-4 py-3 sm:px-5 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
               <button
                 type="button"
                 onClick={closeForm}

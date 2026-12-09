@@ -8,6 +8,7 @@ export const FILM_OPTIONS = ['ECO', 'STD', 'SUN PC', 'HA', 'LUX'] as const;
 
 export const WASTE_GRADE_OPTIONS = [
   'hàng chạy 100% NS Off',
+  'chạy 100% NS OFF',
   'hàng 100% NS Off',
   'hàng chạy 100% phế',
   'hàng nguyên phế',

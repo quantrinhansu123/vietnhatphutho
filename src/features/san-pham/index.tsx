@@ -60,6 +60,7 @@ import {
   normalizeDinhMucKg,
   normalizeDoLiDm,
   parseDoDaiMLength,
+  resolveDacHangPhe,
   resolveSongDoDaiTamTieuChuan,
   seedProductionSpecs,
   sortProductsByKgThenMeters,
@@ -2545,6 +2546,9 @@ export function normalizeProducts(data: unknown): ProductRow[] {
       const code = String(record.ma_sp ?? record.ma_san_pham ?? record.productCode ?? record.code ?? '').trim();
       const name = String(record.ten_sp ?? record.ten_san_pham ?? record.productName ?? record.name ?? '').trim();
       if (!code && !name) return null;
+      const productionName = String(record.ten_san_xuat ?? record.productionName ?? '').trim();
+      const storedHangPhe = String(record.hang_phe ?? '').trim();
+      const hangPhe = resolveDacHangPhe(productionName, storedHangPhe) || storedHangPhe;
 
       return {
         id: String(record.id ?? '').trim() || code || name,
@@ -2554,7 +2558,7 @@ export function normalizeProducts(data: unknown): ProductRow[] {
         amisOldCode: String(record.ma_amis_cu ?? '').trim(),
         name,
         productNote: String(record.ghi_chu_san_pham ?? '').trim(),
-        productionName: String(record.ten_san_xuat ?? record.productionName ?? '').trim(),
+        productionName,
         tenGoc: String(record.ten_goc ?? '').trim(),
         mau: String(record.mau ?? '').trim(),
         np: String(record.np ?? '').trim(),
@@ -2572,7 +2576,7 @@ export function normalizeProducts(data: unknown): ProductRow[] {
         doDayM: String(record.kho_rong ?? record.do_day_m ?? '').trim(),
         doDaiM: String(record.do_dai_m ?? '').trim(),
         mang: String(record.mang ?? '').trim(),
-        hangPhe: String(record.hang_phe ?? '').trim(),
+        hangPhe,
 
         tem: String(record.tem ?? '').trim() || undefined,
         mauTem: String(record.mau_tem ?? '').trim() || undefined,

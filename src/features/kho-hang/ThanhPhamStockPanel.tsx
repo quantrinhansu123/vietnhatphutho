@@ -93,6 +93,10 @@ function normalizeUnitLabel(unit: string) {
     .replace(/đ/g, 'd');
 }
 
+function normalizePersonKey(value: unknown) {
+  return normalizeUnitLabel(String(value || '')).replace(/\s+/g, ' ');
+}
+
 function isM2Unit(unit: string) {
   const n = normalizeUnitLabel(unit);
   return n === 'm2' || n.includes('met vuong');
@@ -334,6 +338,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
   const [draftToDate, setDraftToDate] = useState(() => defaultCurrentMonthPeriod().to);
   const [keyword, setKeyword] = useState('');
   const [rows, setRows] = useState<ThanhPhamStockRow[]>([]);
+  const [salesEmployeeRegions, setSalesEmployeeRegions] = useState<Map<string, string>>(() => new Map());
   const [loading, setLoading] = useState(false);
   const [exportProgress, setExportProgress] = useState<number | null>(null);
   const [exportMessage, setExportMessage] = useState('');
@@ -343,6 +348,30 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
   const [detail, setDetail] = useState<{ row: ThanhPhamStockRow; type: 'nhap' | 'xuat' } | null>(null);
   const [viewMode, setViewMode] = useState<SlipViewMode>('sp');
   const [expandedUnits, setExpandedUnits] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/nhan-su?format=groups&scope=all')
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Không tải được khu vực nhân viên.');
+        const regions = new Map<string, string>();
+        for (const branch of Array.isArray(data.branches) ? data.branches : []) {
+          for (const department of Array.isArray(branch.departments) ? branch.departments : []) {
+            for (const staff of Array.isArray(department.members) ? department.members : []) {
+              const name = normalizePersonKey(staff.name || staff.nhan_su);
+              const region = String(staff.region || staff.khu_vuc || '').trim();
+              if (name && region) regions.set(name, region);
+            }
+          }
+        }
+        if (!cancelled) setSalesEmployeeRegions(regions);
+      })
+      .catch(() => {
+        if (!cancelled) setSalesEmployeeRegions(new Map());
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const canLoad = Boolean(fromDate && toDate);
 
@@ -407,26 +436,39 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           .includes(q) ||
         row.ten_sp.toLocaleLowerCase('vi').includes(q) ||
         String(row.ten_san_xuat || '').toLocaleLowerCase('vi').includes(q) ||
+        (row.movement_details || []).some(movement => {
+          const staffKey = normalizePersonKey(movement.nhan_vien_kinh_doanh);
+          const region = normalizeUnitLabel(salesEmployeeRegions.get(staffKey) || '');
+          return region.includes('trung') && String(movement.khach_hang || '').toLocaleLowerCase('vi').includes(q);
+        }) ||
         row.nhom_vthh.toLocaleLowerCase('vi').includes(q) ||
         String(row.tinh_chat || '')
           .toLocaleLowerCase('vi')
           .includes(q)
     );
-  }, [keyword, rows]);
+  }, [keyword, rows, salesEmployeeRegions]);
   const statisticsRows = useMemo(() => groupStatisticsRows(filtered), [filtered]);
   const exportRowCount = displayMode === 'statistics' ? statisticsRows.length : filtered.length;
   const getDataIdentity = (row: ThanhPhamStockRow) => {
     let latestInboundDate = '';
     const staffNames = new Set<string>();
+    const customerNames = new Set<string>();
     for (const movement of row.movement_details || []) {
       const movementDate = String(movement.ngay_phieu || '').slice(0, 10);
-      if (String(movement.loai_phieu || '').toLowerCase() !== 'xuat' && movementDate > latestInboundDate) latestInboundDate = movementDate;
-      const staffName = String(movement.nhan_vien_kinh_doanh || '').trim();
-      if (staffName) staffNames.add(staffName);
+      if (String(movement.loai_phieu || '').toLowerCase() !== 'xuat') {
+        if (movementDate > latestInboundDate) latestInboundDate = movementDate;
+        const staffName = String(movement.nhan_vien_kinh_doanh || '').trim();
+        if (staffName) staffNames.add(staffName);
+        const employeeKey = normalizePersonKey(movement.nhan_vien_kinh_doanh);
+        const employeeRegion = normalizeUnitLabel(salesEmployeeRegions.get(employeeKey) || '');
+        const customerName = employeeRegion.includes('trung') ? String(movement.khach_hang || '').trim() : '';
+        if (customerName) customerNames.add(customerName);
+      }
     }
     const date = latestInboundDate ? latestInboundDate.split('-').reverse().join('/') : '—';
     const staff = [...staffNames].join(' / ') || '—';
-    return { date, staff };
+    const customer = [...customerNames].join(' / ') || '—';
+    return { date, staff, customer };
   };
   const openDataCriteria = () => {
     setDraftDataView(dataView);
@@ -443,7 +485,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
     <td key={`${key}-value`} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{formatTien(metric?.tien)}</td>
   ];
   const draftDetailColumnCount = Object.values(draftDataDetailColumns).reduce((total, indexes) => total + indexes.length, 0);
-  const dataDetailColumnCount = 7 + selectedDataUnits.length * 2
+  const dataDetailColumnCount = 8 + selectedDataUnits.length * 2
     + selectedDataUnits.length * (selectedDataDetailColumns.inboundQty.length + selectedDataDetailColumns.outboundQty.length)
     + selectedDataDetailColumns.inboundValue.length + selectedDataDetailColumns.outboundValue.length;
   const statisticsDetailColumnCount = 5 + selectedDataUnits.length * 2
@@ -471,7 +513,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
       const exportRows = isStatistics ? statisticsRows : filtered;
       if (exportRows.length + 6 > 1_048_576) throw new Error('Excel chỉ hỗ trợ tối đa 1.048.576 dòng trong một trang tính.');
       const detailView = view === 'detail';
-      const baseHeaders = ['Mã hàng', 'Tên hàng', ...(!isStatistics ? ['Ngày nhập', 'Nhân viên kinh doanh'] : []), 'ĐVT'];
+      const baseHeaders = ['Mã hàng', 'Tên hàng', ...(!isStatistics ? ['Ngày nhập', 'Nhân viên kinh doanh', 'Khách hàng'] : []), 'ĐVT'];
       const groupRow = Array<string>(baseHeaders.length).fill('');
       const leafRow = Array<string>(baseHeaders.length).fill('');
       const verticalHeaders = baseHeaders.map((label, column) => {
@@ -531,7 +573,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
         const base: (string | number)[] = [row.ma_sp || '—', row.ten_san_xuat || '—'];
         if (!isStatistics) {
           const identity = getDataIdentity(row);
-          base.push(identity.date, identity.staff);
+          base.push(identity.date, identity.staff, identity.customer);
         }
         base.push(row.don_vi || '—');
         if (!detailView) return [...base, ...[row.ton_dau, row.nhap, row.xuat, row.ton_cuoi].flatMap(metric => metricCells(row, metric))];
@@ -892,6 +934,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                   <th rowSpan={2} className="sticky left-[160px] z-20 min-w-[260px] border-r bg-zinc-100 px-2 py-2 text-left">Tên sản xuất</th>
                   <th rowSpan={2} className="min-w-[110px] border-r px-2 py-2">Ngày nhập</th>
                   <th rowSpan={2} className="min-w-[170px] border-r px-2 py-2">Nhân viên kinh doanh</th>
+                  <th rowSpan={2} className="min-w-[180px] border-r px-2 py-2">Khách hàng</th>
                   <th rowSpan={2} className="min-w-[80px] border-r px-2 py-2">ĐVT</th>
                   <th colSpan={selectedDataUnits.length + 1} className="border-r px-2 py-2">Đầu kỳ</th>
                   <th colSpan={selectedDataUnits.length + 1} className="border-r px-2 py-2">Nhập</th>
@@ -906,12 +949,13 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 {!canLoad || loading || !hasLoaded || filtered.length === 0 ? (
                   <tr><td colSpan={6 + 4 * (selectedDataUnits.length + 1)} className="px-3 py-8 text-center font-semibold text-zinc-400">{!canLoad ? 'Chọn Từ ngày và Đến ngày để hiển thị dữ liệu.' : loading ? 'Đang tải sổ nhập kho thành phẩm…' : !hasLoaded ? 'Chọn khoảng ngày để tải dữ liệu.' : 'Không có sản phẩm trong sổ nhập kho thành phẩm (hoặc không khớp tìm kiếm).'}</td></tr>
                 ) : filtered.map((row, index) => {
-                  const { date, staff } = getDataIdentity(row);
+                  const { date, staff, customer } = getDataIdentity(row);
                   return <tr key={`data-summary-${row.ma_sp_full || row.ma_sp}-${row.ten_sp}-${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
                     <td className="sticky left-0 z-10 min-w-[160px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900">{row.ma_sp || '—'}</td>
                     <td className="sticky left-[160px] z-10 min-w-[260px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-semibold">{row.ten_san_xuat || '—'}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5 text-center">{date}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5">{staff}</td>
+                    <td className="border-r border-zinc-100 px-2 py-2.5">{customer}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5 text-center font-semibold">{row.don_vi || '—'}</td>
                     {[row.ton_dau, row.nhap, row.xuat, row.ton_cuoi].flatMap((metric, metricIndex) => dataMetricCells(metric, row, `data-${metricIndex}`))}
                   </tr>;
@@ -928,6 +972,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 <th rowSpan={2} className="sticky left-[170px] z-20 min-w-[280px] border-r bg-zinc-100 px-2 py-2 text-left">Tên sản xuất</th>
                 <th rowSpan={2} className="min-w-[110px] border-r px-2 py-2">Ngày nhập</th>
                 <th rowSpan={2} className="min-w-[170px] border-r px-2 py-2">Nhân viên kinh doanh</th>
+                <th rowSpan={2} className="min-w-[180px] border-r px-2 py-2">Khách hàng</th>
                 <th rowSpan={2} className="min-w-[70px] border-r px-2 py-2">ĐVT</th>
                 <th colSpan={selectedDataUnits.length + 1} className="border-r px-2 py-2">Đầu kỳ</th>
                 {selectedDataUnits.map(unit => selectedDataDetailColumns.inboundQty.length ? <th key={`in-${unit}`} colSpan={selectedDataDetailColumns.inboundQty.length} className="border-r px-2 py-2">Số lượng nhập ({unit})</th> : null)}
@@ -951,7 +996,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
               {!canLoad || loading || !hasLoaded || filtered.length === 0 ? (
                 <tr><td colSpan={dataDetailColumnCount} className="px-3 py-8 text-center font-semibold text-zinc-400">{!canLoad ? 'Chọn Từ ngày và Đến ngày để hiển thị dữ liệu.' : loading ? 'Đang tải sổ nhập kho thành phẩm…' : !hasLoaded ? 'Chọn khoảng ngày để tải dữ liệu.' : 'Không có sản phẩm trong sổ nhập kho thành phẩm (hoặc không khớp tìm kiếm).'}</td></tr>
               ) : filtered.map((row, index) => {
-                const { date, staff } = getDataIdentity(row);
+                const { date, staff, customer } = getDataIdentity(row);
                 const statsByUnit = selectedDataUnits.map(unit => ({ unit, stats: stockStatistics(row, unit) }));
                 const valueStats = stockStatistics(row, 'kg');
                 const qtyCell = (value: number | undefined, bold = false, key?: string) => <td key={key} className={`border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums ${bold ? 'font-black' : ''}`}>{formatQty(value)}</td>;
@@ -961,6 +1006,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                   <td className="sticky left-[170px] z-10 min-w-[280px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-semibold">{row.ten_san_xuat || '—'}</td>
                   <td className="border-r border-zinc-100 px-2 py-2.5 text-center">{date}</td>
                   <td className="border-r border-zinc-100 px-2 py-2.5">{staff}</td>
+                  <td className="border-r border-zinc-100 px-2 py-2.5">{customer}</td>
                   <td className="border-r border-zinc-100 px-2 py-2 text-center font-bold">{row.don_vi || '—'}</td>
                   {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_dau, row, unit), false, `opening-${unit}`))}
                   <td className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums text-zinc-400">—</td>

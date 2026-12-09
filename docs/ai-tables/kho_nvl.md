@@ -30,7 +30,7 @@
 
 | File | Nội dung |
 |------|----------|
-| `src/features/kho-nvl/index.tsx`, `masterMaterialOrder.ts` | `/kho-nvl` và NVL trong `/kho-hang`: dòng tổng theo NVL hiển thị tồn cuối + tổng tiền; ngay dưới có chi tiết tồn theo từng đơn giá. Tồn đầu / Nhập / Xuất / Tồn cuối tính riêng theo kho qua `GET /api/ton-kho-nvl`; hàng Tổng cộng cộng tất cả lượng trực tiếp, không tách theo đơn vị và ô ĐV để trống. Kho hàng sắp thứ tự NVL theo danh sách DM_NVL trong Master Data. Modal xem NVL → một tab **Lịch sử** gộp nhập và xuất theo ngày, hiển thị lượng nhập, lượng xuất, tồn sau phiếu và đơn giá nhập; có 2 chế độ `Xem theo SP` / `Xem theo phiếu` (`SlipViewModeToggle` + `SlipDetailRows`) |
+| `src/features/kho-nvl/index.tsx` | `/kho-nvl` và NVL trong `/kho-hang`: dòng tổng theo NVL hiển thị tồn cuối + tổng tiền; ngay dưới có chi tiết tồn theo từng đơn giá. Danh sách được sắp theo mã NVL A–Z, so sánh tự nhiên với chữ số; trường hợp trùng mã xếp tiếp theo tên sản xuất rồi kho. Tồn đầu / Nhập / Xuất / Tồn cuối tính riêng theo kho qua `GET /api/ton-kho-nvl`; hàng Tổng cộng cộng tất cả lượng trực tiếp, không tách theo đơn vị và ô ĐV để trống. Modal xem NVL → một tab **Lịch sử** gộp nhập và xuất theo ngày, hiển thị lượng nhập, lượng xuất, tồn sau phiếu và đơn giá nhập; có 2 chế độ `Xem theo SP` / `Xem theo phiếu` (`SlipViewModeToggle` + `SlipDetailRows`) |
 | `src/features/kho-hang/index.tsx` | Kho hàng — liệt kê đầy đủ tất cả các kho; chọn đúng "Kho NVL" = toàn bộ bảng kho-nvl tách riêng từng kho (`warehouseFilter=""`), chọn kho NVL cụ thể khác = chỉ kho đó. Kho thành phẩm vẫn `ThanhPhamStockPanel` |
 | `src/App.tsx` | Shell routing — import panel, không chứa logic bảng |
 | `src/features/_shared/` | Helper dùng chung (storage, hr, recordHelpers) |
