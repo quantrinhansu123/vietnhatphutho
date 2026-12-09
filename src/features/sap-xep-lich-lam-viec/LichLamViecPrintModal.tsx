@@ -6,7 +6,7 @@ import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from '../../components/layout/con
 interface MachineCell {
   maMay: string;
   tenMay: string;
-  nhanSu: Array<{ name: string; maNhanSu?: string; vaiTro?: string; batDau?: string; ketThuc?: string; dispatch?: string }>;
+  nhanSu: Array<{ name: string; maNhanSu?: string; vaiTro?: string; batDau?: string; ketThuc?: string; dispatch?: string; ghiChu?: string }>;
 }
 
 interface LichRow {
@@ -395,12 +395,20 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
               return sched ? `(${d} ${sched})` : '';
             })
             .filter(Boolean);
+          const personNotes = ordered
+            .map(p => {
+              const d = displayNameOf(p);
+              const note = String(p.ghiChu || '').trim();
+              return d && note ? `(${d}: ${note})` : '';
+            })
+            .filter(Boolean);
           const dispatched = ordered.filter(p => String(p.dispatch || '').trim());
           const hasNhanSu = ordered.some(p => displayNameOf(p));
           if (!hasNhanSu && cellNotes.length === 0) return '<td><span>-</span></td>';
           const parts: string[] = [];
           if (namesLine) parts.push(`<div>${escHtml(namesLine)}</div>`);
           for (const line of timeNotes) parts.push(`<div class="note-cell">${escHtml(line)}</div>`);
+          for (const line of personNotes) parts.push(`<div class="schedule-note-item">${escHtml(line)}</div>`);
           for (const p of dispatched) {
             const dName = displayNameOf(p) || 'NV';
             const fixed = String(p.dispatch || '')
@@ -1125,6 +1133,15 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                                       {line}
                                     </div>
                                   ))}
+                                  {orderedNhanSu.map((p, pidx) => {
+                                    const personNote = String(p.ghiChu || '').trim();
+                                    if (!personNote) return null;
+                                    return (
+                                      <div key={`person-note-${pidx}`} className="schedule-note-item">
+                                        ({displayNameOf(p)}: {personNote})
+                                      </div>
+                                    );
+                                  })}
                                   {dispatched.map((p, pidx) => {
                                     const displayName = displayNameOf(p) || 'NV';
                                     const rawLines = String(p.dispatch || '')

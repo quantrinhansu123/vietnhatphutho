@@ -17363,7 +17363,7 @@ export function createApp() {
         // Push theo created_at rồi sort ổn định theo vai trò khi trả về
         // (Trưởng ca → Trộn → Ra Tấm → khác) — xem sortNhanSuByRole bên dưới.
         // Luôn giữ nhân sự kể cả khi vai_tro trống (chưa có chức vụ): chỉ lọc theo ma_may + ma_nhan_su.
-        type MachineShiftData = Record<string, Record<string, Array<{ name: string; maNhanSu?: string; vaiTro?: string; batDau?: string; ketThuc?: string; dispatch?: string }>>>;
+        type MachineShiftData = Record<string, Record<string, Array<{ name: string; maNhanSu?: string; vaiTro?: string; batDau?: string; ketThuc?: string; dispatch?: string; ghiChu?: string }>>>;
         const machineData: MachineShiftData = {};
 
         for (const may of mayListHienThi) {
@@ -17387,6 +17387,7 @@ export function createApp() {
           const schedStart = String((phanCong as any).thoi_gian_bat_dau || '').trim().slice(0, 5);
           const schedEnd = String((phanCong as any).thoi_gian_ket_thuc || '').trim().slice(0, 5);
           const vaiTro = String((phanCong as any).vai_tro || '').trim();
+          const ghiChu = String((phanCong as any).ghi_chu || '').trim();
 
           // Find machine name from ma_may (kể cả máy bổ sung)
           const machine = allMachinesForLookup.find(
@@ -17467,7 +17468,8 @@ export function createApp() {
               vaiTro,
               batDau: schedStart,
               ketThuc: schedEnd,
-              dispatch: dispatchNotes.filter(Boolean).join('\n')
+              dispatch: dispatchNotes.filter(Boolean).join('\n'),
+              ghiChu
             });
           } else {
             // Employee stays in this machine (no dispatch from this machine)
@@ -17476,7 +17478,8 @@ export function createApp() {
               maNhanSu: staffCode,
               vaiTro,
               batDau: schedStart,
-              ketThuc: schedEnd
+              ketThuc: schedEnd,
+              ghiChu
             });
           }
         }

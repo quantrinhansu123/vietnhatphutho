@@ -59,7 +59,7 @@
 - `PrintPreviewModal.tsx`: bảng **sản phẩm** (SL/TL thành phẩm) + bảng **vật tư theo PTĐM** (scale từ `chi_tiet` theo SL áp dụng / ca).
 - `server.ts` `assembleProductionPlanPreviewRows` ưu tiên `san_pham[].ma_don_hang`, fallback `ke_hoach_san_xuat_dong.ma_don_hang`.
 - Helper gom NVL: `loadAggregatedPlanMaterialsFromPtdm` trong `ptdmPlanHelpers.ts`.
-- **Bản in Phân công công việc (Lịch làm việc theo ngày các tổ):**
+- **Bản in Phân công công việc (Lịch làm việc theo ngày các tổ):** API lịch trả `ghi_chu` theo từng nhân sự cùng với tên/ca/máy; bản xem trước và bản in hiển thị ghi chú ngay dưới tên nhân sự trong ô máy/ca.
   - Component `StaffAssignmentPrintSheet.tsx`, helper `staffAssignmentMatrixHelpers.ts`. Bố cục theo mẫu chuẩn nhà máy: Tiêu đề nổi bật `LỊCH LÀM VIỆC THEO NGÀY CÁC TỔ`, ngày ở đầu hiển thị kèm thứ (`Thứ X, ngày DD/MM/YYYY`).
   - **Bảng ma trận:** Cột Khung giờ (`06:00 - 18:00`, `18:00 - 06:00`...), cột Ca SX (`Ca 12C1`, `Ca 12C2`...), các cột tiếp theo là từng máy/khu vực (`Máy Đặc 1`, `Sóng 1`, `Sóng 2`, `Thi 1`, `Băm`, `Rỗng`... hoặc các máy theo kế hoạch). Hàng theo từng ca trong ngày; mỗi ô giao ca x máy hiển thị rõ nhân sự phụ trách và công việc/lệnh SX (mã lệnh, tên sản phẩm hoặc tên công việc ngoài lệnh kèm giờ cụ thể nếu có).
   - **Ghi chú chung nổi bật ở cuối trang:** Khung viền đậm hiển thị lưu ý an toàn sản xuất và ghi chú chung của kế hoạch, kèm khối chữ ký người lập và quản đốc/phê duyệt.
