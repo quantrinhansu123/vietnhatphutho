@@ -17293,13 +17293,27 @@ export function createApp() {
           .map((value: unknown) => String(value || '').trim().toUpperCase())
           .filter(Boolean);
 
-      /** In lịch: có giờ bắt đầu → "làm lúc hh:mm"; có giờ kết thúc → "về lúc hh:mm". */
-      const formatDispatchPrintTime = (startRaw: unknown, endRaw: unknown) => {
+      /** In lịch chỉ ghi giờ phát sinh ngoài khung ca: sớm hơn → "làm lúc", muộn hơn → "về lúc". */
+      const formatDispatchPrintTime = (startRaw: unknown, endRaw: unknown, scheduledStartRaw: unknown, scheduledEndRaw: unknown) => {
         const start = String(startRaw || '').trim().slice(0, 5);
         const end = String(endRaw || '').trim().slice(0, 5);
+        const scheduledStart = String(scheduledStartRaw || '').trim().slice(0, 5);
+        const scheduledEnd = String(scheduledEndRaw || '').trim().slice(0, 5);
+        const toMinutes = (value: string) => {
+          const match = value.match(/^(\d{1,2}):(\d{2})$/);
+          return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+        };
+        const startMinutes = toMinutes(start);
+        const scheduledStartMinutes = toMinutes(scheduledStart);
+        const endMinutes = toMinutes(end);
+        const scheduledEndMinutes = toMinutes(scheduledEnd);
         const parts: string[] = [];
-        if (/^\d{1,2}:\d{2}$/.test(start)) parts.push(`làm lúc ${start}`);
-        if (/^\d{1,2}:\d{2}$/.test(end)) parts.push(`về lúc ${end}`);
+        if (startMinutes !== null && scheduledStartMinutes !== null && startMinutes < scheduledStartMinutes) {
+          parts.push(`làm lúc ${start}`);
+        }
+        if (endMinutes !== null && scheduledEndMinutes !== null && endMinutes > scheduledEndMinutes) {
+          parts.push(`về lúc ${end}`);
+        }
         return parts.join(' ');
       };
 
@@ -17415,23 +17429,28 @@ export function createApp() {
             // ưu tiên giờ điều động, thiếu phần nào thì lấy giờ lịch.
             const dispatchNotes = dispatchesForThisMachine.map(dd => {
               const toMachineName = resolveDestMachineName(dd);
-              const effStart = String(dd.thoi_gian_bat_dau || '').trim().slice(0, 5) || schedStart;
-              const effEnd = String(dd.thoi_gian_ket_thuc || '').trim().slice(0, 5) || schedEnd;
-              const timePhrase = formatDispatchPrintTime(effStart, effEnd);
+              const timePhrase = formatDispatchPrintTime(
+                dd.thoi_gian_bat_dau,
+                dd.thoi_gian_ket_thuc,
+                schedStart,
+                schedEnd
+              );
               const toCa = String(dd.ca_dieu_dong || dd.ca || '').trim();
               const homeCa = String(phanCong.ca_lam_viec || '').trim();
+              const dispatchNote = String(dd.ghi_chu || '').trim();
+              const timeAndNote = [timePhrase, dispatchNote].filter(Boolean).join(' · ');
               const sameMachine = !toMachineName || toMachineName === machineName;
               const sameCa = !toCa || shiftsMatchLabel(toCa, homeCa);
               if (!sameMachine) {
-                return timePhrase
-                  ? `(${lastName} Chuyển đến ${toMachineName} ${timePhrase})`
+                return timeAndNote
+                  ? `(${lastName} Chuyển đến ${toMachineName} ${timeAndNote})`
                   : `(${lastName} Chuyển đến ${toMachineName})`;
               }
               if (sameCa) {
-                return timePhrase ? `(${lastName} ${timePhrase})` : `(${lastName})`;
+                return timeAndNote ? `(${lastName} ${timeAndNote})` : '';
               }
-              return timePhrase
-                ? `(${lastName} Chuyển đến ca ${toCa} ${timePhrase})`
+              return timeAndNote
+                ? `(${lastName} Chuyển đến ca ${toCa} ${timeAndNote})`
                 : `(${lastName} Chuyển đến ca ${toCa})`;
             });
 
@@ -17441,7 +17460,7 @@ export function createApp() {
               vaiTro,
               batDau: schedStart,
               ketThuc: schedEnd,
-              dispatch: dispatchNotes.join('\n')
+              dispatch: dispatchNotes.filter(Boolean).join('\n')
             });
           } else {
             // Employee stays in this machine (no dispatch from this machine)
@@ -17453,57 +17472,6 @@ export function createApp() {
               ketThuc: schedEnd
             });
           }
-        }
-
-        // Người được điều động ĐẾN ca/máy này (kể cả cùng máy khác ca) — hiện ở ô đích
-        for (const dd of dieuDongList) {
-          const toCa = String(dd.ca_dieu_dong || '').trim();
-          const matchesDestCa =
-            !!toCa &&
-            (shiftsMatchLabel(toCa, tenCa) || shiftsMatchLabel(toCa, String(ca.ma_cai_dat || '')));
-          if (!matchesDestCa) continue;
-          // Chỉ hiện ở ô ca đích khi ca đích khác ca gốc (tránh trùng với ô gốc cùng ca)
-          const homeCa = String(dd.ca || '').trim();
-          if (shiftsMatchLabel(toCa, homeCa)) continue;
-
-          const rawDest = String(dd.may_dieu_dong || '').trim();
-          if (!rawDest || rawDest === 'Việc khác') continue;
-          const destMachine = allMachinesForLookup.find(m => m.ma_may === rawDest || m.ten_may === rawDest);
-          const destMachineName = destMachine?.ten_may || rawDest;
-          if (!machineData[destMachineName]) {
-            machineData[destMachineName] = {};
-          }
-          if (!machineData[destMachineName][tenCa]) {
-            machineData[destMachineName][tenCa] = [];
-          }
-
-          const { code: ddCode, short: lastName } = resolveStaffDisplayName((dd as any).ma_nhan_su);
-          const displayName = lastName || ddCode || String((dd as any).ma_nhan_su || '').trim();
-          const timePhrase = formatDispatchPrintTime(dd.thoi_gian_bat_dau, dd.thoi_gian_ket_thuc);
-          const fromMachine = String(dd.may_goc || '').trim();
-          const alreadyListed = displayName
-            ? machineData[destMachineName][tenCa].some(
-              p => (p.name || (p as { maNhanSu?: string }).maNhanSu) === displayName && String(p.dispatch || '').includes(displayName)
-            )
-            : false;
-          if (alreadyListed) continue;
-
-          const homeMachine = allMachinesForLookup.find(m => m.ma_may === fromMachine || m.ten_may === fromMachine);
-          const homeMachineName = homeMachine?.ten_may || fromMachine;
-          const sameMachine = homeMachineName === destMachineName;
-          const arrivalNote = sameMachine
-            ? timePhrase
-              ? `(${displayName} ${timePhrase} — từ ca ${homeCa || '—'})`
-              : `(${displayName} — từ ca ${homeCa || '—'})`
-            : timePhrase
-              ? `(${displayName} ${timePhrase} từ ${homeMachineName || 'máy khác'})`
-              : `(${displayName} từ ${homeMachineName || 'máy khác'})`;
-
-          machineData[destMachineName][tenCa].push({
-            name: displayName,
-            maNhanSu: ddCode,
-            dispatch: arrivalNote
-          });
         }
 
         const sortNhanSuByRole = (list: Array<{ vaiTro?: string }>) => {

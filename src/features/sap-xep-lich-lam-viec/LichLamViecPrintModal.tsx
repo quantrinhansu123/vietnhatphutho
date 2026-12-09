@@ -142,9 +142,21 @@ function formatPersonTimeRange(startRaw: unknown, endRaw: unknown, shiftRangeRaw
   const normalizedStart = normalizeTimeText(start);
   const normalizedEnd = normalizeTimeText(end);
   const shiftRange = parseShiftTimeRange(shiftRangeRaw);
+  const toMinutes = (value: string) => {
+    const match = value.match(/^(\d{2}):(\d{2})$/);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const startMinutes = toMinutes(normalizedStart);
+  const shiftStartMinutes = toMinutes(shiftRange.start);
+  const endMinutes = toMinutes(normalizedEnd);
+  const shiftEndMinutes = toMinutes(shiftRange.end);
   const parts: string[] = [];
-  if (normalizedStart && normalizedStart !== shiftRange.start) parts.push(`làm lúc ${normalizedStart}`);
-  if (normalizedEnd && normalizedEnd !== shiftRange.end) parts.push(`về lúc ${normalizedEnd}`);
+  if (startMinutes !== null && shiftStartMinutes !== null && startMinutes < shiftStartMinutes) {
+    parts.push(`làm lúc ${normalizedStart}`);
+  }
+  if (endMinutes !== null && shiftEndMinutes !== null && endMinutes > shiftEndMinutes) {
+    parts.push(`về lúc ${normalizedEnd}`);
+  }
   return parts.join(' ');
 }
 

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, Eye, Loader2, Pencil, Plus, Printer, RotateCcw, Trash2, UserPlus, X } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, Eye, Loader2, Pencil, Plus, Printer, RotateCcw, Trash2, UserPlus, X } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
 import { DateInputVi } from '../../components/shared/DateInputVi';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
@@ -14,6 +14,7 @@ import {
 import { LichLamViecPrintModal } from './LichLamViecPrintModal';
 import {
   encodeExternalStaffCode,
+  externalStaffDisplayName,
   isExternalStaffCode,
   resolveScheduleStaffName
 } from '../../utils/externalStaff';
@@ -22,7 +23,6 @@ import { isPhongBanSanXuat } from '../nhan-su/phongBanSanXuat';
 /** Máy bổ sung (không thuộc danh_sach_may) — luôn có trong dropdown chọn máy. */
 const EXTRA_MACHINE_OPTS = [
   { code: 'CONG_VIEC_KHAC', name: 'Công việc khác' },
-  { code: 'HANH_CHINH', name: 'Hành chính' },
   { code: 'KHONG_CHAY', name: 'Không chạy' }
 ] as const;
 
@@ -65,7 +65,6 @@ function resolveFixedRolesForMachine(machineName: string, machineCode = ''): str
   // Máy bổ sung: không áp vai trò cố định — để trống cho người dùng tự nhập.
   if (
     text.includes('cong viec khac') ||
-    text.includes('hanh chinh') ||
     text.includes('khong chay')
   ) {
     return [];
@@ -140,7 +139,7 @@ type PersonForm = {
   key: string;
   vaiTro: string;
   maNhanSu: string;
-  /** Mô tả công việc theo dòng (lưu vào ghi_chu). */
+  /** Ghi chú theo dòng (lưu vào ghi_chu). */
   congViec: string;
   thoiGianBatDau: string;
   thoiGianKetThuc: string;
@@ -154,12 +153,26 @@ type ScheduleBlock = {
   maMay: string;
   /** Mỗi block chỉ 1 ca (yêu cầu #4). */
   caLamViec: string;
-  /** Công việc tổng của máy/ca — fill xuống dòng trống khi đổi. */
+  /** Ghi chú tổng của máy/ca — lưu vào ghi_chu và fill xuống dòng trống khi đổi. */
   congViec: string;
-  /** Giờ từ–đến tổng của công việc — fill xuống dòng chưa có giờ. */
+  /** Giờ từ–đến tổng của ca — fill xuống dòng chưa có giờ. */
   thoiGianBatDau: string;
   thoiGianKetThuc: string;
   people: PersonForm[];
+};
+
+type PendingScheduleDispatch = {
+  key: string;
+  ngay_lam_viec: string;
+  ca: string;
+  ca_dieu_dong: string;
+  ma_nhan_su: string;
+  vai_tro: string;
+  may_goc: string;
+  may_dieu_dong: string;
+  thoi_gian_bat_dau: string;
+  thoi_gian_ket_thuc: string;
+  ghi_chu: string;
 };
 
 type ShiftTimeRange = { start: string; end: string };
@@ -186,6 +199,25 @@ function lookupShiftTimes(ca: string, timeMap: Map<string, ShiftTimeRange>): Shi
     if (key.includes(name) || name.includes(key)) return range;
   }
   return { start: '', end: '' };
+}
+
+function dispatchTimeDifferenceLabels(start: string, end: string, scheduledStart: string, scheduledEnd: string): string[] {
+  const toMinutes = (value: string) => {
+    const match = String(value || '').trim().slice(0, 5).match(/^(\d{1,2}):(\d{2})$/);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const result: string[] = [];
+  const startMinutes = toMinutes(start);
+  const scheduledStartMinutes = toMinutes(scheduledStart);
+  const endMinutes = toMinutes(end);
+  const scheduledEndMinutes = toMinutes(scheduledEnd);
+  if (startMinutes !== null && scheduledStartMinutes !== null && startMinutes < scheduledStartMinutes) {
+    result.push(`làm lúc ${start.slice(0, 5)}`);
+  }
+  if (endMinutes !== null && scheduledEndMinutes !== null && endMinutes > scheduledEndMinutes) {
+    result.push(`về lúc ${end.slice(0, 5)}`);
+  }
+  return result;
 }
 
 
@@ -296,7 +328,7 @@ function normalizeMachines(data: unknown): MachineOpt[] {
     const key = code || name;
     if (!byCode.has(key)) byCode.set(key, { code: code || name, name: name || code });
   }
-  // Bổ sung máy: Công việc khác, Hành chính, Không chạy.
+  // Bổ sung máy: Công việc khác, Không chạy.
   for (const extra of EXTRA_MACHINE_OPTS) {
     if (!byCode.has(extra.code)) byCode.set(extra.code, { code: extra.code, name: extra.name });
   }
@@ -355,7 +387,11 @@ function personFromStoredCode(
   const external = isExternalStaffCode(code);
   return {
     ...fields,
-    maNhanSu: external ? resolveScheduleStaffName(code) : code,
+    maNhanSu: external
+      ? externalStaffDisplayName(code).startsWith('AUTO:')
+        ? externalStaffDisplayName(code)
+        : resolveScheduleStaffName(code)
+      : code,
     thueNgoai: external
   };
 }
@@ -599,7 +635,7 @@ function PersonEditorRow({
   activeStaff,
   directory,
   roleOptions,
-  workOptions,
+  onTransfer,
   onPatch,
   onRemove
 }: {
@@ -607,7 +643,7 @@ function PersonEditorRow({
   activeStaff: StaffOpt[];
   directory: Map<string, StaffOpt>;
   roleOptions: string[];
-  workOptions: string[];
+  onTransfer?: () => void;
   onPatch: (patch: Partial<PersonForm>) => void;
   onRemove: () => void;
 }) {
@@ -631,16 +667,10 @@ function PersonEditorRow({
       </td>
       <td className="min-w-[11rem] px-2 py-1.5 align-middle">
         {person.thueNgoai ? (
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-amber-800">
+          <div className="flex h-9 min-w-0 items-center">
+            <span className="rounded bg-amber-100 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-amber-800">
               Thuê ngoài
             </span>
-            <input
-              value={person.maNhanSu}
-              onChange={e => onPatch({ maNhanSu: e.target.value })}
-              className={`${inputClass} h-9 min-w-0`}
-              placeholder="Tên thuê ngoài"
-            />
           </div>
         ) : (
           <SingleStaffSelect
@@ -652,16 +682,12 @@ function PersonEditorRow({
         )}
       </td>
       <td className="min-w-[9rem] px-2 py-1.5 align-middle">
-        <SearchableSelect
+        <input
           value={person.congViec}
-          onChange={value => onPatch({ congViec: value })}
-          options={workOptions}
-          allowCustomValue
-          placeholder="Chọn hoặc nhập công việc"
-          getValue={item => String(item)}
-          getLabel={item => String(item)}
-          maxResults={100}
-          inputClassName="h-9 min-w-[12rem]"
+          onChange={event => onPatch({ congViec: event.target.value })}
+          placeholder="Nhập ghi chú"
+          aria-label="Ghi chú nhân sự"
+          className={`${inputClass} h-9 min-w-[12rem]`}
         />
       </td>
       <td className="whitespace-nowrap px-2 py-1.5 align-middle">
@@ -681,14 +707,27 @@ function PersonEditorRow({
         />
       </td>
       <td className="px-2 py-1.5 text-center align-middle">
-        <button
-          type="button"
-          onClick={onRemove}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50"
-          title="Xóa dòng"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center justify-center gap-1.5">
+          {onTransfer && person.maNhanSu.trim() ? (
+            <button
+              type="button"
+              onClick={onTransfer}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 text-[10px] font-extrabold text-sky-800 hover:bg-sky-100"
+              title="Điều chuyển nhân sự"
+            >
+              <ArrowRightLeft className="h-3.5 w-3.5" />
+              Điều chuyển
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onRemove}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50"
+            title="Xóa dòng"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </td>
     </tr>
   );
@@ -699,7 +738,7 @@ function PeopleEditorTable({
   activeStaff,
   directory,
   roleOptions,
-  workOptions,
+  onTransfer,
   onPatch,
   onRemove,
   emptyLabel = 'Chưa có nhân sự — bấm Thêm người.'
@@ -708,7 +747,7 @@ function PeopleEditorTable({
   activeStaff: StaffOpt[];
   directory: Map<string, StaffOpt>;
   roleOptions: string[];
-  workOptions: string[];
+  onTransfer?: (personKey: string) => void;
   onPatch: (personKey: string, patch: Partial<PersonForm>) => void;
   onRemove: (personKey: string) => void;
   emptyLabel?: string;
@@ -722,10 +761,10 @@ function PeopleEditorTable({
             <tr>
               <th className="px-2 py-2 font-black">Vai trò</th>
               <th className="px-2 py-2 font-black">Nhân sự</th>
-              <th className="px-2 py-2 font-black">Công việc</th>
+              <th className="px-2 py-2 font-black">Ghi chú</th>
               <th className="w-[4.5rem] px-2 py-2 font-black">Từ</th>
               <th className="w-[4.5rem] px-2 py-2 font-black">Đến</th>
-              <th className="w-10 px-2 py-2 text-center font-black">Xóa</th>
+              <th className="min-w-[8.5rem] px-2 py-2 text-center font-black">Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -745,7 +784,7 @@ function PeopleEditorTable({
                   ))}
                   directory={directory}
                   roleOptions={roleOptions}
-                  workOptions={workOptions}
+                  onTransfer={onTransfer ? () => onTransfer(person.key) : undefined}
                   onPatch={patch => onPatch(person.key, patch)}
                   onRemove={() => onRemove(person.key)}
                 />
@@ -834,6 +873,15 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   const [editingKey, setEditingKey] = useState('');
   const [formNgayLamViec, setFormNgayLamViec] = useState('');
   const [formBlocks, setFormBlocks] = useState<ScheduleBlock[]>(() => [emptyBlock()]);
+  const [pendingTransfers, setPendingTransfers] = useState<PendingScheduleDispatch[]>([]);
+  const [savedTransfers, setSavedTransfers] = useState<PendingScheduleDispatch[]>([]);
+  const [transferSource, setTransferSource] = useState<{ blockKey: string; personKey: string } | null>(null);
+  const [transferMachine, setTransferMachine] = useState('');
+  const [transferCa, setTransferCa] = useState('');
+  const [transferStart, setTransferStart] = useState('');
+  const [transferEnd, setTransferEnd] = useState('');
+  const [transferNote, setTransferNote] = useState('');
+  const [transferError, setTransferError] = useState('');
 
   const [detailGroup, setDetailGroup] = useState<SchedGroup | null>(null);
 
@@ -925,24 +973,41 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   }, [loadAll, reloadToken]);
 
   useEffect(() => {
+    let active = true;
+    if (!showForm || !formNgayLamViec) {
+      setSavedTransfers([]);
+      return () => { active = false; };
+    }
+    fetch(`/api/dieu-dong-nhan-su?ngay_lam_viec=${encodeURIComponent(formNgayLamViec)}`)
+      .then(response => response.json())
+      .then(data => {
+        if (!active) return;
+        const records = Array.isArray(data?.items) ? data.items : [];
+        setSavedTransfers(records.map((record: Record<string, unknown>, index: number) => ({
+          key: String(record.id || `saved-${index}`),
+          ngay_lam_viec: String(record.ngay_lam_viec || formNgayLamViec),
+          ca: String(record.ca || ''),
+          ca_dieu_dong: String(record.ca_dieu_dong || ''),
+          ma_nhan_su: String(record.ma_nhan_su || ''),
+          vai_tro: String(record.vai_tro || ''),
+          may_goc: String(record.may_goc || ''),
+          may_dieu_dong: String(record.may_dieu_dong || ''),
+          thoi_gian_bat_dau: String(record.thoi_gian_bat_dau || ''),
+          thoi_gian_ket_thuc: String(record.thoi_gian_ket_thuc || ''),
+          ghi_chu: String(record.ghi_chu || '')
+        })));
+      })
+      .catch(() => { if (active) setSavedTransfers([]); });
+    return () => { active = false; };
+  }, [showForm, formNgayLamViec]);
+
+  useEffect(() => {
     const iso = normalizeIsoDateProp(initialDate);
     if (!iso) return;
     setPrintDate(iso);
   }, [initialDate]);
 
   const groups = useMemo(() => buildGroups(rows, machineName), [rows, machineName]);
-
-  const workOptions = useMemo(() => {
-    const unique = new Map<string, string>();
-    for (const row of rows) {
-      const work = normalizeWorkDescription(row.ghi_chu);
-      if (work) {
-        const key = work.replace(/\s+/g, ' ').toLocaleLowerCase('vi');
-        if (!unique.has(key)) unique.set(key, work);
-      }
-    }
-    return [...unique.values()].sort((a, b) => a.localeCompare(b, 'vi'));
-  }, [rows]);
 
   const groupsForFilterDate = useMemo(
     () => (filterDate ? groups.filter(g => g.ngay_lam_viec === filterDate) : groups),
@@ -977,6 +1042,70 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       }),
     [groups, filterDate, filterShift, filterMachine]
   );
+
+  const formDateGroups = useMemo(
+    () => formNgayLamViec ? groups.filter(group => group.ngay_lam_viec === formNgayLamViec) : [],
+    [groups, formNgayLamViec]
+  );
+  const formRosterGroups = useMemo(() => {
+    const selectedBlocks = formBlocks.filter(block => block.maMay && block.caLamViec && formNgayLamViec);
+    const selectedByKey = new Map(
+      selectedBlocks.map(block => [groupKey(block.maMay, formNgayLamViec, block.caLamViec), block])
+    );
+    const toRosterRows = (block: ScheduleBlock, groupKeyValue: string): SchedRow[] => block.people
+      .filter(person => person.maNhanSu.trim())
+      .map((person, index) => ({
+        id: `form-${groupKeyValue}-${index}`,
+        ma_lenh_sx: '',
+        ngay_lam_viec: formNgayLamViec,
+        ca_lam_viec: block.caLamViec,
+        vai_tro: person.vaiTro,
+        ma_nhan_su: storedStaffCode(person),
+        ma_may: block.maMay,
+        may: machineName(block.maMay),
+        thoi_gian_bat_dau: person.thoiGianBatDau,
+        thoi_gian_ket_thuc: person.thoiGianKetThuc,
+        ghi_chu: person.congViec,
+        removable: person.removable
+      }));
+
+    const result = formDateGroups.map(group => {
+      const block = selectedByKey.get(group.key);
+      if (!block) return group;
+      return {
+        ...group,
+        ten_may: machineName(block.maMay),
+        ghi_chu: block.congViec,
+        rows: toRosterRows(block, group.key)
+      };
+    });
+    const existingKeys = new Set(formDateGroups.map(group => group.key));
+    for (const block of selectedBlocks) {
+      const key = groupKey(block.maMay, formNgayLamViec, block.caLamViec);
+      if (existingKeys.has(key)) continue;
+      result.push({
+        key,
+        ma_may: block.maMay,
+        ten_may: machineName(block.maMay),
+        ma_lenh_sx: '',
+        ngay_lam_viec: formNgayLamViec,
+        ca_lam_viec: block.caLamViec,
+        ghi_chu: block.congViec,
+        rows: toRosterRows(block, key)
+      });
+    }
+    return result.sort((a, b) =>
+      machineName(a.ma_may).localeCompare(machineName(b.ma_may), 'vi') || a.ca_lam_viec.localeCompare(b.ca_lam_viec, 'vi')
+    );
+  }, [formBlocks, formDateGroups, formNgayLamViec, machineName]);
+
+  const transferShiftOptions = useMemo(() => {
+    if (!transferSource || !transferMachine || !formNgayLamViec) return [];
+    const sourceBlock = formBlocks.find(block => block.key === transferSource.blockKey);
+    const sourcePerson = sourceBlock?.people.find(person => person.key === transferSource.personKey);
+    if (!sourceBlock || !sourcePerson) return [];
+    return shiftOptions;
+  }, [transferSource, transferMachine, formNgayLamViec, formBlocks, groups, shiftOptions]);
 
   /**
    * Ca options cho từng tổ hợp (chỉ 1 ca):
@@ -1216,7 +1345,11 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       end: batchThoiGianKetThuc || shiftTimes.end,
       congViec: batchCongViec
     };
-    setBatchPeople(prev => [...prev, emptyPerson('', true, times, true)]);
+    setBatchPeople(prev => {
+      const person = emptyPerson('', true, times, true);
+      person.maNhanSu = `AUTO:${person.key}`;
+      return [...prev, person];
+    });
   };
 
   const removeBatchPerson = (key: string) => {
@@ -1330,6 +1463,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     setEditingKey('');
     setFormNgayLamViec(filterDate || normalizeIsoDateProp(initialDate));
     setFormBlocks([emptyBlock()]);
+    setPendingTransfers([]);
+    setSavedTransfers([]);
     setError('');
     setMessage('');
     setShowForm(true);
@@ -1393,6 +1528,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     setEditingKey(group.key);
     setFormNgayLamViec(group.ngay_lam_viec);
     setFormBlocks([groupToBlock(group)]);
+    setPendingTransfers([]);
     setError('');
     setMessage('');
     setShowForm(true);
@@ -1403,6 +1539,15 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     setEditingKey('');
     setFormNgayLamViec('');
     setFormBlocks([emptyBlock()]);
+    setPendingTransfers([]);
+    setSavedTransfers([]);
+    setTransferSource(null);
+    setTransferMachine('');
+    setTransferCa('');
+    setTransferStart('');
+    setTransferEnd('');
+    setTransferNote('');
+    setTransferError('');
   };
 
   const updatePerson = (blockKey: string, personKey: string, patch: Partial<PersonForm>) => {
@@ -1428,7 +1573,9 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
           end: block.thoiGianKetThuc || shiftTimes.end,
           congViec: block.congViec
         };
-        return { ...block, people: [...block.people, emptyPerson('', true, times, thueNgoai)] };
+        const person = emptyPerson('', true, times, thueNgoai);
+        if (thueNgoai) person.maNhanSu = `AUTO:${person.key}`;
+        return { ...block, people: [...block.people, person] };
       })
     );
   };
@@ -1445,9 +1592,93 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     );
   };
 
+  const openTransferForPerson = (blockKey: string, personKey: string) => {
+    if (!formNgayLamViec) return setError('Vui lòng chọn ngày làm việc trước khi điều chuyển.');
+    const sourceBlock = formBlocks.find(block => block.key === blockKey);
+    const sourcePerson = sourceBlock?.people.find(person => person.key === personKey);
+    if (!sourceBlock || !sourcePerson?.maNhanSu.trim()) return;
+    const sourceTimes = lookupShiftTimes(sourceBlock.caLamViec, shiftTimeMap);
+    setTransferSource({ blockKey, personKey });
+    setTransferMachine(sourceBlock.maMay);
+    setTransferCa(sourceBlock.caLamViec);
+    setTransferStart(sourcePerson.thoiGianBatDau || sourceBlock.thoiGianBatDau || sourceTimes.start);
+    setTransferEnd(sourcePerson.thoiGianKetThuc || sourceBlock.thoiGianKetThuc || sourceTimes.end);
+    setTransferNote('');
+    setTransferError('');
+  };
+
+  const closeTransferModal = () => {
+    setTransferSource(null);
+    setTransferMachine('');
+    setTransferCa('');
+    setTransferStart('');
+    setTransferEnd('');
+    setTransferNote('');
+    setTransferError('');
+  };
+
+  const addTransferredSchedule = () => {
+    if (!transferSource) return;
+    const sourceBlock = formBlocks.find(block => block.key === transferSource.blockKey);
+    const sourcePerson = sourceBlock?.people.find(person => person.key === transferSource.personKey);
+    if (!sourceBlock || !sourcePerson) return;
+    if (!sourceBlock.maMay || !sourceBlock.caLamViec) return setTransferError('Vui lòng chọn máy và ca nguồn trước khi điều chuyển.');
+    if (!transferMachine) return setTransferError('Vui lòng chọn máy nhận điều chuyển.');
+    if (transferCa && !transferShiftOptions.some(option => option.value === transferCa)) {
+      return setTransferError('Vui lòng chọn ca nhận điều chuyển hợp lệ.');
+    }
+    const sourceTimes = lookupShiftTimes(sourceBlock.caLamViec, shiftTimeMap);
+    const start = transferStart || sourcePerson.thoiGianBatDau || sourceBlock.thoiGianBatDau || sourceTimes.start;
+    const end = transferEnd || sourcePerson.thoiGianKetThuc || sourceBlock.thoiGianKetThuc || sourceTimes.end;
+    setPendingTransfers(prev => [...prev, {
+      key: uid(),
+      ngay_lam_viec: formNgayLamViec,
+      ca: sourceBlock.caLamViec,
+      ca_dieu_dong: transferCa || '',
+      ma_nhan_su: storedStaffCode(sourcePerson),
+      vai_tro: sourcePerson.vaiTro,
+      may_goc: machineName(sourceBlock.maMay),
+      may_dieu_dong: machineName(transferMachine),
+      thoi_gian_bat_dau: start,
+      thoi_gian_ket_thuc: end,
+      ghi_chu: transferNote.trim()
+    }]);
+    setError('');
+    closeTransferModal();
+  };
+
+  const pendingTransferDescription = (transfer: PendingScheduleDispatch) => {
+    const sourceBlock = formBlocks.find(block =>
+      machineName(block.maMay) === transfer.may_goc && block.caLamViec === transfer.ca
+    );
+    const sourcePerson = sourceBlock?.people.find(person => storedStaffCode(person) === transfer.ma_nhan_su);
+    const shiftTimes = lookupShiftTimes(transfer.ca, shiftTimeMap);
+    const timeNotes = dispatchTimeDifferenceLabels(
+      transfer.thoi_gian_bat_dau,
+      transfer.thoi_gian_ket_thuc,
+      sourcePerson?.thoiGianBatDau || sourceBlock?.thoiGianBatDau || shiftTimes.start,
+      sourcePerson?.thoiGianKetThuc || sourceBlock?.thoiGianKetThuc || shiftTimes.end
+    );
+    const suffix = [...timeNotes, transfer.ghi_chu.trim()].filter(Boolean).join(' · ');
+    const sameMachine = transfer.may_dieu_dong === transfer.may_goc;
+    if (sameMachine && !suffix) return '';
+    const destination = sameMachine
+      ? ''
+      : `→ ${transfer.may_dieu_dong}${transfer.ca_dieu_dong ? ` · ${transfer.ca_dieu_dong}` : ''}`;
+    return `${staffName(transfer.ma_nhan_su)}${destination ? ` ${destination}` : ''}${suffix ? ` · ${suffix}` : ''}`;
+  };
+
   const handleSave = async () => {
     if (!formNgayLamViec.trim()) return setError('Vui lòng chọn ngày làm việc.');
     if (formBlocks.length === 0) return setError('Chưa có tổ hợp ca làm việc.');
+
+    for (const transfer of pendingTransfers) {
+      const sourceBlock = formBlocks.find(block =>
+        machineName(block.maMay) === transfer.may_goc && block.caLamViec === transfer.ca
+      );
+      const sourcePerson = sourceBlock?.people.find(person => storedStaffCode(person) === transfer.ma_nhan_su);
+      if (!sourcePerson) return setError(`Điều chuyển của ${staffName(transfer.ma_nhan_su)} không còn khớp với lịch nguồn. Vui lòng tạo lại điều chuyển.`);
+    }
 
     for (let i = 0; i < formBlocks.length; i++) {
       const block = formBlocks[i];
@@ -1539,6 +1770,20 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
           thoi_gian_ket_thuc: person.thoi_gian_ket_thuc,
           ghi_chu: person.ghi_chu
         })));
+      }
+
+      for (let i = 0; i < pendingTransfers.length; i++) {
+        const transfer = pendingTransfers[i];
+        const res = await fetch('/api/dieu-dong-nhan-su', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(transfer)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setPendingTransfers(pendingTransfers.slice(i));
+          throw new Error(data.error || `Không lưu được điều chuyển ${staffName(transfer.ma_nhan_su)}.`);
+        }
       }
 
       setMessage(
@@ -1689,7 +1934,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       <th className="px-4 py-3">Lệnh SX</th>
                       <th className="min-w-[180px] px-4 py-3">Tên nhân sự</th>
                       <th className="min-w-[140px] px-4 py-3">Vị trí / Vai trò</th>
-                      <th className="min-w-[220px] px-4 py-3">Công việc</th>
+                      <th className="min-w-[220px] px-4 py-3">Ghi chú</th>
                       <th className="px-4 py-3">Thời gian</th>
                       <th className="w-[72px] px-3 py-3 text-center">Thao tác</th>
                     </tr>
@@ -1854,8 +2099,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       {/* Form thêm / sửa ca làm việc */}
       {showForm && (canCreate || canEdit)
         ? renderModal(
-            <div className="fixed inset-0 z-[70] flex items-end justify-center bg-zinc-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="flex max-h-[94vh] w-full max-w-[1180px] flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
+            <div className="fixed inset-0 z-[70] flex items-stretch justify-center bg-zinc-950/40 p-0 backdrop-blur-sm">
+          <div className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col overflow-hidden border-0 bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
               <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
                 {editingKey ? 'Sửa ca làm việc' : 'Thêm ca làm việc'}
@@ -1869,7 +2114,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
               </button>
             </div>
 
-            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden">
+            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.85fr)]">
               <div className="space-y-5 overflow-y-auto bg-zinc-50/50 p-4 sm:p-5">
               {error ? (
                 <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{error}</p>
@@ -1891,10 +2136,25 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                   onChange={val => {
                     setFormNgayLamViec(val);
                     setFormBlocks(prev => prev.map(block => ({ ...block, caLamViec: '' })));
+                    setPendingTransfers([]);
                   }}
                 />
                 </div>
               </label>
+
+              {pendingTransfers.length > 0 ? (
+                <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-900">
+                  <p className="font-black">Điều chuyển sẽ lưu cùng lịch và chỉ in ghi chú tại máy/ca nguồn:</p>
+                  <ul className="mt-1 space-y-1">
+                    {pendingTransfers.map(transfer => (
+                      <li key={transfer.key} className="flex items-center justify-between gap-2">
+                        <span>{staffName(transfer.ma_nhan_su)} · {transfer.may_goc} / {transfer.ca} → {transfer.may_dieu_dong} / {transfer.ca_dieu_dong}</span>
+                        <button type="button" onClick={() => setPendingTransfers(prev => prev.filter(item => item.key !== transfer.key))} className="font-black text-rose-700">Bỏ</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
 
               {formBlocks.map((block, blockIndex) => {
                 const blockShiftOptions = getBlockShiftOptions(block);
@@ -1992,13 +2252,13 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       <div className="grid grid-cols-2 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_156px_156px]">
                         <label className="col-span-2 block min-w-0 space-y-1 lg:col-span-1">
                           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                            Công việc
+                            Ghi chú
                           </span>
                           <input
                             value={block.congViec}
                             onChange={e => applyBlockWorkTotals(block.key, { congViec: e.target.value })}
                             className={inputClass}
-                            placeholder="Mô tả công việc tổng..."
+                            placeholder="Nhập ghi chú cho máy / ca..."
                           />
                         </label>
                         <div className="space-y-1">
@@ -2060,7 +2320,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       </div>
 
                       <PeopleEditorTable
-                        workOptions={workOptions}
                         people={block.people}
                         activeStaff={availableStaffForShift(
                           formNgayLamViec,
@@ -2070,6 +2329,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                         )}
                         directory={staffByCode}
                         roleOptions={roleOptionsForMachine(machines.find(m => m.code === block.maMay)?.name || '', block.maMay)}
+                        onTransfer={personKey => openTransferForPerson(block.key, personKey)}
                         onPatch={(personKey, patch) => updatePerson(block.key, personKey, patch)}
                         onRemove={personKey => removePerson(block.key, personKey)}
                       />
@@ -2087,7 +2347,75 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                 Thêm máy / ca
               </button>
               </div>
-
+              <aside className="min-h-0 overflow-y-auto border-t border-zinc-200 bg-white p-4 xl:border-l xl:border-t-0">
+                <div className="mb-3">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-zinc-800">
+                    Nhân sự theo máy / ca
+                  </h4>
+                  <p className="mt-1 text-[11px] font-medium text-zinc-500">
+                    {formNgayLamViec ? `Ngày ${formatDate(formNgayLamViec)} · Lịch hiện có và đang chọn` : 'Chọn ngày để xem lịch nhân sự.'}
+                  </p>
+                </div>
+                {!formNgayLamViec ? (
+                  <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-3 py-5 text-center text-xs font-semibold text-zinc-500">
+                    Chọn ngày làm việc ở khung bên trái.
+                  </div>
+                ) : formRosterGroups.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-3 py-5 text-center text-xs font-semibold text-zinc-500">
+                    Chưa có nhân sự được xếp trong ngày này.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {formRosterGroups.map(group => (
+                      <section key={group.key} className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50/70">
+                        <div className="flex items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-100 px-3 py-2">
+                          <span className="min-w-0 truncate text-xs font-extrabold text-zinc-800">
+                            {group.ten_may || machineName(group.ma_may)}
+                          </span>
+                          <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-600 ring-1 ring-zinc-200">
+                            {group.ca_lam_viec}
+                          </span>
+                        </div>
+                        <div className="space-y-1.5 p-2.5">
+                          {normalizeWorkDescription(group.ghi_chu) ? (
+                            <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2">
+                              <p className="text-[10px] font-black uppercase tracking-wide text-amber-800">Ghi chú máy / ca</p>
+                              <p className="mt-0.5 break-words text-[10px] text-amber-950">{normalizeWorkDescription(group.ghi_chu)}</p>
+                            </div>
+                          ) : null}
+                          {group.rows.filter(row => row.ma_nhan_su).map((row, index) => (
+                            <div key={`${group.key}-${row.ma_nhan_su}-${index}`} className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2">
+                              <p className="text-xs font-bold text-zinc-800">{staffName(row.ma_nhan_su)}</p>
+                              {row.vai_tro ? <p className="mt-0.5 text-[10px] font-semibold text-zinc-500">{row.vai_tro}</p> : null}
+                              {normalizeWorkDescription(row.ghi_chu) && normalizeWorkDescription(row.ghi_chu) !== normalizeWorkDescription(group.ghi_chu) ? (
+                                <p className="mt-1 break-words text-[10px] text-zinc-600">{normalizeWorkDescription(row.ghi_chu)}</p>
+                              ) : null}
+                            </div>
+                          ))}
+                          {group.rows.every(row => !row.ma_nhan_su) ? (
+                            <p className="px-1 py-2 text-[11px] text-zinc-500">Chưa có nhân sự được xếp.</p>
+                          ) : null}
+                          {[...savedTransfers, ...pendingTransfers]
+                            .filter(transfer =>
+                              transfer.ngay_lam_viec === group.ngay_lam_viec &&
+                              transfer.ca === group.ca_lam_viec &&
+                              (transfer.may_goc === group.ten_may || transfer.may_goc === group.ma_may)
+                            )
+                            .filter(transfer => pendingTransferDescription(transfer))
+                            .map(transfer => (
+                              <div key={transfer.key} className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-2">
+                                <p className="text-[10px] font-black uppercase tracking-wide text-sky-800">Điều chuyển</p>
+                                <p className="mt-0.5 text-xs font-bold text-sky-950">
+                                  {pendingTransferDescription(transfer)}
+                                </p>
+                              </div>
+                            ))}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                )}
+              </aside>
 
             </div>
 
@@ -2188,7 +2516,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     <tr>
                       <th className="px-3 py-2 font-black">Vai trò</th>
                       <th className="px-3 py-2 font-black">Nhân sự</th>
-                      <th className="px-3 py-2 font-black">Công việc</th>
+                      <th className="px-3 py-2 font-black">Ghi chú</th>
                       <th className="px-3 py-2 font-black">Giờ</th>
 
                       {canDelete ? <th className="px-3 py-2 text-center font-black">Xóa</th> : null}
@@ -2241,6 +2569,129 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
             </div>
           </div>
         </div>
+          )
+        : null}
+
+      {transferSource && showForm
+        ? renderModal(
+            <div className="fixed inset-0 z-[90] flex items-end justify-center bg-zinc-950/45 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+              <div className="w-full max-w-xl overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
+                <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
+                  <div>
+                    <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">Điều chuyển nhân sự</h3>
+                    <p className="mt-0.5 text-xs font-medium text-zinc-500">
+                      Lịch máy/ca gốc được giữ nguyên. Khi in, chỉ ghi chú điều chuyển dưới ô nguồn; không thêm nhân sự vào ô máy/ca nhận.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeTransferModal}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-zinc-50"
+                    aria-label="Đóng điều chuyển"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="space-y-4 p-4">
+                  {transferError ? (
+                    <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">{transferError}</p>
+                  ) : null}
+                  <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-900">
+                    Nhân sự: <strong>{(() => {
+                      const sourceBlock = formBlocks.find(block => block.key === transferSource.blockKey);
+                      const sourcePerson = sourceBlock?.people.find(person => person.key === transferSource.personKey);
+                      return sourcePerson ? staffName(storedStaffCode(sourcePerson)) : '—';
+                    })()}</strong>
+                    {' · '}Ngày: <strong>{formatDate(formNgayLamViec)}</strong>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="space-y-1.5">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Máy nhận *</span>
+                      <SearchableSelect
+                        value={transferMachine}
+                        onChange={value => {
+                          setTransferMachine(value);
+                          setTransferError('');
+                        }}
+                        options={machines}
+                        placeholder="Chọn máy..."
+                        getValue={item => (item as MachineOpt).code}
+                        getLabel={item => (item as MachineOpt).name}
+                        getSearchText={item => `${(item as MachineOpt).code} ${(item as MachineOpt).name}`}
+                        maxResults={80}
+                      />
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Ca nhận (không bắt buộc)</span>
+                      <SingleShiftSelect
+                        value={transferCa}
+                        onChange={value => {
+                          setTransferCa(value);
+                          setTransferError('');
+                          if (value) {
+                            const targetTimes = lookupShiftTimes(value, shiftTimeMap);
+                            setTransferEnd(targetTimes.end);
+                          }
+                        }}
+                        options={transferShiftOptions}
+                        disabled={!transferMachine}
+                      />
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Bắt đầu</span>
+                      <TimePicker24h
+                        value={transferStart}
+                        onChange={setTransferStart}
+                        aria-label="Giờ bắt đầu lịch điều chuyển"
+                        className="h-10 w-[84px] rounded-lg border border-zinc-200 bg-white px-1 text-center text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d]"
+                      />
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Kết thúc</span>
+                      <TimePicker24h
+                        value={transferEnd}
+                        onChange={setTransferEnd}
+                        aria-label="Giờ kết thúc lịch điều chuyển"
+                        className="h-10 w-[84px] rounded-lg border border-zinc-200 bg-white px-1 text-center text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d]"
+                      />
+                    </label>
+                  </div>
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Ghi chú (không bắt buộc)</span>
+                    <textarea
+                      value={transferNote}
+                      onChange={event => setTransferNote(event.target.value)}
+                      rows={2}
+                      placeholder="Nhập ghi chú điều chuyển nếu cần..."
+                      className="w-full resize-y rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-800 outline-none focus:border-[#ef1b2d]"
+                    />
+                  </label>
+                  {transferMachine && transferShiftOptions.length === 0 ? (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                      Không có ca nhận hợp lệ cho máy đã chọn.
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={closeTransferModal}
+                    className="h-10 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-600 hover:bg-zinc-50"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addTransferredSchedule}
+                    disabled={!transferMachine}
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#ef1b2d] px-4 text-xs font-extrabold text-white hover:bg-[#b30d1c] disabled:opacity-50"
+                  >
+                    <ArrowRightLeft className="h-4 w-4" />
+                    Thêm điều chuyển
+                  </button>
+                </div>
+              </div>
+            </div>
           )
         : null}
 
@@ -2351,12 +2802,12 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
 
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
                     <label className="space-y-1.5">
-                      <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Công việc</span>
+                      <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
                       <input
                         value={batchCongViec}
                         onChange={e => applyBatchWorkTotals({ congViec: e.target.value })}
                         className={inputClass}
-                        placeholder="Mô tả công việc tổng..."
+                        placeholder="Nhập ghi chú cho máy / ca..."
                       />
                     </label>
                     <div className="space-y-1.5">
@@ -2379,7 +2830,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     </div>
                   </div>
 
-                  {/* 3. Danh sách nhân viên theo vai trò — bảng Vai trò | Nhân sự | Công việc | Từ | Đến */}
+                  {/* 3. Danh sách nhân viên theo vai trò — bảng Vai trò | Nhân sự | Ghi chú | Từ | Đến */}
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-black uppercase tracking-wider text-zinc-500">
@@ -2407,7 +2858,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     </div>
 
                     <PeopleEditorTable
-                      workOptions={workOptions}
                       people={batchPeople}
                       activeStaff={availableStaffForShift(batchDate, batchCa, groupKey(batchMachine, batchDate, batchCa))}
                       directory={staffByCode}

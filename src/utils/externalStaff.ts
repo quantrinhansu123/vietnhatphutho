@@ -20,6 +20,9 @@ export function resolveScheduleStaffName(
 ): string {
   const raw = String(code ?? '').trim();
   if (!raw) return '';
-  if (isExternalStaffCode(raw)) return externalStaffDisplayName(raw) || 'Thuê ngoài';
+  if (isExternalStaffCode(raw)) {
+    const name = externalStaffDisplayName(raw);
+    return name.startsWith('AUTO:') ? 'Thuê ngoài' : name || 'Thuê ngoài';
+  }
   return staffMap?.get(raw) || raw;
 }
