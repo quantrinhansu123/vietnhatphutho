@@ -859,7 +859,8 @@ function groupByDateShift(groups: SchedGroup[]): DateShiftBlock[] {
 }
 
 export default function SapXepLichLamViecPanel({ onBack, embedded = false, initialDate, reloadToken, onScheduleChanged }: Props) {
-  const { canCreate, canEdit, canDelete } = useTabAccess('production-plan-history');
+  const { canCreate, canEdit } = useTabAccess('production-plan-history');
+  // Nút xóa lịch/phân công: không phân quyền — ai vào mục cũng xóa được.
 
   const [rows, setRows] = useState<SchedRow[]>([]);
   const [machines, setMachines] = useState<MachineOpt[]>([]);
@@ -1810,7 +1811,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   };
 
   const handleDeleteGroup = async (group: SchedGroup) => {
-    if (!canDelete) return;
     if (!window.confirm(`Xóa toàn bộ lịch làm việc của ${group.ten_may || group.ma_may} · ${formatDate(group.ngay_lam_viec)} · ${group.ca_lam_viec}?`)) return;
     setError('');
     setMessage('');
@@ -1825,6 +1825,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       if (!res.ok) throw new Error(data.error || 'Không xóa được lịch làm việc.');
       setMessage('Đã xóa lịch làm việc.');
       if (detailGroup?.key === group.key) setDetailGroup(null);
+      onScheduleChanged?.(group.ngay_lam_viec, group.ma_may, group.ca_lam_viec, []);
       await loadAll();
     } catch (err: any) {
       setError(err?.message || 'Không xóa được lịch làm việc.');
@@ -1832,12 +1833,28 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   };
 
   const handleDeleteRow = async (row: SchedRow) => {
-    if (!canDelete) return;
     if (!window.confirm(`Xóa ${staffName(row.ma_nhan_su)} (${row.vai_tro || '—'}) khỏi lịch này?`)) return;
     try {
       const res = await fetch(`/api/phan-cong-nhan-su/${encodeURIComponent(row.id)}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Không xóa được dòng phân công.');
+      const remaining = rows
+        .filter(
+          item =>
+            item.id !== row.id &&
+            item.ma_may === row.ma_may &&
+            item.ngay_lam_viec === row.ngay_lam_viec &&
+            item.ca_lam_viec === row.ca_lam_viec &&
+            item.ma_nhan_su
+        )
+        .map(item => ({
+          ma_nhan_su: item.ma_nhan_su,
+          vai_tro: item.vai_tro,
+          thoi_gian_bat_dau: item.thoi_gian_bat_dau,
+          thoi_gian_ket_thuc: item.thoi_gian_ket_thuc,
+          ghi_chu: item.ghi_chu
+        }));
+      onScheduleChanged?.(row.ngay_lam_viec, row.ma_may, row.ca_lam_viec, remaining);
       await loadAll();
     } catch (err: any) {
       setError(err?.message || 'Không xóa được dòng phân công.');
@@ -2057,7 +2074,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
 
                                 {isGroupStart ? (
                                   <td rowSpan={item.lines.length} className={`${spanCell} text-center`}>
-                                    <RowActionsMenu label={`Thao tác ${group.ten_may || group.ma_may} · ${group.ca}`}>
+                                    <RowActionsMenu label={`Thao tác ${group.ten_may || group.ma_may} · ${group.ca_lam_viec}`}>
                                       <button
                                         type="button"
                                         onClick={() => setDetailGroup(group)}
@@ -2076,16 +2093,14 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                                           <Pencil className="h-4 w-4" />
                                         </button>
                                       ) : null}
-                                      {canDelete ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => void handleDeleteGroup(group)}
-                                          title="Xóa"
-                                          className="text-rose-700"
-                                        >
-                                          <Trash2 className="h-4 w-4" />
-                                        </button>
-                                      ) : null}
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleDeleteGroup(group)}
+                                        title="Xóa"
+                                        className="text-rose-700"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </button>
                                     </RowActionsMenu>
                                   </td>
                                 ) : null}
@@ -2504,16 +2519,14 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       Sửa
                     </button>
                   ) : null}
-                  {canDelete ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteGroup(detailGroup)}
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Xóa
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteGroup(detailGroup)}
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Xóa
+                  </button>
                 </div>
               </div>
 
@@ -2526,7 +2539,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       <th className="px-3 py-2 font-black">Ghi chú</th>
                       <th className="px-3 py-2 font-black">Giờ</th>
 
-                      {canDelete ? <th className="px-3 py-2 text-center font-black">Xóa</th> : null}
+                      <th className="px-3 py-2 text-center font-black">Xóa</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100">
@@ -2550,22 +2563,20 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                             : '—'}
                         </td>
 
-                        {canDelete ? (
-                          <td className="px-3 py-2 text-center">
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteRow(row)}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </td>
-                        ) : null}
+                        <td className="px-3 py-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteRow(row)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
                       </tr>
                     ))}
                     {detailGroup.rows.filter(r => r.ma_nhan_su).length === 0 ? (
                       <tr>
-                        <td colSpan={canDelete ? 5 : 4} className="px-3 py-6 text-center font-bold text-zinc-400">
+                        <td colSpan={5} className="px-3 py-6 text-center font-bold text-zinc-400">
                           Chưa có nhân sự.
                         </td>
                       </tr>
