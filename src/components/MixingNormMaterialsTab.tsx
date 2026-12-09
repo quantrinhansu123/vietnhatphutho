@@ -220,6 +220,15 @@ type LineForm = {
   nhomVthh?: string;
 };
 
+function secondaryMaterialCategory(line: LineForm, material?: MaterialOption): string {
+  return normalizeNhomVatTuPhuKey([
+    material?.nhomVatTuPhu,
+    line.tenNvlSanXuat,
+    line.tenNvl,
+    line.maNvl
+  ].filter(Boolean).join(' '));
+}
+
 type ProductForm = {
   key: string;
   /** Các mã SP được chọn trong ô "Mã sản phẩm" — có thể chọn nhiều SP dùng chung 1 công thức trộn. */
@@ -310,7 +319,7 @@ export function getSecondaryProductVthhGroups(
   }
   for (const code of product.maSpCodes) {
     const cat = findCatalogProductByAnyCode(catalogProducts, code);
-    const v = getCatalogProductCanonicalVthh(cat);
+    const v = getCatalogProductCanonicalVthh(cat) || canonicalVthhFromAmisCode(code);
     if (v) set.add(v);
   }
   return [...set];
@@ -920,7 +929,7 @@ function resolveSecondaryWorkshopType(
 ): WorkshopType {
   // 1. Kiểm tra các mã SP được chọn trong khối NVL phụ
   for (const id of secondaryProduct.maSpIds) {
-    const catalog = catalogProductsById.get(id);
+    const catalog = catalogProductsById.get(id) || catalogProductsById.get(baseProductId(id));
     const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
     if (canonicalVthh) {
       const type = resolveWorkshopType(canonicalVthh);
@@ -929,7 +938,7 @@ function resolveSecondaryWorkshopType(
   }
   for (const code of secondaryProduct.maSpCodes) {
     const catalog = findCatalogProductByAnyCode(catalogProducts, code);
-    const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
+    const canonicalVthh = getCatalogProductCanonicalVthh(catalog) || canonicalVthhFromAmisCode(code);
     if (canonicalVthh) {
       const type = resolveWorkshopType(canonicalVthh);
       if (type !== 'unknown') return type;
@@ -939,7 +948,7 @@ function resolveSecondaryWorkshopType(
   // 2. Dự phòng: Lấy theo sản phẩm chính của phiếu trộn
   for (const p of formProducts) {
     for (const id of p.maSpIds) {
-      const catalog = catalogProductsById.get(id);
+      const catalog = catalogProductsById.get(id) || catalogProductsById.get(baseProductId(id));
       const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
       if (canonicalVthh) {
         const type = resolveWorkshopType(canonicalVthh);
@@ -948,7 +957,7 @@ function resolveSecondaryWorkshopType(
     }
     for (const code of p.maSpCodes) {
       const catalog = findCatalogProductByAnyCode(catalogProducts, code);
-      const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
+      const canonicalVthh = getCatalogProductCanonicalVthh(catalog) || canonicalVthhFromAmisCode(code);
       if (canonicalVthh) {
         const type = resolveWorkshopType(canonicalVthh);
         if (type !== 'unknown') return type;
@@ -1536,7 +1545,7 @@ export default function MixingNormMaterialsTab() {
         const lines = product.lines.map(line => {
           if (line.nhomVthh) return line;
           const material = findMaterialForLine(line, secondaryMaterialOptions);
-          if (!isTapeOrStampMaterial(material?.nhomVatTuPhu || line.tenNvl || line.maNvl)) return line;
+          if (!isTapeOrStampMaterial(secondaryMaterialCategory(line, material))) return line;
           changed = true;
           linesChanged = true;
           return { ...line, nhomVthh: defaultVthh };
@@ -3161,7 +3170,7 @@ export default function MixingNormMaterialsTab() {
             if (line.key !== lineKey) return line;
             const patched = patchLineFromMaterial(line, materialId);
             const lineMat = findMaterialForLine(patched, secondaryMaterialOptions);
-            const isTapeOrStamp = isTapeOrStampMaterial(lineMat?.nhomVatTuPhu || patched.tenNvl || patched.maNvl);
+            const isTapeOrStamp = isTapeOrStampMaterial(secondaryMaterialCategory(patched, lineMat));
             return {
               ...patched,
               nhomVthh: isTapeOrStamp ? (patched.nhomVthh || defaultVthh) : ''
@@ -3430,7 +3439,7 @@ export default function MixingNormMaterialsTab() {
           return;
         }
         const lineMat = findMaterialForLine(line, secondaryMaterialOptions);
-        const nhomVatTuPhuKey = normalizeNhomVatTuPhuKey(lineMat?.nhomVatTuPhu || line.tenNvl || line.maNvl);
+        const nhomVatTuPhuKey = secondaryMaterialCategory(line, lineMat);
         if (nhomVatTuPhuKey === 'Băng Dính' || nhomVatTuPhuKey === 'Tem') {
           if (!line.nhomVthh || !CANONICAL_NHOM_VTHH.includes(line.nhomVthh as any)) {
             setError(
@@ -3595,9 +3604,9 @@ export default function MixingNormMaterialsTab() {
               ? (secondaryMaterialOptions.find(option => option.id === line.materialId.trim()) ||
                 findMaterialForLine(line, secondaryMaterialOptions))
               : findMaterialForLine(line, secondaryMaterialOptions);
-            const nhomVatTuPhu = mat?.nhomVatTuPhu || '';
+            const nhomVatTuPhu = secondaryMaterialCategory(line, mat);
             const donVi = mat?.donViGoc || mat?.unit || line.donVi || 'kg';
-            const isTapeOrStamp = isTapeOrStampMaterial(nhomVatTuPhu || line.tenNvl || line.maNvl);
+            const isTapeOrStamp = isTapeOrStampMaterial(nhomVatTuPhu);
             const lineWorkshop = isTapeOrStamp && line.nhomVthh ? resolveWorkshopType(line.nhomVthh) : workshopType;
             const weight = calcAuxiliaryWeight(lineWorkshop, nhomVatTuPhu, donVi, gia_tri);
             return {
@@ -4677,8 +4686,8 @@ export default function MixingNormMaterialsTab() {
                               <div className="space-y-2">
                                 {product.lines.map((line, index) => {
                                   const lineMat = findMaterialForLine(line, secondaryMaterialOptions);
-                                  const nhomVatTuPhu = lineMat?.nhomVatTuPhu || '';
-                                  const isTapeOrStamp = isTapeOrStampMaterial(nhomVatTuPhu || line.tenNvl || line.maNvl);
+                                  const nhomVatTuPhu = secondaryMaterialCategory(line, lineMat);
+                                  const isTapeOrStamp = isTapeOrStampMaterial(nhomVatTuPhu);
                                   const lineVal = parseNumberOrNull(line.giaTri);
                                   const donVi = lineMat?.donViGoc || line.donVi || 'kg';
                                   const lineWorkshop = isTapeOrStamp && line.nhomVthh ? resolveWorkshopType(line.nhomVthh) : workshopType;
