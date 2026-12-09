@@ -1478,6 +1478,31 @@ export default function MixingNormMaterialsTab() {
     });
   };
 
+  // Khi mở/sửa phiếu, dữ liệu NVL phụ có thể được dựng trước khi danh mục SP tải xong.
+  // Sau khi đã có danh mục, tự điền VTHH nếu các SP trong block đều thuộc cùng PX.
+  useEffect(() => {
+    if (!catalogProducts.length || !form.secondaryProducts.length) return;
+    setForm(prev => {
+      let changed = false;
+      const secondaryProducts = prev.secondaryProducts.map(product => {
+        const groups = getSecondaryProductVthhGroups(product, catalogProductsById, catalogProducts);
+        if (groups.length !== 1) return product;
+        const defaultVthh = groups[0];
+        let linesChanged = false;
+        const lines = product.lines.map(line => {
+          if (line.nhomVthh) return line;
+          const material = findMaterialForLine(line, secondaryMaterialOptions);
+          if (!isTapeOrStampMaterial(material?.nhomVatTuPhu || line.tenNvl || line.maNvl)) return line;
+          changed = true;
+          linesChanged = true;
+          return { ...line, nhomVthh: defaultVthh };
+        });
+        return linesChanged ? { ...product, lines } : product;
+      });
+      return changed ? { ...prev, secondaryProducts } : prev;
+    });
+  }, [catalogProducts, catalogProductsById, form.secondaryProducts, secondaryMaterialOptions]);
+
   const materialSelectValue = (line: LineForm, pool?: MaterialOption[]) =>
     findMaterialForLine(line, pool)?.id || line.maNvl;
 
