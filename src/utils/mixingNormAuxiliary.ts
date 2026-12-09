@@ -36,6 +36,27 @@ export function resolveWorkshopType(nhomVthh: string): WorkshopType {
   return 'unknown';
 }
 
+export function canonicalVthhFromWorkshop(type: WorkshopType): string {
+  if (type === 'rong') return 'TP; PX Rỗng';
+  if (type === 'dac') return 'TP; PX Đặc';
+  if (type === 'song') return 'TP; PX Sóng';
+  return '';
+}
+
+/** Họ mã AMIS thường gặp: ECR = Rỗng, STS = Sóng, STD = Đặc. */
+export function canonicalVthhFromAmisCode(code?: string): string | null {
+  const text = String(code || '').trim().toUpperCase();
+  if (/^ECR\d/i.test(text)) return 'TP; PX Rỗng';
+  if (/^STS\d/i.test(text)) return 'TP; PX Sóng';
+  if (/^STD\d/i.test(text)) return 'TP; PX Đặc';
+  return null;
+}
+
+export function getProductCanonicalVthh(nhomVthh?: string): string | null {
+  const canonical = canonicalVthhFromWorkshop(resolveWorkshopType(nhomVthh || ''));
+  return canonical || null;
+}
+
 const WORKSHOP_PX_SHORT_LABEL: Record<Exclude<WorkshopType, 'unknown'>, string> = {
   song: 'Sóng',
   dac: 'Đặc',

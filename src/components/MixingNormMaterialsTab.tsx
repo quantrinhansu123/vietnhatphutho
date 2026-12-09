@@ -38,6 +38,9 @@ import {
   normalizeNhomVatTuPhuKey,
   isTapeOrStampMaterial,
   resolveWorkshopType,
+  canonicalVthhFromWorkshop,
+  canonicalVthhFromAmisCode,
+  getProductCanonicalVthh,
   roundWeight4,
   calcAuxiliaryWeight,
   getAllowedSecondaryGroups,
@@ -84,6 +87,8 @@ export {
   normalizeNhomVatTuPhuKey,
   isTapeOrStampMaterial,
   resolveWorkshopType,
+  canonicalVthhFromWorkshop,
+  getProductCanonicalVthh,
   calcAuxiliaryWeight,
   getAllowedSecondaryGroups
 };
@@ -262,44 +267,6 @@ const inputClass =
 
 export const CANONICAL_NHOM_VTHH = ['TP; PX Rỗng', 'TP; PX Đặc', 'TP; PX Sóng'] as const;
 
-export function getProductCanonicalVthh(nhomVthh?: string): string | null {
-  const t = resolveWorkshopType(nhomVthh || '');
-  if (t === 'rong') return 'TP; PX Rỗng';
-  if (t === 'dac') return 'TP; PX Đặc';
-  if (t === 'song') return 'TP; PX Sóng';
-  return null;
-}
-
-function getCatalogProductCanonicalVthh(product?: Pick<ProductOption, 'nhomVthh' | 'productionName' | 'tenSanXuat' | 'name'>): string | null {
-  if (!product) return null;
-  // Some catalog rows have no VTHH group; the production/product name still
-  // identifies Đặc, Sóng, or Rỗng and should drive the auxiliary VTHH default.
-  for (const value of [product.nhomVthh, product.productionName, product.tenSanXuat, product.name]) {
-    const canonical = getProductCanonicalVthh(String(value || '').trim());
-    if (canonical) return canonical;
-  }
-  return null;
-}
-
-export function getSecondaryProductVthhGroups(
-  product: Pick<SecondaryProductForm, 'maSpCodes' | 'maSpIds'>,
-  catalogProductsById: Map<string, ProductOption>,
-  catalogProducts: ProductOption[]
-): string[] {
-  const set = new Set<string>();
-  for (const id of product.maSpIds) {
-    const cat = catalogProductsById.get(id);
-    const v = getCatalogProductCanonicalVthh(cat);
-    if (v) set.add(v);
-  }
-  for (const code of product.maSpCodes) {
-    const cat = findCatalogProductByAnyCode(catalogProducts, code);
-    const v = getCatalogProductCanonicalVthh(cat);
-    if (v) set.add(v);
-  }
-  return [...set];
-}
-
 /** Khóa chọn SP = `san_pham_id` (SP chỉ có 1 biến thể) hoặc `san_pham_id§<biến thể>` (cùng SP khác tên ghép / ghi chú). */
 const VARIANT_SEP = '§';
 
@@ -311,6 +278,61 @@ function splitSelectionKey(key: string): { id: string; variant: string } {
 
 function baseProductId(key: string): string {
   return splitSelectionKey(key).id;
+}
+
+function getCatalogProductCanonicalVthh(
+  product?: Pick<ProductOption, 'nhomVthh' | 'productionName' | 'tenSanXuat' | 'name' | 'amisCode' | 'code' | 'newCode'>
+): string | null {
+  if (!product) return null;
+  // Some catalog rows have no VTHH group; the production/product name still
+  // identifies Đặc, Sóng, or Rỗng and should drive the auxiliary VTHH default.
+  for (const value of [product.nhomVthh, product.productionName, product.tenSanXuat, product.name]) {
+    const canonical = getProductCanonicalVthh(String(value || '').trim());
+    if (canonical) return canonical;
+  }
+  for (const code of [product.amisCode, product.code, product.newCode]) {
+    const fromAmis = canonicalVthhFromAmisCode(code);
+    if (fromAmis) return fromAmis;
+  }
+  return null;
+}
+
+export function getSecondaryProductVthhGroups(
+  product: Pick<SecondaryProductForm, 'maSpCodes' | 'maSpIds'>,
+  catalogProductsById: Map<string, ProductOption>,
+  catalogProducts: ProductOption[]
+): string[] {
+  const set = new Set<string>();
+  for (const id of product.maSpIds) {
+    const cat = catalogProductsById.get(id) || catalogProductsById.get(baseProductId(id));
+    const v = getCatalogProductCanonicalVthh(cat);
+    if (v) set.add(v);
+  }
+  for (const code of product.maSpCodes) {
+    const cat = findCatalogProductByAnyCode(catalogProducts, code);
+    const v = getCatalogProductCanonicalVthh(cat);
+    if (v) set.add(v);
+  }
+  return [...set];
+}
+
+/** VTHH mặc định cho Băng dính/Tem: 1 nhóm duy nhất từ SP phụ, không thì suy từ PX SP phụ/chính. */
+export function resolveDefaultSecondaryVthh(
+  secondaryProduct: Pick<SecondaryProductForm, 'maSpCodes' | 'maSpIds'>,
+  formProducts: Array<Pick<ProductForm, 'maSpCodes' | 'maSpIds'>>,
+  catalogProductsById: Map<string, ProductOption>,
+  catalogProducts: ProductOption[]
+): string {
+  const groups = getSecondaryProductVthhGroups(secondaryProduct, catalogProductsById, catalogProducts);
+  if (groups.length === 1) return groups[0];
+  if (groups.length > 1) return '';
+  const workshop = resolveSecondaryWorkshopType(
+    secondaryProduct as SecondaryProductForm,
+    formProducts as ProductForm[],
+    catalogProductsById,
+    catalogProducts
+  );
+  return canonicalVthhFromWorkshop(workshop);
 }
 
 function hashVariantText(text: string): string {
@@ -1057,9 +1079,13 @@ function collectSavedSecondaryProducts(
     const maSpIds = group.codes.map((code, idx) =>
       group.ids[idx] || findCatalogProductByAnyCode(catalogProducts, code)?.id || ''
     );
-    // Tự suy luận VTHH nếu toàn bộ sản phẩm trong block cùng một nhóm
-    const vthhGroups = getSecondaryProductVthhGroups({ maSpCodes: group.codes, maSpIds }, catalogById, catalogProducts);
-    const inferredVthh = vthhGroups.length === 1 ? vthhGroups[0] : '';
+    // Tự suy luận VTHH (SP phụ → fallback họ mã AMIS / PX).
+    const inferredVthh = resolveDefaultSecondaryVthh(
+      { maSpCodes: group.codes, maSpIds },
+      [],
+      catalogById,
+      catalogProducts
+    );
     return {
       key: `secondary-${index}-${group.codes[0] || 'block'}`,
       maSpCodes: group.codes,
@@ -1479,15 +1505,19 @@ export default function MixingNormMaterialsTab() {
   };
 
   // Khi mở/sửa phiếu, dữ liệu NVL phụ có thể được dựng trước khi danh mục SP tải xong.
-  // Sau khi đã có danh mục, tự điền VTHH nếu các SP trong block đều thuộc cùng PX.
+  // Sau khi đã có danh mục, tự điền VTHH Băng dính/Tem theo SP phụ hoặc SP chính.
   useEffect(() => {
     if (!catalogProducts.length || !form.secondaryProducts.length) return;
     setForm(prev => {
       let changed = false;
       const secondaryProducts = prev.secondaryProducts.map(product => {
-        const groups = getSecondaryProductVthhGroups(product, catalogProductsById, catalogProducts);
-        if (groups.length !== 1) return product;
-        const defaultVthh = groups[0];
+        const defaultVthh = resolveDefaultSecondaryVthh(
+          product,
+          prev.products,
+          catalogProductsById,
+          catalogProducts
+        );
+        if (!defaultVthh) return product;
         let linesChanged = false;
         const lines = product.lines.map(line => {
           if (line.nhomVthh) return line;
@@ -2974,12 +3004,12 @@ export default function MixingNormMaterialsTab() {
           keptIds.push(id);
         });
         if (keptCodes.length > 0) {
-          const groups = getSecondaryProductVthhGroups(
+          const defaultVthh = resolveDefaultSecondaryVthh(
             { maSpCodes: keptCodes, maSpIds: keptIds },
+            prev.products,
             catalogProductsById,
             catalogProducts
           );
-          const defaultVthh = groups.length === 1 ? groups[0] : '';
           block.maSpCodes = keptCodes;
           block.maSpIds = keptIds;
           block.maSp = keptCodes.join(', ');
@@ -3024,8 +3054,12 @@ export default function MixingNormMaterialsTab() {
           codes.every((code, index) => code === product.maSpCodes[index]) &&
           ids.every((id, index) => id === (product.maSpIds[index] || ''));
         if (unchanged) return product;
-        const groups = getSecondaryProductVthhGroups({ maSpCodes: codes, maSpIds: ids }, catalogProductsById, catalogProducts);
-        const defaultVthh = groups.length === 1 ? groups[0] : '';
+        const defaultVthh = resolveDefaultSecondaryVthh(
+          { maSpCodes: codes, maSpIds: ids },
+          prev.products,
+          catalogProductsById,
+          catalogProducts
+        );
         const nextLines = defaultVthh
           ? product.lines.map(line => (!line.nhomVthh ? { ...line, nhomVthh: defaultVthh } : line))
           : product.lines;
@@ -3109,8 +3143,12 @@ export default function MixingNormMaterialsTab() {
       ...prev,
       secondaryProducts: prev.secondaryProducts.map(product => {
         if (product.key !== productKey) return product;
-        const groups = getSecondaryProductVthhGroups(product, catalogProductsById, catalogProducts);
-        const defaultVthh = groups.length === 1 ? groups[0] : '';
+        const defaultVthh = resolveDefaultSecondaryVthh(
+          product,
+          prev.products,
+          catalogProductsById,
+          catalogProducts
+        );
         return {
           ...product,
           lines: product.lines.map(line => {
@@ -3140,8 +3178,9 @@ export default function MixingNormMaterialsTab() {
   const addSecondaryLine = (productKey: string) => {
     setForm(prev => {
       const target = prev.secondaryProducts.find(p => p.key === productKey);
-      const groups = target ? getSecondaryProductVthhGroups(target, catalogProductsById, catalogProducts) : [];
-      const defaultVthh = groups.length === 1 ? groups[0] : '';
+      const defaultVthh = target
+        ? resolveDefaultSecondaryVthh(target, prev.products, catalogProductsById, catalogProducts)
+        : '';
       return {
         ...prev,
         secondaryProducts: prev.secondaryProducts.map(product =>
