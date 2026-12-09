@@ -2,17 +2,18 @@
 
 | **Bảng** | `nhan_su` |
 | **Tab** | `hr` → `/nhan-su` |
-| **SQL** | `supabase-nhan-su.sql`, `supabase-nhan-su-dang-nhap.sql`, `supabase-nhan-su-vi-tri.sql`, `supabase-nhan-su-vi-tri-gan.sql`, `supabase-nhan-su-quyen-xem.sql`, `supabase-nhan-su-soft-delete.sql`, `supabase-nhan-su-khu-vuc.sql`, `supabase-nhan-su-may-phan-cong.sql` (cột `may_phan_cong` jsonb: mảng `ma_may`, trống = không giới hạn máy) |
+| **SQL** | `supabase-nhan-su.sql`, `supabase-nhan-su-dang-nhap.sql`, `supabase-nhan-su-vi-tri.sql`, `supabase-nhan-su-vi-tri-gan.sql`, `supabase-nhan-su-quyen-xem.sql`, `supabase-nhan-su-soft-delete.sql`, `supabase-nhan-su-khu-vuc.sql`, `supabase-nhan-su-may-phan-cong.sql` (cột `may_phan_cong` jsonb: mảng `ma_may`, trống = không giới hạn máy), `supabase-nhan-su-ho-so-chi-tiet.sql` (`so_so_bao_hiem`, `so_cccd`, `hop_dong`, `mtcv`, `che_do_luong`, `ngay_vao_cong_ty`, `nguoi_lien_he` jsonb, `file_dinh_kem` jsonb; chạy `node scripts/migrate-nhan-su-ho-so-chi-tiet.mjs`) |
 
-**API:** `server.ts` — `/api/nhan-su`, `POST /api/nhan-su/sync-vi-tri`, `POST /api/nhan-su/bulk-delete`, `POST /api/nhan-su/bulk-restore`, `POST /api/nhan-su/:code/restore`, `PATCH /api/nhan-su/:code/vi-tri-gan`  
-**UI:** `src/features/nhan-su/index.tsx` — `HumanResourcesPanel`, `AddStaffModal`  
+**API:** `server.ts` — `/api/nhan-su`, `POST /api/nhan-su/sync-vi-tri`, `POST /api/nhan-su/bulk-delete`, `POST /api/nhan-su/bulk-restore`, `POST /api/nhan-su/:code/restore`, `PATCH /api/nhan-su/:code/vi-tri-gan`, `POST /api/cloudinary/upload-file` (upload ảnh & tài liệu đính kèm qua Cloudinary `/auto/upload`)  
+**UI:** `src/features/nhan-su/index.tsx` — `HumanResourcesPanel`, `StaffDetailModal` (3 tab: Thông tin / Người liên hệ / File đính kèm), `AddStaffModal` (3 tab tương ứng, ngày vào công ty dùng `VnCalendarPicker`)  
 **Gán vị trí (Cài đặt):** `src/features/cai-dat-thoi-gian/StaffRoleAssignmentPanel.tsx`  
-**Utils:** `src/utils/shiftSettings.ts` — ca làm việc; `src/utils/staffExcel.ts` — mẫu/xuất/nhập Excel
+**Utils:** `src/features/_shared/hr.ts`, `src/utils/shiftSettings.ts` — ca làm việc; `src/utils/staffExcel.ts` — mẫu/xuất/nhập Excel  
+**Test:** `tests/unit/nhanSuHoSoChiTiet.test.ts`
 
 ### Excel
 
 - **Tải mẫu Excel** / **Xuất Excel** / **Tải Excel lên** trên toolbar `/nhan-su`
-- Cột: Mã nhân sự, Họ tên, Chi nhánh, Phòng ban, Chức vụ, Ca làm, Trạng thái, Tên đăng nhập, Mật khẩu
+- Cột: Mã nhân sự, Họ tên, Chi nhánh, Phòng ban, Chức vụ, Ca làm, Trạng thái, Tên đăng nhập, Mật khẩu, Máy phân công, Số sổ Bảo hiểm, Số CCCD, Hợp đồng, MTCV, Chế độ lương, Thời gian vào cty
 - Nhập: upsert theo `ma_nhan_su` (thiếu mã → tự sinh `NVxxx`); mật khẩu trống khi cập nhật thì giữ mật khẩu cũ
 
 ### Xóa hàng loạt (xóa mềm)

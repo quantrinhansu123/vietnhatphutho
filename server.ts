@@ -20,6 +20,11 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ProductionReport } from './src/types';
 import { hasFullMenuAccess, normalizeStaffViewPermissions, PRIMARY_ADMIN_USERNAME } from './src/features/nhan-su/menuViews';
 import {
+  normalizeHrAttachments,
+  normalizeHrFamilyContacts,
+  normalizeHrIsoDate
+} from './src/features/_shared/hr';
+import {
   applySoTronScopes,
   assertSoTron,
   normalizeScopes,
@@ -1515,6 +1520,43 @@ async function uploadImageToCloudinary(imageDataUrl: string, folder = 'phieu_can
   };
 }
 
+async function uploadFileToCloudinary(fileDataUrl: string, folder = 'nhan_su/tai_lieu') {
+  if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
+    throw new Error('Cloudinary chưa được cấu hình.');
+  }
+
+  const timestamp = Math.round(Date.now() / 1000).toString();
+  const safeFolder = folder.trim() || 'nhan_su/tai_lieu';
+  const signaturePayload = `folder=${safeFolder}&timestamp=${timestamp}${CLOUDINARY_API_SECRET}`;
+  const signature = crypto.createHash('sha1').update(signaturePayload).digest('hex');
+  const params = new FormData();
+  params.append('file', fileDataUrl);
+  params.append('api_key', CLOUDINARY_API_KEY);
+  params.append('timestamp', timestamp);
+  params.append('folder', safeFolder);
+  params.append('signature', signature);
+
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`, {
+    method: 'POST',
+    body: params
+  });
+
+  const data = await response.json();
+  if (!response.ok) {
+    if (data?.error?.message?.toLowerCase().includes('invalid signature')) {
+      throw new Error('Cloudinary từ chối chữ ký upload. Vui lòng kiểm tra lại CLOUDINARY_API_SECRET trong .env.');
+    }
+    throw new Error(data?.error?.message || 'Không thể tải file lên Cloudinary.');
+  }
+
+  return {
+    url: data.secure_url,
+    publicId: data.public_id,
+    bytes: Number(data.bytes || 0) || 0,
+    resourceType: String(data.resource_type || '')
+  };
+}
+
 function pickStaffName(row: Record<string, unknown>) {
   const direct = String(
     row.nhan_su ?? row.ho_ten ?? row.ten_nv ?? row.ten ?? row.ho_va_ten ?? row.ten_nhan_vien ?? ''
@@ -1588,6 +1630,14 @@ function mapStaffRecord(row: Record<string, unknown>) {
   const machineCodes = normalizeStaffMachineCodes(
     row.may_phan_cong ?? row.machineCodes ?? row.ma_may_list ?? []
   );
+  const insuranceBookNumber = pickStaffField(row, ['so_so_bao_hiem', 'insuranceBookNumber'], '');
+  const idCardNumber = pickStaffField(row, ['so_cccd', 'cccd', 'idCardNumber'], '');
+  const contract = pickStaffField(row, ['hop_dong', 'contract'], '');
+  const mtcv = pickStaffField(row, ['mtcv'], '');
+  const salaryRegime = pickStaffField(row, ['che_do_luong', 'salaryRegime'], '');
+  const joinDate = normalizeHrIsoDate(row.ngay_vao_cong_ty ?? row.joinDate ?? '');
+  const familyContacts = normalizeHrFamilyContacts(row.nguoi_lien_he ?? row.familyContacts ?? []);
+  const attachments = normalizeHrAttachments(row.file_dinh_kem ?? row.attachments ?? []);
 
   return {
     id: code || name,
@@ -1605,6 +1655,21 @@ function mapStaffRecord(row: Record<string, unknown>) {
     link_chu_ky: signatureUrl,
     region,
     khu_vuc: region,
+    insuranceBookNumber,
+    so_so_bao_hiem: insuranceBookNumber,
+    idCardNumber,
+    so_cccd: idCardNumber,
+    contract,
+    hop_dong: contract,
+    mtcv,
+    salaryRegime,
+    che_do_luong: salaryRegime,
+    joinDate,
+    ngay_vao_cong_ty: joinDate || null,
+    familyContacts,
+    nguoi_lien_he: familyContacts,
+    attachments,
+    file_dinh_kem: attachments,
     deletedAt,
     deleted_at: deletedAt,
     isDeleted: isStaffDeletedRow(row),
@@ -1745,6 +1810,31 @@ function isMissingStaffMachineColumn(error: { code?: string; message?: string } 
   return /may_phan_cong/i.test(String(error.message ?? ''));
 }
 
+const STAFF_PROFILE_DETAIL_COLUMNS = [
+  'so_so_bao_hiem',
+  'so_cccd',
+  'hop_dong',
+  'mtcv',
+  'che_do_luong',
+  'ngay_vao_cong_ty',
+  'nguoi_lien_he',
+  'file_dinh_kem'
+] as const;
+
+function stripStaffProfileDetailColumns(record: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...record };
+  for (const col of STAFF_PROFILE_DETAIL_COLUMNS) {
+    delete next[col];
+  }
+  return next;
+}
+
+function isMissingStaffProfileDetailColumn(error: { code?: string; message?: string } | null) {
+  if (!error || !isMissingColumnError(error)) return false;
+  const msg = String(error.message ?? '');
+  return STAFF_PROFILE_DETAIL_COLUMNS.some(col => new RegExp(col, 'i').test(msg));
+}
+
 function parseStaffBody(body: unknown): { error: string } | { record: Record<string, unknown> } {
   if (!body || typeof body !== 'object') {
     return { error: 'Dữ liệu không hợp lệ.' };
@@ -1817,6 +1907,70 @@ function parseStaffBody(body: unknown): { error: string } | { record: Record<str
     record.may_phan_cong = normalizeStaffMachineCodes(
       source.may_phan_cong ?? source.machineCodes ?? source.ma_may_list
     );
+  }
+
+  // Các trường hồ sơ chi tiết: chỉ ghi khi client gửi rõ để tránh Excel/PUT cũ ghi đè rỗng.
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'so_so_bao_hiem') ||
+    Object.prototype.hasOwnProperty.call(source, 'insuranceBookNumber')
+  ) {
+    record.so_so_bao_hiem = pickRowField(source, ['so_so_bao_hiem', 'insuranceBookNumber'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'so_cccd') ||
+    Object.prototype.hasOwnProperty.call(source, 'cccd') ||
+    Object.prototype.hasOwnProperty.call(source, 'idCardNumber')
+  ) {
+    record.so_cccd = pickRowField(source, ['so_cccd', 'cccd', 'idCardNumber'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'hop_dong') ||
+    Object.prototype.hasOwnProperty.call(source, 'contract')
+  ) {
+    record.hop_dong = pickRowField(source, ['hop_dong', 'contract'], '') || null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(source, 'mtcv')) {
+    record.mtcv = pickRowField(source, ['mtcv'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'che_do_luong') ||
+    Object.prototype.hasOwnProperty.call(source, 'salaryRegime')
+  ) {
+    record.che_do_luong = pickRowField(source, ['che_do_luong', 'salaryRegime'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'ngay_vao_cong_ty') ||
+    Object.prototype.hasOwnProperty.call(source, 'joinDate')
+  ) {
+    const rawJoin = pickRowField(source, ['ngay_vao_cong_ty', 'joinDate'], '');
+    if (rawJoin) {
+      const normalizedJoin = normalizeHrIsoDate(rawJoin);
+      if (!normalizedJoin) {
+        return { error: 'Thời gian vào công ty không hợp lệ (định dạng YYYY-MM-DD hoặc DD/MM/YYYY).' };
+      }
+      record.ngay_vao_cong_ty = normalizedJoin;
+    } else {
+      record.ngay_vao_cong_ty = null;
+    }
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'nguoi_lien_he') ||
+    Object.prototype.hasOwnProperty.call(source, 'familyContacts')
+  ) {
+    record.nguoi_lien_he = normalizeHrFamilyContacts(source.nguoi_lien_he ?? source.familyContacts);
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'file_dinh_kem') ||
+    Object.prototype.hasOwnProperty.call(source, 'attachments')
+  ) {
+    record.file_dinh_kem = normalizeHrAttachments(source.file_dinh_kem ?? source.attachments);
   }
 
   return { record };
@@ -2167,7 +2321,7 @@ function isValidShippingOrderCode(code: unknown): boolean {
 
 function formatShippingOrderCode(stt: number) {
   const next = Math.max(1, Math.trunc(stt));
-  const width = Math.max(3, String(next).length);
+  const width = Math.max(6, String(next).length);
   return `LXH${String(next).padStart(width, '0')}`;
 }
 
@@ -9413,11 +9567,11 @@ function generateNextStaffCode(existingCodes: Iterable<string>) {
 }
 
 async function generateNextStaffCodeFromDb() {
-  if (!supabase) return 'NV001';
+  if (!supabase) return 'NV000001';
   const { data, error } = await supabase.from(SUPABASE_STAFF_TABLE).select('ma_nhan_su');
   if (error) {
     console.error('Supabase nhan_su next code query error:', error);
-    return 'NV001';
+    return 'NV000001';
   }
   return generateNextStaffCode((data || []).map(row => String((row as { ma_nhan_su?: string }).ma_nhan_su || '')));
 }
@@ -16447,6 +16601,16 @@ export function createApp() {
           .single());
       }
 
+      // DB chưa chạy migration hồ sơ chi tiết → thử lại không kèm các cột hồ sơ chi tiết.
+      if (insertError && isMissingStaffProfileDetailColumn(insertError)) {
+        staffRecord = stripStaffProfileDetailColumns(staffRecord);
+        ({ data: created, error: insertError } = await supabase
+          .from(SUPABASE_STAFF_TABLE)
+          .insert(staffRecord)
+          .select('*')
+          .single());
+      }
+
       if (insertError) {
         console.error('Supabase nhan_su insert error:', insertError);
         return res.status(500).json({ error: staffWriteErrorMessage(insertError) });
@@ -16624,6 +16788,17 @@ export function createApp() {
       // DB chưa chạy migration máy phân công → thử lại không kèm may_phan_cong.
       if (updateError && isMissingStaffMachineColumn(updateError)) {
         staffUpdateRecord = stripStaffMachineColumn(staffUpdateRecord);
+        ({ data: updated, error: updateError } = await supabase
+          .from(SUPABASE_STAFF_TABLE)
+          .update(staffUpdateRecord)
+          .eq('ma_nhan_su', code)
+          .select('*')
+          .single());
+      }
+
+      // DB chưa chạy migration hồ sơ chi tiết → thử lại không kèm các cột hồ sơ chi tiết.
+      if (updateError && isMissingStaffProfileDetailColumn(updateError)) {
+        staffUpdateRecord = stripStaffProfileDetailColumns(staffUpdateRecord);
         ({ data: updated, error: updateError } = await supabase
           .from(SUPABASE_STAFF_TABLE)
           .update(staffUpdateRecord)
@@ -25558,6 +25733,23 @@ async function loadKiemKhoLiveTongHopForDot(
     } catch (err: any) {
       console.error('Cloudinary upload error:', err);
       res.status(500).json({ error: err.message || 'Không thể upload ảnh.' });
+    }
+  });
+
+  app.post('/api/cloudinary/upload-file', async (req, res) => {
+    try {
+      const { fileDataUrl, folder } = req.body;
+      if (!fileDataUrl || typeof fileDataUrl !== 'string') {
+        return res.status(400).json({ error: 'Thiếu dữ liệu file.' });
+      }
+
+      const uploadFolder =
+        typeof folder === 'string' && folder.trim() ? folder.trim() : 'nhan_su/tai_lieu';
+      const result = await uploadFileToCloudinary(fileDataUrl, uploadFolder);
+      return res.status(201).json(result);
+    } catch (err: any) {
+      console.error('Cloudinary file upload error:', err);
+      res.status(500).json({ error: err.message || 'Không thể tải file lên.' });
     }
   });
 

@@ -1165,7 +1165,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     setFormBlocks(prev => prev.map(b => (b.key === blockKey ? { ...b, ...patch } : b)));
   };
 
-  /** Đổi ca → auto-fill giờ bắt đầu/kết thúc theo ca cho các dòng chưa có giờ. */
+  /** Đổi ca → luôn nhảy giờ bắt đầu/kết thúc (và từng dòng nhân sự) theo giờ ca đã chọn. */
   const applyShiftTimesToBlock = useCallback((blockKey: string, ca: string) => {
     setFormBlocks(prev => prev.map(block => {
       if (block.key !== blockKey) return block;
@@ -1174,12 +1174,12 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       return {
         ...block,
         caLamViec: ca,
-        thoiGianBatDau: block.thoiGianBatDau || times.start,
-        thoiGianKetThuc: block.thoiGianKetThuc || times.end,
+        thoiGianBatDau: times.start,
+        thoiGianKetThuc: times.end,
         people: block.people.map(p => ({
           ...p,
-          thoiGianBatDau: p.thoiGianBatDau || times.start,
-          thoiGianKetThuc: p.thoiGianKetThuc || times.end
+          thoiGianBatDau: times.start,
+          thoiGianKetThuc: times.end
         }))
       };
     }));
@@ -2781,12 +2781,12 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       setBatchCa(val);
                       if (batchDate && batchMachine) {
                         const times = val ? lookupShiftTimes(val, shiftTimeMap) : { start: '', end: '' };
-                        setBatchThoiGianBatDau(prev => prev || times.start);
-                        setBatchThoiGianKetThuc(prev => prev || times.end);
+                        setBatchThoiGianBatDau(times.start);
+                        setBatchThoiGianKetThuc(times.end);
                         setBatchPeople(prev => prev.map(p => ({
                           ...p,
-                          thoiGianBatDau: p.thoiGianBatDau || times.start,
-                          thoiGianKetThuc: p.thoiGianKetThuc || times.end
+                          thoiGianBatDau: times.start,
+                          thoiGianKetThuc: times.end
                         })));
                         if (val) {
                           const target = groups.find(g =>

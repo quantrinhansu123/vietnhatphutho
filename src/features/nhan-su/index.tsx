@@ -7,17 +7,28 @@ import { useTabAccess } from '../../app/useTabAccess';
 import { BackButton } from '../../components/layout/NavButtons';
 import {
   cloudinaryPreviewUrl,
+  fileToDataUrl,
   fileToOptimizedImageDataUrl,
+  uploadAttachmentFile,
   uploadImage
 } from '../_shared/recordHelpers';
-import type { HrBranch, HrMember } from '../_shared/hr';
+import type { HrAttachment, HrBranch, HrFamilyContact, HrMember } from '../_shared/hr';
 import {
   CHUC_VU_PHAN_XUONG_SAN_XUAT,
   isChucVuPhanXuong,
   isPhongBanSanXuat,
   PHONG_BAN_SAN_XUAT
 } from './phongBanSanXuat';
-import { normalizeHrBranches, normalizeHrMachineCodes } from '../_shared/hr';
+import {
+  formatHrDateVN,
+  HR_ATTACHMENT_CATEGORIES,
+  normalizeHrAttachments,
+  normalizeHrBranches,
+  normalizeHrFamilyContacts,
+  normalizeHrIsoDate,
+  normalizeHrMachineCodes
+} from '../_shared/hr';
+import { VnCalendarPicker } from '../so-che-do-may';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { machineSelectLabel, normalizeMachines, type MachineRow } from '../danh-sach-may';
 import { STANDARD_SHIFTS } from '../../types';
@@ -41,24 +52,67 @@ import {
   TableBody,
   TableRow,
   TableEmptyRow,
-  StatusBadge
+  StatusBadge,
+  RowActionsMenu
 } from '../../components/shared/table';
 import {
   RefreshCw,
   Download,
   Eye,
   ExternalLink,
+  FileText,
   FileUp,
   ImageUp,
+  Link2,
   Loader2,
+  Paperclip,
   Pencil,
+  Phone,
   Plus,
   RotateCcw,
   Save,
-  Trash2
+  ShieldCheck,
+  Trash2,
+  User,
+  Users,
+  X
 } from 'lucide-react';
 import { downloadStaffExcel, downloadStaffExcelTemplate, parseStaffExcel } from '../../utils/staffExcel';
 import { showAppToast } from '../../lib/appToast';
+
+type StaffModalTab = 'info' | 'contacts' | 'attachments' | 'permissions';
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isImageAttachment(att: HrAttachment): boolean {
+  if (att.mime_type && att.mime_type.toLowerCase().startsWith('image/')) return true;
+  return /\.(png|jpe?g|webp|gif|bmp|svg)(\?.*)?$/i.test(att.url || att.ten_file || '');
+}
+
+function formatTenureFromJoinDate(iso?: string): string {
+  const normalized = normalizeHrIsoDate(iso);
+  if (!normalized) return '';
+  const [y, m, d] = normalized.split('-').map(Number);
+  const now = new Date();
+  let years = now.getFullYear() - y;
+  let months = now.getMonth() + 1 - m;
+  if (now.getDate() < d) months -= 1;
+  if (months < 0) {
+    years -= 1;
+    months += 12;
+  }
+  if (years < 0) return '';
+  if (years === 0 && months === 0) return 'Mới vào';
+  const parts: string[] = [];
+  if (years > 0) parts.push(`${years} năm`);
+  if (months > 0) parts.push(`${months} tháng`);
+  return parts.join(' ');
+}
 
 export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
   const { canCreate, canEdit, canDelete } = useTabAccess('hr');
@@ -67,9 +121,9 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
   const [searchText, setSearchText] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [viewPermissionsMember, setViewPermissionsMember] = useState<HrMember | null>(null);
-  const [viewMember, setViewMember] = useState<{ member: HrMember; departmentName: string } | null>(null);
+  const [viewMember, setViewMember] = useState<{ member: HrMember; departmentName: string; initialTab?: StaffModalTab } | null>(null);
   const [editTarget, setEditTarget] = useState<
-    { member: HrMember; departmentName: string; branchName: string } | null
+    { member: HrMember; departmentName: string; branchName: string; initialTab?: StaffModalTab } | null
   >(null);
   const [deletingCode, setDeletingCode] = useState('');
   const [restoringCode, setRestoringCode] = useState('');
@@ -241,7 +295,13 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
           status: member.status || '',
           username: member.username || '',
           region: member.region || '',
-          machines: (member.machineCodes ?? []).join(', ')
+          machines: (member.machineCodes ?? []).join(', '),
+          insuranceBookNumber: member.insuranceBookNumber || '',
+          idCardNumber: member.idCardNumber || '',
+          contract: member.contract || '',
+          mtcv: member.mtcv || '',
+          salaryRegime: member.salaryRegime || '',
+          joinDate: member.joinDate || ''
         }))
       )
     );
@@ -309,6 +369,24 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
         // Chỉ gửi máy khi Excel có dữ liệu — tránh file mẫu cũ xóa máy đã gán.
         if (row.machines.trim()) {
           payload.may_phan_cong = row.machines.trim();
+        }
+        if (row.presentFields.insuranceBookNumber) {
+          payload.so_so_bao_hiem = row.insuranceBookNumber.trim();
+        }
+        if (row.presentFields.idCardNumber) {
+          payload.so_cccd = row.idCardNumber.trim();
+        }
+        if (row.presentFields.contract) {
+          payload.hop_dong = row.contract.trim();
+        }
+        if (row.presentFields.mtcv) {
+          payload.mtcv = row.mtcv.trim();
+        }
+        if (row.presentFields.salaryRegime) {
+          payload.che_do_luong = row.salaryRegime.trim();
+        }
+        if (row.presentFields.joinDate) {
+          payload.ngay_vao_cong_ty = row.joinDate.trim();
         }
 
         const codeKey = code.toUpperCase();
@@ -422,7 +500,9 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
       .map(department => ({
         ...department,
         members: department.members.filter(member =>
-          `${member.name} ${member.role} ${member.shift} ${member.username ?? ''}`.toLowerCase().includes(normalizedSearch)
+          `${member.name} ${member.code ?? ''} ${member.role} ${member.shift} ${member.username ?? ''} ${member.idCardNumber ?? ''} ${member.insuranceBookNumber ?? ''} ${member.contract ?? ''} ${member.mtcv ?? ''} ${member.salaryRegime ?? ''}`
+            .toLowerCase()
+            .includes(normalizedSearch)
         )
       }))
       .filter(department =>
@@ -758,7 +838,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
         <TableSearchInput
           value={searchText}
           onChange={setSearchText}
-          placeholder="Tìm tên, chức vụ, ca làm..."
+          placeholder="Tìm tên, mã NV, CCCD, sổ BH, chức vụ..."
           disabled={isLoadingStaff || branches.length === 0}
         />
 
@@ -852,7 +932,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
 
         {filteredDepartments.length > 0 && (
           <>
-            <TableShell minWidthClassName="min-w-[1600px]">
+            <TableShell minWidthClassName="min-w-[1200px]">
               <TableHead>
                 {canDelete ? (
                   <TableHeadCell align="center" className="w-12">
@@ -870,16 +950,13 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                 <TableHeadCell>Mã NV</TableHeadCell>
                 <TableHeadCell>Phòng ban</TableHeadCell>
                 <TableHeadCell>Chức vụ</TableHeadCell>
-                <TableHeadCell>Vị trí</TableHeadCell>
+                <TableHeadCell>Thời gian vào cty</TableHeadCell>
+                <TableHeadCell>Số CCCD</TableHeadCell>
+                <TableHeadCell>Số sổ BH</TableHeadCell>
+                <TableHeadCell>Chế độ lương</TableHeadCell>
                 <TableHeadCell>Khu vực</TableHeadCell>
-                <TableHeadCell>Máy phân công</TableHeadCell>
-                <TableHeadCell>Ca</TableHeadCell>
-                <TableHeadCell>Tên đăng nhập</TableHeadCell>
-                <TableHeadCell>Mật khẩu</TableHeadCell>
-                <TableHeadCell>Chữ ký</TableHeadCell>
-                <TableHeadCell className="min-w-[220px]">Quyền xem (JSON)</TableHeadCell>
                 <TableHeadCell>Trạng thái</TableHeadCell>
-                <TableHeadCell align="center" className="sticky right-0 z-20 min-w-[190px] bg-zinc-950 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.7)]">Thao tác</TableHeadCell>
+                <TableHeadCell align="center" className="sticky right-0 z-20 w-[76px] bg-zinc-950 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.7)]">Thao tác</TableHeadCell>
               </TableHead>
               <TableBody>
                 {tableRows.map(({ key, departmentName, member }) => {
@@ -911,53 +988,23 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                         ) : null}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-zinc-700">
-                        {member.code || '—'}
+                        {member.code ? member.code.replace(/^NV(\d+)$/i, (_match, digits: string) => `NV${digits.padStart(6, '0')}`) : '—'}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 font-semibold text-zinc-700">{departmentName}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{member.role || '—'}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{member.position || '—'}</td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-zinc-700">
+                        {formatHrDateVN(member.joinDate) || '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-zinc-700">
+                        {member.idCardNumber || '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-zinc-700">
+                        {member.insuranceBookNumber || '—'}
+                      </td>
+                      <td className="max-w-[180px] truncate px-4 py-3 text-zinc-700" title={member.salaryRegime}>
+                        {member.salaryRegime || '—'}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{member.region || '—'}</td>
-                      <td className="max-w-[220px] px-4 py-3 text-zinc-700" title={(member.machineCodes ?? []).join(', ')}>
-                        {(member.machineCodes ?? []).length > 0 ? (
-                          <span className="font-semibold">
-                            {(member.machineCodes ?? []).map(code => machineDisplayName(code)).join(', ')}
-                          </span>
-                        ) : (
-                          <span className="font-semibold text-zinc-400">—</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{member.shift || '—'}</td>
-                      <td className="max-w-[200px] truncate px-4 py-3 font-mono text-zinc-700" title={member.username}>
-                        {member.username || '—'}
-                      </td>
-                      <td className="max-w-[140px] truncate px-4 py-3 font-mono text-zinc-700" title={member.password}>
-                        {member.password || '—'}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        {member.signatureUrl ? (
-                          <a
-                            href={member.signatureUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:underline"
-                          >
-                            <ImageUp className="h-3.5 w-3.5" />
-                            Xem chữ ký
-                          </a>
-                        ) : (
-                          <span className="text-zinc-400">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => setViewPermissionsMember(member)}
-                          className="max-w-[280px] truncate text-left text-[11px] font-semibold text-[#ef1b2d] underline decoration-dotted underline-offset-2 hover:text-[#b30d1c]"
-                          title={formatStaffViewPermissionsJson(member.viewPermissions)}
-                        >
-                          {summarizeStaffViewPermissions(member.viewPermissions)}
-                        </button>
-                      </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <StatusBadge
                           label={member.status}
@@ -965,15 +1012,14 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                         />
                       </td>
                       <td className={`sticky right-0 z-[1] whitespace-nowrap px-3 py-3 text-center shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.22)] ${isDeleted ? 'bg-zinc-100' : 'bg-white group-hover:bg-red-50/40'}`}>
-                        <div className="flex items-center justify-center gap-1">
+                        <RowActionsMenu label={`Thao tác ${member.name}`}>
                           <button
                             type="button"
                             onClick={() => setViewMember({ member, departmentName })}
-                            aria-label={`Xem ${member.name}`}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 text-[11px] font-bold text-zinc-600 transition hover:border-zinc-300 hover:bg-zinc-50"
+                            title="Xem"
+                            className="text-sky-700"
                           >
-                            <Eye className="h-3.5 w-3.5" />
-                            Xem
+                            <Eye className="h-4 w-4" />
                           </button>
                           {canEdit && !isDeleted ? (
                             <button
@@ -985,11 +1031,10 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                                   branchName: selectedBranch?.name || ''
                                 })
                               }
-                              aria-label={`Sửa ${member.name}`}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 text-[11px] font-bold text-amber-700 transition hover:bg-amber-100"
+                              title="Sửa"
+                              className="text-amber-700"
                             >
-                              <Pencil className="h-3.5 w-3.5" />
-                              Sửa
+                              <Pencil className="h-4 w-4" />
                             </button>
                           ) : null}
                           {canDelete && isDeleted ? (
@@ -997,15 +1042,14 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                               type="button"
                               onClick={() => void handleRestoreMember(member)}
                               disabled={restoringCode === member.code || isBulkRestoring}
-                              aria-label={`Khôi phục ${member.name}`}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                              title="Khôi phục"
+                              className="text-emerald-700"
                             >
                               {restoringCode === member.code ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                <Loader2 className="h-4 w-4 animate-spin" />
                               ) : (
-                                <RotateCcw className="h-3.5 w-3.5" />
+                                <RotateCcw className="h-4 w-4" />
                               )}
-                              Khôi phục
                             </button>
                           ) : null}
                           {canDelete && !isDeleted ? (
@@ -1013,25 +1057,24 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                               type="button"
                               onClick={() => void handleDeleteMember(member)}
                               disabled={deletingCode === member.code || isBulkDeleting}
-                              aria-label={`Xóa ${member.name}`}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
+                              title="Xóa"
+                              className="text-rose-700"
                             >
                               {deletingCode === member.code ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                <Loader2 className="h-4 w-4 animate-spin" />
                               ) : (
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-4 w-4" />
                               )}
-                              Xoá
                             </button>
                           ) : null}
-                        </div>
+                        </RowActionsMenu>
                       </td>
                     </TableRow>
                   </React.Fragment>
                   );
                 })}
                 {tableRows.length === 0 && !isLoadingStaff && (
-                  <TableEmptyRow colSpan={canDelete ? 14 : 13}>Không có nhân sự phù hợp bộ lọc.</TableEmptyRow>
+                  <TableEmptyRow colSpan={canDelete ? 12 : 11}>Không có nhân sự phù hợp bộ lọc.</TableEmptyRow>
                 )}
               </TableBody>
             </TableShell>
@@ -1065,13 +1108,16 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
           member={viewMember.member}
           departmentName={viewMember.departmentName}
           branchName={selectedBranch?.name || ''}
+          initialTab={viewMember.initialTab}
+          machineDisplayName={machineDisplayName}
           onClose={() => setViewMember(null)}
           canEdit={canEdit}
-          onEdit={() => {
+          onEdit={tab => {
             setEditTarget({
               member: viewMember.member,
               departmentName: viewMember.departmentName,
-              branchName: selectedBranch?.name || ''
+              branchName: selectedBranch?.name || '',
+              initialTab: tab
             });
             setViewMember(null);
           }}
@@ -1092,6 +1138,8 @@ function StaffDetailModal({
   member,
   departmentName,
   branchName,
+  initialTab = 'info',
+  machineDisplayName,
   onClose,
   onEdit,
   canEdit = false
@@ -1099,85 +1147,354 @@ function StaffDetailModal({
   member: HrMember;
   departmentName: string;
   branchName: string;
+  initialTab?: StaffModalTab;
+  machineDisplayName?: (code: string) => string;
   onClose: () => void;
-  onEdit: () => void;
+  onEdit: (tab?: StaffModalTab) => void;
   canEdit?: boolean;
 }) {
+  const [activeTab, setActiveTab] = useState<StaffModalTab>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab, member.id]);
+
+  const contacts = member.familyContacts ?? [];
+  const attachments = member.attachments ?? [];
+  const joinDateVN = formatHrDateVN(member.joinDate);
+  const tenure = formatTenureFromJoinDate(member.joinDate);
+  const joinDateDisplay = joinDateVN ? (tenure ? `${joinDateVN} (${tenure})` : joinDateVN) : '—';
+  const machinesDisplay =
+    (member.machineCodes ?? []).length > 0
+      ? (member.machineCodes ?? []).map(code => (machineDisplayName ? machineDisplayName(code) : code)).join(', ')
+      : '—';
+
   const rows: [string, string][] = [
     ['Họ tên', member.name],
-    ['Mã NV', member.code || '—'],
+    ['Mã nhân viên', member.code || '—'],
     ['Chi nhánh', branchName || '—'],
     ['Phòng ban', departmentName || '—'],
     ['Chức vụ', member.role || '—'],
-    ['Vị trí', member.position || '—'],
+    ['Thời gian vào công ty', joinDateDisplay],
+    ['Số CCCD', member.idCardNumber || '—'],
+    ['Số sổ Bảo hiểm', member.insuranceBookNumber || '—'],
+    ['Hợp đồng', member.contract || '—'],
+    ['Chế độ lương', member.salaryRegime || '—'],
     ['Khu vực', member.region || '—'],
-    ['Máy phân công', (member.machineCodes ?? []).length > 0 ? (member.machineCodes ?? []).join(', ') : '—'],
+    ['Máy phân công', machinesDisplay],
     ['Ca làm', member.shift || '—'],
     ['Tên đăng nhập', member.username || '—'],
     ['Mật khẩu', member.password || '—'],
     ['Trạng thái', member.status || '—']
   ];
 
+  const permissionsCount = member.viewPermissions.reduce((sum, g) => sum + g.children.length, 0);
+
+  const tabs: Array<{ id: StaffModalTab; label: string; count?: number; icon: React.ReactNode }> = [
+    { id: 'info', label: 'Thông tin', icon: <User className="h-4 w-4" /> },
+    { id: 'contacts', label: 'Người liên hệ', count: contacts.length, icon: <Users className="h-4 w-4" /> },
+    { id: 'attachments', label: 'File đính kèm', count: attachments.length, icon: <Paperclip className="h-4 w-4" /> },
+    { id: 'permissions', label: 'Quyền xem', count: permissionsCount, icon: <ShieldCheck className="h-4 w-4" /> }
+  ];
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
+      <div className="flex max-h-[94vh] min-h-[76vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 sm:px-6">
           <div>
-            <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">Chi tiết nhân sự</h3>
-            <p className="mt-0.5 text-xs font-semibold text-zinc-500">{member.name}</p>
+            <h3 className="text-base font-black uppercase tracking-wider text-zinc-950">Chi tiết nhân sự</h3>
+            <p className="mt-0.5 text-sm font-semibold text-zinc-500">
+              {member.name}
+              {member.code ? ` · ${member.code}` : ''}
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="h-9 rounded-lg border border-zinc-200 px-3 text-xs font-bold text-zinc-600 transition hover:bg-zinc-50"
+            className="h-10 rounded-xl border border-zinc-200 px-4 text-sm font-bold text-zinc-600 transition hover:bg-zinc-50"
           >
             Đóng
           </button>
         </div>
-        <div className="space-y-2 p-4">
-          <dl className="grid grid-cols-1 gap-1.5">
-            {rows.map(([label, value]) => (
-              <div key={label} className="flex items-start justify-between gap-3 rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
-                <dt className="text-xs font-black uppercase tracking-wider text-zinc-500">{label}</dt>
-                <dd className="text-right text-sm font-semibold text-zinc-800">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
-            <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Chữ ký</p>
-            {member.signatureUrl ? (
-              <div className="mt-2 flex items-center gap-3">
-                <div className="flex h-16 w-32 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white p-1">
-                  <img
-                    src={cloudinaryPreviewUrl(member.signatureUrl, 320)}
-                    alt={`Chữ ký ${member.name}`}
-                    loading="lazy"
-                    decoding="async"
-                    className="max-h-full max-w-full object-contain"
-                  />
-                </div>
-                <a
-                  href={member.signatureUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:underline"
-                >
-                  Mở ảnh gốc
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              </div>
-            ) : (
-              <p className="mt-1 text-sm font-semibold text-zinc-500">Chưa có chữ ký.</p>
-            )}
-          </div>
-          <div className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
-            <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Quyền xem menu</p>
-            <p className="mt-1 text-sm font-semibold text-zinc-800">
-              {summarizeStaffViewPermissions(member.viewPermissions)}
-            </p>
-          </div>
+
+        {/* Thanh 4 tab mở rộng toàn chiều ngang */}
+        <div className="grid grid-cols-2 gap-2 border-b border-zinc-200 bg-zinc-100/80 px-5 py-3 sm:grid-cols-4 sm:px-6">
+          {tabs.map(tab => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-black transition ${
+                  isActive
+                    ? 'bg-white text-[#ef1b2d] shadow-sm ring-1 ring-[#ef1b2d]/25'
+                    : 'text-zinc-600 hover:bg-white/70 hover:text-zinc-950'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && tab.count > 0 ? (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-black leading-none ${
+                      isActive ? 'bg-red-100 text-[#ef1b2d]' : 'bg-zinc-200 text-zinc-700'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
-        <div className="flex justify-end gap-2 border-t border-zinc-200 px-4 py-4">
+
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+          {activeTab === 'info' ? (
+            <div className="space-y-3">
+              <dl className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                {rows.map(([label, value]) => (
+                  <div key={label} className="flex items-start justify-between gap-3 rounded-xl border border-zinc-100 bg-zinc-50 px-4 py-2.5">
+                    <dt className="shrink-0 text-xs font-black uppercase tracking-wider text-zinc-500">{label}</dt>
+                    <dd className="text-right text-sm font-semibold text-zinc-800">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
+                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">MTCV (Mô tả công việc)</p>
+                {member.mtcv ? (
+                  <p className="mt-1 whitespace-pre-line text-sm font-semibold leading-relaxed text-zinc-800">
+                    {member.mtcv}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm font-semibold text-zinc-400">Chưa cập nhật MTCV.</p>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-zinc-100 bg-zinc-50 px-3 py-2">
+                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Chữ ký</p>
+                {member.signatureUrl ? (
+                  <div className="mt-2 flex items-center gap-3">
+                    <div className="flex h-16 w-32 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white p-1">
+                      <img
+                        src={cloudinaryPreviewUrl(member.signatureUrl, 320)}
+                        alt={`Chữ ký ${member.name}`}
+                        loading="lazy"
+                        decoding="async"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    </div>
+                    <a
+                      href={member.signatureUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:underline"
+                    >
+                      Mở ảnh gốc
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-sm font-semibold text-zinc-500">Chưa có chữ ký.</p>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'contacts' ? (
+            <div className="space-y-2.5">
+              {contacts.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-10 text-center">
+                  <Users className="mx-auto h-7 w-7 text-zinc-300" />
+                  <p className="mt-2 text-sm font-bold text-zinc-600">Chưa có thông tin người liên hệ trong gia đình.</p>
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => onEdit('contacts')}
+                      className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-extrabold text-zinc-700 hover:border-[#ef1b2d] hover:text-[#ef1b2d]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Thêm người liên hệ
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                contacts.map((contact, idx) => (
+                  <div
+                    key={`${contact.ho_ten}-${contact.so_dien_thoai}-${idx}`}
+                    className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-black text-zinc-950">
+                          {contact.ho_ten || 'Chưa ghi họ tên'}
+                        </span>
+                        {contact.moi_quan_he ? (
+                          <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-extrabold text-sky-700">
+                            {contact.moi_quan_he}
+                          </span>
+                        ) : null}
+                      </div>
+                      {contact.so_dien_thoai ? (
+                        <a
+                          href={`tel:${contact.so_dien_thoai.replace(/\s+/g, '')}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-extrabold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                          {contact.so_dien_thoai}
+                        </a>
+                      ) : null}
+                    </div>
+                    {contact.dia_chi ? (
+                      <p className="mt-2 text-xs font-semibold text-zinc-700">
+                        <span className="font-black text-zinc-500">Địa chỉ: </span>
+                        {contact.dia_chi}
+                      </p>
+                    ) : null}
+                    {contact.ghi_chu ? (
+                      <p className="mt-1 text-xs font-semibold text-zinc-600">
+                        <span className="font-black text-zinc-500">Ghi chú: </span>
+                        {contact.ghi_chu}
+                      </p>
+                    ) : null}
+                  </div>
+                ))
+              )}
+            </div>
+          ) : null}
+
+          {activeTab === 'attachments' ? (
+            <div className="space-y-2.5">
+              {attachments.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-10 text-center">
+                  <Paperclip className="mx-auto h-7 w-7 text-zinc-300" />
+                  <p className="mt-2 text-sm font-bold text-zinc-600">Chưa có file đính kèm (Hợp đồng, MTCV, CCCD, Sổ BHXH...).</p>
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => onEdit('attachments')}
+                      className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-extrabold text-zinc-700 hover:border-[#ef1b2d] hover:text-[#ef1b2d]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Đính kèm file
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                attachments.map(att => {
+                  const isImg = isImageAttachment(att);
+                  const sizeLabel = formatFileSize(att.kich_thuoc);
+                  const dateLabel = formatHrDateVN(att.ngay_tai_len);
+                  return (
+                    <div
+                      key={att.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {isImg ? (
+                          <a
+                            href={att.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white"
+                          >
+                            <img
+                              src={cloudinaryPreviewUrl(att.url, 160)}
+                              alt={att.ten_file}
+                              loading="lazy"
+                              decoding="async"
+                              className="h-full w-full object-cover"
+                            />
+                          </a>
+                        ) : (
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500">
+                            <FileText className="h-5 w-5" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded bg-zinc-200/80 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-zinc-700">
+                              {att.loai_tai_lieu || 'Khác'}
+                            </span>
+                            <p className="truncate text-sm font-extrabold text-zinc-900" title={att.ten_file}>
+                              {att.ten_file}
+                            </p>
+                          </div>
+                          <p className="mt-0.5 text-[11px] font-semibold text-zinc-500">
+                            {[sizeLabel, dateLabel ? `Tải lên ${dateLabel}` : ''].filter(Boolean).join(' · ') || 'Tài liệu đính kèm'}
+                          </p>
+                        </div>
+                      </div>
+                      <a
+                        href={att.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-extrabold text-sky-700 hover:bg-sky-100"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Mở file
+                      </a>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : null}
+
+          {activeTab === 'permissions' ? (
+            <div className="space-y-3">
+              {member.viewPermissions.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-10 text-center">
+                  <ShieldCheck className="mx-auto h-7 w-7 text-zinc-300" />
+                  <p className="mt-2 text-sm font-bold text-zinc-600">Chưa cấu hình quyền xem menu.</p>
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => onEdit('permissions')}
+                      className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 text-xs font-extrabold text-zinc-700 hover:border-[#ef1b2d] hover:text-[#ef1b2d]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Cấu hình quyền xem
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-2.5">
+                    {member.viewPermissions.map(group => (
+                      <div key={group.menu} className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-black uppercase tracking-wider text-zinc-800">{group.label}</p>
+                          <span className="font-mono text-[10px] text-zinc-400">{group.menu}</span>
+                        </div>
+                        {group.children.length > 0 ? (
+                          <ul className="mt-2 space-y-1">
+                            {group.children.map(child => (
+                              <li key={`${group.menu}-${child.tab}`} className="flex items-center justify-between gap-2 text-xs">
+                                <span className="font-semibold text-zinc-800">{child.label}</span>
+                                <span className="font-mono text-[10px] text-zinc-400">{child.tab}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-2 text-xs font-semibold text-zinc-500">Không có menu con.</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Quyền xem (JSON)</p>
+                    <pre className="overflow-x-auto rounded-xl border border-zinc-200 bg-zinc-950 p-3 text-[11px] leading-5 text-emerald-300">
+                      {formatStaffViewPermissionsJson(member.viewPermissions)}
+                    </pre>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-zinc-200 px-4 py-3.5">
           <button
             type="button"
             onClick={onClose}
@@ -1188,7 +1505,7 @@ function StaffDetailModal({
           {canEdit ? (
             <button
               type="button"
-              onClick={onEdit}
+              onClick={() => onEdit(activeTab)}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#ef1b2d] px-4 text-sm font-extrabold text-white transition hover:bg-[#b30d1c]"
             >
               <Pencil className="h-4 w-4" />
@@ -1320,7 +1637,7 @@ export function generateNextStaffCode(existingCodes: Iterable<string>) {
     if (Number.isFinite(num) && num > max) max = num;
   }
   const next = max + 1;
-  const width = Math.max(3, String(next).length);
+  const width = Math.max(6, String(next).length);
   return `NV${String(next).padStart(width, '0')}`;
 }
 
@@ -1346,6 +1663,14 @@ export type StaffFormState = {
   region: string;
   /** Mã máy được phân công. Rỗng = tất cả máy. */
   machineCodes: string[];
+  insuranceBookNumber: string;
+  idCardNumber: string;
+  contract: string;
+  mtcv: string;
+  salaryRegime: string;
+  joinDate: string;
+  familyContacts: HrFamilyContact[];
+  attachments: HrAttachment[];
   viewPermissions: StaffViewPermissions;
 };
 
@@ -1363,9 +1688,19 @@ export function emptyStaffForm(defaults?: { branch?: string; department?: string
     signatureUrl: '',
     region: '',
     machineCodes: [],
+    insuranceBookNumber: '',
+    idCardNumber: '',
+    contract: '',
+    mtcv: '',
+    salaryRegime: '',
+    joinDate: '',
+    familyContacts: [],
+    attachments: [],
     viewPermissions: []
   };
 }
+
+const FAMILY_RELATION_SUGGESTIONS = ['Bố', 'Mẹ', 'Vợ', 'Chồng', 'Con', 'Anh', 'Chị', 'Em', 'Người thân khác'] as const;
 
 export function AddStaffModal({
   open,
@@ -1384,12 +1719,17 @@ export function AddStaffModal({
   departmentOptions: string[];
   defaultBranchId: string;
   defaultDepartment: string;
-  editTarget?: { member: HrMember; departmentName: string; branchName: string } | null;
+  editTarget?: { member: HrMember; departmentName: string; branchName: string; initialTab?: StaffModalTab } | null;
 }) {
   const [form, setForm] = useState<StaffFormState>(emptyStaffForm());
+  const [activeTab, setActiveTab] = useState<StaffModalTab>('info');
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingSignature, setIsUploadingSignature] = useState(false);
+  const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+  const [attachmentCategory, setAttachmentCategory] = useState<string>(HR_ATTACHMENT_CATEGORIES[0]);
+  const [manualLinkName, setManualLinkName] = useState('');
+  const [manualLinkUrl, setManualLinkUrl] = useState('');
   const [machineCatalog, setMachineCatalog] = useState<MachineRow[]>([]);
 
   useEffect(() => {
@@ -1418,8 +1758,12 @@ export function AddStaffModal({
   useEffect(() => {
     if (!open) return;
 
+    setManualLinkName('');
+    setManualLinkUrl('');
+    setAttachmentCategory(HR_ATTACHMENT_CATEGORIES[0]);
+
     if (editTarget) {
-      const { member, departmentName, branchName } = editTarget;
+      const { member, departmentName, branchName, initialTab } = editTarget;
       setForm({
         name: member.name,
         code: member.code || '',
@@ -1433,8 +1777,17 @@ export function AddStaffModal({
         signatureUrl: member.signatureUrl || '',
         region: member.region || '',
         machineCodes: [...(member.machineCodes ?? [])],
+        insuranceBookNumber: member.insuranceBookNumber || '',
+        idCardNumber: member.idCardNumber || '',
+        contract: member.contract || '',
+        mtcv: member.mtcv || '',
+        salaryRegime: member.salaryRegime || '',
+        joinDate: member.joinDate || '',
+        familyContacts: (member.familyContacts ?? []).map(contact => ({ ...contact })),
+        attachments: (member.attachments ?? []).map(att => ({ ...att })),
         viewPermissions: member.viewPermissions || []
       });
+      setActiveTab(initialTab || 'info');
       setFormError('');
       return;
     }
@@ -1445,6 +1798,7 @@ export function AddStaffModal({
       ...emptyStaffForm({ branch: branchName, department: defaultDepartment || departmentOptions[0] || 'Sản xuất' }),
       code: nextCode
     });
+    setActiveTab('info');
     setFormError('');
   }, [open, editTarget, defaultBranchId, defaultDepartment, branches, branchOptions, departmentOptions]);
 
@@ -1475,21 +1829,129 @@ export function AddStaffModal({
     }
   };
 
+  const handleAttachmentFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const maxBytes = 8 * 1024 * 1024;
+    for (const file of files) {
+      if (file.size > maxBytes) {
+        setFormError(`File "${file.name}" vượt quá giới hạn 8 MB.`);
+        return;
+      }
+    }
+
+    setIsUploadingAttachment(true);
+    setFormError('');
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const uploadedItems: HrAttachment[] = [];
+    try {
+      for (const file of files) {
+        const isImg = file.type.startsWith('image/');
+        const dataUrl = isImg
+          ? await fileToOptimizedImageDataUrl(file, { maxEdge: 1600, quality: 0.84 })
+          : await fileToDataUrl(file);
+        const uploaded = await uploadAttachmentFile(dataUrl, 'nhan_su/tai_lieu', file.name);
+        if (!uploaded.url) throw new Error(`Không nhận được URL tải lên cho "${file.name}".`);
+        uploadedItems.push({
+          id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          ten_file: file.name,
+          loai_tai_lieu: attachmentCategory || 'Khác',
+          url: uploaded.url,
+          public_id: uploaded.publicId || undefined,
+          mime_type: file.type || undefined,
+          kich_thuoc: uploaded.bytes || file.size,
+          ngay_tai_len: todayIso
+        });
+      }
+      setForm(prev => ({
+        ...prev,
+        attachments: [...prev.attachments, ...uploadedItems]
+      }));
+    } catch (error: any) {
+      setFormError(error.message || 'Không thể tải file đính kèm lên.');
+    } finally {
+      setIsUploadingAttachment(false);
+    }
+  };
+
+  const handleAddManualAttachment = () => {
+    const url = manualLinkUrl.trim();
+    if (!url) {
+      setFormError('Vui lòng nhập đường dẫn (URL) file đính kèm.');
+      return;
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      setFormError('Đường dẫn file đính kèm phải bắt đầu bằng http:// hoặc https://.');
+      return;
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const ten_file = manualLinkName.trim() || `${attachmentCategory || 'Tài liệu'} đính kèm`;
+    setForm(prev => ({
+      ...prev,
+      attachments: [
+        ...prev.attachments,
+        {
+          id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          ten_file,
+          loai_tai_lieu: attachmentCategory || 'Khác',
+          url,
+          ngay_tai_len: todayIso
+        }
+      ]
+    }));
+    setManualLinkName('');
+    setManualLinkUrl('');
+    setFormError('');
+  };
+
+  const handleAddContact = () => {
+    setForm(prev => ({
+      ...prev,
+      familyContacts: [
+        ...prev.familyContacts,
+        { ho_ten: '', moi_quan_he: '', so_dien_thoai: '', dia_chi: '', ghi_chu: '' }
+      ]
+    }));
+  };
+
+  const handleUpdateContact = (index: number, patch: Partial<HrFamilyContact>) => {
+    setForm(prev => ({
+      ...prev,
+      familyContacts: prev.familyContacts.map((item, idx) => (idx === index ? { ...item, ...patch } : item))
+    }));
+  };
+
+  const handleRemoveContact = (index: number) => {
+    setForm(prev => ({
+      ...prev,
+      familyContacts: prev.familyContacts.filter((_, idx) => idx !== index)
+    }));
+  };
+
   const handleSubmit = async () => {
     if (!form.name.trim()) {
+      setActiveTab('info');
       setFormError('Vui lòng nhập tên nhân sự.');
       return;
     }
     if (!form.department.trim()) {
+      setActiveTab('info');
       setFormError('Vui lòng chọn phòng ban.');
       return;
     }
     if (isPhongBanSanXuat(form.department) && !isChucVuPhanXuong(form.role)) {
+      setActiveTab('info');
       setFormError('Phân xưởng sản xuất chọn chức vụ Nhân Viên, Trưởng Phòng hoặc Trộn.');
       return;
     }
     if (isEditing && !form.code.trim()) {
+      setActiveTab('info');
       setFormError('Nhân sự này chưa có mã (ma_nhan_su) nên không thể cập nhật.');
+      return;
+    }
+    if (form.joinDate.trim() && !normalizeHrIsoDate(form.joinDate)) {
+      setActiveTab('info');
+      setFormError('Thời gian vào công ty không hợp lệ.');
       return;
     }
 
@@ -1511,6 +1973,14 @@ export function AddStaffModal({
         link_chu_ky: form.signatureUrl.trim(),
         khu_vuc: form.region.trim(),
         may_phan_cong: normalizeHrMachineCodes(form.machineCodes),
+        so_so_bao_hiem: form.insuranceBookNumber.trim(),
+        so_cccd: form.idCardNumber.trim(),
+        hop_dong: form.contract.trim(),
+        mtcv: form.mtcv.trim(),
+        che_do_luong: form.salaryRegime.trim(),
+        ngay_vao_cong_ty: normalizeHrIsoDate(form.joinDate) || null,
+        nguoi_lien_he: normalizeHrFamilyContacts(form.familyContacts),
+        file_dinh_kem: normalizeHrAttachments(form.attachments),
         quyen_xem: form.viewPermissions
       };
 
@@ -1539,263 +2009,690 @@ export function AddStaffModal({
     }
   };
 
+  const permissionsCount = form.viewPermissions.reduce((sum, g) => sum + g.children.length, 0);
+
+  const tabs: Array<{ id: StaffModalTab; label: string; count?: number; icon: React.ReactNode }> = [
+    { id: 'info', label: 'Thông tin', icon: <User className="h-4 w-4" /> },
+    { id: 'contacts', label: 'Người liên hệ', count: form.familyContacts.length, icon: <Users className="h-4 w-4" /> },
+    { id: 'attachments', label: 'File đính kèm', count: form.attachments.length, icon: <Paperclip className="h-4 w-4" /> },
+    { id: 'permissions', label: 'Quyền xem', count: permissionsCount, icon: <ShieldCheck className="h-4 w-4" /> }
+  ];
+
+  const isBusy = isSaving || isUploadingSignature || isUploadingAttachment;
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
+      <div className="flex max-h-[94vh] min-h-[76vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 sm:px-6">
           <div>
-            <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
+            <h3 className="text-base font-black uppercase tracking-wider text-zinc-950">
               {isEditing ? 'Sửa nhân sự' : 'Thêm nhân sự mới'}
             </h3>
+            {form.name || form.code ? (
+              <p className="mt-0.5 text-sm font-semibold text-zinc-500">
+                {[form.name, form.code].filter(Boolean).join(' · ')}
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
             onClick={onClose}
-            disabled={isSaving}
-            className="h-9 rounded-lg border border-zinc-200 px-3 text-xs font-bold text-zinc-600 transition hover:bg-zinc-50 disabled:opacity-60"
+            disabled={isBusy}
+            className="h-10 rounded-xl border border-zinc-200 px-4 text-sm font-bold text-zinc-600 transition hover:bg-zinc-50 disabled:opacity-60"
           >
             Đóng
           </button>
         </div>
 
+        {/* Thanh 4 tab mở rộng toàn chiều ngang */}
+        <div className="grid grid-cols-2 gap-2 border-b border-zinc-200 bg-zinc-100/80 px-5 py-3 sm:grid-cols-4 sm:px-6">
+          {tabs.map(tab => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-black transition ${
+                  isActive
+                    ? 'bg-white text-[#ef1b2d] shadow-sm ring-1 ring-[#ef1b2d]/25'
+                    : 'text-zinc-600 hover:bg-white/70 hover:text-zinc-950'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && tab.count > 0 ? (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-black leading-none ${
+                      isActive ? 'bg-red-100 text-[#ef1b2d]' : 'bg-zinc-200 text-zinc-700'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
         {formError && (
-          <div className="mx-4 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold leading-5 text-rose-700">
+          <div className="mx-5 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold leading-5 text-rose-700 sm:mx-6">
             {formError}
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3 p-4">
-          <label className="col-span-2 space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Họ và tên *</span>
-            <input
-              value={form.name}
-              onChange={event => setForm(prev => ({ ...prev, name: event.target.value }))}
-              className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-              placeholder="Nhập tên nhân sự"
-            />
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã NV</span>
-            <input
-              value={form.code}
-              readOnly
-              className="h-10 w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 font-mono text-sm font-semibold text-zinc-800 outline-none"
-              placeholder="Tự sinh"
-            />
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Chi nhánh</span>
-            <select
-              value={form.branch}
-              onChange={event => setForm(prev => ({ ...prev, branch: event.target.value }))}
-              className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-            >
-              {branchOptions.map(branch => (
-                <option key={branch} value={branch}>
-                  {branch}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Phòng ban *</span>
-            <select
-              value={form.department}
-              onChange={event => {
-                const department = event.target.value;
-                setForm(prev => ({
-                  ...prev,
-                  department,
-                  role:
-                    isPhongBanSanXuat(department) && !isChucVuPhanXuong(prev.role) ? '' : prev.role
-                }));
-              }}
-              className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-            >
-              {departmentOptions.map(department => (
-                <option key={department} value={department}>
-                  {department}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Chức vụ</span>
-            {isPhongBanSanXuat(form.department) ? (
-              <select
-                value={isChucVuPhanXuong(form.role) ? form.role : ''}
-                onChange={event => setForm(prev => ({ ...prev, role: event.target.value }))}
-                className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-              >
-                <option value="">Chọn chức vụ</option>
-                {CHUC_VU_PHAN_XUONG_SAN_XUAT.map(role => (
-                  <option key={role} value={role}>
-                    {role}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                value={form.role}
-                onChange={event => setForm(prev => ({ ...prev, role: event.target.value }))}
-                className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-              />
-            )}
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ca làm</span>
-            <select
-              value={form.shift}
-              onChange={event => setForm(prev => ({ ...prev, shift: event.target.value }))}
-              className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-            >
-              {STANDARD_SHIFTS.map(shift => (
-                <option key={shift} value={shift}>
-                  {shift}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Tên đăng nhập</span>
-            <input
-              value={form.username}
-              onChange={event => setForm(prev => ({ ...prev, username: event.target.value }))}
-              className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-              placeholder="Tài khoản đăng nhập"
-              autoComplete="username"
-            />
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Password</span>
-            <input
-              type="text"
-              value={form.password}
-              onChange={event => setForm(prev => ({ ...prev, password: event.target.value }))}
-              className="h-10 w-full rounded-lg border border-zinc-200 px-3 font-mono text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-              placeholder="Mật khẩu"
-              autoComplete="new-password"
-            />
-          </label>
-          <label className="col-span-2 space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Trạng thái</span>
-            <select
-              value={form.status}
-              onChange={event => setForm(prev => ({ ...prev, status: event.target.value }))}
-              className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-            >
-              {['Đang làm', 'Nghỉ phép', 'Nghỉ việc'].map(status => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="col-span-2 space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Khu vực phụ trách kinh doanh</span>
-            <select
-              value={form.region}
-              onChange={event => setForm(prev => ({ ...prev, region: event.target.value }))}
-              className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-            >
-              <option value="">-- Chọn khu vực --</option>
-              {['Bắc', 'Trung', 'Nam'].map(region => (
-                <option key={region} value={region}>
-                  {region}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="col-span-2 space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Máy phân công</span>
-            <SearchableMultiSelect
-              values={form.machineCodes}
-              onChange={machineCodes =>
-                setForm(prev => ({ ...prev, machineCodes: normalizeHrMachineCodes(machineCodes) }))
-              }
-              options={machineCatalog.map(machine => machine.code).filter(Boolean)}
-              placeholder="Để trống = không giới hạn"
-              getLabel={code => {
-                const found = machineCatalog.find(
-                  machine => String(machine.code || '').trim().toLowerCase() === String(code || '').trim().toLowerCase()
-                );
-                return found ? machineSelectLabel(found) : String(code);
-              }}
-              getSearchText={code => {
-                const found = machineCatalog.find(
-                  machine => String(machine.code || '').trim().toLowerCase() === String(code || '').trim().toLowerCase()
-                );
-                return found ? `${found.code} ${found.name}` : String(code);
-              }}
-            />
-            <p className="text-[11px] font-semibold text-zinc-500">
-              Chỉ tick máy người này được phụ trách. Để trống thì các ô chọn máy vẫn bình thường, không cố định máy nào.
-            </p>
-          </div>
-
-          <div className="col-span-2 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Link chữ ký</span>
-              <span className="text-[10px] font-semibold text-zinc-400">Lưu ảnh trên Cloudinary</span>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-              <input
-                type="url"
-                value={form.signatureUrl}
-                onChange={event => setForm(prev => ({ ...prev, signatureUrl: event.target.value }))}
-                className="h-10 min-w-0 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-                placeholder="https://res.cloudinary.com/..."
-              />
-              <label className={`inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-extrabold text-sky-700 transition hover:bg-sky-100 ${isUploadingSignature ? 'pointer-events-none opacity-60' : ''}`}>
-                {isUploadingSignature ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageUp className="h-4 w-4" />}
-                {isUploadingSignature ? 'Đang tải...' : 'Chọn ảnh'}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+          {activeTab === 'info' ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="space-y-1.5 sm:col-span-2 lg:col-span-2">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Họ và tên *</span>
                 <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  disabled={isUploadingSignature}
-                  onChange={event => {
-                    void handleSignatureFile(event.target.files?.[0]);
-                    event.currentTarget.value = '';
-                  }}
+                  value={form.name}
+                  onChange={event => setForm(prev => ({ ...prev, name: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  placeholder="Nhập tên nhân sự"
                 />
               </label>
-            </div>
-            {form.signatureUrl && (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-2">
-                <div className="flex h-16 w-36 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white p-1">
-                  <img
-                    src={cloudinaryPreviewUrl(form.signatureUrl, 360)}
-                    alt="Xem trước chữ ký"
-                    loading="lazy"
-                    decoding="async"
-                    className="max-h-full max-w-full object-contain"
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã nhân viên</span>
+                <input
+                  value={form.code}
+                  onChange={event => setForm(prev => ({ ...prev, code: event.target.value }))}
+                  readOnly={isEditing}
+                  className={`h-10 w-full rounded-lg border border-zinc-200 px-3 font-mono text-sm font-semibold text-zinc-800 outline-none ${
+                    isEditing ? 'bg-zinc-50' : 'bg-white focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100'
+                  }`}
+                  placeholder="Tự sinh (VD: NV000001)"
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Chi nhánh</span>
+                <select
+                  value={form.branch}
+                  onChange={event => setForm(prev => ({ ...prev, branch: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                >
+                  {branchOptions.map(branch => (
+                    <option key={branch} value={branch}>
+                      {branch}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Phòng ban *</span>
+                <select
+                  value={form.department}
+                  onChange={event => {
+                    const department = event.target.value;
+                    setForm(prev => ({
+                      ...prev,
+                      department,
+                      role:
+                        isPhongBanSanXuat(department) && !isChucVuPhanXuong(prev.role) ? '' : prev.role
+                    }));
+                  }}
+                  className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                >
+                  {departmentOptions.map(department => (
+                    <option key={department} value={department}>
+                      {department}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Chức vụ</span>
+                {isPhongBanSanXuat(form.department) ? (
+                  <select
+                    value={isChucVuPhanXuong(form.role) ? form.role : ''}
+                    onChange={event => setForm(prev => ({ ...prev, role: event.target.value }))}
+                    className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  >
+                    <option value="">Chọn chức vụ</option>
+                    {CHUC_VU_PHAN_XUONG_SAN_XUAT.map(role => (
+                      <option key={role} value={role}>
+                        {role}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    value={form.role}
+                    onChange={event => setForm(prev => ({ ...prev, role: event.target.value }))}
+                    className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
                   />
+                )}
+              </label>
+
+              {/* Hồ sơ nhân sự chi tiết */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Thời gian vào công ty</span>
+                <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <VnCalendarPicker
+                      value={form.joinDate}
+                      onChange={joinDate => setForm(prev => ({ ...prev, joinDate }))}
+                      portal
+                    />
+                  </div>
+                  {form.joinDate ? (
+                    <button
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, joinDate: '' }))}
+                      className="inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-zinc-50"
+                      aria-label="Xóa ngày vào công ty"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Số CCCD</span>
+                <input
+                  value={form.idCardNumber}
+                  onChange={event => setForm(prev => ({ ...prev, idCardNumber: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 px-3 font-mono text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  placeholder="Nhập số CCCD / CMND"
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Số sổ Bảo hiểm</span>
+                <input
+                  value={form.insuranceBookNumber}
+                  onChange={event => setForm(prev => ({ ...prev, insuranceBookNumber: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 px-3 font-mono text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  placeholder="Nhập số sổ BHXH"
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Hợp đồng</span>
+                <input
+                  value={form.contract}
+                  onChange={event => setForm(prev => ({ ...prev, contract: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  placeholder="VD: HĐ không xác định thời hạn"
+                />
+              </label>
+              <label className="space-y-1.5 sm:col-span-2 lg:col-span-2">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Chế độ lương</span>
+                <input
+                  value={form.salaryRegime}
+                  onChange={event => setForm(prev => ({ ...prev, salaryRegime: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  placeholder="VD: Lương cơ bản + phụ cấp ăn ca, chuyên cần..."
+                />
+              </label>
+              <label className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">MTCV (Mô tả công việc)</span>
+                <textarea
+                  rows={3}
+                  value={form.mtcv}
+                  onChange={event => setForm(prev => ({ ...prev, mtcv: event.target.value }))}
+                  className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  placeholder="Nhập mô tả công việc chính hoặc đính kèm file MTCV ở tab File đính kèm..."
+                />
+              </label>
+
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ca làm</span>
+                <select
+                  value={form.shift}
+                  onChange={event => setForm(prev => ({ ...prev, shift: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                >
+                  {STANDARD_SHIFTS.map(shift => (
+                    <option key={shift} value={shift}>
+                      {shift}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Trạng thái</span>
+                <select
+                  value={form.status}
+                  onChange={event => setForm(prev => ({ ...prev, status: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                >
+                  {['Đang làm', 'Nghỉ phép', 'Nghỉ việc'].map(status => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Khu vực phụ trách kinh doanh</span>
+                <select
+                  value={form.region}
+                  onChange={event => setForm(prev => ({ ...prev, region: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                >
+                  <option value="">-- Chọn khu vực --</option>
+                  {['Bắc', 'Trung', 'Nam'].map(region => (
+                    <option key={region} value={region}>
+                      {region}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Tên đăng nhập</span>
+                <input
+                  value={form.username}
+                  onChange={event => setForm(prev => ({ ...prev, username: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  placeholder="Tài khoản đăng nhập"
+                  autoComplete="username"
+                />
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Password</span>
+                <input
+                  type="text"
+                  value={form.password}
+                  onChange={event => setForm(prev => ({ ...prev, password: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 px-3 font-mono text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  placeholder="Mật khẩu"
+                  autoComplete="new-password"
+                />
+              </label>
+
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Máy phân công</span>
+                <SearchableMultiSelect
+                  values={form.machineCodes}
+                  onChange={machineCodes =>
+                    setForm(prev => ({ ...prev, machineCodes: normalizeHrMachineCodes(machineCodes) }))
+                  }
+                  options={machineCatalog.map(machine => machine.code).filter(Boolean)}
+                  placeholder="Để trống = không giới hạn"
+                  getLabel={code => {
+                    const found = machineCatalog.find(
+                      machine => String(machine.code || '').trim().toLowerCase() === String(code || '').trim().toLowerCase()
+                    );
+                    return found ? machineSelectLabel(found) : String(code);
+                  }}
+                  getSearchText={code => {
+                    const found = machineCatalog.find(
+                      machine => String(machine.code || '').trim().toLowerCase() === String(code || '').trim().toLowerCase()
+                    );
+                    return found ? `${found.code} ${found.name}` : String(code);
+                  }}
+                />
+                <p className="text-[11px] font-semibold text-zinc-500">
+                  Để trống = không giới hạn máy.
+                </p>
+              </div>
+
+              <div className="space-y-2 sm:col-span-2 lg:col-span-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Link chữ ký</span>
+                  <span className="text-[10px] font-semibold text-zinc-400">Lưu ảnh trên Cloudinary</span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                  <input
+                    type="url"
+                    value={form.signatureUrl}
+                    onChange={event => setForm(prev => ({ ...prev, signatureUrl: event.target.value }))}
+                    className="h-10 min-w-0 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                    placeholder="https://res.cloudinary.com/..."
+                  />
+                  <label className={`inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-extrabold text-sky-700 transition hover:bg-sky-100 ${isUploadingSignature ? 'pointer-events-none opacity-60' : ''}`}>
+                    {isUploadingSignature ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageUp className="h-4 w-4" />}
+                    {isUploadingSignature ? 'Đang tải...' : 'Chọn ảnh'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      disabled={isUploadingSignature}
+                      onChange={event => {
+                        void handleSignatureFile(event.target.files?.[0]);
+                        event.currentTarget.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+                {form.signatureUrl && (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-2">
+                    <div className="flex h-16 w-36 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white p-1">
+                      <img
+                        src={cloudinaryPreviewUrl(form.signatureUrl, 360)}
+                        alt="Xem trước chữ ký"
+                        loading="lazy"
+                        decoding="async"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, signatureUrl: '' }))}
+                      className="h-9 rounded-lg border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                    >
+                      Xóa ảnh
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {activeTab === 'contacts' ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-wider text-zinc-600">
+                    Thông tin người liên hệ trong gia đình
+                  </p>
+                  <p className="text-[11px] font-semibold text-zinc-500">
+                    Có thể thêm nhiều người thân để liên hệ khi cần thiết.
+                  </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setForm(prev => ({ ...prev, signatureUrl: '' }))}
-                  className="h-9 rounded-lg border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                  onClick={handleAddContact}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-extrabold text-sky-700 hover:bg-sky-100"
                 >
-                  Xóa ảnh
+                  <Plus className="h-3.5 w-3.5" />
+                  Thêm người liên hệ
                 </button>
               </div>
-            )}
-          </div>
 
-          <StaffViewPermissionsPicker
-            value={form.viewPermissions}
-            onChange={viewPermissions => setForm(prev => ({ ...prev, viewPermissions }))}
-          />
+              <datalist id="hr-family-relations">
+                {FAMILY_RELATION_SUGGESTIONS.map(rel => (
+                  <option key={rel} value={rel} />
+                ))}
+              </datalist>
+
+              {form.familyContacts.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-10 text-center">
+                  <Users className="mx-auto h-7 w-7 text-zinc-300" />
+                  <p className="mt-2 text-sm font-bold text-zinc-500">Chưa có người liên hệ nào.</p>
+                  <button
+                    type="button"
+                    onClick={handleAddContact}
+                    className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-3.5 text-xs font-extrabold text-white hover:bg-[#b30d1c]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Thêm người liên hệ đầu tiên
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {form.familyContacts.map((contact, idx) => (
+                    <div key={idx} className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black uppercase tracking-wider text-zinc-500">
+                          Người liên hệ #{idx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveContact(idx)}
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 text-[11px] font-bold text-rose-700 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Xóa
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <label className="space-y-1">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Họ tên</span>
+                          <input
+                            value={contact.ho_ten}
+                            onChange={event => handleUpdateContact(idx, { ho_ten: event.target.value })}
+                            className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400"
+                            placeholder="VD: Nguyễn Văn B"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Mối quan hệ</span>
+                          <input
+                            list="hr-family-relations"
+                            value={contact.moi_quan_he}
+                            onChange={event => handleUpdateContact(idx, { moi_quan_he: event.target.value })}
+                            className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400"
+                            placeholder="VD: Bố, Mẹ, Vợ, Chồng..."
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Số điện thoại</span>
+                          <input
+                            value={contact.so_dien_thoai}
+                            onChange={event => handleUpdateContact(idx, { so_dien_thoai: event.target.value })}
+                            className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 font-mono text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400"
+                            placeholder="VD: 0912345678"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Địa chỉ</span>
+                          <input
+                            value={contact.dia_chi || ''}
+                            onChange={event => handleUpdateContact(idx, { dia_chi: event.target.value })}
+                            className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400"
+                            placeholder="Địa chỉ liên hệ (tùy chọn)"
+                          />
+                        </label>
+                        <label className="space-y-1 sm:col-span-2">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
+                          <input
+                            value={contact.ghi_chu || ''}
+                            onChange={event => handleUpdateContact(idx, { ghi_chu: event.target.value })}
+                            className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400"
+                            placeholder="Ghi chú thêm (tùy chọn)"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {activeTab === 'attachments' ? (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="min-w-[160px] flex-1 space-y-1">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Loại tài liệu</span>
+                    <select
+                      value={attachmentCategory}
+                      onChange={event => setAttachmentCategory(event.target.value)}
+                      className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400"
+                    >
+                      {HR_ATTACHMENT_CATEGORIES.map(cat => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label
+                    className={`inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#ef1b2d] px-4 text-xs font-extrabold text-white transition hover:bg-[#b30d1c] ${
+                      isUploadingAttachment ? 'pointer-events-none opacity-60' : ''
+                    }`}
+                  >
+                    {isUploadingAttachment ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
+                    {isUploadingAttachment ? 'Đang tải file...' : 'Tải file lên'}
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+                      className="hidden"
+                      disabled={isUploadingAttachment}
+                      onChange={event => {
+                        void handleAttachmentFiles(event.target.files);
+                        event.currentTarget.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+                <p className="text-[11px] font-semibold text-zinc-500">
+                  Hỗ trợ ảnh (JPG, PNG, WEBP) và tài liệu (PDF, Word, Excel), tối đa 8 MB/file.
+                </p>
+
+                <div className="border-t border-zinc-200/80 pt-2.5">
+                  <p className="mb-1.5 text-[11px] font-black uppercase tracking-wider text-zinc-500">
+                    Hoặc đính kèm bằng đường dẫn (URL)
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-[1fr_1.4fr_auto]">
+                    <input
+                      value={manualLinkName}
+                      onChange={event => setManualLinkName(event.target.value)}
+                      className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-800 outline-none focus:border-emerald-400"
+                      placeholder="Tên tài liệu (VD: HĐLĐ 2026)"
+                    />
+                    <input
+                      type="url"
+                      value={manualLinkUrl}
+                      onChange={event => setManualLinkUrl(event.target.value)}
+                      className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-800 outline-none focus:border-emerald-400"
+                      placeholder="https://..."
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddManualAttachment}
+                      className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-extrabold text-sky-700 hover:bg-sky-100"
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                      Thêm link
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {form.attachments.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-8 text-center">
+                  <Paperclip className="mx-auto h-7 w-7 text-zinc-300" />
+                  <p className="mt-2 text-sm font-bold text-zinc-500">
+                    Chưa có file đính kèm (Hợp đồng, MTCV, CCCD, Sổ BHXH...).
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {form.attachments.map((att, idx) => {
+                    const isImg = isImageAttachment(att);
+                    const sizeLabel = formatFileSize(att.kich_thuoc);
+                    const dateLabel = formatHrDateVN(att.ngay_tai_len);
+                    return (
+                      <div
+                        key={att.id}
+                        className="flex flex-col gap-2.5 rounded-xl border border-zinc-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          {isImg ? (
+                            <a
+                              href={att.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50"
+                            >
+                              <img
+                                src={cloudinaryPreviewUrl(att.url, 140)}
+                                alt={att.ten_file}
+                                loading="lazy"
+                                decoding="async"
+                                className="h-full w-full object-cover"
+                              />
+                            </a>
+                          ) : (
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-500">
+                              <FileText className="h-5 w-5" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <select
+                                value={att.loai_tai_lieu}
+                                onChange={event =>
+                                  setForm(prev => ({
+                                    ...prev,
+                                    attachments: prev.attachments.map((item, i) =>
+                                      i === idx ? { ...item, loai_tai_lieu: event.target.value } : item
+                                    )
+                                  }))
+                                }
+                                className="h-7 rounded border border-zinc-200 bg-zinc-50 px-1.5 text-[11px] font-bold text-zinc-700 outline-none"
+                              >
+                                {HR_ATTACHMENT_CATEGORIES.map(cat => (
+                                  <option key={cat} value={cat}>
+                                    {cat}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                value={att.ten_file}
+                                onChange={event =>
+                                  setForm(prev => ({
+                                    ...prev,
+                                    attachments: prev.attachments.map((item, i) =>
+                                      i === idx ? { ...item, ten_file: event.target.value } : item
+                                    )
+                                  }))
+                                }
+                                className="h-7 min-w-[140px] flex-1 rounded border border-zinc-200 px-2 text-xs font-bold text-zinc-800 outline-none focus:border-emerald-400"
+                              />
+                            </div>
+                            <p className="truncate text-[11px] font-semibold text-zinc-400">
+                              {[sizeLabel, dateLabel ? `Tải lên ${dateLabel}` : '', att.url].filter(Boolean).join(' · ')}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <a
+                            href={att.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-extrabold text-sky-700 hover:bg-sky-100"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Mở
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setForm(prev => ({
+                                ...prev,
+                                attachments: prev.attachments.filter((_, i) => i !== idx)
+                              }))
+                            }
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-extrabold text-rose-700 hover:bg-rose-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Xóa
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {activeTab === 'permissions' ? (
+            <div className="space-y-3">
+              <StaffViewPermissionsPicker
+                value={form.viewPermissions}
+                onChange={viewPermissions => setForm(prev => ({ ...prev, viewPermissions }))}
+              />
+              <div className="space-y-1">
+                <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Quyền xem (JSON)</p>
+                <pre className="max-h-44 overflow-auto rounded-xl border border-zinc-200 bg-zinc-950 p-3 text-[11px] leading-5 text-emerald-300">
+                  {formatStaffViewPermissionsJson(form.viewPermissions)}
+                </pre>
+              </div>
+            </div>
+          ) : null}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-zinc-200 px-4 py-4">
+        <div className="flex justify-end gap-2 border-t border-zinc-200 px-4 py-3.5">
           <button
             type="button"
             onClick={onClose}
-            disabled={isSaving || isUploadingSignature}
+            disabled={isBusy}
             className="h-10 rounded-xl border border-zinc-200 px-4 text-sm font-bold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-60"
           >
             Huỷ
@@ -1803,7 +2700,7 @@ export function AddStaffModal({
           <button
             type="button"
             onClick={() => void handleSubmit()}
-            disabled={isSaving || isUploadingSignature}
+            disabled={isBusy}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#ef1b2d] px-4 text-sm font-extrabold text-white transition hover:bg-[#b30d1c] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

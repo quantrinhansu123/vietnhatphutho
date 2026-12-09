@@ -15,6 +15,43 @@ import type { NghiemThuChecklistItem } from './types';
 
 export type ChecklistPrintMode = 'bien-ban' | 'thong-bao';
 
+export interface ChecklistPrintSubGroup {
+  key: string;
+  label: string;
+  items: NghiemThuChecklistItem[];
+}
+
+export function groupDepartmentPrintRows(rows: NghiemThuChecklistItem[]): ChecklistPrintSubGroup[] {
+  const unheaded: NghiemThuChecklistItem[] = [];
+  const subMap = new Map<string, ChecklistPrintSubGroup>();
+
+  for (const item of rows) {
+    const rawSub = String(item.phan_phu || '').trim();
+    if (!rawSub) {
+      unheaded.push(item);
+      continue;
+    }
+    const key = rawSub.replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+    const existing = subMap.get(key);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      subMap.set(key, {
+        key,
+        label: rawSub,
+        items: [item]
+      });
+    }
+  }
+
+  const groups: ChecklistPrintSubGroup[] = [];
+  if (unheaded.length > 0) {
+    groups.push({ key: '__default__', label: '', items: unheaded });
+  }
+  groups.push(...subMap.values());
+  return groups;
+}
+
 export function escapeHtml(text: string): string {
   return String(text || '')
     .replace(/&/g, '&amp;')
@@ -118,29 +155,42 @@ function buildMinutesBodyHtml(items: NghiemThuChecklistItem[], reportDateIso: st
     if (rows.length === 0) {
       return `${headerRow}<tr><td colspan="6" class="empty-cell">Chưa có hạng mục kiểm tra.</td></tr>`;
     }
-    const itemRows = rows
-      .map((item, idx) => {
-        const statusText = item.da_hoan_thanh ? '&#9745; Đã xong' : '&#9744; Chưa xong';
-        const statusClass = item.da_hoan_thanh ? 'status-done' : 'status-pending';
-        const dateText = item.da_hoan_thanh
-          ? item.ngay_hoan_thanh
-            ? formatDateDdMmYyyy(item.ngay_hoan_thanh)
-            : '-'
-          : item.han_hoan_thanh
-            ? `Hạn ${formatDateDdMmYyyy(item.han_hoan_thanh)}`
-            : '-';
-        return `<tr>
-          <td class="c">${dept.order}.${idx + 1}</td>
+    let itemSeq = 0;
+    const subGroups = groupDepartmentPrintRows(rows);
+    const itemRows = subGroups
+      .map(subGroup => {
+        const subHeaderHtml = subGroup.label
+          ? `<tr class="sub-group-row">
+          <td class="c"></td>
+          <td colspan="5">${escapeHtml(subGroup.label)}</td>
+        </tr>`
+          : '';
+        const groupItemRows = subGroup.items
+          .map(item => {
+            itemSeq += 1;
+            const statusText = item.da_hoan_thanh ? '&#9745; Đã xong' : '&#9744; Chưa xong';
+            const statusClass = item.da_hoan_thanh ? 'status-done' : 'status-pending';
+            const dateText = item.da_hoan_thanh
+              ? item.ngay_hoan_thanh
+                ? formatDateDdMmYyyy(item.ngay_hoan_thanh)
+                : '-'
+              : item.han_hoan_thanh
+                ? `Hạn ${formatDateDdMmYyyy(item.han_hoan_thanh)}`
+                : '-';
+            return `<tr>
+          <td class="c">${dept.order}.${itemSeq}</td>
           <td>
-            ${item.phan_phu ? `<div class="item-sub">[${escapeHtml(item.phan_phu)}]</div>` : ''}
             <div class="item-title">${escapeHtml(item.tieu_de)}</div>
             ${item.mo_ta ? `<div class="item-desc">${escapeHtml(item.mo_ta)}</div>` : ''}
           </td>
           <td class="c ${statusClass}">${statusText}</td>
           <td class="c">${escapeHtml(dateText)}</td>
-          <td>${escapeHtml(item.nguoi_hoan_thanh || '-')}</td>
+          <td></td>
           <td>${escapeHtml(item.ghi_chu || '')}</td>
         </tr>`;
+          })
+          .join('\n');
+        return subHeaderHtml ? `${subHeaderHtml}\n${groupItemRows}` : groupItemRows;
       })
       .join('\n');
     return `${headerRow}\n${itemRows}`;
@@ -370,6 +420,7 @@ export function buildNghiemThuPrintHtml({
   }
   table.checklist-table td.c { text-align: center; white-space: nowrap; }
   tr.dept-row td { background: #e5e7eb; font-size: 10.5pt; }
+  tr.sub-group-row td { background: #f8fafc; font-size: 9.5pt; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.2px; }
   .dept-stat { font-weight: 700; }
   .item-sub { font-size: 9pt; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 1px; }
   .item-title { font-weight: 700; }

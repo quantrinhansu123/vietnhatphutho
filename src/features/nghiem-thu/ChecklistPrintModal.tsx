@@ -16,7 +16,11 @@ import {
   summarizeChecklist,
   todayIsoVN
 } from './checklistData';
-import { buildNghiemThuPrintHtml, type ChecklistPrintMode } from './checklistPrint';
+import {
+  buildNghiemThuPrintHtml,
+  groupDepartmentPrintRows,
+  type ChecklistPrintMode
+} from './checklistPrint';
 import type { NghiemThuChecklistItem } from './types';
 
 function waitForIframeImages(doc: Document, timeoutMs = 3000): Promise<void> {
@@ -64,11 +68,15 @@ export function ChecklistPrintModal({
 
   const grouped = useMemo(() => {
     const sorted = sortChecklistItems(items);
-    return NGHIEM_THU_DEPARTMENTS.map(dept => ({
-      dept,
-      progress: summary.departments.find(d => d.code === dept.code),
-      rows: sorted.filter(item => item.ma_bo_phan === dept.code)
-    }));
+    return NGHIEM_THU_DEPARTMENTS.map(dept => {
+      const rows = sorted.filter(item => item.ma_bo_phan === dept.code);
+      return {
+        dept,
+        progress: summary.departments.find(d => d.code === dept.code),
+        rows,
+        subGroups: groupDepartmentPrintRows(rows)
+      };
+    });
   }, [items, summary]);
 
   const completedDepartmentNames = useMemo(
@@ -356,65 +364,79 @@ export function ChecklistPrintModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {grouped.map(({ dept, progress, rows }) => (
-                        <React.Fragment key={dept.code}>
-                          <tr className="bg-zinc-200/80">
-                            <td colSpan={6} className="border border-zinc-500 px-2.5 py-1.5 text-[12px] font-bold">
-                              {dept.order}. {dept.name} — <span className="font-normal">{dept.target}</span>{' '}
-                              <span className="ml-1 font-bold">
-                                ({progress?.done || 0}/{progress?.total || 0} mục · {progress?.percent || 0}%
-                                {progress?.isComplete ? ' · ĐẠT 100%' : ''})
-                              </span>
-                            </td>
-                          </tr>
-                          {rows.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} className="border border-zinc-500 px-2 py-2 text-center italic text-zinc-500">
-                                Chưa có hạng mục kiểm tra.
+                      {grouped.map(({ dept, progress, rows, subGroups }) => {
+                        let itemSeq = 0;
+                        return (
+                          <React.Fragment key={dept.code}>
+                            <tr className="bg-zinc-200/80">
+                              <td colSpan={6} className="border border-zinc-500 px-2.5 py-1.5 text-[12px] font-bold">
+                                {dept.order}. {dept.name} — <span className="font-normal">{dept.target}</span>{' '}
+                                <span className="ml-1 font-bold">
+                                  ({progress?.done || 0}/{progress?.total || 0} mục · {progress?.percent || 0}%
+                                  {progress?.isComplete ? ' · ĐẠT 100%' : ''})
+                                </span>
                               </td>
                             </tr>
-                          ) : (
-                            rows.map((item, idx) => (
-                              <tr key={item.id} className="align-top">
-                                <td className="whitespace-nowrap border border-zinc-500 px-2 py-1.5 text-center font-bold">
-                                  {dept.order}.{idx + 1}
+                            {rows.length === 0 ? (
+                              <tr>
+                                <td colSpan={6} className="border border-zinc-500 px-2 py-2 text-center italic text-zinc-500">
+                                  Chưa có hạng mục kiểm tra.
                                 </td>
-                                <td className="border border-zinc-500 px-2 py-1.5">
-                                  {item.phan_phu ? (
-                                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-slate-600">
-                                      [{item.phan_phu}]
-                                    </div>
-                                  ) : null}
-                                  <div className="font-bold">{item.tieu_de}</div>
-                                  {item.mo_ta ? (
-                                    <div className="mt-0.5 text-[11px] text-zinc-600">{item.mo_ta}</div>
-                                  ) : null}
-                                </td>
-                                <td
-                                  className={`whitespace-nowrap border border-zinc-500 px-2 py-1.5 text-center font-bold ${
-                                    item.da_hoan_thanh ? 'text-emerald-800' : 'text-amber-800'
-                                  }`}
-                                >
-                                  {item.da_hoan_thanh ? '☑ Đã xong' : '☐ Chưa xong'}
-                                </td>
-                                <td className="whitespace-nowrap border border-zinc-500 px-2 py-1.5 text-center">
-                                  {item.da_hoan_thanh
-                                    ? item.ngay_hoan_thanh
-                                      ? formatDateVN(item.ngay_hoan_thanh)
-                                      : '-'
-                                    : item.han_hoan_thanh
-                                      ? `Hạn ${formatDateVN(item.han_hoan_thanh)}`
-                                      : '-'}
-                                </td>
-                                <td className="border border-zinc-500 px-2 py-1.5">
-                                  {item.nguoi_hoan_thanh || '-'}
-                                </td>
-                                <td className="border border-zinc-500 px-2 py-1.5">{item.ghi_chu || ''}</td>
                               </tr>
-                            ))
-                          )}
-                        </React.Fragment>
-                      ))}
+                            ) : (
+                              subGroups.map(subGroup => (
+                                <React.Fragment key={`${dept.code}-${subGroup.key}`}>
+                                  {subGroup.label ? (
+                                    <tr className="bg-slate-50">
+                                      <td className="border border-zinc-500 px-2 py-1" />
+                                      <td
+                                        colSpan={5}
+                                        className="border border-zinc-500 px-2 py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-700"
+                                      >
+                                        {subGroup.label}
+                                      </td>
+                                    </tr>
+                                  ) : null}
+                                  {subGroup.items.map(item => {
+                                    itemSeq += 1;
+                                    return (
+                                      <tr key={item.id} className="align-top">
+                                        <td className="whitespace-nowrap border border-zinc-500 px-2 py-1.5 text-center font-bold">
+                                          {dept.order}.{itemSeq}
+                                        </td>
+                                        <td className="border border-zinc-500 px-2 py-1.5">
+                                          <div className="font-bold">{item.tieu_de}</div>
+                                          {item.mo_ta ? (
+                                            <div className="mt-0.5 text-[11px] text-zinc-600">{item.mo_ta}</div>
+                                          ) : null}
+                                        </td>
+                                        <td
+                                          className={`whitespace-nowrap border border-zinc-500 px-2 py-1.5 text-center font-bold ${
+                                            item.da_hoan_thanh ? 'text-emerald-800' : 'text-amber-800'
+                                          }`}
+                                        >
+                                          {item.da_hoan_thanh ? '☑ Đã xong' : '☐ Chưa xong'}
+                                        </td>
+                                        <td className="whitespace-nowrap border border-zinc-500 px-2 py-1.5 text-center">
+                                          {item.da_hoan_thanh
+                                            ? item.ngay_hoan_thanh
+                                              ? formatDateVN(item.ngay_hoan_thanh)
+                                              : '-'
+                                            : item.han_hoan_thanh
+                                              ? `Hạn ${formatDateVN(item.han_hoan_thanh)}`
+                                              : '-'}
+                                        </td>
+                                        <td className="border border-zinc-500 px-2 py-1.5" />
+                                        <td className="border border-zinc-500 px-2 py-1.5">{item.ghi_chu || ''}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                </React.Fragment>
+                              ))
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

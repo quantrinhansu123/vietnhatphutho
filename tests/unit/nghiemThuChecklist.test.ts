@@ -18,7 +18,10 @@ import {
   parseChecklistCreateUpdateBody,
   parseChecklistPatchBody
 } from '../../src/features/nghiem-thu/checklistRoutes';
-import { buildNghiemThuPrintHtml } from '../../src/features/nghiem-thu/checklistPrint';
+import {
+  buildNghiemThuPrintHtml,
+  groupDepartmentPrintRows
+} from '../../src/features/nghiem-thu/checklistPrint';
 import type { NghiemThuChecklistItem } from '../../src/features/nghiem-thu/types';
 
 test('Notice 131126/TB-VN template strictly matches 7 departments and 7 original targets with deadline 2026-11-30', () => {
@@ -196,17 +199,57 @@ test('buildNghiemThuPrintHtml renders logo, national motto, 7 departments and es
       ma_bo_phan: 'kinh-doanh',
       ten_bo_phan: 'Bộ phận Kinh doanh',
       chi_tieu_chinh: 'Hoàn thiện dữ liệu mã hàng các loại sản phẩm',
+      phan_phu: 'Hoàn thiện dữ liệu',
       tieu_de: 'Kiểm tra <script>alert(1)</script> & mã "AMIS"',
       mo_ta: 'Đặc, rỗng, sóng',
       thu_tu: 101,
       da_hoan_thanh: true,
       ngay_hoan_thanh: '2026-11-28',
-      nguoi_hoan_thanh: 'An',
+      nguoi_hoan_thanh: 'Quản trị viên',
       han_hoan_thanh: '2026-11-30',
       ghi_chu: '',
       ma_mau: 'kd-01'
+    },
+    {
+      id: '2',
+      ma_bo_phan: 'kinh-doanh',
+      ten_bo_phan: 'Bộ phận Kinh doanh',
+      chi_tieu_chinh: 'Hoàn thiện dữ liệu mã hàng các loại sản phẩm',
+      phan_phu: 'Lên được đơn hàng',
+      tieu_de: 'Lên đơn hàng',
+      mo_ta: '',
+      thu_tu: 102,
+      da_hoan_thanh: true,
+      ngay_hoan_thanh: '2026-12-09',
+      nguoi_hoan_thanh: 'Quản trị viên',
+      han_hoan_thanh: '2026-11-30',
+      ghi_chu: '',
+      ma_mau: ''
+    },
+    {
+      id: '3',
+      ma_bo_phan: 'kinh-doanh',
+      ten_bo_phan: 'Bộ phận Kinh doanh',
+      chi_tieu_chinh: 'Hoàn thiện dữ liệu mã hàng các loại sản phẩm',
+      phan_phu: 'lên được đơn hàng',
+      tieu_de: 'Lên được đơn cắt lẻ',
+      mo_ta: '',
+      thu_tu: 103,
+      da_hoan_thanh: true,
+      ngay_hoan_thanh: '2026-12-09',
+      nguoi_hoan_thanh: 'Quản trị viên',
+      han_hoan_thanh: '2026-11-30',
+      ghi_chu: '',
+      ma_mau: ''
     }
   ];
+
+  const grouped = groupDepartmentPrintRows(sampleItems);
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].label, 'Hoàn thiện dữ liệu');
+  assert.equal(grouped[0].items.length, 1);
+  assert.equal(grouped[1].label, 'Lên được đơn hàng');
+  assert.equal(grouped[1].items.length, 2);
 
   const logoUrl = 'http://127.0.0.1:3001/assets/logovietnhat_1.png';
   const minutesHtml = buildNghiemThuPrintHtml({
@@ -226,6 +269,12 @@ test('buildNghiemThuPrintHtml renders logo, national motto, 7 departments and es
   assert.ok(minutesHtml.includes('CHỦ TỊCH HĐQT'));
   assert.ok(minutesHtml.includes('Bộ phận Kinh doanh'));
   assert.ok(minutesHtml.includes('Bộ phận IT'));
+  assert.ok(minutesHtml.includes('<tr class="sub-group-row">'));
+  assert.equal(minutesHtml.match(/Lên được đơn hàng/g)?.length, 1);
+  assert.ok(minutesHtml.includes('Lên đơn hàng'));
+  assert.ok(minutesHtml.includes('Lên được đơn cắt lẻ'));
+  assert.ok(!minutesHtml.includes('[Hoàn thiện dữ liệu]'));
+  assert.ok(!minutesHtml.includes('Quản trị viên'));
   assert.ok(!minutesHtml.includes('<script>alert(1)</script>'));
   assert.ok(minutesHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
 
