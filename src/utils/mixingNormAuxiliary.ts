@@ -171,7 +171,13 @@ export function pickPreferredSecondaryMaterials<T extends PreferredMaterial>(mat
   return pickMaterialsByClassification(materials, 'Nguyên vật liệu phụ');
 }
 
-export function filterSecondaryMaterialOptions<T extends { id?: string; code: string; nhomVatTuPhu?: string }>(
+export function filterSecondaryMaterialOptions<T extends {
+  id?: string;
+  code: string;
+  name?: string;
+  productionName?: string;
+  nhomVatTuPhu?: string;
+}>(
   options: T[],
   allowedGroups: string[] | null,
   currentLine?: { materialId?: string; maNvl?: string }
@@ -182,7 +188,11 @@ export function filterSecondaryMaterialOptions<T extends { id?: string; code: st
     if (currentLine && ((item.id && item.id === currentLine.materialId) || item.code === currentLine.maNvl)) {
       return true;
     }
-    const groupKey = normalizeNhomVatTuPhuKey(item.nhomVatTuPhu || '');
+    // Dữ liệu danh mục cũ có thể chưa được gán `nhom_vat_tu_phu`.
+    // Suy nhóm từ tên/mã để các NVL như Băng dính, Bạt bọc vẫn xuất hiện trong picker.
+    const groupSource = String(item.nhomVatTuPhu || '').trim() ||
+      [item.name, item.productionName, item.code].map(value => String(value || '').trim()).filter(Boolean).join(' ');
+    const groupKey = normalizeNhomVatTuPhuKey(groupSource);
     return set.has(groupKey);
   });
 }
