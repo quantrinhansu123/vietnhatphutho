@@ -33,6 +33,7 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 - **Trọng lượng 1 SP (đơn thường):** khi có Tổng KG và SL hiện tại, hiển thị Tổng KG / SL (cắt 4 số lẻ), kể cả KG nhập tay; không ưu tiên `tl_tam` cũ. Khi tính lại mà chưa có SL, lấy trọng lượng danh mục theo ĐVT. Đổi sản phẩm xóa cache `tlTam` / `tlCuon` / `kg1Sp` của sản phẩm trước.
 
 - **Form tạo đơn:** ẩn ô Tên sản phẩm ở mọi loại đơn; vẫn lấy `productName` từ sản phẩm đã chọn và lưu `ten_sp` trong JSON như trước. Tên sản xuất vẫn hiển thị. Form sửa giữ ô Tên sản phẩm.
+- **Màng:** ẩn ô Màng khi dòng thuộc nhóm nhựa sóng (`classifyProductPxGroup === 'song'`); giá trị `mang` vẫn giữ/lưu nếu đã có. Đặc / rỗng vẫn hiện ô Màng.
 - **Nhân viên:** bắt buộc chọn tên nhân viên khi tạo hoặc cập nhật đơn; form chặn lưu và API `/api/don-hang` xác thực `staffName` không rỗng.
 
 - **Danh sách `/don-hang`:** mỗi đơn hiển thị gọn trên **1 dòng duy nhất** (dùng helper `src/features/don-hang/orderListRowSummary.ts` tóm tắt khách hàng, số lượng dòng SP + tên SP đầu, tổng SL và tổng SL LSX); nhấn vào dòng đơn để mở modal `Chi tiết đơn hàng` (xem đầy đủ từng dòng sản phẩm và thao tác In/Sửa/Xóa/Khôi phục). Cột Thao tác chặn propagation để mở menu không bật modal chi tiết.

@@ -227,14 +227,27 @@ export { PRODUCTION_ORDER_TYPE };
 /** Dòng 1 đơn thường/SX: STT | Mã AMIS | Tên SP | Màng | Ghi chú | actions — Tên SX nằm riêng ngay trên hàng ĐVT/SL/KG. */
 const orderProductRow1GridClass =
   'grid-cols-[9.5rem_minmax(10rem,1.1fr)_minmax(14rem,1.6fr)_6.5rem_minmax(10rem,1.2fr)_5.5rem]';
+/** Form sửa: ẩn Màng với dòng nhựa sóng. */
+const orderProductRow1GridClassNoMang =
+  'grid-cols-[9.5rem_minmax(10rem,1.1fr)_minmax(14rem,1.6fr)_minmax(10rem,1.2fr)_5.5rem]';
 /** Form tạo mới ẩn tên bán hàng, dữ liệu productName vẫn được lấy và lưu theo sản phẩm. */
 const createOrderProductRow1GridClass =
   'grid-cols-[9.5rem_minmax(16rem,2fr)_6.5rem_minmax(14rem,1.6fr)_5.5rem]';
+/** Form tạo: ẩn Màng với dòng nhựa sóng (đã ẩn Tên SP). */
+const createOrderProductRow1GridClassNoMang =
+  'grid-cols-[9.5rem_minmax(16rem,2fr)_minmax(14rem,1.6fr)_5.5rem]';
 /** Dòng qty đơn thường: indent | SL lệnh SX | ĐVT | SL | TL 1 SP | KG | M2 | M dài */
 const orderProductRow2GridClass =
   'grid-cols-[9.5rem_7.5rem_5.5rem_6.5rem_minmax(8rem,1fr)_7rem_5.5rem_5.5rem]';
 /** Dòng 1 đơn SX — cùng hàng 1; dòng qty thêm Bắc/Trung/Nam. */
 const orderProductionRow1GridClass = orderProductRow1GridClass;
+
+function orderLineRow1GridClass(hideProductName: boolean, hideMang: boolean) {
+  if (hideProductName) {
+    return hideMang ? createOrderProductRow1GridClassNoMang : createOrderProductRow1GridClass;
+  }
+  return hideMang ? orderProductRow1GridClassNoMang : orderProductRow1GridClass;
+}
 const orderProductionRow2GridClass =
   'grid-cols-[9.5rem_7.5rem_5.5rem_4.5rem_4.5rem_4.5rem_6rem_minmax(8rem,1fr)_7rem_5.5rem_5.5rem]';
 /** Hàng Tên sản xuất full-width ngay trên ĐVT/SL/KG. */
@@ -3593,7 +3606,7 @@ export function OrdersPanel({
                       return renderProductLineShell(
                         line,
                         index,
-                        formMode === 'add' ? createOrderProductRow1GridClass : orderProductRow1GridClass,
+                        orderLineRow1GridClass(formMode === 'add', isSongOrderLine),
                         <>
                           <OrderLineField label="Mã AMIS" required>
                             <SearchableSelect
@@ -3622,7 +3635,7 @@ export function OrdersPanel({
                               className={`${orderFieldClass} ${matchedLineProduct ? 'bg-zinc-50 text-zinc-800' : 'bg-white'}`}
                             />
                           </OrderLineField>}
-                          <OrderLineField label="Màng">
+                          {!isSongOrderLine && <OrderLineField label="Màng">
                             <input
                               type="text"
                               value={line.mang ?? ''}
@@ -3631,7 +3644,7 @@ export function OrdersPanel({
                               placeholder="SUN PC"
                               title="Màng (tự điền khi sản phẩm có màng; để trống nếu không có, tự đổi trong tên sản xuất)"
                             />
-                          </OrderLineField>
+                          </OrderLineField>}
                           <OrderLineField label="Ghi chú">
                             <input
                               value={line.note}
@@ -3886,6 +3899,8 @@ export function OrdersPanel({
                   : orderForm.productLines.map((line, index) => {
                   const matchedLineProduct = resolveOrderLineProduct(productOptions, line);
                   const mismatched = isOrderLineOutsideRegion(line, matchedLineProduct, formRegion);
+                  const orderLineGroup = matchedLineProduct?.group || String(line.sourceProduct?.nhom_vthh || '');
+                  const isSongOrderLine = classifyProductPxGroup(orderLineGroup) === 'song';
                   const lineSanPhamId = String(matchedLineProduct?.id || line.productId || '').trim();
                   const productConversionOptions = lineSanPhamId ? productConversions.filter(item => item.sanPhamId === lineSanPhamId) : [];
                   const matchedConversion = productConversionOptions.find(item => conversionSupportsUnit(item, line.unit)) || productConversionOptions[0];
@@ -3941,7 +3956,7 @@ export function OrdersPanel({
                   return renderProductLineShell(
                     line,
                     index,
-                    productGridClass,
+                    orderLineRow1GridClass(formMode === 'add', isSongOrderLine),
                     <>
                       <OrderLineField label="Mã AMIS" required>
                         <SearchableSelect
@@ -3973,7 +3988,7 @@ export function OrdersPanel({
                           placeholder={matchedLineProduct ? '' : 'Tự động theo mã SP'}
                         />
                       </OrderLineField>}
-                      <OrderLineField label="Màng">
+                      {!isSongOrderLine && <OrderLineField label="Màng">
                         <input
                           type="text"
                           value={line.mang ?? ''}
@@ -3992,7 +4007,7 @@ export function OrdersPanel({
                           placeholder="Màng"
                           title="Màng (để trống nếu không có, tự đổi trong tên sản xuất)"
                         />
-                      </OrderLineField>
+                      </OrderLineField>}
                       <OrderLineField label="Ghi chú">
                         <input
                           value={line.note}
@@ -4342,6 +4357,9 @@ export function OrdersPanel({
                         const showTlTam = isTam && Boolean(line.tlTam);
                         const isRetail = isRetailCutOrderType(viewingOrder.orderType);
                         const destinationLead = isRetail ? retailCutDestinationLead(line) : '';
+                        const viewLineProduct = findOrderProductById(productOptions, line.productId);
+                        const viewLineGroup = viewLineProduct?.group || String(line.sourceProduct?.nhom_vthh || '');
+                        const hideViewMang = classifyProductPxGroup(viewLineGroup) === 'song';
                         const slLenhSx = formatNumber(getAllocatedQtyFromMap(allocatedQtyMap, viewingOrder.orderCode, {
                           productId: line.productId,
                           productCode: line.productCode,
@@ -4358,7 +4376,7 @@ export function OrdersPanel({
                             <td className="px-2 py-2 text-zinc-600">{formatOrderWaveProductionName(line.productionName || '') || line.productName || '-'}</td>
                             <td className="px-2 py-2 font-bold text-zinc-700">{line.customer || '-'}</td>
                             <td className="px-2 py-2 text-zinc-600">
-                              {line.mang ? <p>Màng: {line.mang}</p> : null}
+                              {line.mang && !hideViewMang ? <p>Màng: {line.mang}</p> : null}
                               <p>Ghi chú: {line.note || '-'}</p>
                             </td>
                             <td className="px-2 py-2 text-right font-bold tabular-nums text-zinc-700">
