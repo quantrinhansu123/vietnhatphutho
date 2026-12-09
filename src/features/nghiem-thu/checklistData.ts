@@ -1,4 +1,7 @@
 import type {
+  FishboneDiagramData,
+  FishboneMainBone,
+  FishboneSubBranch,
   NghiemThuChecklistFormState,
   NghiemThuChecklistItem,
   NghiemThuChecklistSummary,
@@ -6,6 +9,8 @@ import type {
   NghiemThuDepartmentCode,
   NghiemThuDepartmentConfig
 } from './types';
+
+export const DEFAULT_SUB_BRANCH_LABEL = 'Chung';
 
 export const NGHIEM_THU_NOTICE_INFO = {
   soVanBan: '131126/TB-VN',
@@ -75,6 +80,7 @@ export const DEFAULT_NGHIEM_THU_CHECKLIST_ITEMS: readonly NghiemThuChecklistTemp
     ma_mau: 'kd-01',
     ma_bo_phan: 'kinh-doanh',
     thu_tu: 101,
+    phan_phu: '',
     tieu_de: 'Hoàn thiện dữ liệu mã hàng các loại sản phẩm',
     mo_ta: '',
     han_hoan_thanh: NGHIEM_THU_NOTICE_INFO.hanHoanThanh
@@ -83,6 +89,7 @@ export const DEFAULT_NGHIEM_THU_CHECKLIST_ITEMS: readonly NghiemThuChecklistTemp
     ma_mau: 'qd-01',
     ma_bo_phan: 'quan-doc',
     thu_tu: 201,
+    phan_phu: '',
     tieu_de: 'Hoàn thiện Lệnh sản xuất, Kế hoạch Sản xuất',
     mo_ta: '',
     han_hoan_thanh: NGHIEM_THU_NOTICE_INFO.hanHoanThanh
@@ -91,6 +98,7 @@ export const DEFAULT_NGHIEM_THU_CHECKLIST_ITEMS: readonly NghiemThuChecklistTemp
     ma_mau: 'qc-01',
     ma_bo_phan: 'qc-thong-ke',
     thu_tu: 301,
+    phan_phu: '',
     tieu_de: 'Hoàn thiện dữ liệu MASTER DATA',
     mo_ta: '',
     han_hoan_thanh: NGHIEM_THU_NOTICE_INFO.hanHoanThanh
@@ -99,6 +107,7 @@ export const DEFAULT_NGHIEM_THU_CHECKLIST_ITEMS: readonly NghiemThuChecklistTemp
     ma_mau: 'kvt-01',
     ma_bo_phan: 'kho-vat-tu',
     thu_tu: 401,
+    phan_phu: '',
     tieu_de: 'Hoàn thiện dữ liệu mã vật tư đầu vào',
     mo_ta: '',
     han_hoan_thanh: NGHIEM_THU_NOTICE_INFO.hanHoanThanh
@@ -107,6 +116,7 @@ export const DEFAULT_NGHIEM_THU_CHECKLIST_ITEMS: readonly NghiemThuChecklistTemp
     ma_mau: 'ksnb-01',
     ma_bo_phan: 'kiem-soat-noi-bo',
     thu_tu: 501,
+    phan_phu: '',
     tieu_de: 'Kết hợp dữ liệu mã hàng, rà soát đối chiếu dữ liệu của các bộ phận.',
     mo_ta: '',
     han_hoan_thanh: NGHIEM_THU_NOTICE_INFO.hanHoanThanh
@@ -115,6 +125,7 @@ export const DEFAULT_NGHIEM_THU_CHECKLIST_ITEMS: readonly NghiemThuChecklistTemp
     ma_mau: 'ns-01',
     ma_bo_phan: 'nhan-su',
     thu_tu: 601,
+    phan_phu: '',
     tieu_de: 'Cập nhật đầy đủ dữ liệu PM Nhân sự',
     mo_ta: '',
     han_hoan_thanh: NGHIEM_THU_NOTICE_INFO.hanHoanThanh
@@ -123,6 +134,7 @@ export const DEFAULT_NGHIEM_THU_CHECKLIST_ITEMS: readonly NghiemThuChecklistTemp
     ma_mau: 'it-01',
     ma_bo_phan: 'it',
     thu_tu: 701,
+    phan_phu: '',
     tieu_de: 'Lập trình theo dữ liệu Nhà máy cung cấp, phối hợp chi tiết từng bộ phận để hoàn thiện hệ thống.',
     mo_ta: '',
     han_hoan_thanh: NGHIEM_THU_NOTICE_INFO.hanHoanThanh
@@ -161,6 +173,7 @@ export function buildSeedRecordFromTemplate(template: NghiemThuChecklistTemplate
     ma_bo_phan: template.ma_bo_phan,
     ten_bo_phan: dept?.name || template.ma_bo_phan,
     chi_tieu_chinh: dept?.target || '',
+    phan_phu: String(template.phan_phu || '').trim(),
     tieu_de: template.tieu_de,
     mo_ta: template.mo_ta,
     thu_tu: template.thu_tu,
@@ -201,6 +214,7 @@ export function normalizeChecklistItem(raw: unknown): NghiemThuChecklistItem | n
     ma_bo_phan: maBoPhan,
     ten_bo_phan: String(row.ten_bo_phan || dept?.name || maBoPhan).trim(),
     chi_tieu_chinh: String(row.chi_tieu_chinh || dept?.target || '').trim(),
+    phan_phu: String(row.phan_phu || '').trim(),
     tieu_de: tieuDe,
     mo_ta: String(row.mo_ta || '').trim(),
     thu_tu: Number.isFinite(thuTuNum) ? thuTuNum : 0,
@@ -216,10 +230,12 @@ export function normalizeChecklistItem(raw: unknown): NghiemThuChecklistItem | n
 }
 
 export function emptyChecklistForm(
-  maBoPhan: NghiemThuDepartmentCode = 'kinh-doanh'
+  maBoPhan: NghiemThuDepartmentCode = 'kinh-doanh',
+  phanPhu = ''
 ): NghiemThuChecklistFormState {
   return {
     ma_bo_phan: maBoPhan,
+    phan_phu: phanPhu,
     tieu_de: '',
     mo_ta: '',
     da_hoan_thanh: false,
@@ -234,6 +250,7 @@ export function checklistItemToForm(item: NghiemThuChecklistItem): NghiemThuChec
   const dept = getDepartmentConfig(item.ma_bo_phan);
   return {
     ma_bo_phan: dept ? dept.code : 'kinh-doanh',
+    phan_phu: String(item.phan_phu || '').trim(),
     tieu_de: item.tieu_de,
     mo_ta: item.mo_ta,
     da_hoan_thanh: item.da_hoan_thanh,
@@ -302,14 +319,22 @@ export function summarizeChecklist(items: NghiemThuChecklistItem[]): NghiemThuCh
 
 export function filterChecklistItems(
   items: NghiemThuChecklistItem[],
-  filter: { query?: string; department?: string; status?: 'all' | 'done' | 'pending' }
+  filter: {
+    query?: string;
+    department?: string;
+    departments?: readonly string[];
+    status?: 'all' | 'done' | 'pending';
+  }
 ): NghiemThuChecklistItem[] {
   const q = String(filter.query || '').trim().toLowerCase();
   const department = String(filter.department || 'all').trim();
+  const selectedDeptSet = Array.isArray(filter.departments) ? new Set(filter.departments) : null;
   const status = filter.status || 'all';
 
   return sortChecklistItems(items).filter(item => {
-    if (department && department !== 'all' && item.ma_bo_phan !== department) {
+    if (selectedDeptSet !== null) {
+      if (!selectedDeptSet.has(item.ma_bo_phan)) return false;
+    } else if (department && department !== 'all' && item.ma_bo_phan !== department) {
       return false;
     }
     if (status === 'done' && !item.da_hoan_thanh) return false;
@@ -321,6 +346,7 @@ export function filterChecklistItems(
       item.ten_bo_phan,
       deptName,
       item.chi_tieu_chinh,
+      item.phan_phu || '',
       item.tieu_de,
       item.mo_ta,
       item.nguoi_hoan_thanh,
@@ -332,4 +358,110 @@ export function filterChecklistItems(
       .toLowerCase();
     return hay.includes(q);
   });
+}
+
+export function collectSubBranchNames(
+  items: NghiemThuChecklistItem[],
+  maBoPhan?: string
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of sortChecklistItems(items)) {
+    if (maBoPhan && maBoPhan !== 'all' && item.ma_bo_phan !== maBoPhan) continue;
+    const label = String(item.phan_phu || '').trim();
+    if (!label) continue;
+    const normalizedKey = label.toLocaleLowerCase('vi');
+    if (seen.has(normalizedKey)) continue;
+    seen.add(normalizedKey);
+    result.push(label);
+  }
+  return result;
+}
+
+export function buildFishboneDiagramData(
+  items: NghiemThuChecklistItem[],
+  options?: {
+    departmentFilter?: string;
+    selectedDepartments?: readonly string[];
+    hideEmptyBones?: boolean;
+  }
+): FishboneDiagramData {
+  const departmentFilter = String(options?.departmentFilter || 'all').trim();
+  const selectedDeptSet = Array.isArray(options?.selectedDepartments)
+    ? new Set(options.selectedDepartments)
+    : null;
+  const hideEmptyBones = Boolean(options?.hideEmptyBones);
+  const sorted = sortChecklistItems(items);
+
+  const selectedDepts =
+    selectedDeptSet !== null
+      ? NGHIEM_THU_DEPARTMENTS.filter(dept => selectedDeptSet.has(dept.code))
+      : departmentFilter && departmentFilter !== 'all'
+        ? NGHIEM_THU_DEPARTMENTS.filter(dept => dept.code === departmentFilter)
+        : NGHIEM_THU_DEPARTMENTS;
+
+  const rawBones: Omit<FishboneMainBone, 'side'>[] = [];
+
+  for (const dept of selectedDepts) {
+    const deptItems = sorted.filter(item => item.ma_bo_phan === dept.code);
+    if (hideEmptyBones && deptItems.length === 0 && (selectedDeptSet !== null || departmentFilter === 'all')) {
+      continue;
+    }
+
+    const subMap = new Map<string, { label: string; isDefault: boolean; items: NghiemThuChecklistItem[] }>();
+    for (const item of deptItems) {
+      const rawSub = String(item.phan_phu || '').trim();
+      const mapKey = rawSub ? rawSub.toLocaleLowerCase('vi') : '__default__';
+      const existing = subMap.get(mapKey);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        subMap.set(mapKey, {
+          label: rawSub || DEFAULT_SUB_BRANCH_LABEL,
+          isDefault: !rawSub,
+          items: [item]
+        });
+      }
+    }
+
+    const subBranches: FishboneSubBranch[] = Array.from(subMap.entries()).map(([key, group]) => {
+      const total = group.items.length;
+      const done = group.items.filter(item => item.da_hoan_thanh).length;
+      const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+      return {
+        key,
+        label: group.label,
+        isDefault: group.isDefault,
+        total,
+        done,
+        percent,
+        isComplete: total > 0 && done === total,
+        items: group.items
+      };
+    });
+
+    const total = deptItems.length;
+    const done = deptItems.filter(item => item.da_hoan_thanh).length;
+    const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+
+    rawBones.push({
+      dept,
+      total,
+      done,
+      percent,
+      isComplete: total > 0 && done === total,
+      subBranches
+    });
+  }
+
+  const bones: FishboneMainBone[] = rawBones.map((bone, index) => ({
+    ...bone,
+    side: index % 2 === 0 ? 'top' : 'bottom'
+  }));
+
+  return {
+    bones,
+    topBones: bones.filter(bone => bone.side === 'top'),
+    bottomBones: bones.filter(bone => bone.side === 'bottom')
+  };
 }

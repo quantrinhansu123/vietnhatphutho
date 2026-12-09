@@ -9,6 +9,10 @@ export type WorkerAssignment = {
   /** Có khi là điều chuyển: gỡ công nhân khỏi việc này rồi giao sang target. */
   from?: { lineId: string; taskId?: string };
   target: { kind: 'existing'; lineId: string; taskId?: string };
+  startTime?: string;
+  endTime?: string;
+  sourceStartTime?: string;
+  sourceEndTime?: string;
 };
 
 export type AssignTargetOption = {
@@ -28,13 +32,17 @@ type Props = {
   options: AssignTargetOption[];
   /** true = điều chuyển từ việc hiện tại sang việc khác. */
   transfer?: boolean;
+  initialStartTime?: string;
+  initialEndTime?: string;
+  initialSourceStartTime?: string;
+  initialSourceEndTime?: string;
   onClose: () => void;
   onSubmit: (assignment: WorkerAssignment) => void | Promise<void>;
 };
 
 const input = 'h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/10';
 
-export function AssignWorkerModal({ worker, shift, options, transfer = false, onClose, onSubmit }: Props) {
+export function AssignWorkerModal({ worker, shift, options, transfer = false, initialStartTime = '', initialEndTime = '', initialSourceStartTime = '', initialSourceEndTime = '', onClose, onSubmit }: Props) {
   const sources = transfer ? options.filter(option => option.hasWorker) : [];
   const targets = transfer ? options.filter(option => !option.hasWorker) : options;
   const firstFree = targets.find(option => !option.owner && !option.hasWorker);
@@ -43,6 +51,10 @@ export function AssignWorkerModal({ worker, shift, options, transfer = false, on
   const [target, setTarget] = useState(firstFree?.value || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [startTime, setStartTime] = useState(initialStartTime);
+  const [endTime, setEndTime] = useState(initialEndTime);
+  const [sourceStartTime, setSourceStartTime] = useState(initialSourceStartTime);
+  const [sourceEndTime, setSourceEndTime] = useState(initialSourceEndTime);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -69,7 +81,7 @@ export function AssignWorkerModal({ worker, shift, options, transfer = false, on
       setError('Công nhân này đã được phân công vào việc đó.');
       return;
     }
-    const assignment: WorkerAssignment = { workerRef: worker.id, aliases, from, shift, target: { kind: 'existing', lineId: option.lineId, taskId: option.taskId } };
+    const assignment: WorkerAssignment = { workerRef: worker.id, aliases, from, shift, startTime, endTime, sourceStartTime, sourceEndTime, target: { kind: 'existing', lineId: option.lineId, taskId: option.taskId } };
     setSaving(true);
     setError('');
     try {
@@ -116,6 +128,13 @@ export function AssignWorkerModal({ worker, shift, options, transfer = false, on
               </select>
             </label>
           )}
+          {transfer && <div className="space-y-1.5 rounded-lg border border-amber-100 bg-amber-50/60 p-3">
+            <p className="text-[11px] font-black uppercase tracking-wider text-amber-800">Thời gian tại việc đi</p>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-1"><span className="text-[11px] font-bold text-zinc-500">Giờ bắt đầu</span><input type="time" value={sourceStartTime} onChange={event => setSourceStartTime(event.target.value)} className={input} /></label>
+              <label className="block space-y-1"><span className="text-[11px] font-bold text-zinc-500">Giờ kết thúc</span><input type="time" value={sourceEndTime} onChange={event => setSourceEndTime(event.target.value)} className={input} /></label>
+            </div>
+          </div>}
           <label className="block space-y-1.5">
             <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">{transfer ? 'Chuyển sang việc' : 'Giao vào việc'}</span>
             <select
@@ -133,6 +152,13 @@ export function AssignWorkerModal({ worker, shift, options, transfer = false, on
               ))}
             </select>
           </label>
+          {transfer && <div className="space-y-1.5 rounded-lg border border-sky-100 bg-sky-50/60 p-3">
+            <p className="text-[11px] font-black uppercase tracking-wider text-sky-800">Thời gian tại việc đến</p>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-1"><span className="text-[11px] font-bold text-zinc-500">Giờ bắt đầu</span><input type="time" value={startTime} onChange={event => setStartTime(event.target.value)} className={input} /></label>
+              <label className="block space-y-1"><span className="text-[11px] font-bold text-zinc-500">Giờ kết thúc</span><input type="time" value={endTime} onChange={event => setEndTime(event.target.value)} className={input} /></label>
+            </div>
+          </div>}
 
           <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
             {transfer && !keepOld ? 'Công nhân được gỡ khỏi việc cũ rồi thêm vào' : 'Công nhân sẽ được thêm vào'} phần “Phụ trách” của việc đã chọn (áp dụng cho các ca của việc đó).

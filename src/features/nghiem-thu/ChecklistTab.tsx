@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDashed,
+  GitBranch,
+  List,
   Loader2,
   Pencil,
   Plus,
@@ -21,10 +23,12 @@ import {
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from '../../components/layout/constants';
 import { VnCalendarPicker, formatDateVN, parseDateStr } from '../so-che-do-may';
 import { ChecklistPrintModal } from './ChecklistPrintModal';
+import { FishboneDiagram } from './FishboneDiagram';
 import {
   NGHIEM_THU_DEPARTMENTS,
   NGHIEM_THU_NOTICE_INFO,
   checklistItemToForm,
+  collectSubBranchNames,
   emptyChecklistForm,
   filterChecklistItems,
   findMissingTemplateItems,
@@ -39,6 +43,7 @@ import type {
 } from './types';
 
 type Props = {
+  roundId: string;
   currentUser?: { name?: string; username?: string } | null;
   canCreate: boolean;
   canEdit: boolean;
@@ -55,7 +60,10 @@ const SHORT_DEPARTMENT_LABELS: Record<NghiemThuDepartmentCode, string> = {
   it: 'Bộ phận IT'
 };
 
-export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Props) {
+const ALL_DEPARTMENT_CODES: NghiemThuDepartmentCode[] = NGHIEM_THU_DEPARTMENTS.map(dept => dept.code);
+
+export function ChecklistTab({ roundId, currentUser, canCreate, canEdit, canDelete }: Props) {
+  const roundFetch = useCallback((url: string, options?: RequestInit) => fetch(url + '?dot_id=' + encodeURIComponent(roundId), options), [roundId]);
   const currentUserName = String(currentUser?.name || currentUser?.username || '').trim();
   const [items, setItems] = useState<NghiemThuChecklistItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,7 +72,10 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
   const [error, setError] = useState('');
   const [noticeExpanded, setNoticeExpanded] = useState(false);
   const [search, setSearch] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<'fishbone' | 'list'>('fishbone');
+  const [selectedDepartments, setSelectedDepartments] = useState<NghiemThuDepartmentCode[]>(() => [
+    ...ALL_DEPARTMENT_CODES
+  ]);
   const [statusFilter, setStatusFilter] = useState<'all' | 'done' | 'pending'>('all');
   const [collapsedDepts, setCollapsedDepts] = useState<Set<string>>(() => new Set());
   const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set());
@@ -72,14 +83,17 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<NghiemThuChecklistFormState>(() => emptyChecklistForm());
   const [formError, setFormError] = useState('');
+  const [modalFocusField, setModalFocusField] = useState<'phan_phu' | 'tieu_de'>('tieu_de');
   const [printOpen, setPrintOpen] = useState(false);
   const autoSeededRef = useRef(false);
+  const phanPhuInputRef = useRef<HTMLInputElement | null>(null);
+  const tieuDeInputRef = useRef<HTMLInputElement | null>(null);
 
   const runSeed = useCallback(async (quiet = false) => {
     setSeeding(true);
     if (!quiet) setError('');
     try {
-      const res = await fetch('/api/nghiem-thu-checklist/seed', { method: 'POST' });
+      const res = await roundFetch('/api/nghiem-thu-checklist/seed', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Không thể nạp checklist mẫu.');
       const nextItems = Array.isArray(data.items)
@@ -91,13 +105,13 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
     } finally {
       setSeeding(false);
     }
-  }, []);
+  }, [roundFetch]);
 
   const loadItems = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/nghiem-thu-checklist');
+      const res = await roundFetch('/api/nghiem-thu-checklist');
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Không thể tải checklist nghiệm thu.');
       const normalized = Array.isArray(data.items)
@@ -114,7 +128,7 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
     } finally {
       setLoading(false);
     }
-  }, [canCreate, runSeed]);
+  }, [canCreate, runSeed, roundFetch]);
 
   useEffect(() => {
     void loadItems();
@@ -126,23 +140,66 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
     [items]
   );
 
+  const selectedDepartmentSet = useMemo(
+    () => new Set<NghiemThuDepartmentCode>(selectedDepartments),
+    [selectedDepartments]
+  );
+  const allDepartmentsSelected = selectedDepartments.length === ALL_DEPARTMENT_CODES.length;
+  const someDepartmentsSelected =
+    selectedDepartments.length > 0 && selectedDepartments.length < ALL_DEPARTMENT_CODES.length;
+
+  const toggleAllDepartments = () => {
+    setSelectedDepartments(prev =>
+      prev.length === ALL_DEPARTMENT_CODES.length ? [] : [...ALL_DEPARTMENT_CODES]
+    );
+  };
+
+  const toggleDepartmentSelection = (code: NghiemThuDepartmentCode) => {
+    setSelectedDepartments(prev => {
+      if (prev.includes(code)) {
+        return prev.filter(item => item !== code);
+      }
+      const nextSet = new Set([...prev, code]);
+      return ALL_DEPARTMENT_CODES.filter(deptCode => nextSet.has(deptCode));
+    });
+  };
+
   const filteredItems = useMemo(
-    () => filterChecklistItems(items, { query: search, department: departmentFilter, status: statusFilter }),
-    [items, search, departmentFilter, statusFilter]
+    () =>
+      filterChecklistItems(items, {
+        query: search,
+        departments: selectedDepartments,
+        status: statusFilter
+      }),
+    [items, search, selectedDepartments, statusFilter]
   );
 
   const visibleDepartments = useMemo(() => {
-    const depts =
-      departmentFilter === 'all'
-        ? NGHIEM_THU_DEPARTMENTS
-        : NGHIEM_THU_DEPARTMENTS.filter(d => d.code === departmentFilter);
+    const depts = NGHIEM_THU_DEPARTMENTS.filter(d => selectedDepartmentSet.has(d.code));
 
     return depts.map(dept => ({
       dept,
       progress: summary.departments.find(d => d.code === dept.code),
       rows: filteredItems.filter(item => item.ma_bo_phan === dept.code)
     }));
-  }, [departmentFilter, filteredItems, summary.departments]);
+  }, [selectedDepartmentSet, filteredItems, summary.departments]);
+
+  const subBranchSuggestions = useMemo(
+    () => collectSubBranchNames(items, form.ma_bo_phan),
+    [items, form.ma_bo_phan]
+  );
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const timer = window.setTimeout(() => {
+      if (modalFocusField === 'phan_phu') {
+        phanPhuInputRef.current?.focus();
+      } else {
+        tieuDeInputRef.current?.focus();
+      }
+    }, 30);
+    return () => window.clearTimeout(timer);
+  }, [modalOpen, modalFocusField]);
 
   const toggleDepartmentCollapse = (code: string) => {
     setCollapsedDepts(prev => {
@@ -153,10 +210,15 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
     });
   };
 
-  const openCreateModal = (deptCode: NghiemThuDepartmentCode = 'kinh-doanh') => {
+  const openCreateModal = (
+    deptCode: NghiemThuDepartmentCode = 'kinh-doanh',
+    phanPhu = '',
+    focusField: 'phan_phu' | 'tieu_de' = 'tieu_de'
+  ) => {
     setEditingId(null);
-    setForm(emptyChecklistForm(deptCode));
+    setForm(emptyChecklistForm(deptCode, phanPhu));
     setFormError('');
+    setModalFocusField(focusField);
     setModalOpen(true);
   };
 
@@ -164,6 +226,7 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
     setEditingId(item.id);
     setForm(checklistItemToForm(item));
     setFormError('');
+    setModalFocusField('tieu_de');
     setModalOpen(true);
   };
 
@@ -197,7 +260,7 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
     );
 
     try {
-      const res = await fetch(`/api/nghiem-thu-checklist/${encodeURIComponent(item.id)}`, {
+      const res = await roundFetch(`/api/nghiem-thu-checklist/${encodeURIComponent(item.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -243,6 +306,7 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
     try {
       const payload = {
         ma_bo_phan: form.ma_bo_phan,
+        phan_phu: form.phan_phu.trim(),
         tieu_de: form.tieu_de.trim(),
         mo_ta: form.mo_ta.trim(),
         da_hoan_thanh: form.da_hoan_thanh,
@@ -252,7 +316,7 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
         ghi_chu: form.ghi_chu.trim()
       };
       const isUpdate = Boolean(editingId);
-      const res = await fetch(
+      const res = await roundFetch(
         isUpdate
           ? `/api/nghiem-thu-checklist/${encodeURIComponent(editingId!)}`
           : '/api/nghiem-thu-checklist',
@@ -288,7 +352,7 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
     if (!window.confirm(`Xóa mục "${item.tieu_de}"?`)) return;
     setError('');
     try {
-      const res = await fetch(`/api/nghiem-thu-checklist/${encodeURIComponent(item.id)}`, {
+      const res = await roundFetch(`/api/nghiem-thu-checklist/${encodeURIComponent(item.id)}`, {
         method: 'DELETE'
       });
       const data = await res.json().catch(() => ({}));
@@ -440,10 +504,37 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
             <input
               value={search}
               onChange={event => setSearch(event.target.value)}
-              placeholder="Tìm tiêu đề, mô tả, bộ phận, người xác nhận…"
+              placeholder="Tìm phần chính, phần phụ, yêu cầu, người xác nhận…"
               className="h-10 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-sm font-semibold outline-none focus:border-sky-400"
             />
           </label>
+
+          <div className="inline-flex rounded-xl border border-zinc-200 bg-zinc-50 p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('fishbone')}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-extrabold transition ${
+                viewMode === 'fishbone'
+                  ? 'bg-[#ef1b2d] text-white shadow-sm'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              <GitBranch className="h-3.5 w-3.5" />
+              Sơ đồ xương cá
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-extrabold transition ${
+                viewMode === 'list'
+                  ? 'bg-zinc-900 text-white shadow-sm'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              Danh sách
+            </button>
+          </div>
 
           <div className="inline-flex rounded-xl border border-zinc-200 bg-zinc-50 p-1">
             {(
@@ -502,13 +593,7 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
             {canCreate ? (
               <button
                 type="button"
-                onClick={() =>
-                  openCreateModal(
-                    departmentFilter !== 'all'
-                      ? (departmentFilter as NghiemThuDepartmentCode)
-                      : 'kinh-doanh'
-                  )
-                }
+                onClick={() => openCreateModal(selectedDepartments[0] || 'kinh-doanh')}
                 className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#ef1b2d] px-3.5 text-xs font-extrabold text-white hover:bg-[#d91627]"
               >
                 <Plus className="h-4 w-4" /> Thêm mục checklist
@@ -517,63 +602,144 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
           </div>
         </div>
 
-        {/* Chip lọc nhanh 7 bộ phận */}
-        <div className="flex flex-wrap gap-1.5">
+        {/* Tickbox chọn nhiều bộ phận hiển thị trên sơ đồ / danh sách */}
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setDepartmentFilter('all')}
-            className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
-              departmentFilter === 'all'
+            role="checkbox"
+            aria-checked={allDepartmentsSelected ? true : someDepartmentsSelected ? 'mixed' : false}
+            onClick={toggleAllDepartments}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
+              allDepartmentsSelected
                 ? 'border-zinc-900 bg-zinc-900 text-white'
-                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100'
+                : 'border-zinc-300 bg-zinc-50 text-zinc-700 hover:bg-zinc-100'
             }`}
+            title={allDepartmentsSelected ? 'Bỏ chọn tất cả bộ phận' : 'Chọn tất cả 7 bộ phận'}
           >
-            Tất cả ({summary.done}/{summary.total})
+            <span
+              aria-hidden="true"
+              className={`flex h-3.5 w-3.5 items-center justify-center rounded border transition ${
+                allDepartmentsSelected
+                  ? 'border-white bg-white text-zinc-900'
+                  : someDepartmentsSelected
+                    ? 'border-zinc-700 bg-zinc-700 text-white'
+                    : 'border-zinc-400 bg-white text-transparent'
+              }`}
+            >
+              {allDepartmentsSelected ? (
+                <Check className="h-2.5 w-2.5" strokeWidth={3.5} />
+              ) : someDepartmentsSelected ? (
+                <span className="h-[2px] w-2 rounded-full bg-white" />
+              ) : null}
+            </span>
+            <span>Tất cả ({summary.done}/{summary.total})</span>
           </button>
+
           {summary.departments.map(dept => {
-            const active = departmentFilter === dept.code;
+            const checked = selectedDepartmentSet.has(dept.code);
             return (
               <button
                 key={dept.code}
                 type="button"
-                onClick={() => setDepartmentFilter(active ? 'all' : dept.code)}
+                role="checkbox"
+                aria-checked={checked}
+                onClick={() => toggleDepartmentSelection(dept.code)}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
-                  active
-                    ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white'
-                    : dept.isComplete
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+                  checked
+                    ? dept.isComplete
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                      : 'border-[#ef1b2d] bg-rose-50/90 text-zinc-900 hover:bg-rose-100/80'
+                    : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-800'
                 }`}
               >
-                <span>{dept.order}. {SHORT_DEPARTMENT_LABELS[dept.code]}</span>
-                <span className={`rounded-full px-1.5 py-0.2 text-[11px] ${
-                  active
-                    ? 'bg-white/20 text-white'
-                    : dept.isComplete
-                      ? 'bg-emerald-200/70 text-emerald-900'
-                      : 'bg-zinc-100 text-zinc-600'
-                }`}>
+                <span
+                  aria-hidden="true"
+                  className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition ${
+                    checked
+                      ? dept.isComplete
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : 'border-[#ef1b2d] bg-[#ef1b2d] text-white'
+                      : 'border-zinc-300 bg-white text-transparent'
+                  }`}
+                >
+                  <Check className="h-2.5 w-2.5" strokeWidth={3.5} />
+                </span>
+                <span>
+                  {dept.order}. {SHORT_DEPARTMENT_LABELS[dept.code]}
+                </span>
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[11px] ${
+                    checked
+                      ? dept.isComplete
+                        ? 'bg-emerald-200/80 text-emerald-900'
+                        : 'bg-[#ef1b2d]/12 text-[#c81424]'
+                      : 'bg-zinc-100 text-zinc-500'
+                  }`}
+                >
                   {dept.done}/{dept.total}
                 </span>
               </button>
             );
           })}
+
+          {selectedDepartments.length > 0 && !allDepartmentsSelected ? (
+            <button
+              type="button"
+              onClick={() => setSelectedDepartments([])}
+              className="ml-1 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-500 hover:border-zinc-300 hover:text-zinc-900"
+            >
+              Bỏ chọn ({selectedDepartments.length})
+            </button>
+          ) : null}
         </div>
       </div>
 
-      {/* Danh sách theo 7 bộ phận */}
+      {/* Nội dung chính: Sơ đồ xương cá hoặc Danh sách theo 7 phần chính */}
       {loading ? (
         <div className="flex items-center justify-center rounded-2xl border border-zinc-200 bg-white py-14 text-zinc-500">
           <Loader2 className="h-6 w-6 animate-spin" />
         </div>
+      ) : viewMode === 'fishbone' ? (
+        <FishboneDiagram
+          items={filteredItems}
+          totalItemCount={items.length}
+          summary={summary}
+          selectedDepartments={selectedDepartments}
+          hasActiveFilter={Boolean(search.trim()) || statusFilter !== 'all'}
+          canCreate={canCreate}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          togglingIds={togglingIds}
+          onSelectAllDepartments={() => setSelectedDepartments([...ALL_DEPARTMENT_CODES])}
+          onToggleDone={item => void handleToggleDone(item)}
+          onAddSubBranch={deptCode => openCreateModal(deptCode, '', 'phan_phu')}
+          onAddRequirement={(deptCode, phanPhu) => openCreateModal(deptCode, phanPhu, 'tieu_de')}
+          onEditItem={openEditModal}
+          onDeleteItem={item => void handleDelete(item)}
+        />
       ) : (
         <div className="space-y-3">
+          {selectedDepartments.length === 0 ? (
+            <div className="rounded-2xl border border-zinc-200 bg-white px-4 py-10 text-center">
+              <p className="text-sm font-semibold text-zinc-600">
+                Chưa chọn bộ phận nào để hiển thị.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSelectedDepartments([...ALL_DEPARTMENT_CODES])}
+                className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#ef1b2d] px-4 text-xs font-extrabold text-white hover:bg-[#d91627]"
+              >
+                Chọn tất cả ({ALL_DEPARTMENT_CODES.length} bộ phận)
+              </button>
+            </div>
+          ) : null}
+
           {visibleDepartments.map(({ dept, progress, rows }) => {
             const isCollapsed = collapsedDepts.has(dept.code);
             const isDoneAll = Boolean(progress?.isComplete);
             const hasActiveFilter = Boolean(search.trim()) || statusFilter !== 'all';
 
-            if (hasActiveFilter && rows.length === 0 && departmentFilter === 'all') {
+            if (hasActiveFilter && rows.length === 0) {
               return null;
             }
 
@@ -690,6 +856,11 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
 
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
+                                {item.phan_phu ? (
+                                  <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-extrabold text-sky-800">
+                                    {item.phan_phu}
+                                  </span>
+                                ) : null}
                                 <span
                                   className={`text-sm font-bold ${
                                     item.da_hoan_thanh ? 'text-emerald-900 line-through decoration-emerald-400' : 'text-zinc-900'
@@ -753,7 +924,9 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
             );
           })}
 
-          {visibleDepartments.every(({ rows }) => rows.length === 0) && items.length > 0 ? (
+          {selectedDepartments.length > 0 &&
+          visibleDepartments.every(({ rows }) => rows.length === 0) &&
+          items.length > 0 ? (
             <div className="rounded-2xl border border-zinc-200 bg-white px-4 py-10 text-center text-sm font-semibold text-zinc-500">
               Không tìm thấy mục checklist nào khớp với bộ lọc hiện tại.
             </div>
@@ -765,7 +938,7 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
       {modalOpen
         ? createPortal(
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4"
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3 sm:p-4"
               role="dialog"
               aria-modal="true"
               aria-label={editingId ? 'Sửa mục checklist nghiệm thu' : 'Thêm mục checklist nghiệm thu'}
@@ -793,7 +966,7 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
                   ) : null}
 
                   <label className="block space-y-1">
-                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Bộ phận *</span>
+                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Phần chính (Bộ phận) *</span>
                     <select
                       value={form.ma_bo_phan}
                       onChange={event =>
@@ -813,8 +986,44 @@ export function ChecklistTab({ currentUser, canCreate, canEdit, canDelete }: Pro
                   </label>
 
                   <label className="block space-y-1">
-                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Tiêu đề hạng mục *</span>
+                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Phần phụ (Nhánh xương phụ)</span>
                     <input
+                      ref={phanPhuInputRef}
+                      list="nghiem-thu-phan-phu-options"
+                      value={form.phan_phu}
+                      onChange={event => setForm(prev => ({ ...prev, phan_phu: event.target.value }))}
+                      placeholder="VD: Mã hàng sản phẩm, Lệnh sản xuất, Kế hoạch SX, Tồn kho NVL..."
+                      className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold outline-none focus:border-sky-400"
+                    />
+                    <datalist id="nghiem-thu-phan-phu-options">
+                      {subBranchSuggestions.map(name => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                    {subBranchSuggestions.length > 0 ? (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {subBranchSuggestions.slice(0, 6).map(name => (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={() => setForm(prev => ({ ...prev, phan_phu: name }))}
+                            className={`rounded-full border px-2 py-0.5 text-[11px] font-bold transition ${
+                              form.phan_phu.trim().toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi')
+                                ? 'border-sky-600 bg-sky-600 text-white'
+                                : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-sky-300 hover:text-sky-800'
+                            }`}
+                          >
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Yêu cầu (Hạng mục kiểm tra) *</span>
+                    <input
+                      ref={tieuDeInputRef}
                       value={form.tieu_de}
                       onChange={event => setForm(prev => ({ ...prev, tieu_de: event.target.value }))}
                       placeholder="VD: Hoàn thiện dữ liệu mã hàng..."

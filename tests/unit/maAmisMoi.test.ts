@@ -93,7 +93,7 @@ describe('mã AMIS mới — buildMaAmisMoi', () => {
   it('suy kho chính từ nhóm VTHH', () => {
     assert.equal(inferKhoChinhTuNhom('TP; PX Đặc'), 'Kho Đặc');
     assert.equal(inferKhoChinhTuNhom('TP; PX Sóng'), 'Kho Sóng');
-    assert.equal(inferKhoChinhTuNhom('TP; PX Rỗng'), 'Kho Sóng');
+    assert.equal(inferKhoChinhTuNhom('TP; PX Rỗng'), 'Kho Rỗng');
     assert.equal(inferKhoChinhTuNhom('Khác'), '');
   });
 
@@ -165,7 +165,7 @@ describe('mã AMIS mới — buildMaAmisMoi', () => {
     );
     assert.equal(
       replaceCutWidthMeters('NHỰA SÓNG - 6m', 1.2, undefined, 6),
-      'NHỰA SÓNG - 1.2m - 6m'
+      'NHỰA SÓNG-1.2m-6m'
     );
   });
 

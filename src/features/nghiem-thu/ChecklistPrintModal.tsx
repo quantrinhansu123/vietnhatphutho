@@ -380,6 +380,11 @@ export function ChecklistPrintModal({
                                   {dept.order}.{idx + 1}
                                 </td>
                                 <td className="border border-zinc-500 px-2 py-1.5">
+                                  {item.phan_phu ? (
+                                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-slate-600">
+                                      [{item.phan_phu}]
+                                    </div>
+                                  ) : null}
                                   <div className="font-bold">{item.tieu_de}</div>
                                   {item.mo_ta ? (
                                     <div className="mt-0.5 text-[11px] text-zinc-600">{item.mo_ta}</div>

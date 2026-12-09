@@ -456,6 +456,20 @@ function statusBadgeColor(status: string): StatusBadgeColor {
   return 'amber';
 }
 
+/** Gom tên người phụ trách từ lệnh + từng dòng chi tiết (tách chuỗi "A, B"). */
+function orderStaffNames(order: Pick<ShippingOrder, 'nhan_vien' | 'chi_tiet'>): string[] {
+  const names = new Set<string>();
+  const add = (raw: string) => {
+    for (const part of String(raw || '').split(',')) {
+      const name = part.trim();
+      if (name) names.add(name);
+    }
+  };
+  add(order.nhan_vien);
+  for (const line of order.chi_tiet) add(line.nhan_vien);
+  return [...names];
+}
+
 export function ShippingOrdersPanel({
   onBack,
   currentUser
@@ -474,6 +488,7 @@ export function ShippingOrdersPanel({
   );
   const [dateTo, setDateTo] = useState(() => relativeDateIso(SHIPPING_LIST_DEFAULT_LOOKAHEAD_DAYS));
   const [selectedStatus, setSelectedStatus] = useState('all');
+  const [selectedStaff, setSelectedStaff] = useState('all');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [copyingId, setCopyingId] = useState('');
@@ -497,6 +512,7 @@ export function ShippingOrdersPanel({
   const [printingOrders, setPrintingOrders] = useState<ShippingOrder[]>([]);
   const [pendingPrint, setPendingPrint] = useState(false);
   const [printingWarehouseOrders, setPrintingWarehouseOrders] = useState<ShippingOrder[]>([]);
+  const [invoiceOrder, setInvoiceOrder] = useState<ShippingOrder | null>(null);
   const [pendingWarehousePrint, setPendingWarehousePrint] = useState(false);
   const defaultDateFrom = relativeDateIso(-SHIPPING_LIST_DEFAULT_LOOKBACK_DAYS);
   const defaultDateTo = relativeDateIso(SHIPPING_LIST_DEFAULT_LOOKAHEAD_DAYS);
@@ -593,14 +609,24 @@ export function ShippingOrdersPanel({
     void loadOrders(dateFrom, dateTo);
   }, [dateFrom, dateTo]);
 
+  const staffFilterOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const order of orders) {
+      for (const name of orderStaffNames(order)) names.add(name);
+    }
+    return [...names].sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [orders]);
+
   const hasActiveFilters =
     selectedStatus !== 'all' ||
+    selectedStaff !== 'all' ||
     Boolean(searchText) ||
     dateFrom !== defaultDateFrom ||
     dateTo !== defaultDateTo;
 
   const resetFilters = () => {
     setSelectedStatus('all');
+    setSelectedStaff('all');
     setSearchText('');
     setDateFrom(relativeDateIso(-SHIPPING_LIST_DEFAULT_LOOKBACK_DAYS));
     setDateTo(relativeDateIso(SHIPPING_LIST_DEFAULT_LOOKAHEAD_DAYS));
@@ -614,14 +640,16 @@ export function ShippingOrdersPanel({
       const shipDate = String(order.ngay_xuat || '').slice(0, 10);
       const matchesDate = (!from || (shipDate && shipDate >= from)) && (!to || (shipDate && shipDate <= to));
       const matchesStatus = selectedStatus === 'all' || order.trang_thai === selectedStatus;
+      const matchesStaff =
+        selectedStaff === 'all' || orderStaffNames(order).includes(selectedStaff);
       const matchesSearch =
         !q ||
-        `${order.ma_lenh} ${order.ten_khach_hang} ${order.ma_khach_hang} ${order.bsx} ${order.dia_chi_giao} ${order.trang_thai}`
+        `${order.ma_lenh} ${order.ten_khach_hang} ${order.ma_khach_hang} ${order.bsx} ${order.dia_chi_giao} ${order.trang_thai} ${order.nhan_vien}`
           .toLowerCase()
           .includes(q);
-      return matchesDate && matchesStatus && matchesSearch;
+      return matchesDate && matchesStatus && matchesStaff && matchesSearch;
     });
-  }, [orders, searchText, selectedStatus, dateFrom, dateTo]);
+  }, [orders, searchText, selectedStatus, selectedStaff, dateFrom, dateTo]);
 
   const visibleIds = useMemo(
     () => filteredOrders.map(order => order.id).filter(Boolean),
@@ -739,7 +767,16 @@ export function ShippingOrdersPanel({
   }, [pendingWarehousePrint, printingWarehouseOrders]);
 
   useEffect(() => {
+    if (!invoiceOrder) return;
+    document.body.classList.add('shipping-invoice-print-active');
+    enablePortraitPrintPage('shipping-invoice-page', '10mm');
+    const timer = window.setTimeout(() => window.print(), 200);
+    return () => { window.clearTimeout(timer); document.body.classList.remove('shipping-invoice-print-active'); disablePortraitPrintPage('shipping-invoice-page'); };
+  }, [invoiceOrder]);
+
+  useEffect(() => {
     const handleAfterPrint = () => {
+      setInvoiceOrder(null);
       document.body.classList.remove('shipping-delivery-print-active');
       document.body.classList.remove('shipping-warehouse-export-print-active');
       disablePortraitPrintPage('shipping-delivery-print-page-a4');
@@ -1260,6 +1297,16 @@ export function ShippingOrdersPanel({
         </label>
 
         <FilterCombobox
+          label="Người phụ trách"
+          options={staffFilterOptions}
+          value={selectedStaff}
+          onChange={setSelectedStaff}
+          compact
+          searchable
+          searchPlaceholder="Tìm người phụ trách..."
+        />
+
+        <FilterCombobox
           label="Trạng thái"
           options={[...STATUS_OPTIONS]}
           value={selectedStatus}
@@ -1337,6 +1384,7 @@ export function ShippingOrdersPanel({
                   <td className="px-4 py-3 text-center">
                     <RowActionsMenu label={`Thao tác ${order.ma_lenh}`}>
                     <div className="inline-flex items-center justify-center gap-1.5">
+                      <button type="button" onClick={() => setInvoiceOrder(order)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 text-sky-700 hover:bg-sky-50" title="In hóa đơn bán hàng" aria-label="In hóa đơn bán hàng"><Printer className="h-4 w-4" /></button>
                       <button
                         type="button"
                         onClick={() => setViewingOrder(order)}
@@ -1572,6 +1620,25 @@ export function ShippingOrdersPanel({
           )
         : null}
 
+      {invoiceOrder && createPortal(
+        <div className="shipping-invoice-print">
+          <style>{`@media screen {.shipping-invoice-print{display:none}} @media print {body.shipping-invoice-print-active > *:not(.shipping-invoice-print){display:none!important} .shipping-invoice-print{display:block!important;color:#000;font:12px Arial} .shipping-invoice-page{break-after:page} .shipping-invoice-page:last-child{break-after:auto} .shipping-invoice-print table{width:100%;border-collapse:collapse;margin-top:16px} .shipping-invoice-print th,.shipping-invoice-print td{border:1px solid #000;padding:6px} }`}</style>
+          {Array.from(new Set(invoiceOrder.chi_tiet.map(line => line.ma_khach_hang || line.ten_khach_hang || invoiceOrder.ten_khach_hang))).map((customer, index) => {
+            const lines = invoiceOrder.chi_tiet.filter(line => (line.ma_khach_hang || line.ten_khach_hang || invoiceOrder.ten_khach_hang) === customer);
+            const first = lines[0];
+            const total = lines.reduce((sum, line) => sum + (Number(line.tong_tien) || 0), 0);
+            return <div className="shipping-invoice-page" key={customer || index}>
+              <h1 style={{textAlign:'center', fontSize:22}}>HÓA ĐƠN BÁN HÀNG</h1>
+              <p style={{textAlign:'center'}}>Mã phiếu: {invoiceOrder.ma_lenh}</p>
+              <p>Khách hàng: {first?.ten_khach_hang || invoiceOrder.ten_khach_hang}　　Ngày giao: {formatDateVi(invoiceOrder.ngay_xuat)}</p>
+              <p>Địa chỉ: {first?.dia_chi_giao || invoiceOrder.dia_chi_giao}</p><p>Điện thoại: {first?.so_dien_thoai || invoiceOrder.so_dien_thoai}</p>
+              <table><thead><tr>{['STT','Mã hàng','Diễn giải','Ghi chú','ĐVT','SL','Đơn giá','Thành tiền'].map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>
+                {lines.map((line, i) => <tr key={line.id || i}><td>{i+1}</td><td>{line.ma_sp}</td><td>{line.ten_sp}</td><td>{line.ghi_chu}</td><td>{line.don_vi}</td><td>{formatShippingQuantity(line.so_luong)}</td><td>{formatMoney(line.don_gia)}</td><td>{formatMoney(line.tong_tien)}</td></tr>)}
+                <tr><td colSpan={7} style={{textAlign:'right',fontWeight:'bold'}}>Tổng thanh toán</td><td>{formatMoney(total)}</td></tr>
+              </tbody></table><div style={{display:'flex',justifyContent:'space-around',marginTop:30,textAlign:'center'}}><b>Người giao hàng<br/>(Ký, họ tên)</b><b>Kế toán bán hàng<br/>(Ký, họ tên)</b><b>Người nhận hàng<br/>(Ký, họ tên)</b></div>
+            </div>;
+          })}
+        </div>, document.body)}
       {printingOrders.length > 0
         ? createPortal(
             <ShippingDeliveryPrintSheet
@@ -1592,7 +1659,7 @@ export function ShippingOrdersPanel({
 
       {formOpen ? (
         <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-[75] flex items-center justify-center bg-slate-950/50 p-3 sm:left-16 md:top-[calc(4rem+env(safe-area-inset-top))] md:p-6">
-          <div className="flex h-full max-h-[720px] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex h-full max-h-[720px] w-full max-w-[1600px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-3 py-2">
               <div>
                 <h3 className="text-sm font-black uppercase tracking-wide text-slate-900">
@@ -1609,7 +1676,7 @@ export function ShippingOrdersPanel({
             </div>
 
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
-              <div className="shrink-0 grid gap-x-2 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="shrink-0 grid gap-x-2 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-5 xl:grid-cols-6">
                 <label className="block space-y-0.5">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Mã lệnh</span>
                   <input
@@ -1681,16 +1748,15 @@ export function ShippingOrdersPanel({
                     ))}
                   </select>
                 </label>
-              </div>
-
-              <div className="flex shrink-0 justify-end">
+              <div className="flex items-end justify-end">
                 <button
                   type="button"
                   onClick={openFillFromOrders}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#ef1b2d] bg-[#ef1b2d] px-3 text-xs font-extrabold text-white hover:bg-[#d41626]"
+                  className="inline-flex h-9 items-center whitespace-nowrap gap-1.5 rounded-lg border border-[#ef1b2d] bg-[#ef1b2d] px-3 text-xs font-extrabold text-white hover:bg-[#d41626]"
                 >
                   Điền từ đơn hàng
                 </button>
+              </div>
               </div>
 
               <div className="shrink-0 space-y-3">

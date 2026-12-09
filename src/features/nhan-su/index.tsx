@@ -41,8 +41,7 @@ import {
   TableBody,
   TableRow,
   TableEmptyRow,
-  StatusBadge,
-  RowActionsMenu
+  StatusBadge
 } from '../../components/shared/table';
 import {
   RefreshCw,
@@ -618,7 +617,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1680px] space-y-4">
+    <div className="mx-auto w-full min-w-0 max-w-none space-y-4">
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
         <div className="bg-white p-3 text-slate-700 border-b border-slate-200">
           <div className="flex items-start justify-end gap-3">
@@ -853,7 +852,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
 
         {filteredDepartments.length > 0 && (
           <>
-            <TableShell minWidthClassName="min-w-[1320px]">
+            <TableShell minWidthClassName="min-w-[1600px]">
               <TableHead>
                 {canDelete ? (
                   <TableHeadCell align="center" className="w-12">
@@ -880,7 +879,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                 <TableHeadCell>Chữ ký</TableHeadCell>
                 <TableHeadCell className="min-w-[220px]">Quyền xem (JSON)</TableHeadCell>
                 <TableHeadCell>Trạng thái</TableHeadCell>
-                <TableHeadCell align="center">Thao tác</TableHeadCell>
+                <TableHeadCell align="center" className="sticky right-0 z-20 min-w-[190px] bg-zinc-950 shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.7)]">Thao tác</TableHeadCell>
               </TableHead>
               <TableBody>
                 {tableRows.map(({ key, departmentName, member }) => {
@@ -889,7 +888,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                   const isDeleted = Boolean(member.isDeleted);
                   return (
                   <React.Fragment key={key}>
-                    <TableRow className={isDeleted ? 'bg-zinc-100/70 opacity-70' : undefined}>
+                    <TableRow className={`group ${isDeleted ? 'bg-zinc-100/70 opacity-70' : ''}`}>
                       {canDelete ? (
                         <td className="px-3 py-3 text-center">
                           <input
@@ -965,14 +964,13 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                           color={member.status === 'Đang làm' ? 'rose' : 'zinc'}
                         />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-center">
-                        <RowActionsMenu label={`Thao tác ${member.name}`}>
+                      <td className={`sticky right-0 z-[1] whitespace-nowrap px-3 py-3 text-center shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.22)] ${isDeleted ? 'bg-zinc-100' : 'bg-white group-hover:bg-red-50/40'}`}>
                         <div className="flex items-center justify-center gap-1">
                           <button
                             type="button"
                             onClick={() => setViewMember({ member, departmentName })}
                             aria-label={`Xem ${member.name}`}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-zinc-200 px-2 text-[11px] font-bold text-zinc-600 transition hover:border-zinc-300 hover:bg-zinc-50"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 text-[11px] font-bold text-zinc-600 transition hover:border-zinc-300 hover:bg-zinc-50"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             Xem
@@ -1027,7 +1025,6 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                             </button>
                           ) : null}
                         </div>
-                        </RowActionsMenu>
                       </td>
                     </TableRow>
                   </React.Fragment>

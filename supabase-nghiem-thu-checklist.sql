@@ -7,6 +7,7 @@ create table if not exists public.nghiem_thu_checklist (
   ma_bo_phan text not null,
   ten_bo_phan text not null,
   chi_tieu_chinh text not null default '',
+  phan_phu text not null default '',
   tieu_de text not null,
   mo_ta text not null default '',
   thu_tu integer not null default 0,
@@ -24,6 +25,7 @@ alter table public.nghiem_thu_checklist
   add column if not exists ma_bo_phan text,
   add column if not exists ten_bo_phan text,
   add column if not exists chi_tieu_chinh text,
+  add column if not exists phan_phu text not null default '',
   add column if not exists tieu_de text,
   add column if not exists mo_ta text,
   add column if not exists thu_tu integer,
@@ -36,9 +38,7 @@ alter table public.nghiem_thu_checklist
   add column if not exists created_at timestamptz,
   add column if not exists updated_at timestamptz;
 
-create unique index if not exists idx_nghiem_thu_checklist_ma_mau
-  on public.nghiem_thu_checklist (ma_mau)
-  where ma_mau is not null;
+-- Tính duy nhất theo từng đợt được tạo trong supabase-nghiem-thu-dot-checklist.sql.
 
 create index if not exists idx_nghiem_thu_checklist_bo_phan_thu_tu
   on public.nghiem_thu_checklist (ma_bo_phan, thu_tu asc, created_at asc);

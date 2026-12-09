@@ -132,6 +132,7 @@ function buildMinutesBodyHtml(items: NghiemThuChecklistItem[], reportDateIso: st
         return `<tr>
           <td class="c">${dept.order}.${idx + 1}</td>
           <td>
+            ${item.phan_phu ? `<div class="item-sub">[${escapeHtml(item.phan_phu)}]</div>` : ''}
             <div class="item-title">${escapeHtml(item.tieu_de)}</div>
             ${item.mo_ta ? `<div class="item-desc">${escapeHtml(item.mo_ta)}</div>` : ''}
           </td>
@@ -370,6 +371,7 @@ export function buildNghiemThuPrintHtml({
   table.checklist-table td.c { text-align: center; white-space: nowrap; }
   tr.dept-row td { background: #e5e7eb; font-size: 10.5pt; }
   .dept-stat { font-weight: 700; }
+  .item-sub { font-size: 9pt; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 1px; }
   .item-title { font-weight: 700; }
   .item-desc { font-size: 9.5pt; color: #374151; margin-top: 1px; }
   .status-done { color: #047857; font-weight: 700; }

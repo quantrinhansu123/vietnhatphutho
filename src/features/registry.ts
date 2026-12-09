@@ -150,7 +150,7 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
     apiPrefix: '/api/san-pham',
     serverLines: 'POST/PATCH/DELETE /api/san-pham (createOrReuse) + GET /api/san-pham/:id/with-conversions + audit-log + import-batch',
     appTab: 'products',
-    appLines: 'src/features/san-pham/index.tsx, src/features/san-pham/types.ts, src/features/san-pham/productFieldClass.ts',
+    appLines: 'src/features/san-pham/index.tsx, src/features/san-pham/ProductDetailLedger.tsx, src/features/san-pham/types.ts, src/features/san-pham/productFieldClass.ts',
     components: ['src/components/ProductQrScanner.tsx', 'src/components/LineEditorSheet.tsx'],
     utils: ['src/utils/productNplComponentsExcel.ts', 'src/utils/productCatalogExcel.ts', 'src/utils/productProductionName.ts', 'src/utils/productActorHeaders.ts']
   },
@@ -290,6 +290,9 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
       'src/components/ProductionPlanNvlPrintSheet.tsx',
       'src/components/ControlBoardShiftSummaryTable.tsx',
       'src/features/ke-hoach-san-xuat/PtdmDetailModal.tsx',
+      'src/features/ke-hoach-san-xuat/WorkAllocationView.tsx',
+      'src/features/ke-hoach-san-xuat/AssignWorkerModal.tsx',
+      'src/features/ke-hoach-san-xuat/AddWorkTaskPanel.tsx',
       'src/components/MixingNormRatioPrintSheet.tsx'
     ],
     utils: [

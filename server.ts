@@ -13584,6 +13584,7 @@ export function createApp() {
     try {
       const source = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
       const planId = String(source.id ?? source.planId ?? '').trim();
+      const snapshotOnly = source.snapshot_only === true;
       const items = source.items;
       if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'Danh sách lệnh SX / kế hoạch CV trống.' });
@@ -13691,7 +13692,7 @@ export function createApp() {
         return res.status(400).json({ error: 'Có dòng lệnh SX / kế hoạch CV không hợp lệ.' });
       }
 
-      for (const item of updates) {
+      for (const item of snapshotOnly ? [] : updates) {
         const { error: updateError } = await supabase
           .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
           .update({

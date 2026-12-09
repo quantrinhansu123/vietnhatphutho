@@ -6,6 +6,7 @@ import { useTabAccess } from '../../app/useTabAccess';
 import { VnCalendarPicker, formatDateVN, parseDateStr } from '../so-che-do-may';
 import { cloudinaryPreviewUrl } from '../_shared/recordHelpers';
 import { ChecklistTab } from './ChecklistTab';
+import { RoundsSummary, type Round } from './RoundsSummary';
 import { ImagePasteField } from './ImagePasteField';
 import {
   combineNgayGio,
@@ -25,6 +26,7 @@ type Props = {
 
 export function NghiemThuPanel({ onBack, currentUser }: Props) {
   const { canCreate, canEdit, canDelete } = useTabAccess('nghiem-thu');
+  const [selectedRound, setSelectedRound] = useState<Round | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<'checklist' | 'issues'>('checklist');
   const [records, setRecords] = useState<NghiemThuRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -219,13 +221,16 @@ export function NghiemThuPanel({ onBack, currentUser }: Props) {
         ) : null}
       </div>
 
-      {activeSubTab === 'checklist' ? (
-        <ChecklistTab
+      {!selectedRound ? <RoundsSummary canCreate={canCreate} canEdit={canEdit} onOpen={round => { setSelectedRound(round); setActiveSubTab('checklist'); }} /> : <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-white p-4"><button type="button" onClick={() => setSelectedRound(null)} className="rounded-lg border px-3 py-2">← Bảng tổng</button><div><h3 className="text-lg font-bold">{selectedRound.ten_dot}</h3><p className="text-sm text-zinc-500">{selectedRound.nhan_su_phu_trach} · {formatDateVN(selectedRound.ngay_bat_dau)} · {formatDateVN(selectedRound.han_hoan_thanh)}</p></div></div>}
+
+      {activeSubTab === 'checklist' ? (selectedRound ? <ChecklistTab
+          key={selectedRound.id}
+          roundId={selectedRound.id}
           currentUser={currentUser}
           canCreate={canCreate}
           canEdit={canEdit}
           canDelete={canDelete}
-        />
+        /> : null
       ) : (
         <>
           {error ? (

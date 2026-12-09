@@ -12,6 +12,8 @@ import { ProductionPlanNoteCell } from './planNoteHelpers';
 import { X, Clock, Layers, Wrench, Package, Cpu } from 'lucide-react';
 
 type Props = {
+  assignmentOptions?: (shift: string, workerId: string, workerName: string) => AssignTargetOption[];
+  getWorkerTimes?: (workerId: string, shift: string) => { startTime: string; endTime: string };
   mode: 'workers' | 'machines';
   lines: ProductionPlanLine[];
   machines: MachineRow[];
@@ -38,7 +40,7 @@ const content = (line: ProductionPlanLine) => line.nguon === 'ke_hoach_cv' ? lin
 const cell = 'border-b border-zinc-200 px-3 py-2 text-left align-top';
 
 /** Trạng thái là phân công trong kế hoạch đang chọn, không phải trạng thái máy thời gian thực. */
-export function WorkAllocationView({ mode, lines: parentLines, machines, staffMap, shifts, onAssignWorker, onScheduleChanged, onOpenAssignment, initialAssignment, onEditMachineWork, onRequestEdit, onRemoveWorkerAssignments }: Props) {
+export function WorkAllocationView({ mode, lines: parentLines, machines, staffMap, shifts, onAssignWorker, onScheduleChanged, onOpenAssignment, initialAssignment, onEditMachineWork, onRequestEdit, onRemoveWorkerAssignments, assignmentOptions, getWorkerTimes }: Props) {
   const lines = expandWorkTaskLines(parentLines);
   const [machineDetail, setMachineDetail] = useState('');
   const [editingMachine, setEditingMachine] = useState<{ id: string; name: string; shift: string } | null>(null);
@@ -176,8 +178,12 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
   const renderWorkDetailsCell = (line: ProductionPlanLine, shift: string) => (
     <td className={cell}>
       <strong>{line.nguon === 'ke_hoach_cv' ? 'CV: ' : 'Lệnh SX: '}{content(line)}</strong>
-      {line.workTime && <div className="text-xs text-zinc-700">Giờ: {line.workTime}</div>}
       {!shift && line.shift ? <div className="text-xs text-zinc-500">Ca: {line.shift}</div> : null}
+    </td>
+  );
+  const renderTimeCell = (line?: ProductionPlanLine) => (
+    <td className={`${cell} whitespace-nowrap font-semibold text-zinc-800`}>
+      {line?.workTime?.trim() || <span className="text-xs font-normal text-zinc-400">—</span>}
     </td>
   );
   const renderNoteCell = (line?: ProductionPlanLine) => (
@@ -190,12 +196,13 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
 
   const renderAllocationTable = (rows: typeof allocationRows, emptyText: string, hideShift = false) => (
     <div className="overflow-auto rounded-xl border border-zinc-200">
-      <table className={`w-full text-sm ${mode === 'workers' ? 'min-w-[840px]' : 'min-w-[860px]'}`}>
+      <table className={`w-full text-sm ${mode === 'workers' ? 'min-w-[920px]' : 'min-w-[940px]'}`}>
         <thead className="bg-zinc-100"><tr>
           <th className={cell}>{mode === 'workers' ? 'Công nhân / nhân sự' : 'Máy / khu vực'}</th>
           {!hideShift && <th className={cell}>Ca</th>}<th className={cell}>Phân công</th>
           <th className={cell}>{mode === 'workers' ? 'Máy / khu vực' : 'Công nhân phụ trách'}</th>
           <th className={cell}>Công việc</th>
+          <th className={`${cell} whitespace-nowrap`}>Khung giờ</th>
           <th className={`${cell} min-w-[160px] max-w-[280px]`}>Ghi chú</th>
           {hasActions && <th className={`${cell} w-px whitespace-nowrap`}>Thao tác</th>}
         </tr></thead>
@@ -258,6 +265,7 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
                   <td className={cell}><span className="rounded px-2 py-1 text-xs font-bold bg-amber-100 text-amber-800">Trống</span></td>
                   <td className={cell}><span className="text-xs text-zinc-400">—</span></td>
                   <td className={cell}>Chưa được phân công trong ca này</td>
+                  {renderTimeCell()}
                   {renderNoteCell()}
                   {actionCell}
                 </tr>
@@ -277,6 +285,7 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
                   {resolveMachineLabel(line.position) || <span className="text-xs font-normal text-zinc-400">Chưa gán</span>}
                 </td>
                 {renderWorkDetailsCell(line, shift)}
+                {renderTimeCell(line)}
                 {renderNoteCell(line)}
                 {lineIndex === 0 ? actionCell : null}
               </tr>
@@ -307,6 +316,7 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
                 <td className={cell}><span className="rounded px-2 py-1 text-xs font-bold bg-amber-100 text-amber-800">Trống</span></td>
                 <td className={cell}><span className="text-xs text-zinc-400">—</span></td>
                 <td className={cell}>Chưa được phân công trong ca này</td>
+                {renderTimeCell()}
                 {renderNoteCell()}
                 {machineActionCell}
               </tr>
@@ -330,13 +340,14 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
                     : <span className="text-xs text-zinc-400">Chưa có người phụ trách</span>}
                 </td>
                 {renderWorkDetailsCell(line, shift)}
+                {renderTimeCell(line)}
                 {renderNoteCell(line)}
                 {lineIndex === 0 ? machineActionCell : null}
               </tr>
             );
           });
         })}
-        {rows.length === 0 && <tr><td colSpan={(hideShift ? 5 : 6) + (hasActions ? 1 : 0)} className="p-5 text-center text-sm text-zinc-500">{emptyText}</td></tr>}
+        {rows.length === 0 && <tr><td colSpan={(hideShift ? 6 : 7) + (hasActions ? 1 : 0)} className="p-5 text-center text-sm text-zinc-500">{emptyText}</td></tr>}
         </tbody>
       </table>
     </div>
@@ -537,7 +548,11 @@ export function WorkAllocationView({ mode, lines: parentLines, machines, staffMa
         <AssignWorkerModal
           worker={{ id: assigning.id, name: assigning.name }}
           shift={assigning.shift}
-          options={buildAssignOptions(assigning.shift, assigning.id, assigning.name)}
+          initialStartTime={getWorkerTimes?.(assigning.id, assigning.shift)?.startTime}
+          initialEndTime={getWorkerTimes?.(assigning.id, assigning.shift)?.endTime}
+          initialSourceStartTime={getWorkerTimes?.(assigning.id, assigning.shift)?.startTime}
+          initialSourceEndTime={getWorkerTimes?.(assigning.id, assigning.shift)?.endTime}
+          options={(assignmentOptions || buildAssignOptions)(assigning.shift, assigning.id, assigning.name)}
           transfer={assigning.transfer}
           onClose={() => setAssigning(null)}
           onSubmit={async assignment => {

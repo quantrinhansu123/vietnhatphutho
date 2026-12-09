@@ -271,13 +271,13 @@ function round1(value: number) {
   return Math.round((value + Number.EPSILON) * 10) / 10;
 }
 
-/** Phần nghìn `,`, thập phân `.`, một chữ số (vd 1,234.6). */
+/** Phần nghìn `,`, thập phân `.`, tối đa 3 chữ số (vd 1,234.125). */
 function formatSoTronSo(value: number): string {
   if (!Number.isFinite(value)) return '';
   return new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1
-  }).format(round1(value));
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 3
+  }).format(round3(value));
 }
 
 /** Tồn cuối ca: phần nghìn `,`, thập phân `.`. */
@@ -293,12 +293,12 @@ function soLanTronTuCacCoi(blocks: { tong_trong_luong?: string; dinh_luong_coi?:
   return Math.ceil(total / (coiMau * HE_SO_LAN_TRON) - 1e-9);
 }
 
-/** Phần nghìn `,`, thập phân `.`, một chữ số (vd 1,234.6). */
+/** Phần nghìn `,`, thập phân `.`, tối đa 3 chữ số (vd 1,234.125). */
 function formatKg3(value: number) {
   return formatSoTronSo(value);
 }
 
-/** Giữ nguyên khi đang gõ `12` hoặc `12.`. Số cũ dạng `178,4` thì đổi sang `178.4`. */
+/** Giữ nguyên khi đang gõ `12`, `12.` hoặc `12.125`. Số cũ dạng `178,4` đổi sang `178.4` (không làm tròn khi gõ). */
 function formatSoTronInput(value: string): string {
   const text = str(value);
   if (!text || text.endsWith('.') || text.endsWith(',')) return text;
@@ -306,7 +306,11 @@ function formatSoTronInput(value: string): string {
   const lastComma = text.lastIndexOf(',');
   const lastDot = text.lastIndexOf('.');
   const commaIsDecimal = lastComma >= 0 && (lastDot < 0 || lastComma > lastDot);
-  return commaIsDecimal ? formatKg3(parseNum(text)) : text;
+  if (commaIsDecimal) {
+    // Đổi phẩy thập phân VN → chấm, giữ nguyên số chữ số đang gõ.
+    return text.replace(/\./g, '').replace(',', '.');
+  }
+  return text;
 }
 
 /** Tổng trọng lượng SP: phần nghìn `,`, thập phân `.`, luôn 2 chữ số (vd 1,234.50). */

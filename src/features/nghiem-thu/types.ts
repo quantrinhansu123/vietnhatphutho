@@ -45,6 +45,7 @@ export type NghiemThuChecklistTemplateItem = {
   ma_mau: string;
   ma_bo_phan: NghiemThuDepartmentCode;
   thu_tu: number;
+  phan_phu?: string;
   tieu_de: string;
   mo_ta: string;
   han_hoan_thanh: string;
@@ -55,6 +56,7 @@ export type NghiemThuChecklistItem = {
   ma_bo_phan: string;
   ten_bo_phan: string;
   chi_tieu_chinh: string;
+  phan_phu?: string;
   tieu_de: string;
   mo_ta: string;
   thu_tu: number;
@@ -70,6 +72,7 @@ export type NghiemThuChecklistItem = {
 
 export type NghiemThuChecklistFormState = {
   ma_bo_phan: NghiemThuDepartmentCode;
+  phan_phu: string;
   tieu_de: string;
   mo_ta: string;
   da_hoan_thanh: boolean;
@@ -77,6 +80,33 @@ export type NghiemThuChecklistFormState = {
   nguoi_hoan_thanh: string;
   han_hoan_thanh: string;
   ghi_chu: string;
+};
+
+export type FishboneSubBranch = {
+  key: string;
+  label: string;
+  isDefault: boolean;
+  total: number;
+  done: number;
+  percent: number;
+  isComplete: boolean;
+  items: NghiemThuChecklistItem[];
+};
+
+export type FishboneMainBone = {
+  dept: NghiemThuDepartmentConfig;
+  side: 'top' | 'bottom';
+  total: number;
+  done: number;
+  percent: number;
+  isComplete: boolean;
+  subBranches: FishboneSubBranch[];
+};
+
+export type FishboneDiagramData = {
+  bones: FishboneMainBone[];
+  topBones: FishboneMainBone[];
+  bottomBones: FishboneMainBone[];
 };
 
 export type NghiemThuDepartmentProgress = {

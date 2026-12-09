@@ -118,11 +118,17 @@ export function normalizeMachines(data: unknown): MachineRow[] {
 export function findMachineByRef(machines: MachineRow[], ref: string): MachineRow | null {
   const trimmed = ref.trim();
   if (!trimmed) return null;
+  const folded = trimmed.toLocaleLowerCase('vi');
 
   return (
+    machines.find(machine => machine.id === trimmed) ??
     machines.find(machine => machine.code === trimmed) ??
     machines.find(machine => machine.name === trimmed) ??
     machines.find(machine => `${machine.code} · ${machine.name}` === trimmed) ??
+    machines.find(machine => `${machine.name} (${machine.code})` === trimmed) ??
+    machines.find(machine =>
+      [machine.id, machine.code, machine.name].some(value => String(value || '').trim().toLocaleLowerCase('vi') === folded)
+    ) ??
     null
   );
 }

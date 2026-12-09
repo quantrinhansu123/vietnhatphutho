@@ -210,11 +210,11 @@ describe('don-hang miền nam — cột Màng và trích xuất màng', () => {
     // Tên ban đầu chưa có màng -> thêm màng
     assert.equal(
       replaceMangInName('TẤM NHỰA THÔNG MINH - 6M', 'SUN PC'),
-      'TẤM NHỰA THÔNG MINH - 6M - SUN PC'
+      'TẤM NHỰA THÔNG MINH - 6M-SUN PC'
     );
     assert.equal(
       replaceMangInName('TẤM LẤY SÁNG ĐẶC 1.22M - 30M (đm 0.75 li)', 'SUN PC'),
-      'TẤM LẤY SÁNG ĐẶC 1.22M - 30M - SUN PC (đm 0.75 li)'
+      'TẤM LẤY SÁNG ĐẶC 1.22M - 30M-SUN PC (đm 0.75 li)'
     );
 
     // Màng tùy ý theo oldMangHint

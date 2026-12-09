@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, Eye, Loader2, MessageSquarePlus, Pencil, Plus, Printer, RotateCcw, Trash2, UserPlus, X } from 'lucide-react';
+import { ChevronLeft, Eye, Loader2, Pencil, Plus, Printer, RotateCcw, Trash2, UserPlus, X } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
 import { DateInputVi } from '../../components/shared/DateInputVi';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
@@ -34,6 +34,13 @@ const ROLES_BAM_NEP = ['Trưởng ca', 'Thợ'] as const;
 const inputClass =
   'h-10 w-full rounded-lg border border-zinc-200 bg-white px-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
 const SCHEDULE_NOTE_MARKER = '__SCHEDULE_NOTE__';
+
+// Dòng lịch cũ từng được tạo với chữ "C" làm giá trị mặc định cho Công việc.
+// Coi giá trị này như chưa nhập để bảng và form không hiển thị công việc giả.
+function normalizeWorkDescription(value: unknown): string {
+  const text = String(value ?? '').trim();
+  return text.toLocaleUpperCase('vi') === 'C' ? '' : text;
+}
 
 function normalizeMachineText(value: string) {
   return String(value || '')
@@ -239,7 +246,7 @@ function normalizeRows(data: unknown): SchedRow[] {
         may: str(r.may ?? r.ten_may),
         thoi_gian_bat_dau: timeHHMM(r.thoi_gian_bat_dau),
         thoi_gian_ket_thuc: timeHHMM(r.thoi_gian_ket_thuc),
-        ghi_chu: str(r.ghi_chu),
+        ghi_chu: normalizeWorkDescription(r.ghi_chu),
         removable: Boolean(r.removable)
       };
     })
@@ -504,7 +511,7 @@ function groupToBlock(group: SchedGroup): ScheduleBlock {
       personFromStoredCode(row.ma_nhan_su, {
         key: uid(),
         vaiTro: row.vai_tro || '',
-        congViec: row.ghi_chu || '',
+        congViec: normalizeWorkDescription(row.ghi_chu),
         thoiGianBatDau: row.thoi_gian_bat_dau || '',
         thoiGianKetThuc: row.thoi_gian_ket_thuc || '',
         removable: true
@@ -928,7 +935,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   const workOptions = useMemo(() => {
     const unique = new Map<string, string>();
     for (const row of rows) {
-      const work = row.ghi_chu.trim();
+      const work = normalizeWorkDescription(row.ghi_chu);
       if (work) {
         const key = work.replace(/\s+/g, ' ').toLocaleLowerCase('vi');
         if (!unique.has(key)) unique.set(key, work);
@@ -1116,7 +1123,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         personFromStoredCode(row.ma_nhan_su, {
           key: uid(),
           vaiTro: row.vai_tro || '',
-          congViec: row.ghi_chu || '',
+          congViec: normalizeWorkDescription(row.ghi_chu),
           thoiGianBatDau: row.thoi_gian_bat_dau || '',
           thoiGianKetThuc: row.thoi_gian_ket_thuc || '',
           removable: true
@@ -1799,17 +1806,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                                 {isGroupStart ? (
                                   <td rowSpan={item.lines.length} className={`${spanCell} text-center`}>
                                     <RowActionsMenu label={`Thao tác ${group.ten_may || group.ma_may} · ${group.ca}`}>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setPrintDate(group.ngay_lam_viec);
-                                          setPrintOpen(true);
-                                        }}
-                                        title="Thêm ghi chú"
-                                        className="text-violet-700"
-                                      >
-                                        <MessageSquarePlus className="h-4 w-4" />
-                                      </button>
                                       <button
                                         type="button"
                                         onClick={() => setDetailGroup(group)}

@@ -283,7 +283,7 @@ export function classifyProductPxGroup(nhomVthh: string): ProductPxGroup {
 function tidyNameText(text: string): string {
   return String(text || '')
     .replace(/\s{2,}/g, ' ')
-    .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, ' - ')
+    .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, '-')
     .replace(/^\s*[-–—]\s*/u, '')
     .replace(/\s*[-–—]\s*$/u, '')
     .trim();
@@ -367,7 +367,7 @@ export function splitProductionIdentity(tenGoc: string): {
     if (/^\d+\s*sóng$/iu.test(segment)) continue;
     kept.push(segment);
   }
-  text = tidyNameText(kept.join(' - ')).replace(/\b\d+\s+sóng\b/giu, ' ');
+  text = tidyNameText(kept.join('-')).replace(/\b\d+\s+sóng\b/giu, ' ');
   return { tenGoc: tidyNameText(text), mau, np, tcmn, giaRe, off };
 }
 
@@ -473,7 +473,7 @@ export function resolveDacHangPhe(tenSanXuat: string, hangPheFromName = ''): str
 function stripBareOffToken(text: string): string {
   return String(text || '')
     .replace(/(^|[\s-])OFF(?=[\s-]|$)/giu, '$1')
-    .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, ' - ')
+    .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, '-')
     .replace(/\s{2,}/g, ' ')
     .replace(/\s*[-–—]\s*$/u, '')
     .replace(/^\s*[-–—]\s*/u, '')
@@ -628,7 +628,7 @@ export function stripBareKgToken(text: string): string {
     .join('');
   return cleaned
     .replace(/\s{2,}/g, ' ')
-    .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, ' - ')
+    .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, '-')
     .replace(/\s*[-–—]\s*$/u, '')
     .replace(/^\s*[-–—]\s*/u, '')
     .trim();
@@ -707,13 +707,13 @@ export function setDinhMucKgInProductionName(productionDisplayName: string, kg: 
   const liMatch = base.match(/\(\s*đm\s*[\d.,]+\s*li\s*\)/iu);
   if (liMatch && liMatch.index != null) {
     const end = liMatch.index + liMatch[0].length;
-    return `${base.slice(0, end)} - ${segment}${base.slice(end)}`.trim();
+    return `${base.slice(0, end)}-${segment}${base.slice(end)}`.trim();
   }
   const meterMatch = base.match(/\s*-\s*[\d.,]+\s*m\b/iu);
   if (meterMatch && meterMatch.index != null) {
-    return `${base.slice(0, meterMatch.index)} - ${segment}${base.slice(meterMatch.index)}`.trim();
+    return `${base.slice(0, meterMatch.index)}-${segment}${base.slice(meterMatch.index)}`.trim();
   }
-  return `${base} - ${segment}`;
+  return `${base}-${segment}`;
 }
 
 /**
@@ -767,9 +767,9 @@ export function replaceDoLiDmInProductionName(
   }
   const meterMatch = text.match(/\s*-\s*[\d.,]+\s*m\b/iu);
   if (meterMatch && meterMatch.index != null) {
-    return `${text.slice(0, meterMatch.index)} - ${normalized}${text.slice(meterMatch.index)}`.trim();
+    return `${text.slice(0, meterMatch.index)}-${normalized}${text.slice(meterMatch.index)}`.trim();
   }
-  return `${text} - ${normalized}`;
+  return `${text}-${normalized}`;
 }
 
 /**
@@ -807,9 +807,9 @@ export function replaceDoLiTokenInProductionName(
   if (replaced) return out.replace(/\s{2,}/g, ' ').trim();
   const meterMatch = out.match(/\s*-\s*[\d.,]+\s*m\b/iu);
   if (meterMatch && meterMatch.index != null) {
-    return `${out.slice(0, meterMatch.index)} - ${token}${out.slice(meterMatch.index)}`.trim();
+    return `${out.slice(0, meterMatch.index)}-${token}${out.slice(meterMatch.index)}`.trim();
   }
-  return `${out} - ${token}`;
+  return `${out}-${token}`;
 }
 
 function escapeRegex(str: string): string {
@@ -818,7 +818,7 @@ function escapeRegex(str: string): string {
 
 function cleanupNameHyphens(str: string): string {
   return str
-    .replace(/\s*[-–—]\s*[-–—]\s*/g, ' - ')
+    .replace(/\s*[-–—]\s*[-–—]\s*/g, '-')
     .replace(/\s*[-–—]\s*(\()/g, ' $1')
     .replace(/\s*[-–—]\s*$/g, '')
     .replace(/^\s*[-–—]\s*/g, '')
@@ -923,11 +923,11 @@ export function replaceMangInName(
   if (parenIdx >= 0) {
     const before = text.slice(0, parenIdx).trim().replace(/\s*[-–—]\s*$/, '');
     const after = text.slice(parenIdx).trim();
-    return `${before} - ${next} ${after}`.trim();
+    return `${before}-${next} ${after}`.trim();
   }
 
   const cleanBase = text.replace(/\s*[-–—]\s*$/, '').trim();
-  return `${cleanBase} - ${next}`.trim();
+  return `${cleanBase}-${next}`.trim();
 }
 
 /** Token độ li hợp lệ: …li hoặc …i (vd `10i`) — không phải KG, không phải ZEM. */
@@ -1058,7 +1058,7 @@ export function stripParsedSegmentsFromTenGoc(
     text = text
       .replace(/\s*[-–—]?\s*\(\s*đm\s*[\d.,]+\s*kg\s*\)/giu, ' ')
       .replace(/\s{2,}/g, ' ')
-      .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, ' - ')
+      .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, '-')
       .replace(/\s*[-–—]\s*$/u, '')
       .replace(/^\s*[-–—]\s*/u, '')
       .trim();
@@ -1135,7 +1135,7 @@ function stripLooseDoLiTokens(text: string): string {
     .join('');
   return cleaned
     .replace(/\s{2,}/g, ' ')
-    .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, ' - ')
+    .replace(/\s*[-–—]\s*(?:[-–—]\s*)+/g, '-')
     .replace(/\s*[-–—]\s*$/u, '')
     .replace(/^\s*[-–—]\s*/u, '')
     .trim();
@@ -1266,7 +1266,7 @@ export function parseProductionNameParts(
     // (giữ token như `NP`, không cắt ở dấu `-` đầu tiên).
     const withoutLiX = text
       .replace(LI_X_METERS_RE, ' ')
-      .replace(/\s*[-–—]\s*[-–—]\s*/g, ' - ')
+      .replace(/\s*[-–—]\s*[-–—]\s*/g, '-')
       .replace(/\s{2,}/g, ' ')
       .replace(/\s*[-–—]\s*$/u, '')
       .replace(/^\s*[-–—]\s*/u, '')
@@ -1302,7 +1302,7 @@ export function parseProductionNameParts(
   const doLiForStrip = doLi || xParts.doLi || amis.doLi;
   const withoutLiXDac = text
     .replace(LI_X_METERS_RE, ' ')
-    .replace(/\s*[-–—]\s*[-–—]\s*/g, ' - ')
+    .replace(/\s*[-–—]\s*[-–—]\s*/g, '-')
     .replace(/\s{2,}/g, ' ')
     .replace(/\s*[-–—]\s*$/u, '')
     .replace(/^\s*[-–—]\s*/u, '')
@@ -1374,7 +1374,7 @@ function joinSegments(parts: Array<string | null | undefined>): string {
   return parts
     .map(p => String(p || '').trim())
     .filter(Boolean)
-    .join(' - ');
+    .join('-');
 }
 
 /**
@@ -1447,7 +1447,7 @@ export function composeProductionDisplayName(
   const soSong = songCount ? String(Number(songCount[1])) : extractSoSong(sourceTenGoc);
   const songPhang = parts.songPhang || /sóng\s+phẳng/iu.test(sourceTenGoc);
   // File master V01: `11 SÓNG - 6ZEM` (có dấu `-`), không dính `11 SÓNG 6ZEM`.
-  const songSegment = [songPhang ? 'SÓNG PHẲNG' : soSong ? `${soSong} SÓNG` : '', zem].filter(Boolean).join(' - ');
+  const songSegment = [songPhang ? 'SÓNG PHẲNG' : soSong ? `${soSong} SÓNG` : '', zem].filter(Boolean).join('-');
   const doLi = zem ? '' : rawDoLi;
   const mang = String(parts.mang || '').trim();
   const doLiDm = zem ? '' : String(parts.doLiDm || '').trim();
@@ -1518,7 +1518,7 @@ export function reorderProductionNameQualifiers(name: string, mangValue?: string
     }
   }
 
-  return [...core, ...mang, ...hangPhe, ...giaRe].join(' - ');
+  return [...core, ...mang, ...hangPhe, ...giaRe].join('-');
 }
 
 /**
@@ -1787,12 +1787,12 @@ export function replaceCutLengthMeters(
   const trailingQualifiers = withoutPrice.match(TRAILING_PRODUCTION_QUALIFIERS_RE);
   const qualifierSuffix = trailingQualifiers ? trailingQualifiers[1].trim().replace(/^[-–—]\s*/, '') : '';
   const priceSuffix = trailingPrice ? trailingPrice[0].trim().replace(/^[-–—]\s*/, '') : '';
-  const suffix = [qualifierSuffix, priceSuffix].filter(Boolean).join(' - ');
+  const suffix = [qualifierSuffix, priceSuffix].filter(Boolean).join('-');
   const nameCore = trailingQualifiers?.index != null
     ? withoutPrice.slice(0, trailingQualifiers.index).trim().replace(/\s*[-–—]\s*$/u, '')
     : withoutPrice;
   const withSuffix = (value: string) =>
-    suffix ? reorderProductionNameQualifiers(`${value} - ${suffix}`) : value;
+    suffix ? reorderProductionNameQualifiers(`${value}-${suffix}`) : value;
 
   if (Number.isFinite(main) && main > 0) {
     const tokenRe = /(\d[\d.,]*)\s*m\b/giu;
@@ -1822,7 +1822,7 @@ export function replaceCutLengthMeters(
   if (/[\d.,]+\s*m\s*$/iu.test(nameCore)) {
     return withSuffix(nameCore.replace(/[\d.,]+\s*m\s*$/iu, label));
   }
-  return withSuffix(`${nameCore} - ${label}`);
+  return withSuffix(`${nameCore}-${label}`);
 }
 
 function meterTokenAt(text: string, target: number): { index: number; length: number } | null {
@@ -1869,9 +1869,9 @@ export function replaceCutWidthMeters(
   if (anchor) {
     const before = text.slice(0, anchor.index).replace(/[\s-]+$/, '');
     const after = text.slice(anchor.index);
-    return `${before} - ${label} - ${after}`.replace(/\s+-\s+-\s+/g, ' - ').trim();
+    return `${before}-${label}-${after}`.replace(/\s*-\s*(?:-\s*)+/g, '-').trim();
   }
-  return `${text} - ${label}`;
+  return `${text}-${label}`;
 }
 
 /** Khổ rộng trên mã AMIS dùng dấu `*` (`*1.22m`). Không có thì chèn trước mét dài cuối. */

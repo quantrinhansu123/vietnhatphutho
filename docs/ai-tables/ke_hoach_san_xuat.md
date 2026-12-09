@@ -14,20 +14,22 @@
 
 ## Phân công lịch làm việc
 
-- Đã gỡ form và luồng tạo công việc độc lập khỏi Kế hoạch sản xuất; tab này mở trực tiếp `SapXepLichLamViecPanel`.
+- Đã gỡ form và luồng tạo công việc độc lập khỏi Kế hoạch sản xuất; tab **Sắp xếp lịch làm việc** mở trực tiếp `SapXepLichLamViecPanel`.
+- Tab **Luân chuyển công việc** (`workers`) và **Công việc theo máy** (`machines`) dùng `ScheduleAllocationView` bọc `WorkAllocationView` trong cả lịch sử và form sửa. Nguồn phân công là `GET /api/phan-cong-nhan-su?ngay_lam_viec=<ngày kế hoạch>`, cùng nguồn với Sắp xếp lịch làm việc, không suy nhân sự từ lệnh SX. `scheduleAllocation.ts` nhóm theo máy/ca, giữ công việc, vai trò, giờ riêng từng người; lịch chưa có lệnh/công việc vẫn hiện. Đọc lại khi mở tab/đổi ngày; giữ bộ lọc ca của form. Phân công/luân chuyển ghi về lịch qua `/api/phan-cong-nhan-su/nhom`, đọc mới trước khi ghi và khôi phục nguồn nếu ghi đích thất bại; modal luân chuyển có hai ô giờ cho việc đi và hai ô giờ cho việc đến, mỗi cặp được lưu đúng nhóm máy/ca. Nút Sửa mở tab lịch. Test: `tests/unit/scheduleAllocation.test.ts`.
 - Bảng lịch tại `src/features/sap-xep-lich-lam-viec/index.tsx` hiển thị riêng **Tên nhân sự**, **Vị trí / Vai trò** (`vai_tro`) và **Công việc** (`ghi_chu` của từng người); nội dung dài xuống dòng, dữ liệu trống có nhãn rõ ràng.
+- Đồng bộ từ lệnh SX trong danh sách trái: cập nhật kế hoạch hiện có, đồng thời nhóm lệnh theo ngày `created_at` và tạo/cập nhật kế hoạch đánh dấu `[SYNC_LENH_SX_CREATED_AT]` cho từng ngày tạo chưa có kế hoạch đồng bộ; chế độ `snapshot_only` không cập nhật ngược lệnh SX nguồn.
 - Chạy `supabase-remove-ke-hoach-cong-viec.sql` để xóa các dòng `nguon = ke_hoach_cv` khỏi bảng dùng chung `ke_hoach_san_xuat_dong` và bỏ cột đếm `so_cong_viec`; giữ nguyên dòng lệnh SX và dữ liệu lịch phân công.
 
-## Tab 4. Nguyên Vật liệu (nguồn: sổ trộn)
+## Tab 5. Nguyên Vật liệu (nguồn: sổ trộn)
 
-- Form và Chi tiết lịch sử có tab thứ 5. `MaterialsView.tsx` gọi `GET /api/so-tron?ngay=<ngày kế hoạch>&limit=300` (xem `so_tron.md`), không ghi DB, không migration.
+- Form và Chi tiết lịch sử có tab Nguyên Vật liệu. `MaterialsView.tsx` gọi `GET /api/so-tron?ngay=<ngày kế hoạch>&limit=300` (xem `so_tron.md`), không ghi DB, không migration.
 - `soTronMaterials.ts` (`buildMaterialsByMachineAndOrder`): Máy = `so_tron.ma_may/ten_may`, Lệnh SX = `so_tron.lenh_sx[].ma_lenh` (chỉ lệnh có trong dòng Lệnh SX đang chọn của kế hoạch), NVL = `so_tron.bang_nvl[]` (`ma_nvl`, `ten_nvl_sx` fallback `ten_nvl`, `dvt`, `tong`) gắn đúng lệnh qua `bang_nvl[].lenh_sx[]`. Cùng NVL nhiều ca được cộng dồn. Dòng NVL không ghi lệnh chỉ gán khi sổ trộn đó có đúng 1 lệnh.
 - Form lọc thêm theo ca đang lọc (`shiftNamesMatch`); lịch sử không lọc ca, dùng ngày `ngay_ke_hoach` của kế hoạch. Test: `tests/unit/productionPlanSoTronMaterials.test.ts`.
 - Số liệu là **kg thực tế đã ghi trong sổ trộn**, không phải định mức PTĐM; chưa có sổ trộn thì hiện thông báo trống.
 
-## Tab 5. Ghi chú & Khung vàng bản in ma trận
+## Tab 6. Ghi chú & Khung vàng bản in ma trận
 
-- Ghi chú kế hoạch được đưa thành Tab riêng thứ 6 trong form Kế hoạch SX (`ProductionPlanModal`) và khối Chi tiết kế hoạch trong lịch sử (`ProductionPlanHistoryPanel`).
+- Ghi chú kế hoạch được đưa thành Tab riêng trong form Kế hoạch SX (`ProductionPlanModal`) và khối Chi tiết kế hoạch trong lịch sử (`ProductionPlanHistoryPanel`).
 - **Mô hình dữ liệu & Persistence:** Cột `ghi_chu` đã có sẵn trong bảng `ke_hoach_san_xuat` từ `supabase-ke-hoach-sx.sql`; API `PUT /api/ke-hoach-sx` và `GET /api/ke-hoach-sx` đã hỗ trợ đầy đủ qua `saveProductionPlanSnapshot`, không cần SQL migration mới.
 - **Component & Tính năng:** `ProductionPlanNotesTab.tsx`:
   - Khung soạn thảo ghi chú chung rộng rãi, hỗ trợ đếm ký tự và nút xóa nội dung nhanh.
@@ -43,6 +45,7 @@
 - Trong chi tiết lệnh có thể bỏ chọn từng sản phẩm và nhập SL kế hoạch ngày trực tiếp; snapshot chỉ lưu sản phẩm được chọn. Các ô phân bổ Bắc/Trung/Nam vẫn tự cộng vào SL khi chỉnh phân bổ. Bảng SP của mọi lệnh SX **mở sẵn** khi mở form; khi sửa kế hoạch đã lưu, SP đã bỏ chọn lúc lưu vẫn hiện lại (bỏ tick) để chọn lại (`mergeSavedPlanProducts`, `computeExcludedPlanProductKeys` trong `index.tsx`).
 - Mỗi dòng lệnh: JSON `san_pham[]` có `so_luong` (SL kế hoạch ngày), `so_luong_lenh`, `so_luong_da_sx`.
 - Form tạo chỉ hiện lệnh trạng thái `Chờ sx`, lọc theo ca; `so_luong` = tổng SLSX Bắc + Trung + Nam.
+- Nút **Lấy thông tin từ lệnh SX** (tab 1): `GET /api/lenh-sx` rồi đồng bộ dòng kế hoạch (`buildUpdateProductionPlanLines`), giữ ghi chú / PTĐM / SL đã nhập và trạng thái bỏ chọn SP.
 - **Đã SX** gợi ý từ **sổ trộn** (`GET /api/so-tron?ngay=` → `bang_san_pham`), không dùng nhập kho / nghiệm thu. Nút «Lấy đã SX từ sổ trộn»; cho sửa tay.
 - `so_luong_con_lai = so_luong - so_luong_da_sx`.
 - Cột `danh_sach_ptdm` jsonb: nhiều phiếu PTĐM / dòng; mỗi phần tử `{ dinh_muc_id, ten_phieu, thoi_gian_gan, so_luong_ap_dung_theo_sp }`.

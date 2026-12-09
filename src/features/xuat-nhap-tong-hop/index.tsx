@@ -1905,7 +1905,7 @@ export function TongHopPanel({
 
       <section className="rounded-xl border border-zinc-200 bg-white p-3 shadow-sm">
         <p className="mb-2 text-xs font-black uppercase tracking-wide text-zinc-700">Loại phiếu</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {(['nhap', 'xuat'] as const).map(tab => {
             const lockedByStep =
               Boolean(activeStep) && (activeStep?.mode === 'nhap' || activeStep?.mode === 'xuat');
@@ -1933,18 +1933,6 @@ export function TongHopPanel({
             </button>
             );
           })}
-          <button
-            type="button"
-            onClick={onOpenList}
-            disabled={!onOpenList}
-            className={`flex h-9 items-center justify-center rounded-lg border px-2 text-xs font-extrabold transition ${
-              onOpenList
-                ? 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400'
-                : 'cursor-not-allowed border-zinc-200 bg-zinc-50 text-zinc-400'
-            }`}
-          >
-            Danh sách phiếu
-          </button>
         </div>
       </section>
 

@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DEFAULT_NGHIEM_THU_CHECKLIST_ITEMS,
+  DEFAULT_SUB_BRANCH_LABEL,
   NGHIEM_THU_DEPARTMENTS,
   NGHIEM_THU_NOTICE_INFO,
+  buildFishboneDiagramData,
   buildSeedRecordFromTemplate,
+  collectSubBranchNames,
   filterChecklistItems,
   findMissingTemplateItems,
   isValidIsoDate,
@@ -32,6 +35,7 @@ test('Notice 131126/TB-VN template strictly matches 7 departments and 7 original
     assert.equal(deptItems.length, 1, `Expected 1 original target item for ${dept.code}`);
     assert.equal(deptItems[0].tieu_de, dept.target);
     assert.equal(deptItems[0].mo_ta, '');
+    assert.equal(deptItems[0].phan_phu, '');
   }
 
   for (const item of DEFAULT_NGHIEM_THU_CHECKLIST_ITEMS) {
@@ -235,4 +239,135 @@ test('buildNghiemThuPrintHtml renders logo, national motto, 7 departments and es
   assert.ok(noticeHtml.includes('THÔNG BÁO'));
   assert.ok(noticeHtml.includes('Phú Thọ, ngày 13 tháng 11 năm 2026'));
   assert.ok(noticeHtml.includes('CHỦ TỊCH HĐQT'));
+});
+
+test('buildFishboneDiagramData groups Main -> Sub -> Requirement with balanced top/bottom ribs', () => {
+  const items: NghiemThuChecklistItem[] = [
+    {
+      id: 'kd-1',
+      ma_bo_phan: 'kinh-doanh',
+      ten_bo_phan: 'Bộ phận Kinh doanh',
+      chi_tieu_chinh: 'Hoàn thiện dữ liệu mã hàng các loại sản phẩm',
+      phan_phu: 'Mã hàng sản phẩm',
+      tieu_de: 'Chuẩn hóa mã đặc/rỗng/sóng',
+      mo_ta: '',
+      thu_tu: 101,
+      da_hoan_thanh: true,
+      ngay_hoan_thanh: '2026-11-20',
+      nguoi_hoan_thanh: 'An',
+      han_hoan_thanh: '2026-11-30',
+      ghi_chu: '',
+      ma_mau: ''
+    },
+    {
+      id: 'kd-2',
+      ma_bo_phan: 'kinh-doanh',
+      ten_bo_phan: 'Bộ phận Kinh doanh',
+      chi_tieu_chinh: 'Hoàn thiện dữ liệu mã hàng các loại sản phẩm',
+      phan_phu: 'mã hàng sản phẩm',
+      tieu_de: 'Cập nhật định mức quy đổi',
+      mo_ta: '',
+      thu_tu: 102,
+      da_hoan_thanh: false,
+      ngay_hoan_thanh: '',
+      nguoi_hoan_thanh: '',
+      han_hoan_thanh: '2026-11-30',
+      ghi_chu: '',
+      ma_mau: ''
+    },
+    {
+      id: 'kd-3',
+      ma_bo_phan: 'kinh-doanh',
+      ten_bo_phan: 'Bộ phận Kinh doanh',
+      chi_tieu_chinh: 'Hoàn thiện dữ liệu mã hàng các loại sản phẩm',
+      phan_phu: 'Đơn hàng',
+      tieu_de: 'Đồng bộ đơn bán hàng',
+      mo_ta: '',
+      thu_tu: 103,
+      da_hoan_thanh: true,
+      ngay_hoan_thanh: '2026-11-22',
+      nguoi_hoan_thanh: 'Bình',
+      han_hoan_thanh: '2026-11-30',
+      ghi_chu: '',
+      ma_mau: ''
+    },
+    {
+      id: 'qd-1',
+      ma_bo_phan: 'quan-doc',
+      ten_bo_phan: 'Quản đốc',
+      chi_tieu_chinh: 'Hoàn thiện Lệnh sản xuất, Kế hoạch Sản xuất',
+      phan_phu: '',
+      tieu_de: 'Hoàn thiện Lệnh sản xuất, Kế hoạch Sản xuất',
+      mo_ta: '',
+      thu_tu: 201,
+      da_hoan_thanh: false,
+      ngay_hoan_thanh: '',
+      nguoi_hoan_thanh: '',
+      han_hoan_thanh: '2026-11-30',
+      ghi_chu: '',
+      ma_mau: 'qd-01'
+    }
+  ];
+
+  const full = buildFishboneDiagramData(items);
+  assert.equal(full.bones.length, 7);
+  assert.equal(full.topBones.length, 4);
+  assert.equal(full.bottomBones.length, 3);
+
+  const kdBone = full.topBones[0];
+  assert.equal(kdBone.dept.code, 'kinh-doanh');
+  assert.equal(kdBone.done, 2);
+  assert.equal(kdBone.total, 3);
+  assert.equal(kdBone.subBranches.length, 2);
+  assert.equal(kdBone.subBranches[0].label, 'Mã hàng sản phẩm');
+  assert.equal(kdBone.subBranches[0].items.length, 2);
+  assert.equal(kdBone.subBranches[0].done, 1);
+  assert.equal(kdBone.subBranches[1].label, 'Đơn hàng');
+  assert.equal(kdBone.subBranches[1].isComplete, true);
+
+  const qdBone = full.bottomBones[0];
+  assert.equal(qdBone.dept.code, 'quan-doc');
+  assert.equal(qdBone.subBranches.length, 1);
+  assert.equal(qdBone.subBranches[0].label, DEFAULT_SUB_BRANCH_LABEL);
+  assert.equal(qdBone.subBranches[0].isDefault, true);
+
+  const filtered = buildFishboneDiagramData(items, { hideEmptyBones: true });
+  assert.equal(filtered.bones.length, 2);
+  assert.equal(filtered.topBones.length, 1);
+  assert.equal(filtered.bottomBones.length, 1);
+
+  const multiSelected = buildFishboneDiagramData(items, {
+    selectedDepartments: ['kinh-doanh', 'qc-thong-ke', 'it']
+  });
+  assert.deepEqual(
+    multiSelected.bones.map(bone => bone.dept.code),
+    ['kinh-doanh', 'qc-thong-ke', 'it']
+  );
+  assert.equal(multiSelected.topBones.length, 2);
+  assert.equal(multiSelected.bottomBones.length, 1);
+
+  const noneSelected = buildFishboneDiagramData(items, { selectedDepartments: [] });
+  assert.equal(noneSelected.bones.length, 0);
+
+  assert.equal(
+    filterChecklistItems(items, { departments: ['kinh-doanh', 'quan-doc'] }).length,
+    4
+  );
+  assert.equal(filterChecklistItems(items, { departments: ['quan-doc'] }).length, 1);
+  assert.equal(filterChecklistItems(items, { departments: [] }).length, 0);
+
+  assert.deepEqual(collectSubBranchNames(items, 'kinh-doanh'), ['Mã hàng sản phẩm', 'Đơn hàng']);
+  assert.equal(filterChecklistItems(items, { query: 'đơn hàng' }).length, 1);
+
+  const created = parseChecklistCreateUpdateBody({
+    ma_bo_phan: 'quan-doc',
+    phan_phu: '  Lệnh sản xuất  ',
+    tieu_de: 'Kiểm tra tạo lệnh SX'
+  });
+  assert.ok(!('error' in created));
+  assert.equal(created.record.phan_phu, 'Lệnh sản xuất');
+
+  const patched = parseChecklistPatchBody({ phan_phu: 'Kế hoạch SX' });
+  assert.ok(!('error' in patched));
+  assert.equal(patched.patch.phan_phu, 'Kế hoạch SX');
 });

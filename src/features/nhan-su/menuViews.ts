@@ -52,15 +52,6 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
     ]
   },
   {
-    menu: 'ban-giao',
-    label: 'Bàn giao',
-    children: [
-      { tab: 'ban-giao-dh', label: 'Đơn hàng' },
-      { tab: 'ban-giao-lenh-sx', label: 'Lệnh Sản xuất' },
-      { tab: 'ban-giao-ke-hoach-cv', label: 'Kế hoạch công việc' }
-    ]
-  },
-  {
     menu: 'factory-quan-doc',
     label: 'Quản Đốc',
     children: [
@@ -124,11 +115,6 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
       { tab: 'phieu-nhap-xuat-tong-hop-list', label: 'Danh sách xuất nhập kho NVL' },
       { tab: 'ton-kho', label: 'Tồn kho' }
     ]
-  },
-  {
-    menu: 'vehicles',
-    label: 'Lái xe',
-    children: [{ tab: 'vehicles', label: 'Lái xe' }]
   },
   {
     menu: 'machines',

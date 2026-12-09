@@ -6,7 +6,6 @@ import barChart3d from '@iconify-icons/fluent-emoji/bar-chart';
 import people3d from '@iconify-icons/fluent-emoji/busts-in-silhouette';
 import briefcase3d from '@iconify-icons/fluent-emoji/briefcase';
 import factory3d from '@iconify-icons/fluent-emoji/factory';
-import deliveryTruck3d from '@iconify-icons/fluent-emoji/delivery-truck';
 import manager3d from '@iconify-icons/fluent-emoji/man-office-worker';
 import shield3d from '@iconify-icons/fluent-emoji/shield';
 import worker3d from '@iconify-icons/fluent-emoji/factory-worker';
@@ -55,7 +54,7 @@ import {
   FilePlus2, Layers, History, UsersRound, Building2, BriefcaseBusiness, Package, Cpu, Boxes,
   ClipboardList, Database, Factory, LayoutDashboard, FlaskConical, ArrowDownToLine, ArrowLeftRight, Scale, Settings,
   CalendarDays, ChevronRight, ChevronLeft, ClipboardCheck, PackageX, BarChart3, Activity, Truck,
-  ArrowRight, ArrowDown, ShieldCheck, UserRound, Warehouse, Ban, AlertTriangle, Coins, Scissors, BookOpen, Handshake
+  ArrowRight, ArrowDown, ShieldCheck, UserRound, Warehouse, Ban, AlertTriangle, Coins, Scissors, BookOpen
 } from 'lucide-react';
 import type { AppTab } from '../routes';
 import { hubHasAllowedChild, isScopedPermissionTab, resolveAccessTab } from './tabAccess';
@@ -94,13 +93,6 @@ export const MAIN_MENU_ITEMS: MenuCardConfig[] = [
     icon: BriefcaseBusiness,
     icon3d: briefcase3d,
     tab: 'business'
-  },
-  {
-    title: 'Bàn giao',
-    desc: 'Đơn hàng và lệnh sản xuất phục vụ bàn giao giữa các bộ phận.',
-    icon: Handshake,
-    icon3d: checkMarkButton3d,
-    tab: 'ban-giao'
   },
   {
     title: 'Nghiệm thu',
@@ -144,13 +136,6 @@ export const MAIN_MENU_ITEMS: MenuCardConfig[] = [
     icon3d: wrench3d,
     tab: 'machines'
   },
-  {
-    title: 'Lái xe',
-    desc: 'Công việc được giao, tuyến giao hàng, nhật ký, chi phí và thu tiền khách hàng.',
-    icon: Truck,
-    icon3d: deliveryTruck3d,
-    tab: 'vehicles'
-  }
 ];
 
 export function MenuPageHeader({ title, desc }: { title: string; desc: string }) {
@@ -858,7 +843,7 @@ export function MenuCardGrid({
   onNavigate: (tab: AppTab) => void;
 }) {
   return (
-    <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+    <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
       {items.map(item => {
         const Icon = item.icon;
         const disabled = item.disabled;
@@ -868,25 +853,24 @@ export function MenuCardGrid({
             type="button"
             aria-disabled={disabled}
             onClick={() => !disabled && onNavigate(item.tab)}
-            className={`group relative min-h-[80px] overflow-hidden rounded-xl border border-slate-200 bg-white p-3.5 md:p-4 text-left transition hover:border-brand-200 hover:shadow-elevated focus-visible:ring-2 focus-visible:ring-brand-500/25 ${
+            className={`group relative overflow-hidden rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-left transition hover:border-brand-200 hover:shadow-elevated focus-visible:ring-2 focus-visible:ring-brand-500/25 ${
               disabled ? 'cursor-not-allowed' : 'active:scale-[0.99]'
             }`}
           >
-            <div className="flex items-start gap-3">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition ${
+            <div className="flex items-center gap-3">
+              <span className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-lg transition ${
                 item.icon3d
                   ? 'bg-gradient-to-br from-white to-slate-100 shadow-sm ring-1 ring-slate-200/70 group-hover:scale-110'
                   : 'bg-brand-50 text-brand-500 group-hover:bg-brand-500 group-hover:text-white'
               }`}>
                 {item.icon3d ? (
-                  <IconifyIcon icon={item.icon3d} className="h-8 w-8 drop-shadow-sm" />
+                  <IconifyIcon icon={item.icon3d} className="h-20 w-20 drop-shadow-sm" />
                 ) : (
-                  <Icon className="h-[18px] w-[18px]" />
+                  <Icon className="h-12 w-12" />
                 )}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block font-display font-semibold tracking-tight text-[13.5px] text-slate-900">{item.title}</span>
-                <span className="mt-0.5 block text-[11.5px] leading-snug text-slate-500 line-clamp-2">{item.desc}</span>
+                <span className="block truncate font-display font-semibold tracking-tight text-[2rem] leading-tight text-slate-900" title={item.title}>{item.title}</span>
               </span>
             </div>
           </button>
@@ -917,7 +901,7 @@ function MainMenuFlowCard({
       type="button"
       aria-disabled={disabled}
       onClick={() => !disabled && onNavigate(item.tab)}
-      className={`group relative z-10 min-h-[112px] overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-elevated focus-visible:ring-2 focus-visible:ring-brand-500/25 ${
+      className={`group relative z-10 overflow-hidden rounded-2xl border border-slate-200 bg-white px-3 py-1.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-elevated focus-visible:ring-2 focus-visible:ring-brand-500/25 ${
         disabled ? 'cursor-not-allowed' : 'active:scale-[0.99]'
       }`}
     >
@@ -926,9 +910,9 @@ function MainMenuFlowCard({
           Bước {String(step).padStart(2, '0')}
         </span>
       )}
-      <span className={`flex items-start ${largeIcon ? 'gap-4' : 'gap-3.5'} pt-2`}>
+      <span className={`flex items-center ${largeIcon ? 'gap-4' : 'gap-3.5'}`}>
         <span className={`flex shrink-0 items-center justify-center transition ${
-          largeIcon ? 'h-16 w-16 rounded-2xl' : 'h-11 w-11 rounded-xl'
+          largeIcon ? 'h-32 w-32 rounded-2xl' : 'h-22 w-22 rounded-xl'
         } ${
           item.icon3d
             ? 'bg-gradient-to-br from-white via-slate-50 to-slate-100 shadow-md ring-1 ring-slate-200/80 group-hover:scale-105'
@@ -937,18 +921,15 @@ function MainMenuFlowCard({
           {item.icon3d ? (
             <IconifyIcon
               icon={item.icon3d}
-              className={largeIcon ? 'h-[52px] w-[52px] drop-shadow-md' : 'h-9 w-9 drop-shadow-sm'}
+              className={largeIcon ? 'h-32 w-32 drop-shadow-md' : 'h-22 w-22 drop-shadow-sm'}
             />
           ) : (
-            <Icon className={largeIcon ? 'h-8 w-8' : 'h-5 w-5'} />
+            <Icon className={largeIcon ? 'h-20 w-20' : 'h-14 w-14'} />
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-[14px] font-semibold tracking-tight text-slate-900">
+          <span className="block truncate font-display text-[2rem] leading-tight font-semibold tracking-tight text-slate-900" title={item.title}>
             {item.title}
-          </span>
-          <span className="mt-1 block text-[11.5px] leading-snug text-slate-500 line-clamp-2">
-            {item.desc}
           </span>
         </span>
       </span>
@@ -1078,16 +1059,6 @@ export const PRIMARY_NAV_GROUPS: {
     ]
   },
   {
-    title: 'Bàn giao',
-    icon: Handshake,
-    tab: 'ban-giao',
-    children: [
-      { label: 'Đơn hàng', tab: 'ban-giao-dh' },
-      { label: 'Lệnh Sản xuất', tab: 'ban-giao-lenh-sx' },
-      { label: 'Kế hoạch công việc', tab: 'ban-giao-ke-hoach-cv' }
-    ]
-  },
-  {
     title: 'Nghiệm thu',
     icon: ClipboardCheck,
     tab: 'nghiem-thu',
@@ -1155,12 +1126,6 @@ export const PRIMARY_NAV_GROUPS: {
     tab: 'machines',
     children: []
   },
-  {
-    title: 'Lái xe',
-    icon: Truck,
-    tab: 'vehicles',
-    children: []
-  }
 ];
 
 export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {

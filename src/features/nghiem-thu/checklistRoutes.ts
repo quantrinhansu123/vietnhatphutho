@@ -1,4 +1,5 @@
 import type { Express } from 'express';
+import { registerNghiemThuRoundRoutes } from './roundRoutes';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   buildSeedRecordFromTemplate,
@@ -60,6 +61,7 @@ export function parseChecklistCreateUpdateBody(
     ma_bo_phan: dept.code,
     ten_bo_phan: String(source.ten_bo_phan ?? source.tenBoPhan ?? dept.name).trim() || dept.name,
     chi_tieu_chinh: String(source.chi_tieu_chinh ?? source.chiTieuChinh ?? dept.target).trim() || dept.target,
+    phan_phu: String(source.phan_phu ?? source.phanPhu ?? '').trim(),
     tieu_de: tieuDe,
     mo_ta: String(source.mo_ta ?? source.moTa ?? '').trim(),
     da_hoan_thanh: daHoanThanh,
@@ -100,6 +102,11 @@ export function parseChecklistPatchBody(
     const tieuDe = String(source.tieu_de ?? source.tieuDe ?? '').trim();
     if (!tieuDe) return { error: 'Tiêu đề mục kiểm tra không được để trống.' };
     patch.tieu_de = tieuDe;
+    touched = true;
+  }
+
+  if ('phan_phu' in source || 'phanPhu' in source) {
+    patch.phan_phu = String(source.phan_phu ?? source.phanPhu ?? '').trim();
     touched = true;
   }
 
@@ -167,6 +174,16 @@ export function registerNghiemThuChecklistRoutes(
   deps: { supabase: SupabaseClient | null; tableName: string }
 ) {
   const { supabase, tableName } = deps;
+  registerNghiemThuRoundRoutes(app, supabase);
+
+  app.use('/api/nghiem-thu-checklist', async (req, res, next) => {
+    const id = String(req.query.dot_id || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return res.status(400).json({ error: 'Vui lòng chọn đợt nghiệm thu.' });
+    if (!supabase) return res.status(503).json({ error: 'DB unavailable' });
+    const { data, error } = await supabase.from('nghiem_thu_dot').select('id').eq('id', id).maybeSingle();
+    if (error || !data) return res.status(404).json({ error: 'Không tìm thấy đợt nghiệm thu.' });
+    next();
+  });
 
   app.get('/api/nghiem-thu-checklist', async (req, res) => {
     if (!supabase) return res.json({ items: [], total: 0, source: 'local' });
@@ -175,6 +192,7 @@ export function registerNghiemThuChecklistRoutes(
       let query = supabase
         .from(tableName)
         .select('*')
+        .eq('dot_id', req.query.dot_id)
         .order('thu_tu', { ascending: true })
         .order('created_at', { ascending: true });
       if (boPhan && boPhan !== 'all') {
@@ -193,12 +211,12 @@ export function registerNghiemThuChecklistRoutes(
     }
   });
 
-  app.post('/api/nghiem-thu-checklist/seed', async (_req, res) => {
+  app.post('/api/nghiem-thu-checklist/seed', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     try {
       const { data: existing, error: readErr } = await supabase
         .from(tableName)
-        .select('ma_mau');
+        .select('ma_mau').eq('dot_id', req.query.dot_id);
       if (readErr) {
         return res.status(500).json({
           error: `Không đọc được ${tableName}. Hãy chạy supabase-nghiem-thu-checklist.sql. ${readErr.message}`
@@ -208,7 +226,7 @@ export function registerNghiemThuChecklistRoutes(
       const missing = findMissingTemplateItems((existing || []) as Array<{ ma_mau?: string | null }>);
       let inserted = 0;
       if (missing.length > 0) {
-        const rows = missing.map(buildSeedRecordFromTemplate);
+        const rows = missing.map(item => ({ ...buildSeedRecordFromTemplate(item), dot_id: req.query.dot_id }));
         const { error: insertErr } = await supabase.from(tableName).insert(rows);
         if (insertErr && !String(insertErr.message || '').toLowerCase().includes('duplicate')) {
           return res.status(500).json({ error: `Không nạp được mẫu checklist: ${insertErr.message}` });
@@ -219,6 +237,7 @@ export function registerNghiemThuChecklistRoutes(
       const { data: allRows, error: reloadErr } = await supabase
         .from(tableName)
         .select('*')
+        .eq('dot_id', req.query.dot_id)
         .order('thu_tu', { ascending: true })
         .order('created_at', { ascending: true });
       if (reloadErr) {
@@ -236,13 +255,14 @@ export function registerNghiemThuChecklistRoutes(
       const parsed = parseChecklistCreateUpdateBody(req.body);
       if ('error' in parsed) return res.status(400).json({ error: parsed.error });
 
-      const payload = { ...parsed.record };
+      const payload: Record<string, unknown> = { ...parsed.record, dot_id: req.query.dot_id };
       if (parsed.thuTu === undefined) {
         const maBoPhan = String(payload.ma_bo_phan);
         const dept = getDepartmentConfig(maBoPhan);
         const { data: maxRow } = await supabase
           .from(tableName)
           .select('thu_tu')
+          .eq('dot_id', req.query.dot_id)
           .eq('ma_bo_phan', maBoPhan)
           .order('thu_tu', { ascending: false })
           .limit(1)
@@ -279,6 +299,7 @@ export function registerNghiemThuChecklistRoutes(
         .from(tableName)
         .update(parsed.record)
         .eq('id', id)
+        .eq('dot_id', req.query.dot_id)
         .select('*')
         .maybeSingle();
       if (error) return res.status(500).json({ error: error.message });
@@ -301,6 +322,7 @@ export function registerNghiemThuChecklistRoutes(
         .from(tableName)
         .update(parsed.patch)
         .eq('id', id)
+        .eq('dot_id', req.query.dot_id)
         .select('*')
         .maybeSingle();
       if (error) return res.status(500).json({ error: error.message });
@@ -320,6 +342,7 @@ export function registerNghiemThuChecklistRoutes(
         .from(tableName)
         .delete()
         .eq('id', id)
+        .eq('dot_id', req.query.dot_id)
         .select('id')
         .maybeSingle();
       if (error) return res.status(500).json({ error: error.message });
