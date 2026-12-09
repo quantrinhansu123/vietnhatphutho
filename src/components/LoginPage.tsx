@@ -30,7 +30,10 @@ async function issueSoTronToken(username: string, password: string) {
     body: JSON.stringify({ username, password })
   });
   const data = await res.json().catch(() => ({}));
-  if (res.ok && data.token) saveSoTronToken(String(data.token));
+  if (!res.ok || !data.token) {
+    throw new Error(data.error || 'Không cấp được phiên xác thực. Vui lòng thử đăng nhập lại.');
+  }
+  saveSoTronToken(String(data.token));
 }
 
 export default function LoginPage({ onLogin }: { onLogin: (user: AuthUser) => void }) {
