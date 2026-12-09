@@ -18,6 +18,7 @@ import { normalizeProducts } from '../san-pham';
 import { parseProductionNameParts } from '../../utils/productProductionName';
 import { isExternalStaffCode, resolveScheduleStaffName } from '../../utils/externalStaff';
 import { computeSoTronSummary, normalizeMang, SO_TRON_CHI_TIEU_MAU } from './summary';
+import { weightWithoutMembrane } from './membraneWeight';
 import { formatGiaoCaKg, tongGiaoCaKg } from './giaoCa';
 import { PhieuGiaoCaModal } from './PhieuGiaoCaModal';
 import { assertSoTron, canDeleteSoTron, canSeeSoTronThanhPham, type SoTronSlipGate } from './soTronPhanQuyen';
@@ -194,6 +195,8 @@ export type SoTronSavedReport = {
     kg_1_sp?: number;
     m2_1_sp?: number;
     m_dai_1_sp?: number;
+    /** Trọng lượng nhựa chưa tính màng, tự lưu ngầm khi ghi sổ. */
+    trong_luong_khong_mang?: number;
     nguon_quy_doi?: string;
     ghi_chu: string;
   }[];
@@ -530,10 +533,11 @@ function updateSpMetric(row: SanPhamRow, key: SpMetricKey, value: string): SanPh
 }
 
 /** Map 1 dòng SP form → JSON lưu DB (kèm snapshot quy đổi 1 SP). */
-function toBangSanPhamLine(row: SanPhamRow) {
+function toBangSanPhamLine(row: SanPhamRow, machine = '') {
   const kg = parsePositiveOrUndefined(row.kg_1_sp);
   const m2 = parsePositiveOrUndefined(row.m2_1_sp);
   const mDai = parsePositiveOrUndefined(row.m_dai_1_sp);
+  const weightNoMembrane = weightWithoutMembrane(row, machine);
   return {
     ma_lenh_sx: row.ma_lenh_sx,
     ...(str(row.san_pham_id) ? { san_pham_id: str(row.san_pham_id) } : {}),
@@ -546,11 +550,17 @@ function toBangSanPhamLine(row: SanPhamRow) {
     ...(kg !== undefined ? { kg_1_sp: kg } : {}),
     ...(m2 !== undefined ? { m2_1_sp: m2 } : {}),
     ...(mDai !== undefined ? { m_dai_1_sp: mDai } : {}),
+    ...(weightNoMembrane !== undefined ? { trong_luong_khong_mang: weightNoMembrane } : {}),
     ...(str(row.nguon_quy_doi) && (kg !== undefined || m2 !== undefined || mDai !== undefined)
       ? { nguon_quy_doi: str(row.nguon_quy_doi) }
       : {}),
     ghi_chu: row.ghi_chu.trim()
   };
+}
+
+function machineMembraneContext(machineCode: string, machineName: string, machines: MachineRow[]): string {
+  const found = findMachineByRef(machines, machineCode) || findMachineByRef(machines, machineName);
+  return [found?.type, found?.name, machineName, machineCode].filter(Boolean).join(' ');
 }
 
 function splitShifts(raw: string) {
@@ -2684,7 +2694,7 @@ export function SoTronPanel({
           bang_nvl: bangNvl,
           bang_san_pham: spRows
             .filter(row => row.ten_sp.trim() !== '' || row.ma_sp.trim() !== '')
-            .map(toBangSanPhamLine),
+            .map(row => toBangSanPhamLine(row, machineMembraneContext(idn.ma_may, idn.ten_may, machines))),
           bang_hang_loi: loiRows
             .filter(row => row.ten_loi.trim() !== '')
             .map(row => ({ ten_loi: row.ten_loi.trim(), so_luong: row.so_luong.trim() })),
@@ -3210,7 +3220,16 @@ export function SoTronPanel({
         const res = await fetch(url, {
           method: editingId || dup ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json', ...soTronAuthHeaders() },
-          body: serializeNvlDocument({ ...basePayload, ma_may: idn.ma_may, ten_may: idn.ten_may, ca: idn.ca, scope: scopes })
+          body: serializeNvlDocument({
+            ...basePayload,
+            ma_may: idn.ma_may,
+            ten_may: idn.ten_may,
+            ca: idn.ca,
+            bang_san_pham: spRows
+              .filter(row => row.ten_sp.trim() !== '' || row.ma_sp.trim() !== '')
+              .map(row => toBangSanPhamLine(row, machineMembraneContext(idn.ma_may, idn.ten_may, machines))),
+            scope: scopes
+          })
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401) {
@@ -5939,7 +5958,7 @@ export function SoTronPanel({
                         lenh_sx: row.nguon
                       };
                     }),
-                    bang_san_pham: spRows.map(toBangSanPhamLine),
+                    bang_san_pham: spRows.map(row => toBangSanPhamLine(row, machineMembraneContext(machineRef, machineRef, machines))),
                     bang_hang_loi: loiRows.map(row => ({ ten_loi: row.ten_loi.trim(), so_luong: row.so_luong.trim() })),
                     bang_ban_giao: banGiaoRows.map(row => {
                       const lay = parseNum(row.lay_trong_kho);

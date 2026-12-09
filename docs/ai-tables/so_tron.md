@@ -28,11 +28,14 @@
 
 **Trọng lượng bảng Sản phẩm:** SL × KG/1 SP và tổng trọng lượng dùng phép tính thập phân bằng số nguyên (`productDecimal`), không làm tròn; snapshot quy đổi giữ nguyên số nhận được. Tổng hiển thị đủ phần lẻ, dấu nghìn `,`, thập phân `.`. Bảng giấy mở rộng SL 120px, TL định mức 150px, Trọng lượng 180px và cuộn ngang khi thiếu chỗ.
 
+**Trọng lượng chưa màng:** Khi lưu Sổ trộn và lưu Thành phẩm từ modal giao ca, tự lưu ngầm `bang_san_pham[].trong_luong_khong_mang`. Máy Đặc trừ định mức màng kg/m² theo khổ; Máy Rỗng trừ định mức kg/m dài theo loại màng; Sóng không trừ màng. Thiếu quy đổi hoặc màng ngoài bảng thì bỏ trường, không ghi số ước tính.
+
 **Chọn sản phẩm trong bảng Sản phẩm:** Mã SP và Tên hàng hóa dùng `SearchableSelect` có ô tìm riêng theo mã/tên sản xuất/lệnh SX, lọc theo lệnh đang chọn ở dòng. Giữ riêng từng dòng gợi ý, chọn đúng snapshot ID + quy đổi của dòng, không dùng datalist native hoặc lấy dòng đầu theo mã trùng.
 
 | File | Nội dung |
 |------|----------|
 | `src/features/so-tron/index.tsx` | Panel nhập (`SoTronPanel`: props `onBack/onOpenList/editReport/onEditConsumed/currentUser`) + danh sách (`SoTronListView`: props `onBack/onCreate/onEdit/currentUser`). Cụm nút thao tác dòng dùng `SoTronRowActions` (inline, xem quy ước UI bên dưới). Ô chọn ngày dùng `SoTronDatePicker` (lịch popup 1 nút). |
+| `src/features/so-tron/membraneWeight.ts` | Định mức màng máy Đặc/Rỗng; tự tính trọng lượng nhựa chưa màng khi lưu, Sóng giữ nguyên. |
 | `src/features/so-tron/SoTronDatePicker.tsx` | Lịch popup chọn ngày 1 nút (hiển thị DD/MM/YYYY, lưới tháng T2–CN tiếng Việt, nút Hôm nay/Xóa, đóng khi click ngoài/Esc) + `formatNgayVN`. Chọn năm nhanh: nút « / » nhảy ±1 năm, bấm `Tháng M / YYYY` mở panel gõ năm (1–2999) + lưới 12 tháng. Dùng cho ô lọc ngày ở cả 2 màn hình danh sách + toàn bộ ô ngày sổ MMTB — KHÔNG dùng 3 ô Ngày/Tháng/Năm rời (`VnDatePicker`). |
 | `src/features/so-tron/PhieuGiaoCaModal.tsx` | Modal xem trước & cho phép sửa trực tiếp phiếu giao ca (nhật ký sản xuất) 2 trang chuẩn theo mẫu thực tế (Trang 1: Vật tư L1..L10 + tồn đầu + lấy kho + tồn cuối; Trang 2: Thành phẩm + Hàng lỗi + Sự cố + 4 Chữ ký). Có các nút: Lưu, Lưu & In, In, Đóng. |
 | `src/features/so-tron/printPhieuGiaoCa.ts` | Tạo HTML và kích hoạt in phiếu giao ca 2 trang A4 dọc (`@page size: A4 portrait`). Cột 2 trang vật tư ghi «Tên vật tư». Trang thành phẩm in cột Mã TP để trống. Cột lần trang vật tư trống trên mọi dòng thì không in. Mọi chữ xuống dòng, không cắt bằng dấu ba chấm. Phần chưa kín trang được chèn ô trống cho đủ trang, không tràn thêm trang. |
