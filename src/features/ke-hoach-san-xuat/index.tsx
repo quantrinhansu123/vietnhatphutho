@@ -1979,6 +1979,8 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
   const [filterDate, setFilterDate] = useState(initialQuery.validNgay);
   const [toDate, setToDate] = useState('');
   const [plans, setPlans] = useState<ProductionPlanHistorySummary[]>([]);
+  const [scheduleDates, setScheduleDates] = useState<string[]>([]);
+  const [selectedScheduleDate, setSelectedScheduleDate] = useState(initialQuery.openSchedule ? initialQuery.validNgay : '');
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [selectedLines, setSelectedLines] = useState<ProductionPlanHistoryLine[]>([]);
   const [historyNoteDraft, setHistoryNoteDraft] = useState('');
@@ -2019,6 +2021,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
     try {
       const params = new URLSearchParams();
       params.set('limit', '200');
+      params.set('include_schedule_dates', '1');
       if (options?.ngay) {
         params.set('ngay', options.ngay);
       } else {
@@ -2034,12 +2037,18 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
 
       const nextPlans = normalizeProductionPlanHistory(data);
       setPlans(nextPlans);
+      const nextScheduleDates: string[] = Array.isArray(data.schedule_dates) ? data.schedule_dates : [];
+      setScheduleDates(nextScheduleDates);
+      setSelectedScheduleDate(current => current && nextScheduleDates.includes(current) ? current : '');
+      if (data.schedule_dates_error) setLoadError(data.schedule_dates_error);
       if (selectedPlanId && !nextPlans.some(plan => plan.id === selectedPlanId)) {
         setSelectedPlanId('');
         setSelectedLines([]);
       }
     } catch (error: any) {
       setPlans([]);
+      setScheduleDates([]);
+      setSelectedScheduleDate('');
       setLoadError(error.message || 'Không thể tải kế hoạch sản xuất.');
     } finally {
       setIsLoading(false);
@@ -2058,6 +2067,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
       }
 
       setSelectedPlanId(planId);
+      setSelectedScheduleDate('');
       setSelectedLines(normalizeProductionPlanHistoryLines(data));
       const note = pickText(data?.plan || {}, ['ghi_chu', 'note'], '');
       setHistoryNoteDraft(note);
@@ -2257,8 +2267,11 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(plan);
     });
+    scheduleDates.forEach(date => {
+      if (!map.has(date)) map.set(date, []);
+    });
     return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0], 'vi'));
-  }, [plans]);
+  }, [plans, scheduleDates]);
 
   /** Chỉ nhân sự phòng ban Phân xưởng sản xuất — dùng cho chọn/phân công trong KHSX. */
   const staffMap = useMemo(() => {
@@ -2492,8 +2505,8 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
           <div className="mt-5 grid grid-cols-3 gap-2 text-xs">
             {[
               ['Bản ghi', plans.length],
-              ['Ngày có KH', plansByDate.length],
-              ['Đang xem', selectedPlan ? 1 : 0]
+              ['Ngày có KH', plansByDate.filter(([, datePlans]) => datePlans.length > 0).length],
+              ['Đang xem', selectedPlan || selectedScheduleDate ? 1 : 0]
             ].map(([label, value]) => (
               <div key={label} className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
                 <span className="block font-bold text-zinc-500">{label}</span>
@@ -2582,7 +2595,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                 <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
                 Đang tải...
               </p>
-            ) : plans.length === 0 ? (
+            ) : plansByDate.length === 0 ? (
               <p className="px-3 py-8 text-center text-sm font-semibold text-zinc-500">
                 Chưa có kế hoạch đã lưu. Lưu từ modal Kế hoạch sản xuất hoặc chạy supabase-ke-hoach-san-xuat.sql.
               </p>
@@ -2603,6 +2616,21 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                         </span>
                       </span>
                     </div>
+                    {datePlans.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedPlanId('');
+                          setSelectedLines([]);
+                          setSelectedScheduleDate(date);
+                          setHistoryViewTab('work');
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left text-xs font-bold text-sky-700 hover:bg-sky-50 ${selectedScheduleDate === date ? 'bg-sky-50' : ''}`}
+                      >
+                        Xem lịch làm việc
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    )}
                     {datePlans.map(plan => (
                       <div
                         key={plan.id}
@@ -2648,7 +2676,9 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
               </p>
             ) : historyViewTab === 'work' ? (
               <p className="mt-1 text-xs font-semibold text-zinc-500">
-                Sắp xếp, chỉnh sửa và in lịch làm việc nhân sự theo ngày, ca và máy.
+                {selectedScheduleDate
+                  ? `Lịch làm việc ngày ${formatProductionPlanPrintDate(selectedScheduleDate)}`
+                  : 'Sắp xếp, chỉnh sửa và in lịch làm việc nhân sự theo ngày, ca và máy.'}
               </p>
             ) : (
               <p className="mt-1 text-xs font-semibold text-zinc-500">Chọn một bản ghi bên trái để xem chi tiết.</p>
@@ -2736,10 +2766,11 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
             return <div className="overflow-x-auto"><table className="w-full text-xs"><thead className="bg-zinc-950 text-left uppercase text-white"><tr><th className="px-3 py-2">Mã SP</th><th className="px-3 py-2">Tên sản xuất</th><th className="px-3 py-2">ĐVT</th><th className="px-3 py-2">Lệnh SX</th><th className="px-3 py-2 text-right">SL kế hoạch</th><th className="px-3 py-2 text-right">Sẽ SX</th></tr></thead><tbody>{products.map(product => <tr key={JSON.stringify([product.code, product.name, product.unit])} className="border-b border-zinc-200"><td className="px-3 py-2 font-mono font-bold">{product.code || '—'}</td><td className="px-3 py-2">{product.name || '—'}</td><td className="px-3 py-2">{product.unit || '—'}</td><td className="px-3 py-2">{[...product.orders].join(', ')}</td><td className="bg-yellow-100 px-3 py-2 text-right font-bold">{formatNumber(product.quantity, 2)}</td><td className="bg-yellow-100 px-3 py-2 text-right font-bold">{formatNumber(product.production, 2)}</td></tr>)}{products.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-zinc-500">Kế hoạch này chưa có sản phẩm.</td></tr>}</tbody></table></div>;
           })() : historyViewTab === 'work' ? (
             <div className="p-3 space-y-3">
-              {selectedPlan ? (
+              {selectedPlan || selectedScheduleDate ? (
                 <SapXepLichLamViecPanel
+                  key={selectedPlan?.planDate || selectedScheduleDate}
                   embedded
-                  initialDate={selectedPlan.planDate && selectedPlan.planDate !== '-' ? selectedPlan.planDate : undefined}
+                  initialDate={selectedPlan?.planDate || selectedScheduleDate || undefined}
                   reloadToken={scheduleReloadToken}
                 />
               ) : (

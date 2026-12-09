@@ -13433,7 +13433,41 @@ export function createApp() {
         return res.status(500).json({ error: productionPlanWriteErrorMessage(error) });
       }
 
-      return res.json({ plans: data || [] });
+      if (req.query.include_schedule_dates !== '1') {
+        return res.json({ plans: data || [] });
+      }
+
+      const planDates = new Set((data || []).map(plan => String(plan.ngay_ke_hoach || '')));
+      const scheduleDates = new Set<string>();
+      const pageSize = 500;
+      for (let offset = 0; scheduleDates.size < 200; offset += pageSize) {
+        let scheduleQuery = supabase.from('phan_cong_nhan_su_chi_tiet')
+          .select('ngay_lam_viec')
+          .not('ma_nhan_su', 'is', null)
+          .neq('ma_nhan_su', '')
+          .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER)
+          .order('ngay_lam_viec', { ascending: false, nullsFirst: false })
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (planDate) {
+          scheduleQuery = scheduleQuery.eq('ngay_lam_viec', planDate);
+        } else {
+          if (fromDate) scheduleQuery = scheduleQuery.gte('ngay_lam_viec', fromDate);
+          if (toDate) scheduleQuery = scheduleQuery.lte('ngay_lam_viec', toDate);
+        }
+        const { data: assignments, error: scheduleError } = await scheduleQuery;
+        if (scheduleError) {
+          console.error('Schedule dates for production plans:', scheduleError);
+          return res.json({ plans: data || [], schedule_dates_error: 'Không tải được ngày có lịch làm việc.' });
+        }
+        for (const assignment of assignments || []) {
+          const date = String(assignment.ngay_lam_viec || '').slice(0, 10);
+          if (date && !planDates.has(date)) scheduleDates.add(date);
+          if (scheduleDates.size >= 200) break;
+        }
+        if (!assignments || assignments.length < pageSize) break;
+      }
+      return res.json({ plans: data || [], schedule_dates: [...scheduleDates] });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi tải kế hoạch sản xuất.' });
     }
