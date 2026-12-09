@@ -17294,7 +17294,13 @@ export function createApp() {
           .filter(Boolean);
 
       /** In lịch chỉ ghi giờ phát sinh ngoài khung ca: sớm hơn → "làm lúc", muộn hơn → "về lúc". */
-      const formatDispatchPrintTime = (startRaw: unknown, endRaw: unknown, scheduledStartRaw: unknown, scheduledEndRaw: unknown) => {
+      const formatDispatchPrintTime = (
+        startRaw: unknown,
+        endRaw: unknown,
+        scheduledStartRaw: unknown,
+        scheduledEndRaw: unknown,
+        showAnyDifference = false
+      ) => {
         const start = String(startRaw || '').trim().slice(0, 5);
         const end = String(endRaw || '').trim().slice(0, 5);
         const scheduledStart = String(scheduledStartRaw || '').trim().slice(0, 5);
@@ -17308,10 +17314,10 @@ export function createApp() {
         const endMinutes = toMinutes(end);
         const scheduledEndMinutes = toMinutes(scheduledEnd);
         const parts: string[] = [];
-        if (startMinutes !== null && scheduledStartMinutes !== null && startMinutes < scheduledStartMinutes) {
+        if (startMinutes !== null && scheduledStartMinutes !== null && (showAnyDifference ? startMinutes !== scheduledStartMinutes : startMinutes < scheduledStartMinutes)) {
           parts.push(`làm lúc ${start}`);
         }
-        if (endMinutes !== null && scheduledEndMinutes !== null && endMinutes > scheduledEndMinutes) {
+        if (endMinutes !== null && scheduledEndMinutes !== null && (showAnyDifference ? endMinutes !== scheduledEndMinutes : endMinutes > scheduledEndMinutes)) {
           parts.push(`về lúc ${end}`);
         }
         return parts.join(' ');
@@ -17429,17 +17435,18 @@ export function createApp() {
             // ưu tiên giờ điều động, thiếu phần nào thì lấy giờ lịch.
             const dispatchNotes = dispatchesForThisMachine.map(dd => {
               const toMachineName = resolveDestMachineName(dd);
+              const sameMachine = !toMachineName || toMachineName === machineName;
               const timePhrase = formatDispatchPrintTime(
                 dd.thoi_gian_bat_dau,
                 dd.thoi_gian_ket_thuc,
                 schedStart,
-                schedEnd
+                schedEnd,
+                !sameMachine
               );
               const toCa = String(dd.ca_dieu_dong || dd.ca || '').trim();
               const homeCa = String(phanCong.ca_lam_viec || '').trim();
               const dispatchNote = String(dd.ghi_chu || '').trim();
               const timeAndNote = [timePhrase, dispatchNote].filter(Boolean).join(' · ');
-              const sameMachine = !toMachineName || toMachineName === machineName;
               const sameCa = !toCa || shiftsMatchLabel(toCa, homeCa);
               if (!sameMachine) {
                 return timeAndNote

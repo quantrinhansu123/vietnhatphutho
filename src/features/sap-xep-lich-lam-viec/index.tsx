@@ -201,7 +201,13 @@ function lookupShiftTimes(ca: string, timeMap: Map<string, ShiftTimeRange>): Shi
   return { start: '', end: '' };
 }
 
-function dispatchTimeDifferenceLabels(start: string, end: string, scheduledStart: string, scheduledEnd: string): string[] {
+function dispatchTimeDifferenceLabels(
+  start: string,
+  end: string,
+  scheduledStart: string,
+  scheduledEnd: string,
+  showAnyDifference = false
+): string[] {
   const toMinutes = (value: string) => {
     const match = String(value || '').trim().slice(0, 5).match(/^(\d{1,2}):(\d{2})$/);
     return match ? Number(match[1]) * 60 + Number(match[2]) : null;
@@ -211,10 +217,10 @@ function dispatchTimeDifferenceLabels(start: string, end: string, scheduledStart
   const scheduledStartMinutes = toMinutes(scheduledStart);
   const endMinutes = toMinutes(end);
   const scheduledEndMinutes = toMinutes(scheduledEnd);
-  if (startMinutes !== null && scheduledStartMinutes !== null && startMinutes < scheduledStartMinutes) {
+  if (startMinutes !== null && scheduledStartMinutes !== null && (showAnyDifference ? startMinutes !== scheduledStartMinutes : startMinutes < scheduledStartMinutes)) {
     result.push(`làm lúc ${start.slice(0, 5)}`);
   }
-  if (endMinutes !== null && scheduledEndMinutes !== null && endMinutes > scheduledEndMinutes) {
+  if (endMinutes !== null && scheduledEndMinutes !== null && (showAnyDifference ? endMinutes !== scheduledEndMinutes : endMinutes > scheduledEndMinutes)) {
     result.push(`về lúc ${end.slice(0, 5)}`);
   }
   return result;
@@ -1653,14 +1659,15 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     );
     const sourcePerson = sourceBlock?.people.find(person => storedStaffCode(person) === transfer.ma_nhan_su);
     const shiftTimes = lookupShiftTimes(transfer.ca, shiftTimeMap);
+    const sameMachine = transfer.may_dieu_dong === transfer.may_goc;
     const timeNotes = dispatchTimeDifferenceLabels(
       transfer.thoi_gian_bat_dau,
       transfer.thoi_gian_ket_thuc,
       sourcePerson?.thoiGianBatDau || sourceBlock?.thoiGianBatDau || shiftTimes.start,
-      sourcePerson?.thoiGianKetThuc || sourceBlock?.thoiGianKetThuc || shiftTimes.end
+      sourcePerson?.thoiGianKetThuc || sourceBlock?.thoiGianKetThuc || shiftTimes.end,
+      !sameMachine
     );
     const suffix = [...timeNotes, transfer.ghi_chu.trim()].filter(Boolean).join(' · ');
-    const sameMachine = transfer.may_dieu_dong === transfer.may_goc;
     if (sameMachine && !suffix) return '';
     const destination = sameMachine
       ? ''
@@ -2628,10 +2635,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                         onChange={value => {
                           setTransferCa(value);
                           setTransferError('');
-                          if (value) {
-                            const targetTimes = lookupShiftTimes(value, shiftTimeMap);
-                            setTransferEnd(targetTimes.end);
-                          }
                         }}
                         options={transferShiftOptions}
                         disabled={!transferMachine}
