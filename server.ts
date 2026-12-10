@@ -438,6 +438,7 @@ const SUPABASE_MIXING_NORM_TABLE =
   process.env.SUPABASE_MIXING_NORM_TABLE || 'bang_tron_vat_tu_dinh_muc';
 const SUPABASE_DISPATCH_TABLE = process.env.SUPABASE_DISPATCH_TABLE || 'dieu_dong_nhan_su';
 const SCHEDULE_NOTE_MARKER = '__SCHEDULE_NOTE__';
+const GROUP_SCHEDULE_NOTE_MARKER = 'GROUP_NOTE';
 const GENERAL_SCHEDULE_NOTE_MARKER = 'GENERAL_NOTE';
 const SUPABASE_ACTUAL_MIXING_SHEET_TABLE =
   process.env.SUPABASE_ACTUAL_MIXING_SHEET_TABLE || 'phieu_tron_thuc_te';
@@ -12642,6 +12643,34 @@ export function createApp() {
         }
       }
 
+      if (items.length > 0) {
+        const { data: groupNoteRows, error: groupNoteError } = await supabase
+          .from('phan_cong_nhan_su_chi_tiet')
+          .select('ngay_lam_viec, ma_may, ca_lam_viec, ghi_chu')
+          .eq('ma_nhan_su', SCHEDULE_NOTE_MARKER)
+          .eq('ma_lenh_sx', GROUP_SCHEDULE_NOTE_MARKER)
+          .limit(20000);
+        if (!groupNoteError) {
+          const groupNotesByKey = new Map<string, string>();
+          for (const noteRow of groupNoteRows || []) {
+            const notePayload = parseScheduleNotePayload(noteRow.ghi_chu);
+            const note = String(notePayload.ghi_chu || '').trim();
+            const date = String(noteRow.ngay_lam_viec || '').slice(0, 10);
+            const machine = String(noteRow.ma_may || notePayload.ma_may || '');
+            const shift = String(noteRow.ca_lam_viec || notePayload.ca || '');
+            if (date && machine && shift && note) {
+              groupNotesByKey.set(`${date}|${normStr(machine)}|${normShift(shift)}`, note);
+            }
+          }
+          items = items.map(row => ({
+            ...row,
+            ghi_chu_may_ca: groupNotesByKey.get(
+              `${String(row.ngay_lam_viec || '').slice(0, 10)}|${normStr(row.ma_may)}|${normShift(row.ca_lam_viec)}`
+            ) || ''
+          }));
+        }
+      }
+
       return res.json({ items });
     } catch (err: any) {
       console.error('Error in /api/phan-cong-nhan-su:', err);
@@ -12758,6 +12787,65 @@ export function createApp() {
 
   function getMachineCode(value: unknown): string {
     return String(value ?? '').trim();
+  }
+
+  async function saveScheduleGroupNote(args: {
+    maMay: string;
+    tenMay: string;
+    ngayLamViec: string;
+    caLamViec: string;
+    ghiChu: string;
+  }): Promise<{ error: any | null }> {
+    if (!supabase) return { error: new Error('Supabase chưa được cấu hình.') };
+    const { data: existing, error: lookupError } = await supabase
+      .from('phan_cong_nhan_su_chi_tiet')
+      .select('id')
+      .eq('ma_nhan_su', SCHEDULE_NOTE_MARKER)
+      .eq('ma_lenh_sx', GROUP_SCHEDULE_NOTE_MARKER)
+      .eq('ma_may', args.maMay)
+      .eq('ngay_lam_viec', args.ngayLamViec)
+      .eq('ca_lam_viec', args.caLamViec);
+    if (lookupError) return { error: lookupError };
+    const ids = (existing || []).map((row: { id: unknown }) => String(row.id || '')).filter(Boolean);
+    const ghiChu = String(args.ghiChu || '').trim();
+    if (!ghiChu) {
+      if (ids.length === 0) return { error: null };
+      const { error } = await supabase.from('phan_cong_nhan_su_chi_tiet').delete().in('id', ids);
+      return { error };
+    }
+
+    const values = {
+      id_lenh_sx: null,
+      ma_lenh_sx: GROUP_SCHEDULE_NOTE_MARKER,
+      vai_tro: SCHEDULE_NOTE_MARKER,
+      ma_nhan_su: SCHEDULE_NOTE_MARKER,
+      ngay_lam_viec: args.ngayLamViec,
+      ca_lam_viec: args.caLamViec,
+      ma_may: args.maMay,
+      may: args.tenMay || null,
+      thoi_gian_bat_dau: null,
+      thoi_gian_ket_thuc: null,
+      removable: true,
+      ghi_chu: JSON.stringify({
+        ma_may: args.maMay,
+        ten_may: args.tenMay || '',
+        ca: args.caLamViec,
+        ghi_chu: ghiChu
+      })
+    };
+    const query = ids.length > 0
+      ? supabase.from('phan_cong_nhan_su_chi_tiet').update(values).eq('id', ids[0])
+      : supabase.from('phan_cong_nhan_su_chi_tiet').insert(values);
+    const { error } = await query;
+    if (error) return { error };
+    if (ids.length > 1) {
+      const { error: duplicateError } = await supabase
+        .from('phan_cong_nhan_su_chi_tiet')
+        .delete()
+        .in('id', ids.slice(1));
+      if (duplicateError) return { error: duplicateError };
+    }
+    return { error: null };
   }
 
   app.post('/api/phan-cong-nhan-su/ghi-chu', async (req, res) => {
@@ -13001,8 +13089,7 @@ export function createApp() {
           return res.status(400).json({ error: `Giờ bắt đầu không hợp lệ (${resolveScheduleStaffName(maNhanSu)}).` });
         if (ketThuc && !PHAN_CONG_TIME_RE.test(ketThuc))
           return res.status(400).json({ error: `Giờ kết thúc không hợp lệ (${resolveScheduleStaffName(maNhanSu)}).` });
-        const rowGhiChu =
-          pickRowField(item, ['ghi_chu', 'ghiChu', 'cong_viec', 'congViec', 'note'], '') || ghiChu || '';
+        const rowGhiChu = pickRowField(item, ['ghi_chu', 'ghiChu', 'cong_viec', 'congViec', 'note'], '');
         rows.push({
           id_lenh_sx: null,
           ma_lenh_sx: null,
@@ -13057,6 +13144,9 @@ export function createApp() {
         .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER);
       if (deleteError) return res.status(500).json({ error: phanCongWriteError(deleteError) });
 
+      const groupNoteResult = await saveScheduleGroupNote({ maMay, tenMay, ngayLamViec, caLamViec, ghiChu });
+      if (groupNoteResult.error) return res.status(500).json({ error: phanCongWriteError(groupNoteResult.error) });
+
       if (rows.length === 0) return res.json({ success: true, items: [] });
 
       const insertRes = await supabase.from('phan_cong_nhan_su_chi_tiet').insert(rows).select('*');
@@ -13084,6 +13174,14 @@ export function createApp() {
         .eq('ca_lam_viec', caLamViec)
         .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER);
       if (error) return res.status(500).json({ error: phanCongWriteError(error) });
+      const groupNoteResult = await saveScheduleGroupNote({
+        maMay,
+        tenMay: '',
+        ngayLamViec,
+        caLamViec,
+        ghiChu: ''
+      });
+      if (groupNoteResult.error) return res.status(500).json({ error: phanCongWriteError(groupNoteResult.error) });
       return res.json({ success: true });
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || 'Lỗi khi xóa lịch làm việc.' });

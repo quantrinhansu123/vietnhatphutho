@@ -318,7 +318,6 @@ function buildLichLamViecPrintHeaderHtml(schedule: ScheduleData): string {
       <img src="${escHtml(vietNhatLogoUrl)}" alt="${escHtml(PRINT_COMPANY_NAME)}" />
       <div>
         <p class="print-company-name">${escHtml(PRINT_COMPANY_NAME)}</p>
-        <p class="print-company-sub">NHÀ MÁY SẢN XUẤT BAO BÌ &amp; TẤM NHỰA PHÚ THỌ</p>
       </div>
     </div>
     <div class="print-meta">
@@ -1036,7 +1035,6 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                     <img src={vietNhatLogoUrl} alt={PRINT_COMPANY_NAME} className="h-10 w-auto object-contain" />
                     <div>
                       <p className="text-[11px] font-extrabold uppercase tracking-wide text-zinc-900">{PRINT_COMPANY_NAME}</p>
-                      <p className="text-[9.5px] font-semibold text-zinc-600">NHÀ MÁY SẢN XUẤT BAO BÌ &amp; TẤM NHỰA PHÚ THỌ</p>
                     </div>
                   </div>
                   <div className="text-right text-[10px] leading-tight text-zinc-700">
