@@ -261,6 +261,12 @@ export function isSxRelatedLoaiNhap(loaiNhap: string) {
   );
 }
 
+/** Tạo hạt và băm không cần phân loại thành phẩm Đặc/Sóng/Rỗng trên phiếu NVL. */
+export function isGranulationOrShreddingFlow(value: string) {
+  const folded = foldLoai(value);
+  return folded.includes('tao hat') || folded.includes('may bam') || folded.includes('bam');
+}
+
 export function isNhapLaiTheoPhanXuong(loaiNhap: string) {
   return foldLoai(loaiNhap).includes('nhap lai theo phan xuong');
 }

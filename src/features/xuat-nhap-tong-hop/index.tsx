@@ -37,6 +37,7 @@ import {
   LOAI_SAN_XUAT_OPTIONS,
   LOAI_XUAT_OPTIONS,
   needsLoaiSanXuat,
+  isGranulationOrShreddingFlow,
   normalizeDotSo,
   pickNhapCoreWarehouses,
   takePendingTongHopEdit,
@@ -679,7 +680,7 @@ export function TongHopPanel({
         return;
       }
       const foldedNhap = loaiNhap.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-      if (!loaiSanXuat.trim()) {
+      if (!isGranulationOrShreddingFlow(loaiNhap) && !loaiSanXuat.trim()) {
         setError(`Chọn ${LOAI_SAN_XUAT_LABEL} (Đặc / Sóng / Rỗng) cho phiếu nhập SX.`);
         return;
       }
@@ -721,15 +722,17 @@ export function TongHopPanel({
         setError('Chọn đợt sản xuất (Đợt 1 – Đợt 10) cho phiếu xuất.');
         return;
       }
-      if (needsLoaiSanXuat('xuat', '', loaiXuat) && !loaiSanXuat.trim()) {
-        setError(`Chọn ${LOAI_SAN_XUAT_LABEL} (Đặc / Sóng / Rỗng).`);
-        return;
-      }
       const mayLabel =
         destKind === 'may' || destKind === 'may-ptdm'
           ? machines.find(item => item.id === xuatDenId)?.label || ''
           : '';
-      if (mayLabel && machineNeedsLoaiSanXuat(mayLabel) && !loaiSanXuat.trim()) {
+      const isGranulationOrShredding =
+        isGranulationOrShreddingFlow(loaiXuat) || isGranulationOrShreddingFlow(mayLabel);
+      if (needsLoaiSanXuat('xuat', '', loaiXuat) && !isGranulationOrShredding && !loaiSanXuat.trim()) {
+        setError(`Chọn ${LOAI_SAN_XUAT_LABEL} (Đặc / Sóng / Rỗng).`);
+        return;
+      }
+      if (mayLabel && machineNeedsLoaiSanXuat(mayLabel) && !isGranulationOrShredding && !loaiSanXuat.trim()) {
         setError(`Máy «${mayLabel}» cần chọn ${LOAI_SAN_XUAT_LABEL} (vd. Đặc hoặc Sóng).`);
         return;
       }

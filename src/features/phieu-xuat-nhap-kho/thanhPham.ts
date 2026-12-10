@@ -201,9 +201,11 @@ export function nhapKhoProductKey(
   tenSp: string,
   kg: number,
   m2: number,
-  mDai: number
+  mDai: number,
+  tenSanXuat = ''
 ): string {
-  return `${thanhPhamMergeKey(maSp, tenSp)}||${nhapKhoPerUnitKey(kg, m2, mDai)}`;
+  const productionName = String(tenSanXuat || '').trim().toLocaleLowerCase('vi');
+  return `${thanhPhamMergeKey(maSp, tenSp)}||${productionName}||${nhapKhoPerUnitKey(kg, m2, mDai)}`;
 }
 
 export function isCuonLikeUnit(unit: string): boolean {
@@ -441,6 +443,7 @@ export function computeThanhPhamPeriodBalances(
     trong_luong_kg_mot_sp: number;
     so_m2_mot_sp: number;
     so_m_dai_mot_sp: number;
+    ten_san_xuat: string;
     ton_dau: TonKhoMetric;
     nhap: TonKhoMetric;
     xuat: TonKhoMetric;
@@ -466,8 +469,8 @@ export function computeThanhPhamPeriodBalances(
     };
     const seed = matchNhapKhoSeed(seedsByProduct.get(thanhPhamMergeKey(ma_sp, ten_sp)) || [], row);
     const key = seed
-      ? `${nhapKhoProductKey(seed.ma_sp, seed.ten_sp, seed.trong_luong_kg_mot_sp, seed.so_m2_mot_sp, seed.so_m_dai_mot_sp)}||${ten_kho}`
-      : `${thanhPhamMergeKey(ma_sp, ten_sp)}||${ten_kho}`;
+      ? `${nhapKhoProductKey(seed.ma_sp, seed.ten_sp, seed.trong_luong_kg_mot_sp, seed.so_m2_mot_sp, seed.so_m_dai_mot_sp, seed.ten_san_xuat)}||${ten_kho}`
+      : `${thanhPhamMergeKey(ma_sp, ten_sp)}||${String(row.ten_san_xuat || '').trim().toLocaleLowerCase('vi')}||${ten_kho}`;
     let acc = map.get(key);
     if (!acc) {
       acc = {
@@ -479,6 +482,7 @@ export function computeThanhPhamPeriodBalances(
         trong_luong_kg_mot_sp: seed?.trong_luong_kg_mot_sp || 0,
         so_m2_mot_sp: seed?.so_m2_mot_sp || 0,
         so_m_dai_mot_sp: seed?.so_m_dai_mot_sp || 0,
+        ten_san_xuat: seed?.ten_san_xuat || String(row.ten_san_xuat || '').trim(),
         ton_dau: emptyTonKhoMetric(),
         nhap: emptyTonKhoMetric(),
         xuat: emptyTonKhoMetric()
@@ -513,6 +517,7 @@ export function computeThanhPhamPeriodBalances(
       trong_luong_kg_mot_sp: acc.trong_luong_kg_mot_sp,
       so_m2_mot_sp: acc.so_m2_mot_sp,
       so_m_dai_mot_sp: acc.so_m_dai_mot_sp,
+      ten_san_xuat: acc.ten_san_xuat,
       ton_dau: acc.ton_dau,
       nhap: acc.nhap,
       xuat: acc.xuat,
@@ -562,10 +567,15 @@ function positivePerUnit(value: unknown): number {
  */
 function matchNhapKhoSeed(
   seeds: NhapKhoProductSeed[],
-  row: Pick<ThanhPhamMovementRow, 'so_luong' | 'trong_luong_kg' | 'so_m2' | 'so_m_dai'>
+  row: Pick<ThanhPhamMovementRow, 'so_luong' | 'trong_luong_kg' | 'so_m2' | 'so_m_dai' | 'ten_san_xuat'>
 ): NhapKhoProductSeed | null {
   if (seeds.length === 0) return null;
   if (seeds.length === 1) return seeds[0];
+  const productionName = String(row.ten_san_xuat || '').trim().toLocaleLowerCase('vi');
+  if (productionName) {
+    const exact = seeds.find(seed => String(seed.ten_san_xuat || '').trim().toLocaleLowerCase('vi') === productionName);
+    if (exact) return exact;
+  }
   const qty = Math.max(0, parseThanhPhamNumber(row.so_luong));
   const kg = Math.max(0, parseThanhPhamNumber(row.trong_luong_kg));
   const m2 = Math.max(0, parseThanhPhamNumber(row.so_m2));
@@ -591,11 +601,13 @@ function nhapKhoBalanceKey(row: {
   trong_luong_kg_mot_sp?: number;
   so_m2_mot_sp?: number;
   so_m_dai_mot_sp?: number;
+  ten_san_xuat?: string | null;
 }): string {
   const kg = positivePerUnit(row.trong_luong_kg_mot_sp);
   const m2 = positivePerUnit(row.so_m2_mot_sp);
   const mDai = positivePerUnit(row.so_m_dai_mot_sp);
-  if (kg > 0 || m2 > 0 || mDai > 0) return nhapKhoProductKey(row.ma_sp, row.ten_sp, kg, m2, mDai);
+  const tenSanXuat = String(row.ten_san_xuat || '').trim();
+  if (kg > 0 || m2 > 0 || mDai > 0 || tenSanXuat) return nhapKhoProductKey(row.ma_sp, row.ten_sp, kg, m2, mDai, tenSanXuat);
   return thanhPhamMergeKey(row.ma_sp, row.ten_sp);
 }
 
@@ -641,7 +653,7 @@ export function aggregateNhapKhoProducts(
     const kg = positivePerUnit(row.trong_luong_kg_mot_sp);
     const m2 = positivePerUnit(row.so_m2_mot_sp);
     const mDai = positivePerUnit(row.so_m_dai_mot_sp);
-    const key = nhapKhoProductKey(ma_sp, ten_sp, kg, m2, mDai);
+    const key = nhapKhoProductKey(ma_sp, ten_sp, kg, m2, mDai, row.ten_san_xuat);
     const existing = map.get(key);
     if (existing) {
       if (!existing.don_vi && row.don_vi) existing.don_vi = String(row.don_vi).trim();
