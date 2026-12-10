@@ -988,7 +988,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                         ) : null}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 font-mono font-semibold text-zinc-700">
-                        {member.code ? member.code.replace(/^NV(\d+)$/i, (_match, digits: string) => `NV${digits.padStart(6, '0')}`) : '—'}
+                        {member.code ? member.code.replace(/^NV(\d+)$/i, (_match, digits: string) => `NV${digits.padStart(4, '0')}`) : '—'}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 font-semibold text-zinc-700">{departmentName}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{member.role || '—'}</td>
@@ -1637,7 +1637,8 @@ export function generateNextStaffCode(existingCodes: Iterable<string>) {
     if (Number.isFinite(num) && num > max) max = num;
   }
   const next = max + 1;
-  const width = Math.max(6, String(next).length);
+  if (next > 9999) throw new Error('Đã hết mã nhân viên NV + 4 chữ số.');
+  const width = 4;
   return `NV${String(next).padStart(width, '0')}`;
 }
 
@@ -2102,7 +2103,7 @@ export function AddStaffModal({
                   className={`h-10 w-full rounded-lg border border-zinc-200 px-3 font-mono text-sm font-semibold text-zinc-800 outline-none ${
                     isEditing ? 'bg-zinc-50' : 'bg-white focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100'
                   }`}
-                  placeholder="Tự sinh (VD: NV000001)"
+                  placeholder="Tự sinh (VD: NV0001)"
                 />
               </label>
               <label className="space-y-1.5">

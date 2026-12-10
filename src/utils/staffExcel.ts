@@ -196,7 +196,7 @@ export function downloadStaffExcelTemplate() {
       'Thời gian vào cty'
     ],
     [
-      'NV001',
+      'NV0001',
       'Nguyễn Văn A',
       'Phú Thọ',
       'Sản xuất',

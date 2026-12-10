@@ -9564,16 +9564,17 @@ function generateNextStaffCode(existingCodes: Iterable<string>) {
     if (Number.isFinite(num) && num > max) max = num;
   }
   const next = max + 1;
-  const width = Math.max(3, String(next).length);
+  if (next > 9999) throw new Error('Đã hết mã nhân viên NV + 4 chữ số.');
+  const width = 4;
   return `NV${String(next).padStart(width, '0')}`;
 }
 
 async function generateNextStaffCodeFromDb() {
-  if (!supabase) return 'NV000001';
+  if (!supabase) return 'NV0001';
   const { data, error } = await supabase.from(SUPABASE_STAFF_TABLE).select('ma_nhan_su');
   if (error) {
     console.error('Supabase nhan_su next code query error:', error);
-    return 'NV000001';
+    return 'NV0001';
   }
   return generateNextStaffCode((data || []).map(row => String((row as { ma_nhan_su?: string }).ma_nhan_su || '')));
 }
@@ -16622,7 +16623,7 @@ export function createApp() {
   });
 
   // Tra cứu trực tiếp bảng nhan_su theo mã nhân sự → tên (dùng cho Sổ trộn).
-  // GET /api/nhan-su/by-code?codes=NV001,NV002 (tối đa 200 mã)
+  // GET /api/nhan-su/by-code?codes=NV0001,NV0002 (tối đa 200 mã)
   // Mặc định ẩn bản ghi đã xóa mềm; thêm ?includeDeleted=1 để tra cả bản ghi đã xóa.
   app.get('/api/nhan-su/by-code', async (req, res) => {
     if (!supabase) {
