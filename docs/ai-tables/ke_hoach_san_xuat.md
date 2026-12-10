@@ -14,6 +14,8 @@
 
 ## Phân công lịch làm việc
 
+- Form thêm mới kế hoạch mặc định mở tab 2 **Sắp xếp lịch làm việc**; form sửa giữ tab mặc định hiện có.
+
 - Thêm máy/ca tạo tổ hợp trống, không sao chép máy, giờ hay nhân sự từ tổ hợp trước. Trong cùng ngày, một người không được xếp cả 12C1 và 12C2; API cũng kiểm tra khi lưu.
 
 - Thêm ca làm việc từ lịch sử kế hoạch: sau khi lưu lịch, tạo kế hoạch rỗng cho ngày chưa có kế hoạch; nếu ngày đã có thì mở kế hoạch hiện có, không ghi đè các mục khác.

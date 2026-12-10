@@ -3103,7 +3103,7 @@ export function ProductionPlanModal({
   const [accountingInventoryMaterials, setAccountingInventoryMaterials] = useState<MaterialRow[]>([]);
   const [showQrPrintModal, setShowQrPrintModal] = useState(false);
   const [planDate, setPlanDate] = useState(todayDateInputValue());
-  const [planViewTab, setPlanViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'materials' | 'notes' | 'demo'>('orders');
+  const [planViewTab, setPlanViewTab] = useState<'orders' | 'work' | 'workers' | 'machines' | 'materials' | 'notes' | 'demo'>(editPlanId || printOnly ? 'orders' : 'work');
   const [savedStaffAssignments, setSavedStaffAssignments] = useState<{ date: string; lines: StaffAssignmentLine[] }>({ date: '', lines: [] });
   const [isLoadingStaffAssignments, setIsLoadingStaffAssignments] = useState(false);
   const [planHeaderNote, setPlanHeaderNote] = useState('');
@@ -3235,7 +3235,7 @@ export function ProductionPlanModal({
     setAccountingInventoryMaterials([]);
     setShowQrPrintModal(false);
     setPlanDate(initialDate);
-    setPlanViewTab(initialWorkerAssignment ? 'workers' : initialWorkTab ? 'work' : 'orders');
+    setPlanViewTab(initialWorkerAssignment ? 'workers' : initialWorkTab || (!editPlanId && !printOnly) ? 'work' : 'orders');
     setPlanHeaderNote(initialHeaderNote);
     setPlanMaSo(initialMaSo || '');
     setPendingPlanMatrixPrint(false);
