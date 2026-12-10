@@ -12970,8 +12970,6 @@ export function createApp() {
       if (!ngayLamViec) return res.status(400).json({ error: 'Thiếu ngày làm việc.' });
       if (!caLamViec) return res.status(400).json({ error: 'Thiếu ca làm việc.' });
 
-      const lenh = await findLenhSxForMachineDate(tenMay, maMay, ngayLamViec);
-
       // Chuẩn hóa từng dòng nhân sự — chỉ giữ dòng đã chọn nhân sự.
       const rows: Array<Record<string, unknown>> = [];
       for (const entry of nhanSuRaw) {
@@ -12988,8 +12986,8 @@ export function createApp() {
         const rowGhiChu =
           pickRowField(item, ['ghi_chu', 'ghiChu', 'cong_viec', 'congViec', 'note'], '') || ghiChu || '';
         rows.push({
-          id_lenh_sx: lenh ? lenh.id : null,
-          ma_lenh_sx: lenh ? lenh.ma_lenh_sx || null : null,
+          id_lenh_sx: null,
+          ma_lenh_sx: null,
           ngay_lam_viec: ngayLamViec,
           ca_lam_viec: caLamViec,
           vai_tro: pickRowField(item, ['vai_tro', 'vaiTro', 'role'], '') || null,
@@ -13933,13 +13931,8 @@ export function createApp() {
         return res.status(500).json({ error: snapshotError.message || 'Không thể lưu snapshot kế hoạch sản xuất.' });
       }
 
-      const scheduleSync = await syncProductionPlanToPhanCongNhanSu({
-        planDate,
-        currentLines: linesToSave,
-        previousPlanDate: previousPlanDate || undefined,
-        previousLines: previousPlanLines,
-        rawShiftSettings
-      });
+      // Lịch làm việc chỉ do người dùng sắp xếp; lưu kế hoạch không tự thêm máy hoặc nhân sự.
+      const scheduleSync = { inserted: 0, updated: 0, deleted: 0 };
 
       return res.json({
         success: true,
