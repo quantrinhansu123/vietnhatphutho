@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { scheduleShiftsConflict } from '../../utils/scheduleShiftConflict';
 import { createPortal } from 'react-dom';
 import { ArrowRightLeft, ChevronLeft, Eye, Loader2, Pencil, Plus, Printer, RotateCcw, Trash2, UserPlus, X } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
@@ -821,6 +822,7 @@ interface DateShiftItem {
   group: SchedGroup;
   lines: Array<SchedRow | null>;
 }
+  onScheduleSaved?: (date: string) => Promise<void>;
 
 interface DateShiftBlock {
   date: string;
@@ -858,7 +860,7 @@ function groupByDateShift(groups: SchedGroup[]): DateShiftBlock[] {
   });
 }
 
-export default function SapXepLichLamViecPanel({ onBack, embedded = false, initialDate, reloadToken, onScheduleChanged }: Props) {
+export default function SapXepLichLamViecPanel({ onBack, embedded = false, initialDate, reloadToken, onScheduleChanged, onScheduleSaved }: Props) {
   const { canCreate, canEdit } = useTabAccess('production-plan-history');
   // Nút xóa lịch/phân công: không phân quyền — ai vào mục cũng xóa được.
 
@@ -924,7 +926,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     const assigned = new Set(otherPeople.filter(person => !person.thueNgoai).map(person => person.maNhanSu.trim()));
     if (date && shift) {
       for (const group of groups) {
-        if (group.key === excludedGroupKey || group.ngay_lam_viec !== date || group.ca_lam_viec !== shift) continue;
+        if (group.key === excludedGroupKey || group.ngay_lam_viec !== date || !scheduleShiftsConflict(group.ca_lam_viec, shift)) continue;
         for (const row of group.rows) assigned.add(row.ma_nhan_su.trim());
       }
     }
@@ -1402,7 +1404,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         conflictingGroup.rows.some(row => row.ma_nhan_su === code)
       );
       return setBatchError(
-        `Ca ${batchCa}: Nhân sự ${dupCode ? staffName(dupCode) : ''} đã được xếp ở máy ${conflictingGroup.ten_may || conflictingGroup.ma_may} trong cùng ca.`
+        `Nhân sự ${dupCode ? staffName(dupCode) : ''} đã được xếp ở máy ${conflictingGroup.ten_may || conflictingGroup.ma_may}, ca ${conflictingGroup.ca_lam_viec} trong ngày.`
       );
     }
 
@@ -1410,19 +1412,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     setBatchError('');
     setBatchMessage('');
     try {
-      // Xóa các ca cũ khác của máy/ngày này (giữ lại đúng ca đang sửa — API nhom sẽ ghi đè)
-      const existingMatching = groups.filter(g => g.ma_may === batchMachine && g.ngay_lam_viec === batchDate);
-      for (const g of existingMatching) {
-        if (g.ca_lam_viec !== batchCa) {
-          const params = new URLSearchParams({
-            ma_may: g.ma_may,
-            ngay_lam_viec: g.ngay_lam_viec,
-            ca_lam_viec: g.ca_lam_viec
-          });
-          await fetch(`/api/phan-cong-nhan-su/nhom?${params}`, { method: 'DELETE' });
-        }
-      }
-
       // Lưu 1 ca — mỗi người có giờ riêng (có thể trống, không validate)
       const nhanSuList = filledPeople.map(p => ({
         vai_tro: p.vaiTro,
@@ -1478,28 +1467,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   };
 
   const addScheduleBlock = () => {
-    setFormBlocks(prev => {
-      const last = prev[prev.length - 1];
-      if (!last) return [emptyBlock()];
-      return [
-        ...prev,
-        emptyBlock({
-          maMay: last.maMay,
-          caLamViec: '',
-          congViec: last.congViec,
-          thoiGianBatDau: last.thoiGianBatDau,
-          thoiGianKetThuc: last.thoiGianKetThuc,
-          people: last.people.map(p => ({
-            ...p,
-            key: uid(),
-            maNhanSu: '',
-            congViec: last.congViec || p.congViec || '',
-            thoiGianBatDau: last.thoiGianBatDau || '',
-            thoiGianKetThuc: last.thoiGianKetThuc || ''
-          }))
-        })
-      ];
-    });
+    setFormBlocks(prev => [...prev, emptyBlock()]);
   };
 
   const removeScheduleBlock = (blockKey: string) => {
@@ -1716,7 +1684,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         group =>
           group.key !== editingKey &&
           group.ngay_lam_viec === formNgayLamViec.trim() &&
-          group.ca_lam_viec === ca &&
+          scheduleShiftsConflict(group.ca_lam_viec, ca) &&
           group.rows.some(row => allCodes.includes(row.ma_nhan_su))
       );
       if (conflictingGroup) {
@@ -1724,7 +1692,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
           conflictingGroup.rows.some(row => row.ma_nhan_su === code)
         );
         return setError(
-          `${label}Ca ${ca}: Nhân sự ${dupCode ? staffName(dupCode) : ''} đã được xếp ở máy ${conflictingGroup.ten_may || conflictingGroup.ma_may} trong cùng ca.`
+          `${label}Nhân sự ${dupCode ? staffName(dupCode) : ''} đã được xếp ở máy ${conflictingGroup.ten_may || conflictingGroup.ma_may}, ca ${conflictingGroup.ca_lam_viec} trong ngày.`
         );
       }
     }
@@ -1760,6 +1728,14 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
           ma_may: block.maMay.trim(),
           may: machineName(block.maMay.trim()),
           ngay_lam_viec: formNgayLamViec.trim(),
+    for (let i = 0; i < formBlocks.length; i++) {
+      for (let j = 0; j < i; j++) {
+        if (!scheduleShiftsConflict(formBlocks[i].caLamViec, formBlocks[j].caLamViec)) continue;
+        const previous = new Set(formBlocks[j].people.filter(p => p.maNhanSu.trim()).map(storedStaffCode));
+        const duplicate = formBlocks[i].people.filter(p => p.maNhanSu.trim()).map(storedStaffCode).find(code => previous.has(code));
+        if (duplicate) return setError(`Nhân sự ${staffName(duplicate)} đã được xếp ở ca ${formBlocks[j].caLamViec} trong ngày.`);
+      }
+    }
           ca_lam_viec: ca,
           ghi_chu: block.congViec.trim(),
           nhan_su: nhanSuList
@@ -1824,6 +1800,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Không xóa được lịch làm việc.');
       setMessage('Đã xóa lịch làm việc.');
+      if (!editingKey) await onScheduleSaved?.(formNgayLamViec.trim());
       if (detailGroup?.key === group.key) setDetailGroup(null);
       onScheduleChanged?.(group.ngay_lam_viec, group.ma_may, group.ca_lam_viec, []);
       await loadAll();
@@ -2211,9 +2188,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       ) : null}
                     </div>
 
-                    <div className="space-y-4 border-b border-zinc-100 p-4">
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <label className="block space-y-1">
+                    <div className="grid grid-cols-1 items-start gap-4 border-b border-zinc-100 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_156px_156px]">
+                        <label className="block min-w-0 space-y-1">
                           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                             Máy <span className="text-[#ef1b2d]">*</span>
                           </span>
@@ -2269,10 +2245,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                             </p>
                           ) : null}
                         </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_156px_156px]">
-                        <label className="col-span-2 block min-w-0 space-y-1 lg:col-span-1">
+                        <label className="block min-w-0 space-y-1">
                           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                             Ghi chú
                           </span>
@@ -2283,7 +2256,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                             placeholder="Nhập ghi chú cho máy / ca..."
                           />
                         </label>
-                        <div className="space-y-1">
+                        <div className="min-w-0 space-y-1">
                           <span className="block text-[11px] font-black uppercase tracking-wider text-zinc-500">Bắt đầu</span>
                           <TimePicker24h
                             value={block.thoiGianBatDau}
@@ -2339,7 +2312,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                             Thêm thuê ngoài
                           </button>
                         </div>
-                      </div>
 
                       <PeopleEditorTable
                         people={block.people}

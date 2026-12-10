@@ -2772,6 +2772,18 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
                   embedded
                   initialDate={selectedPlan?.planDate || selectedScheduleDate || undefined}
                   reloadToken={scheduleReloadToken}
+                  onScheduleSaved={async date => {
+                    const response = await fetch('/api/ke-hoach-sx/tu-lich', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ ngay_ke_hoach: date })
+                    });
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(result.error || 'Đã lưu lịch nhưng không tạo được kế hoạch ngày.');
+                    await loadPlans();
+                    if (result.plan?.id) await loadPlanDetail(String(result.plan.id));
+                    setHistoryViewTab('work');
+                  }}
                 />
               ) : (
                 <p className="px-4 py-10 text-center text-sm font-semibold text-zinc-500">

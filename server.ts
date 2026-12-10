@@ -15,6 +15,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import { scheduleShiftsConflict } from './src/utils/scheduleShiftConflict';
 import { nvlDocumentFetch, type NvlCatalogRef } from './src/utils/nvlDocument';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ProductionReport } from './src/types';
@@ -10397,6 +10398,7 @@ async function saveProductionPlanSnapshot(options: {
     };
   });
 
+  if (detailRows.length === 0) return createdPlan;
   const { error: detailError } = await supabase.from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE).insert(detailRows);
   if (detailError) {
     console.error('Supabase ke_hoach_san_xuat_dong insert error:', detailError);
@@ -12496,6 +12498,22 @@ export function createApp() {
     }
   });
 
+  app.post('/api/ke-hoach-sx/tu-lich', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    const date = parseProductionPlanDateInput(req.body?.ngay_ke_hoach);
+    if (!date) return res.status(400).json({ error: 'Ngày kế hoạch không hợp lệ.' });
+    const { data, error } = await supabase.from(SUPABASE_PRODUCTION_PLANS_TABLE)
+      .select('id, ngay_ke_hoach').eq('ngay_ke_hoach', date).limit(1);
+    if (error) return res.status(500).json({ error: productionPlanWriteErrorMessage(error) });
+    if (data?.length) return res.json({ plan: data[0], created: false });
+    try {
+      const plan = await saveProductionPlanSnapshot({ planDate: date, note: '', createdBy: '', lines: [] });
+      return res.status(201).json({ plan, created: true });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Không thể tạo kế hoạch ngày.' });
+    }
+  });
+
   app.get('/api/phan-cong-nhan-su', async (req, res) => {
     if (!supabase) {
       return res.json({ items: [] });
@@ -13014,16 +13032,17 @@ export function createApp() {
       if (staffSeen.size > 0) {
         const { data: conflictingRows, error: conflictError } = await supabase
           .from('phan_cong_nhan_su_chi_tiet')
-          .select('ma_may, ma_nhan_su')
+          .select('ma_may, ma_nhan_su, ca_lam_viec')
           .eq('ngay_lam_viec', ngayLamViec)
-          .eq('ca_lam_viec', caLamViec)
-          .neq('ma_may', maMay)
           .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER);
         if (conflictError) return res.status(500).json({ error: phanCongWriteError(conflictError) });
-        const conflict = (conflictingRows || []).find(row => staffSeen.has(String(row.ma_nhan_su || '').trim()));
+        const conflict = (conflictingRows || []).find(row =>
+          !(String(row.ma_may || '') === maMay && String(row.ca_lam_viec || '') === caLamViec) &&
+          scheduleShiftsConflict(caLamViec, String(row.ca_lam_viec || '')) &&
+          staffSeen.has(String(row.ma_nhan_su || '').trim()));
         if (conflict) {
           return res.status(409).json({
-            error: `Nhân sự ${resolveScheduleStaffName(conflict.ma_nhan_su)} đã được xếp ở máy ${String(conflict.ma_may || '').trim()} trong cùng ca.`
+            error: `Nhân sự ${resolveScheduleStaffName(conflict.ma_nhan_su)} đã được xếp ở máy ${String(conflict.ma_may || '').trim()}, ca ${String(conflict.ca_lam_viec || '')} trong ngày.`
           });
         }
       }

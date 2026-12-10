@@ -14,6 +14,10 @@
 
 ## Phân công lịch làm việc
 
+- Thêm máy/ca tạo tổ hợp trống, không sao chép máy, giờ hay nhân sự từ tổ hợp trước. Trong cùng ngày, một người không được xếp cả 12C1 và 12C2; API cũng kiểm tra khi lưu.
+
+- Thêm ca làm việc từ lịch sử kế hoạch: sau khi lưu lịch, tạo kế hoạch rỗng cho ngày chưa có kế hoạch; nếu ngày đã có thì mở kế hoạch hiện có, không ghi đè các mục khác.
+
 - Lưu kế hoạch sản xuất không tự đồng bộ máy hoặc nhân sự sang lịch làm việc. Lưu nhóm lịch không tự gắn lệnh sản xuất; các lịch đã lưu trước đó không tự xóa.
 
 - Đã gỡ form và luồng tạo công việc độc lập khỏi Kế hoạch sản xuất; tab **Sắp xếp lịch làm việc** mở trực tiếp `SapXepLichLamViecPanel`.
