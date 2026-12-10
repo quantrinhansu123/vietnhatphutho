@@ -290,11 +290,6 @@ export function isSxRelatedLoaiNhap(loaiNhap: string) {
   );
 }
 
-/** Phế phát sinh từ sản xuất không bị giới hạn bởi tồn NVL còn lại trên máy nguồn. */
-export function isGeneratedScrapInbound(loaiNhap: string) {
-  return foldLoai(loaiNhap).includes('nhap phe cua cac may');
-}
-
 /** Tạo hạt và băm không cần phân loại thành phẩm Đặc/Sóng/Rỗng trên phiếu NVL. */
 export function isGranulationOrShreddingFlow(value: string) {
   const folded = foldLoai(value);
