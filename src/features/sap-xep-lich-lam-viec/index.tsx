@@ -97,6 +97,7 @@ type SchedRow = {
   ma_nhan_su: string;
   ma_may: string;
   may: string;
+  ghi_chu_may_ca: string;
   thoi_gian_bat_dau: string;
   thoi_gian_ket_thuc: string;
   ghi_chu: string;
@@ -110,7 +111,7 @@ type SchedGroup = {
   ma_lenh_sx: string;
   ngay_lam_viec: string;
   ca_lam_viec: string;
-  ghi_chu: string;
+  ghi_chu_may_ca: string;
   rows: SchedRow[];
 };
 
@@ -154,7 +155,7 @@ type ScheduleBlock = {
   maMay: string;
   /** Mỗi block chỉ 1 ca (yêu cầu #4). */
   caLamViec: string;
-  /** Ghi chú tổng của máy/ca — lưu vào ghi_chu và fill xuống dòng trống khi đổi. */
+  /** Ghi chú chung cho máy/ca; lưu riêng khỏi ghi chú từng người. */
   congViec: string;
   /** Giờ từ–đến tổng của ca — fill xuống dòng chưa có giờ. */
   thoiGianBatDau: string;
@@ -283,6 +284,7 @@ function normalizeRows(data: unknown): SchedRow[] {
         ma_nhan_su: str(r.ma_nhan_su),
         ma_may: str(r.ma_may),
         may: str(r.may ?? r.ten_may),
+        ghi_chu_may_ca: normalizeWorkDescription(r.ghi_chu_may_ca),
         thoi_gian_bat_dau: timeHHMM(r.thoi_gian_bat_dau),
         thoi_gian_ket_thuc: timeHHMM(r.thoi_gian_ket_thuc),
         ghi_chu: normalizeWorkDescription(r.ghi_chu),
@@ -305,13 +307,13 @@ function buildGroups(rows: SchedRow[], machineName: (code: string, fallback?: st
         ma_lenh_sx: row.ma_lenh_sx,
         ngay_lam_viec: row.ngay_lam_viec,
         ca_lam_viec: row.ca_lam_viec,
-        ghi_chu: '',
+        ghi_chu_may_ca: row.ghi_chu_may_ca || '',
         rows: []
       };
       map.set(key, group);
     }
     group.rows.push(row);
-    if (!group.ghi_chu && row.ghi_chu) group.ghi_chu = row.ghi_chu;
+    if (!group.ghi_chu_may_ca && row.ghi_chu_may_ca) group.ghi_chu_may_ca = row.ghi_chu_may_ca;
     if (!group.ma_lenh_sx && row.ma_lenh_sx) group.ma_lenh_sx = row.ma_lenh_sx;
   }
   return [...map.values()].sort((a, b) => {
@@ -561,7 +563,7 @@ function groupToBlock(group: SchedGroup): ScheduleBlock {
       })
     );
 
-  const congViecTong = group.ghi_chu || people.find(p => p.congViec.trim())?.congViec || '';
+  const congViecTong = group.ghi_chu_may_ca || '';
   const thoiGianBatDau = people.find(p => p.thoiGianBatDau)?.thoiGianBatDau || '';
   const thoiGianKetThuc = people.find(p => p.thoiGianKetThuc)?.thoiGianKetThuc || '';
 
@@ -811,6 +813,7 @@ interface Props {
   initialDate?: string;
   reloadToken?: number;
   onScheduleChanged?: (date: string, machine: string, shift: string, rows: Array<{ ma_nhan_su: string; vai_tro: string; thoi_gian_bat_dau: string; thoi_gian_ket_thuc: string; ghi_chu: string }>) => void;
+  onScheduleSaved?: (date: string) => Promise<void>;
 }
 
 function normalizeIsoDateProp(value?: string): string {
@@ -822,7 +825,6 @@ interface DateShiftItem {
   group: SchedGroup;
   lines: Array<SchedRow | null>;
 }
-  onScheduleSaved?: (date: string) => Promise<void>;
 
 interface DateShiftBlock {
   date: string;
@@ -1074,6 +1076,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         may: machineName(block.maMay),
         thoi_gian_bat_dau: person.thoiGianBatDau,
         thoi_gian_ket_thuc: person.thoiGianKetThuc,
+        ghi_chu_may_ca: '',
         ghi_chu: person.congViec,
         removable: person.removable
       }));
@@ -1084,7 +1087,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       return {
         ...group,
         ten_may: machineName(block.maMay),
-        ghi_chu: block.congViec,
+        ghi_chu_may_ca: block.congViec,
         rows: toRosterRows(block, group.key)
       };
     });
@@ -1099,7 +1102,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         ma_lenh_sx: '',
         ngay_lam_viec: formNgayLamViec,
         ca_lam_viec: block.caLamViec,
-        ghi_chu: block.congViec,
+        ghi_chu_may_ca: block.congViec,
         rows: toRosterRows(block, key)
       });
     }
@@ -1269,7 +1272,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       );
     const shiftTimes = lookupShiftTimes(target.ca_lam_viec, shiftTimeMap);
     setBatchCa(target.ca_lam_viec);
-    setBatchCongViec(target.ghi_chu || people.find(p => p.congViec.trim())?.congViec || '');
+    setBatchCongViec(target.ghi_chu_may_ca || '');
     setBatchThoiGianBatDau(people.find(p => p.thoiGianBatDau)?.thoiGianBatDau || shiftTimes.start);
     setBatchThoiGianKetThuc(people.find(p => p.thoiGianKetThuc)?.thoiGianKetThuc || shiftTimes.end);
     setBatchPeople(
@@ -1317,12 +1320,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     setBatchPeople(prev =>
       prev.map(p => ({
         ...p,
-        congViec:
-          p.congViec.trim()
-            ? p.congViec
-            : patch.congViec !== undefined
-              ? patch.congViec
-              : p.congViec,
         thoiGianBatDau:
           p.thoiGianBatDau ||
           (patch.thoiGianBatDau !== undefined ? patch.thoiGianBatDau : batchThoiGianBatDau),
@@ -1341,8 +1338,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     const shiftTimes = batchCa ? lookupShiftTimes(batchCa, shiftTimeMap) : { start: '', end: '' };
     const times = {
       start: batchThoiGianBatDau || shiftTimes.start,
-      end: batchThoiGianKetThuc || shiftTimes.end,
-      congViec: batchCongViec
+      end: batchThoiGianKetThuc || shiftTimes.end
     };
     setBatchPeople(prev => [...prev, emptyPerson('', true, times)]);
   };
@@ -1351,8 +1347,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     const shiftTimes = batchCa ? lookupShiftTimes(batchCa, shiftTimeMap) : { start: '', end: '' };
     const times = {
       start: batchThoiGianBatDau || shiftTimes.start,
-      end: batchThoiGianKetThuc || shiftTimes.end,
-      congViec: batchCongViec
+      end: batchThoiGianKetThuc || shiftTimes.end
     };
     setBatchPeople(prev => {
       const person = emptyPerson('', true, times, true);
@@ -1418,7 +1413,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         ma_nhan_su: storedStaffCode(p),
         thoi_gian_bat_dau: p.thoiGianBatDau || '',
         thoi_gian_ket_thuc: p.thoiGianKetThuc || '',
-        ghi_chu: p.congViec.trim() || batchCongViec.trim() || '',
+        ghi_chu: p.congViec.trim(),
         removable: p.removable
       }));
       const payload = {
@@ -1489,10 +1484,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         };
         return {
           ...block,
-          people: buildPeopleForMachineRoles(label, block.maMay, [], times).map(p => ({
-            ...p,
-            congViec: block.congViec || p.congViec
-          }))
+          people: buildPeopleForMachineRoles(label, block.maMay, [], times)
         };
       })
     );
@@ -1545,8 +1537,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         const shiftTimes = block.caLamViec ? lookupShiftTimes(block.caLamViec, shiftTimeMap) : { start: '', end: '' };
         const times = {
           start: block.thoiGianBatDau || shiftTimes.start,
-          end: block.thoiGianKetThuc || shiftTimes.end,
-          congViec: block.congViec
+          end: block.thoiGianKetThuc || shiftTimes.end
         };
         const person = emptyPerson('', true, times, thueNgoai);
         if (thueNgoai) person.maNhanSu = `AUTO:${person.key}`;
@@ -1708,6 +1699,15 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       seenCombos.add(combo);
     }
 
+    for (let i = 0; i < formBlocks.length; i++) {
+      for (let j = 0; j < i; j++) {
+        if (!scheduleShiftsConflict(formBlocks[i].caLamViec, formBlocks[j].caLamViec)) continue;
+        const previous = new Set(formBlocks[j].people.filter(p => p.maNhanSu.trim()).map(storedStaffCode));
+        const duplicate = formBlocks[i].people.filter(p => p.maNhanSu.trim()).map(storedStaffCode).find(code => previous.has(code));
+        if (duplicate) return setError(`Nh?n s? ${staffName(duplicate)} ?? ???c x?p ? ca ${formBlocks[j].caLamViec} trong ng?y.`);
+      }
+    }
+
     setSaving(true);
     setError('');
     setMessage('');
@@ -1721,21 +1721,13 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
           ma_nhan_su: storedStaffCode(p),
           thoi_gian_bat_dau: p.thoiGianBatDau || '',
           thoi_gian_ket_thuc: p.thoiGianKetThuc || '',
-          ghi_chu: p.congViec.trim() || block.congViec.trim() || '',
+          ghi_chu: p.congViec.trim(),
           removable: p.removable
         }));
         const payload = {
           ma_may: block.maMay.trim(),
           may: machineName(block.maMay.trim()),
           ngay_lam_viec: formNgayLamViec.trim(),
-    for (let i = 0; i < formBlocks.length; i++) {
-      for (let j = 0; j < i; j++) {
-        if (!scheduleShiftsConflict(formBlocks[i].caLamViec, formBlocks[j].caLamViec)) continue;
-        const previous = new Set(formBlocks[j].people.filter(p => p.maNhanSu.trim()).map(storedStaffCode));
-        const duplicate = formBlocks[i].people.filter(p => p.maNhanSu.trim()).map(storedStaffCode).find(code => previous.has(code));
-        if (duplicate) return setError(`Nhân sự ${staffName(duplicate)} đã được xếp ở ca ${formBlocks[j].caLamViec} trong ngày.`);
-      }
-    }
           ca_lam_viec: ca,
           ghi_chu: block.congViec.trim(),
           nhan_su: nhanSuList
@@ -2275,7 +2267,6 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                           />
                         </div>
                       </div>
-                    </div>
 
                     <div className="space-y-2 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2312,6 +2303,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                             Thêm thuê ngoài
                           </button>
                         </div>
+                      </div>
 
                       <PeopleEditorTable
                         people={block.people}
@@ -2371,17 +2363,17 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                           </span>
                         </div>
                         <div className="space-y-1.5 p-2.5">
-                          {normalizeWorkDescription(group.ghi_chu) ? (
+                          {normalizeWorkDescription(group.ghi_chu_may_ca) ? (
                             <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2">
                               <p className="text-[10px] font-black uppercase tracking-wide text-amber-800">Ghi chú máy / ca</p>
-                              <p className="mt-0.5 break-words text-[10px] text-amber-950">{normalizeWorkDescription(group.ghi_chu)}</p>
+                              <p className="mt-0.5 break-words text-[10px] text-amber-950">{normalizeWorkDescription(group.ghi_chu_may_ca)}</p>
                             </div>
                           ) : null}
                           {group.rows.filter(row => row.ma_nhan_su).map((row, index) => (
                             <div key={`${group.key}-${row.ma_nhan_su}-${index}`} className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2">
                               <p className="text-xs font-bold text-zinc-800">{staffName(row.ma_nhan_su)}</p>
                               {row.vai_tro ? <p className="mt-0.5 text-[10px] font-semibold text-zinc-500">{row.vai_tro}</p> : null}
-                              {normalizeWorkDescription(row.ghi_chu) && normalizeWorkDescription(row.ghi_chu) !== normalizeWorkDescription(group.ghi_chu) ? (
+                              {normalizeWorkDescription(row.ghi_chu) ? (
                                 <p className="mt-1 break-words text-[10px] text-zinc-600">{normalizeWorkDescription(row.ghi_chu)}</p>
                               ) : null}
                             </div>
