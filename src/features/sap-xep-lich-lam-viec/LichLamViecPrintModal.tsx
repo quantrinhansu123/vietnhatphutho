@@ -332,7 +332,7 @@ export const LICH_LAM_VIEC_PRINT_STYLE = `
   .schedule-shift-col { width: 9%; font-size: 12px; font-weight: 600; text-align: center; vertical-align: middle; white-space: nowrap; }
   .schedule-admin-col { width: 11%; }
   .note-cell { white-space: pre-line; font-style: normal; color: inherit; }
-  .footer-note { background: #ffeb3b; font-size: 13px; padding: 6px 8px; font-weight: bold; text-align: center; vertical-align: middle; line-height: 1.35; }
+  .footer-note { background: #ffeb3b; font-size: 18px; padding: 8px; font-weight: bold; text-align: center; vertical-align: middle; line-height: 1.4; }
   .schedule-note-item { white-space: pre-line; font-size: 14px; line-height: 1.25; margin-top: 2px; }
   .schedule-note-item:first-child { margin-top: 0; }
 `;
@@ -1237,7 +1237,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                     ))}
                     {generalNote.trim() ? (
                       <tr>
-                        <td className="footer-note border border-zinc-300 px-3 py-2 text-center font-bold" style={{ backgroundColor: '#ffeb3b', fontSize: 13, textAlign: 'center', lineHeight: 1.35 }} colSpan={displayMachineList.length + 2 + (includeAdministrativeColumn ? 1 : 0)}>
+                        <td className="footer-note border border-zinc-300 px-3 py-2 text-center font-bold" style={{ backgroundColor: '#ffeb3b', fontSize: 18, textAlign: 'center', lineHeight: 1.4 }} colSpan={displayMachineList.length + 2 + (includeAdministrativeColumn ? 1 : 0)}>
                           {generalNote.trim()}
                         </td>
                       </tr>

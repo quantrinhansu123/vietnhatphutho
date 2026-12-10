@@ -966,6 +966,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       '',
     [machineByCode]
   );
+  const displayGroupMachineName = (group: Pick<SchedGroup, 'ma_may' | 'ten_may' | 'ca_lam_viec'>) =>
+    isAdministrativeShift(group.ca_lam_viec) ? 'Hành chính' : group.ten_may || machineName(group.ma_may);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -1816,7 +1818,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   };
 
   const handleDeleteGroup = async (group: SchedGroup) => {
-    if (!window.confirm(`Xóa toàn bộ lịch làm việc của ${group.ten_may || group.ma_may} · ${formatDate(group.ngay_lam_viec)} · ${group.ca_lam_viec}?`)) return;
+    if (!window.confirm(`Xóa toàn bộ lịch làm việc của ${displayGroupMachineName(group)} · ${formatDate(group.ngay_lam_viec)} · ${group.ca_lam_viec}?`)) return;
     setError('');
     setMessage('');
     try {
@@ -2027,7 +2029,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                                   <>
                                     <td rowSpan={item.lines.length} className={spanCell}>
                                       <span className="inline-flex max-w-[12rem] items-center rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-bold leading-snug text-zinc-800">
-                                        {group.ten_may || group.ma_may}
+                                      {isAdministrativeShift(group.ca_lam_viec) ? null : group.ten_may || machineName(group.ma_may)}
                                       </span>
                                     </td>
                                     <td
@@ -2080,7 +2082,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
 
                                 {isGroupStart ? (
                                   <td rowSpan={item.lines.length} className={`${spanCell} text-center`}>
-                                    <RowActionsMenu label={`Thao tác ${group.ten_may || group.ma_may} · ${group.ca_lam_viec}`}>
+                                    <RowActionsMenu label={`Thao tác ${displayGroupMachineName(group)} · ${group.ca_lam_viec}`}>
                                       <button
                                         type="button"
                                         onClick={() => setDetailGroup(group)}
@@ -2406,7 +2408,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       <section key={group.key} className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50/70">
                         <div className="flex items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-100 px-3 py-2">
                           <span className="min-w-0 truncate text-xs font-extrabold text-zinc-800">
-                            {group.ten_may || machineName(group.ma_may)}
+                            {displayGroupMachineName(group)}
                           </span>
                           <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-zinc-600 ring-1 ring-zinc-200">
                             {group.ca_lam_viec}
@@ -2498,7 +2500,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
               <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm">
                 <div>
                   <p className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Máy</p>
-                  <p className="font-black text-zinc-800">{detailGroup.ten_may || detailGroup.ma_may}</p>
+                  <p className="font-black text-zinc-800">{displayGroupMachineName(detailGroup)}</p>
                 </div>
                 <div>
                   <p className="text-[11px] font-black uppercase tracking-wider text-zinc-400">Ngày làm việc</p>
