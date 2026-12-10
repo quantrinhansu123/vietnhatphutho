@@ -1020,11 +1020,6 @@ export function orderProductLinesToPayload(
       // Tên sản xuất đã gắn tem không còn khớp danh mục. Hệ số kg vẫn lấy độ li chuẩn theo id dòng.
       const productById = productIndex.byId.get(line.productId.trim());
       const weightCatalogProduct = selectedProduct ?? productById;
-      // Đơn sản xuất: tên SX lấy theo đúng sản phẩm gắn với dòng (id), không lấy từ text dòng.
-      // Text dòng có thể còn tên của sản phẩm cùng mã khác độ dài (vd 6m) trong khi id/trọng lượng là 3m.
-      const productionIdName = isProductionOrder
-        ? String(productById?.productionName || '').trim()
-        : '';
       // Tên sản xuất trên dòng sửa thường không còn khớp danh mục. ĐVT vẫn lấy nhóm theo id/mã
       // để lựa chọn Cuộn không bị ghi lại thành Tấm.
       const unitProduct = selectedProduct ?? (isCutLikeOrder ? orderUnitProductFromCatalog(productOptions, line) : null);
@@ -1273,8 +1268,11 @@ export function orderProductLinesToPayload(
           }
         : {};
       const resolveProductionName = (tenSanXuat: string, cutLength?: number) => {
+        // Lưu đúng tên trên form. Không tự bổ sung tên thiếu từ ID/danh mục,
+        // không ghép lại đơn thường bằng các thông số không hiển thị.
+        if (!tenSanXuat.trim() || !isCutLikeOrder) return tenSanXuat.trim();
         const orderDoLi = isDacLiField ? dacDoLiFieldToken : doLiLine;
-        return updateMasterOrderProductionName(stripSouthTemSuffix(tenSanXuat || catalogProductionName), {
+        return updateMasterOrderProductionName(stripSouthTemSuffix(tenSanXuat), {
           nhomVthh: productGroup,
           maAmis: selectedProduct?.code || productCode,
           mien: productRegion,
@@ -1282,12 +1280,14 @@ export function orderProductLinesToPayload(
           doLiDm: doLiDmValue || undefined,
           mang: isSouthOrder || lineMang !== undefined ? lineMang : undefined,
           doLi: orderDoLi || undefined,
-          doDayM: isSongLine || !Number.isFinite(enteredWidth) ? undefined : enteredWidth,
-          addMissingWidth: widthDiffersForCode
+          // Đơn thường không có ô sửa khổ: kho ẩn có thể còn từ SP/biến thể trước.
+          // Giữ khổ trong tên đã chọn; chỉ đơn cắt/hạ khổ mới được thay khổ.
+          doDayM: !isCutLikeOrder || isSongLine || !Number.isFinite(enteredWidth) ? undefined : enteredWidth,
+          addMissingWidth: isCutLikeOrder && widthDiffersForCode
         });
       };
       const withOrderTem = (name: string) =>
-        formatOrderWaveProductionName(
+        !name || !isCutLikeOrder ? name : formatOrderWaveProductionName(
           isCutLikeOrder ? appendSouthTemToProductionName(name, temValue, mauTemValue, danTem2DauValue, temSuffixOptions) : name,
           productGroup
         );
@@ -1296,7 +1296,7 @@ export function orderProductLinesToPayload(
         const storedConversionResults = line.conversionResults
           ?.filter(result => result.unit && Number.isFinite(result.value))
           .map(result => ({ don_vi: result.unit, gia_tri: result.value }));
-        const rawTenSanXuat = productionIdName || line.productionName.trim() || catalogProductionName;
+        const rawTenSanXuat = line.productionName.trim();
         // Đơn sản xuất không có ô Dài: không áp mét lẻ từ ô Dài (có thể còn sót từ sản phẩm trước).
         const quyCachMDaiStored = isProductionOrder ? undefined : Number.isFinite(daiM) && daiM > 0
           ? daiM
@@ -1481,8 +1481,7 @@ export function orderProductLinesToPayload(
         cutResults.push({ don_vi: 'm dài', gia_tri: cutMDai });
       }
 
-      const rawTenSanXuat =
-        productionIdName || line.productionName.trim() || selectedProduct?.productionName || resolved.productionName || '';
+      const rawTenSanXuat = line.productionName.trim();
       const tenSanXuat = resolveProductionName(rawTenSanXuat, quyCachMDai) || rawTenSanXuat;
       const productionDisplayName = withOrderTem(tenSanXuat);
 
@@ -2389,6 +2388,9 @@ export function OrdersPanel({
       productCode,
       productName: match?.name || '',
       productionName: match?.productionName || '',
+      // Không giữ quy cách của sản phẩm trước khi chọn mã mới trên đơn thường.
+      kho: '',
+      daiM: '',
       note: match?.productNote || '',
       // SP có màng (field riêng hoặc trong tên) thì tự fill; không có thì để trống để tự nhập.
       mang: match ? (match.mang || extractMang(match.productionName) || '') : '',
@@ -2745,10 +2747,12 @@ export function OrdersPanel({
     // Mã có khổ *Wm nhưng Tên SX không chứa khổ đó → tên sót của variant cũ, lưu sẽ ra ten_san_xuat sai.
     // Đơn cắt lẻ được hạ khổ / đổi dài nên tên SX khác khổ mã là hợp lệ → bỏ qua kiểm tra.
     for (const [lineIndex, line] of activeProductLines.entries()) {
-      if (isCutLikeOrder) break;
-      const productionName = line.productionName.trim()
-        || resolveOrderLineProduct(productOptions, line)?.productionName
-        || '';
+      const productionName = line.productionName.trim();
+      if (!productionName) {
+        setFormError(`Dòng ${lineIndex + 1}: Vui lòng chọn Tên sản xuất trước khi lưu.`);
+        return;
+      }
+      if (isCutLikeOrder) continue;
       const mismatch = detectOrderLineWidthMismatch(line.productCode.trim(), productionName);
       if (mismatch) {
         const nameWidths = mismatch.nameWidthsM.map(value => `${String(value).replace('.', ',')}m`).join(', ');
