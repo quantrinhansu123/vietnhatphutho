@@ -2082,6 +2082,12 @@ input[type="number"] {
   display: none;
 }
 
+.production-plan-matrix-demo .production-plan-print-sheet {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+
 .production-plan-print-doc {
   width: 100%;
   max-width: 100%;
@@ -4801,38 +4807,38 @@ input[type="number"] {
 .cat-le-slip-print-sheet {
   color: #111111;
   font-family: 'Times New Roman', Georgia, serif;
-  font-size: 11pt;
-  line-height: 1.35;
+  font-size: 10.5pt;
+  line-height: 1.25;
 }
 
 .cat-le-slip-print-doc {
   width: 100%;
-  max-width: 194mm;
+  max-width: 200mm;
   margin: 0 auto;
 }
 
 .cat-le-slip-print-status-stamp {
-  margin: 0 0 2mm;
-  padding: 1mm 2mm;
+  margin: 0 0 1.5mm;
+  padding: 0.6mm 1.5mm;
   border: 1px dashed #dc2626;
   color: #b91c1c;
   text-align: center;
-  font-size: 9.5pt;
+  font-size: 8.5pt;
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
 }
 
 .cat-le-slip-print-ledger-ref {
-  margin: 0 0 2mm;
+  margin: 0 0 1.5mm;
   color: #065f46;
-  font-size: 9.5pt;
+  font-size: 8.5pt;
   font-weight: 700;
 }
 
 .cat-le-slip-print-subcode {
-  margin-top: 1px;
+  margin-top: 0;
   color: #444444;
-  font-size: 8.8pt;
+  font-size: 8pt;
   font-weight: 400;
 }
 
@@ -4841,29 +4847,28 @@ input[type="number"] {
 }
 
 .cat-le-print-xuat-khac {
-  margin-top: 5mm;
-  break-inside: avoid;
-  page-break-inside: avoid;
+  margin-top: 3mm;
 }
 
 .cat-le-print-xuat-khac-title {
-  margin: 0 0 2mm;
+  margin: 0 0 1.5mm;
   text-align: center;
-  font-size: 10.5pt;
+  font-size: 9.5pt;
   font-weight: 700;
   text-transform: uppercase;
+  line-height: 1.2;
 }
 
 .cat-le-print-xuat-khac-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 9.5pt;
+  font-size: 8.8pt;
 }
 
 .cat-le-print-xuat-khac-table th,
 .cat-le-print-xuat-khac-table td {
   border: 1px solid #111111;
-  padding: 1.3mm 1.8mm;
+  padding: 0.8mm 1.2mm;
   vertical-align: middle;
 }
 
@@ -4875,15 +4880,16 @@ input[type="number"] {
 
 .cat-le-print-summary-subrow td {
   background: #fafafa;
-  font-size: 9.2pt;
-  padding: 1.5mm 2mm;
+  font-size: 8.2pt;
+  padding: 0.8mm 1.2mm;
+  line-height: 1.25;
 }
 
 .cat-le-print-signs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6mm;
-  margin-top: 8mm;
+  gap: 4mm;
+  margin-top: 4mm;
   text-align: center;
   break-inside: avoid;
   page-break-inside: avoid;
@@ -4892,14 +4898,19 @@ input[type="number"] {
 .cat-le-print-signs p {
   margin: 0;
   font-weight: 700;
+  font-size: 10pt;
 }
 
 .cat-le-print-signs span {
   display: block;
-  margin-top: 2px;
-  font-size: 9.5pt;
+  margin-top: 1px;
+  font-size: 8.5pt;
   font-style: italic;
   color: #333333;
+}
+
+.cat-le-slip-print-sheet .order-print-cut-signer-name {
+  margin-top: 8mm;
 }
 
 @media print {
@@ -4919,15 +4930,13 @@ input[type="number"] {
 
   .cat-le-slip-print-batch {
     display: block !important;
-    position: absolute;
-    inset: 0;
-    left: 0;
-    top: 0;
+    position: static;
     width: 100%;
     z-index: 9999;
     background: #ffffff;
     color: #111111;
     padding: 0;
+    margin: 0;
   }
 
   .cat-le-slip-print-batch .cat-le-slip-print-sheet {
@@ -4936,6 +4945,7 @@ input[type="number"] {
     width: auto;
     background: #ffffff;
     padding: 0;
+    margin: 0;
     page-break-after: always;
     break-after: page;
   }
@@ -4946,9 +4956,74 @@ input[type="number"] {
   }
 
   .cat-le-slip-print-batch .cat-le-slip-print-doc {
-    width: 190mm;
+    width: 100%;
+    max-width: none;
     margin: 0;
     padding: 0;
+  }
+
+  /* Siết header / bảng đơn để cả phiếu (đơn + xuất khác + ký) vừa 1 trang A4 */
+  .cat-le-slip-print-batch .order-print-cut-letterhead {
+    gap: 3mm;
+    padding-bottom: 1.5mm;
+    margin-bottom: 1.5mm;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-logo {
+    width: 28mm;
+    max-height: 16mm;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-company-name {
+    font-size: 10.5pt;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-company-line {
+    font-size: 8.5pt;
+    margin-top: 0;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-place {
+    margin: 0 0 1mm;
+    font-size: 9pt;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-title {
+    margin: 0 0 1.5mm;
+    font-size: 13pt;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-meta {
+    font-size: 10pt;
+    line-height: 1.2;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-note {
+    margin: 1mm 0 1.5mm;
+    font-size: 9.5pt;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-table {
+    margin-top: 1.5mm;
+    font-size: 9pt;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-table th,
+  .cat-le-slip-print-batch .order-print-cut-table td {
+    padding: 0.7mm 1.2mm;
+  }
+
+  .cat-le-slip-print-batch .cat-le-print-xuat-khac {
+    margin-top: 2.5mm;
+  }
+
+  .cat-le-slip-print-batch .cat-le-print-signs {
+    margin-top: 3mm;
+    gap: 3mm;
+  }
+
+  .cat-le-slip-print-batch .order-print-cut-signer-name {
+    margin-top: 7mm;
   }
 
   .cat-le-slip-print-batch thead {

@@ -1,7 +1,8 @@
 /** Quy tắc Miền / Loại đơn dùng chung cho form và API. */
 export const SALE_ORDER_TYPE = 'Đơn bán';
 export const PRODUCTION_ORDER_TYPE = 'Đơn sản xuất';
-export const CUT_ORDER_TYPE = 'Đơn theo quy cách của khách đặt';
+export const CUT_ORDER_TYPE = 'Đơn đặt sản xuất theo quy cách của khách';
+export const LEGACY_CUT_ORDER_TYPE = 'Đơn theo quy cách của khách đặt';
 export const CUT_ORDER_TYPE_NEW = 'Đơn cắt lẻ miền Bắc';
 export const SOUTH_ORDER_TYPE = 'Đơn miền nam';
 export const SOUTH_RETAIL_CUT_ORDER_TYPE = 'Đơn cắt lẻ miền Nam';
@@ -27,6 +28,7 @@ export function orderProductLookupUrl(region: OrderRegion): string {
 export function normalizeOrderType(value?: string | null): string {
   const text = String(value || '').trim().toLocaleLowerCase('vi');
   if (text === 'đơn cắt lẻ') return CUT_ORDER_TYPE_NEW;
+  if (text === LEGACY_CUT_ORDER_TYPE.toLocaleLowerCase('vi')) return CUT_ORDER_TYPE;
   return ORDER_TYPE_OPTIONS.find(type => type.toLocaleLowerCase('vi') === text) || '';
 }
 

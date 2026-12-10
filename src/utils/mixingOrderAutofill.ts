@@ -64,6 +64,8 @@ export type MixingProductionOrder = {
   machine: string;
   /** Trạng thái lệnh SX (trang_thai): Chờ sx / Đang sx / Hoàn thành / Hủy. */
   status?: string;
+  /** Lệnh chỉ xuất hiện trong picker PTĐM khi được đánh dấu cần tỷ lệ trộn. */
+  requiresMixingRatio?: boolean;
   startDate: string;
   staff: string;
   /** Ngày giờ tạo bản ghi (ISO) — dùng sắp xếp lệnh mới → cũ. */
@@ -434,6 +436,9 @@ export function normalizeMixingProductionOrders(data: unknown): MixingProduction
         shift: pickText(record, ['ca', 'shift'], ''),
         machine: pickText(record, ['may', 'ma_may', 'ten_may', 'machine'], ''),
         status: pickText(record, ['trang_thai', 'status', 'tinh_trang'], ''),
+        requiresMixingRatio:
+          record.can_ty_le_tron === true ||
+          ['true', '1', 'yes'].includes(String(record.can_ty_le_tron ?? '').trim().toLowerCase()),
         startDate: pickText(record, ['ngay_gio_bat_dau', 'ngay_bat_dau', 'ngay_san_xuat', 'start_date'], '').slice(
           0,
           10

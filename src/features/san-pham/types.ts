@@ -182,6 +182,8 @@ export interface ProductNplItem {
 export interface MaterialOption {
   /** Khóa định danh ổn định của dòng kho NVL; mã có thể bị trùng giữa nhiều dòng danh mục. */
   id?: string;
+  /** Mã tổng/nhóm trong danh mục kho_nvl (ma_nhom); code vẫn là mã con ma_npl dùng ghi phiếu. */
+  groupCode?: string;
   code: string;
   name: string;
   productionName?: string;

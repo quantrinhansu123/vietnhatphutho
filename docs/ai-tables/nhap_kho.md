@@ -11,7 +11,7 @@
 Sổ **tồn chung mọi loại hàng** (`ma_sp` = mã hàng — NVL thì `ma_sp = ma_npl`; `ten_sp` = tên hàng; `ten_san_xuat` = tên NVL SX, TP để trống), phân biệt kho bằng `loai_kho` (mã kho từ `quan_ly_kho.ma_kho`: TP `kho_thanh_pham` | cắt lẻ `kho_cat_le` | tái chế `kho_tai_che` | NVL `kho_nvl/kho_nvl_chinh/kho_nvl_phu/kho_pc`; mã cũ đọc tương thích).  
 **Không** dùng bảng `ton_kho_thanh_pham` cho màn Kho hàng.
 
-- Danh sách SP: gộp theo `ma_sp` + `ten_sp` + `trong_luong_kg_mot_sp|so_m2_mot_sp|so_m_dai_mot_sp`. Cùng mã và tên nhưng khác quy đổi là hai dòng.
+- Danh sách SP: gộp theo `ma_sp` + `ten_sp` + `ten_san_xuat` + `trong_luong_kg_mot_sp|so_m2_mot_sp|so_m_dai_mot_sp`. Cùng mã/tên nhưng khác tên sản xuất hoặc quy đổi là hai dòng.
 - Tồn đầu / Nhập / Xuất / Tồn: tính từ phiếu `phieu_xuat_nhap_kho` (`loai_kho=san_pham`)
 - **NVL kho-only (chốt):** phiếu nhập NVL và chuyển kho NVL **không ghi** `nhap_kho` nữa (dòng NVL cũ vẫn nằm đây để tra cứu legacy). Master NVL nằm ở `kho_nvl` (tự ensure theo unique `ma_npl+ten_npl+ten_nvl_sx`), tồn tính từ phiếu qua `GET /api/ton-kho-nvl`.
 
@@ -24,7 +24,7 @@ SL và tổng kg / m² / mét dài của dòng phiếu nằm ở `phieu_xuat_nha
 `KHO_HANG_TAM_THOI_CHI_HAI_MIEN = false` (`src/features/kho-hang/index.tsx`). `/kho-hang` hiển thị 3 nhóm tab chuyển đổi trực tiếp:
 - **Theo miền (`MienKhoHangPanel`):** `Miền Bắc` (`san_pham_mb`) / `Miền Nam` (`san_pham_mn`).
 - **Kho NVL (`MaterialsInventoryPanel`):** `Kho NVL` (toàn bộ 4 kho lõi), `Kho NVL chính`, `Kho NVL phụ`, `Kho PC`.
-- **Kho TP & kho khác (`ThanhPhamStockPanel` + `TpOpeningStockImportModal`):** toàn bộ kho còn lại từ `quan_ly_kho` (`Kho Đặc`, `Kho Rỗng`, `Kho Sóng`, `Kho Nẹp`, `Kho thành phẩm`, `Kho hàng hóa`, `Kho tái chế`, `Kho hàng Tồn`, `Kho hàng hỏng`, `Kho công cụ dụng cụ`, ...). Logic phân loại & thứ tự nằm tại `src/features/kho-hang/warehouseTabs.ts`.
+- **Kho TP & kho khác (`ThanhPhamStockPanel` + `TpOpeningStockImportModal`):** toàn bộ kho còn lại từ `quan_ly_kho`. Tab **Dữ liệu** và **Thống kê** chỉ để ô tìm kiếm trên mặt bảng; nút mép phải mở ngăn tiêu chí từ phải sang trên mọi kích thước màn hình, gồm khoảng ngày ở trên cùng (dùng chung cho Dữ liệu và Thống kê), chế độ **Tổng hợp/Chi tiết** và đơn vị Tấm/Cuộn/kg/m dài/m². Đơn vị và cột phân loại chi tiết dùng chung lựa chọn. **Chi tiết** cho chọn các cột phân loại (mặc định chọn tất cả); bấm Xem áp dụng lựa chọn. Dữ liệu giữ riêng từng dòng sản phẩm/QR (không gộp, mã QR không hiển thị); cột mã và tên sản xuất được cố định khi cuộn ngang. Có ngày nhập gần nhất và nhân viên kinh doanh từ phiếu nhập thành phẩm; cột khách hàng chỉ hiển thị tên gắn với dòng nhập của nhân viên miền Trung (dựa trên khu vực nhân viên trong danh mục), và tìm kiếm cũng giới hạn theo điều kiện này. Phiếu mới có khách hàng cần cột `khach_hang` (migration `supabase-phieu-kho-khach-hang.sql`). Thống kê gộp mọi kho theo cặp **mã sản phẩm + tên sản xuất**. Chế độ **Tổng hợp** hiển thị ĐVT và đầu kỳ/nhập/xuất/tồn; **Chi tiết** giữ các nhóm phân loại số lượng/giá trị theo workbook. Nhóm giao dịch suy ra từ `loai_nhap_kho` / `ly_do`; dòng thiếu phân loại được xếp vào nhóm khác. Giá trị tồn đầu/cuối không có trong dữ liệu hiện tại. Chi tiết nhập/xuất hiển thị mã SP và tên sản xuất. Báo cáo tra danh mục theo cặp mã và tên bán hàng khi xác định được duy nhất một tên sản xuất. Logic phân loại & thứ tự nằm tại `src/features/kho-hang/warehouseTabs.ts`.
 
 - **Danh mục:** `GET /api/san-pham?format=table&mien=Miền Bắc|Miền Nam` → đúng một bảng `san_pham_mb` / `san_pham_mn` (`sourceTables` trong response; UI từ chối nếu khác). Không fallback `san_pham`.
 - **Phiếu:** `GET /api/kho-hang/phieu-san-pham?to=YYYY-MM-DD` (`server.ts`, ngay trước `/api/nhap-kho`) — chỉ đọc `phieu_nhap_kho` / `phieu_xuat_kho` (+ bảng cũ), phân trang 1000, lọc `loai_kho` thành phẩm. Không đọc `nhap_kho`/`san_pham`.
@@ -50,4 +50,6 @@ SL và tổng kg / m² / mét dài của dòng phiếu nằm ở `phieu_xuat_nha
 | `src/features/kho-hang/warehouseTabs.ts` | Pure helper phân loại kho (`isNvlWarehouseName`, `warehouseCatalogKind`), sắp xếp & quản lý nhóm tab `/kho-hang` |
 | `src/features/kho-hang/MienKhoHangPanel.tsx` | Tab Miền Bắc / Miền Nam (danh mục `san_pham_mb`/`mn` + tồn từ phiếu) |
 | `src/features/kho-hang/mienStock.ts` | `computeMienStock`, `matchMienMovement` (ghép tồn theo định danh ổn định) |
+| `src/features/kho-hang/slipRoute.ts` | Pure helper suy diễn `Kho đi`, `Kho tới / Khách hàng` và tóm tắt luồng cho chi tiết phiếu |
+| `src/features/kho-hang/SlipDetailRows.tsx` | Bảng chi tiết phiếu nhập/xuất (`SLIP_DETAIL_HEADERS`, `SlipRouteCells`, mở rộng dòng phiếu) |
 | `src/features/phieu-xuat-nhap-kho/thanhPham.ts` | `aggregateNhapKhoProducts`, `mergeNhapKhoCatalogWithPeriodBalances` |

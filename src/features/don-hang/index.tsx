@@ -12,7 +12,16 @@ import { RepeatableLineRow, RepeatableLinesBlock } from '../../components/Repeat
 import { pickText, fileToDataUrl, uploadImage, formatCell } from '../_shared/recordHelpers';
 import { SearchableSelect, SimpleSelect } from '../../components/shared/SearchableSelect';
 import { SouthOrderTemCells } from './SouthOrderTemCells';
+import { SOUTH_BULK_WIDTH_OPTIONS } from './bulkSouthProductsConfig';
+import type { SouthBulkProduct, SouthBulkProductPreview, SouthBulkUnit } from './BulkSouthProductsModal';
 import { Select2 } from '../../components/shared/Select2';
+
+const BulkSouthProductsModal = React.lazy(() => import('./BulkSouthProductsModal').then(module => ({ default: module.BulkSouthProductsModal })));
+const ORDER_SAVE_BATCH_SIZE = 100;
+
+function yieldToBrowser(): Promise<void> {
+  return new Promise(resolve => window.setTimeout(resolve, 0));
+}
 import {
   ORDER_TYPE_OPTIONS,
   normalizeOrderType,
@@ -33,7 +42,6 @@ import {
   orderFieldClass,
   normalizeOrderProducts,
   findOrderProductById,
-  resolveOrderProductFields,
   readUnitSuggestions,
   saveUnitSuggestion,
   calculateOrderConversion,
@@ -65,7 +73,7 @@ import {
 } from '../_shared/orderHelpers';
 import { useAccessControl } from '../../app/accessControl';
 import { catalogWeightLi, orderDoLiFieldToken, resolveOrderDoLiDmField } from './dacDoLiDm';
-import { detectOrderLineWidthMismatch, doLiDmWeightScale, extractMang, buildCutAmisCodeFull, buildMaAmisMoi, updateMasterOrderProductionName, buildSouthOrderProductAmis, classifyProductPxGroup, normalizeDoLiDm, normalizeDoLiToken, replaceMangInName, seedProductionSpecs, hasZemInName, stripDoLiDmLiSegment } from '../../utils/productProductionName';
+import { detectOrderLineWidthMismatch, doLiDmWeightScale, extractMang, extractProductColor, canonicalProductColor, buildCutAmisCodeFull, buildMaAmisMoi, updateMasterOrderProductionName, buildSouthOrderProductAmis, classifyProductPxGroup, normalizeDoLiToken, replaceMangInName, seedProductionSpecs, hasZemInName, stripDoLiDmLiSegment } from '../../utils/productProductionName';
 import {
   orderDuplicateDecimalText,
   parseSouthDinhMucKg,
@@ -77,7 +85,6 @@ import {
   southKhoScale,
   inferSpecsFromProductionName,
   orderDoLiDmLiNumber,
-  nextDoLiDmAfterTem,
   temMayReplaceDoLi,
   temLiLockedForGroup,
   alignSouthStandardKgToStoredDoLi
@@ -220,14 +227,27 @@ export { PRODUCTION_ORDER_TYPE };
 /** Dòng 1 đơn thường/SX: STT | Mã AMIS | Tên SP | Màng | Ghi chú | actions — Tên SX nằm riêng ngay trên hàng ĐVT/SL/KG. */
 const orderProductRow1GridClass =
   'grid-cols-[9.5rem_minmax(10rem,1.1fr)_minmax(14rem,1.6fr)_6.5rem_minmax(10rem,1.2fr)_5.5rem]';
+/** Form sửa: ẩn Màng với dòng nhựa sóng. */
+const orderProductRow1GridClassNoMang =
+  'grid-cols-[9.5rem_minmax(10rem,1.1fr)_minmax(14rem,1.6fr)_minmax(10rem,1.2fr)_5.5rem]';
 /** Form tạo mới ẩn tên bán hàng, dữ liệu productName vẫn được lấy và lưu theo sản phẩm. */
 const createOrderProductRow1GridClass =
   'grid-cols-[9.5rem_minmax(16rem,2fr)_6.5rem_minmax(14rem,1.6fr)_5.5rem]';
+/** Form tạo: ẩn Màng với dòng nhựa sóng (đã ẩn Tên SP). */
+const createOrderProductRow1GridClassNoMang =
+  'grid-cols-[9.5rem_minmax(16rem,2fr)_minmax(14rem,1.6fr)_5.5rem]';
 /** Dòng qty đơn thường: indent | SL lệnh SX | ĐVT | SL | TL 1 SP | KG | M2 | M dài */
 const orderProductRow2GridClass =
   'grid-cols-[9.5rem_7.5rem_5.5rem_6.5rem_minmax(8rem,1fr)_7rem_5.5rem_5.5rem]';
 /** Dòng 1 đơn SX — cùng hàng 1; dòng qty thêm Bắc/Trung/Nam. */
 const orderProductionRow1GridClass = orderProductRow1GridClass;
+
+function orderLineRow1GridClass(hideProductName: boolean, hideMang: boolean) {
+  if (hideProductName) {
+    return hideMang ? createOrderProductRow1GridClassNoMang : createOrderProductRow1GridClass;
+  }
+  return hideMang ? orderProductRow1GridClassNoMang : orderProductRow1GridClass;
+}
 const orderProductionRow2GridClass =
   'grid-cols-[9.5rem_7.5rem_5.5rem_4.5rem_4.5rem_4.5rem_6rem_minmax(8rem,1fr)_7rem_5.5rem_5.5rem]';
 /** Hàng Tên sản xuất full-width ngay trên ĐVT/SL/KG. */
@@ -264,8 +284,8 @@ const orderMienNamProductGridClass =
 const CUSTOMER_ENTERED_KG_SOURCE = 'khach_hang_nhap_kg';
 /** Tổng KG tự tính từ Định mức (cắt lẻ / miền nam) — server giữ số nhưng FE không coi là nhập tay. */
 const DINH_MUC_KG_SOURCE = 'dinh_muc';
-/** Ô Tìm Mã AMIS: hiện tối đa 400 kết quả đã lọc. Các Select khác vẫn mặc định 50. */
-const ORDER_AMIS_SEARCH_MAX_RESULTS = 400;
+/** Ô Tìm Mã AMIS: giới hạn kết quả để menu phản hồi nhanh; gõ thêm để thu hẹp. */
+const ORDER_AMIS_SEARCH_MAX_RESULTS = 100;
 
 /** Danh sách tìm Mã AMIS: mã + tên sản xuất; ô đã chọn chỉ hiện mã. */
 function orderAmisOptionLabel(product: OrderProductOption) {
@@ -295,7 +315,7 @@ function getOrderAmisSearchText(item: unknown) {
   return orderAmisSearchText(item as OrderProductOption);
 }
 function resolveOrderAmisSelectedItem(options: unknown[], value: string) {
-  return findOrderProductById(options as OrderProductOption[], value);
+  return getOrderProductLookupIndex(options as OrderProductOption[]).byId.get(value.trim()) || null;
 }
 export {
   parseOrderProductsFromRecord,
@@ -409,11 +429,11 @@ export type OrderProductFormLine = {
 
   unit: string;
   quantity: string;
-  /** SL theo miền — dùng cho "Đơn sản xuất", "Đơn theo quy cách của khách đặt" và "Đơn miền nam". SL tổng = Bắc + Trung + Nam. */
+  /** SL theo miền — dùng cho "Đơn sản xuất", "Đơn đặt sản xuất theo quy cách của khách" và "Đơn miền nam". SL tổng = Bắc + Trung + Nam. */
   slBac?: string;
   slTrung?: string;
   slNam?: string;
-  /** Chỉ dùng cho đơn "Đơn theo quy cách của khách đặt" và "Đơn miền nam" (đơn cắt lẻ). */
+  /** Chỉ dùng cho đơn "Đơn đặt sản xuất theo quy cách của khách" và "Đơn miền nam" (đơn cắt lẻ). */
   doLi?: string;
   /** Đơn cắt lẻ + miền nam: định mức thực tế `do_li_dm`, dạng `(đm n li)` / `(đm n kg)`. */
   doLiDm?: string;
@@ -452,28 +472,79 @@ export type OrderProductFormLine = {
 
 
 function resolveOrderLineProduct(products: OrderProductOption[], line: Pick<OrderProductFormLine, 'productId' | 'productCode' | 'productName' | 'productionName' | 'unit'>) {
+  const index = getOrderProductLookupIndex(products);
   const normalizedCode = line.productCode.trim().toLocaleLowerCase('vi');
   const normalizedName = line.productName.trim();
   const normalizedProductionName = line.productionName.trim();
+  const isCompatible = (product: OrderProductOption) =>
+    (!normalizedCode || product.code.trim().toLocaleLowerCase('vi') === normalizedCode || product.newCode.trim().toLocaleLowerCase('vi') === normalizedCode) &&
+    (!normalizedName || product.name.trim() === normalizedName) &&
+    (!normalizedProductionName || catalogMatchesProductionName(product, normalizedProductionName));
+
+  const byId = index.byId.get(line.productId.trim());
+  if (byId && isCompatible(byId)) return byId;
+
   const candidates = normalizedCode
-    ? products.filter(product =>
-        (product.code.trim().toLocaleLowerCase('vi') === normalizedCode ||
-          product.newCode.trim().toLocaleLowerCase('vi') === normalizedCode) &&
-        (!normalizedName || product.name.trim() === normalizedName) &&
-        (!normalizedProductionName || catalogMatchesProductionName(product, normalizedProductionName))
-      )
+    ? (index.byCode.get(normalizedCode) || []).filter(isCompatible)
     : [];
 
   if (candidates.length === 1) return candidates[0];
 
   // Only use the stored ID when it is still compatible with the selected identity.
-  const byId = findOrderProductById(products, line.productId);
   if (byId && (!normalizedCode || byId.code.toLocaleLowerCase('vi') === normalizedCode || byId.newCode.toLocaleLowerCase('vi') === normalizedCode) &&
       (!normalizedName || byId.name.trim() === normalizedName) &&
       (!normalizedProductionName || catalogMatchesProductionName(byId, normalizedProductionName))) {
     return byId;
   }
   return null;
+}
+
+type OrderProductLookupIndex = {
+  byId: Map<string, OrderProductOption>;
+  byCode: Map<string, OrderProductOption[]>;
+};
+type OrderLookupSnapshot = {
+  staff: StaffOption[];
+  customers: CustomerOption[];
+  products: OrderProductOption[];
+  conversions: OrderProductConversion[];
+  loadedAt: number;
+};
+const ORDER_LOOKUP_CACHE_TTL_MS = 60_000;
+
+const orderProductLookupIndexes = new WeakMap<OrderProductOption[], OrderProductLookupIndex>();
+const orderConversionLookupIndexes = new WeakMap<OrderProductConversion[], Map<string, OrderProductConversion>>();
+
+function getOrderProductLookupIndex(products: OrderProductOption[]): OrderProductLookupIndex {
+  const cached = orderProductLookupIndexes.get(products);
+  if (cached) return cached;
+  const byId = new Map<string, OrderProductOption>();
+  const byCode = new Map<string, OrderProductOption[]>();
+  for (const product of products) {
+    if (!byId.has(product.id)) byId.set(product.id, product);
+    const codes = new Set([product.code, product.newCode]
+      .map(code => code.trim().toLocaleLowerCase('vi'))
+      .filter(Boolean));
+    for (const code of codes) {
+      const matches = byCode.get(code);
+      if (matches) matches.push(product);
+      else byCode.set(code, [product]);
+    }
+  }
+  const index = { byId, byCode };
+  orderProductLookupIndexes.set(products, index);
+  return index;
+}
+
+function getOrderConversionLookupIndex(conversions: OrderProductConversion[]): Map<string, OrderProductConversion> {
+  const cached = orderConversionLookupIndexes.get(conversions);
+  if (cached) return cached;
+  const index = new Map<string, OrderProductConversion>();
+  for (const item of conversions) {
+    if (!index.has(item.sanPhamId)) index.set(item.sanPhamId, item);
+  }
+  orderConversionLookupIndexes.set(conversions, index);
+  return index;
 }
 
 function isOrderLineOutsideRegion(
@@ -939,26 +1010,24 @@ export function orderProductLinesToPayload(
   const isCutLikeOrder = isCutOrderType(orderType) || isSouthOrderType(orderType);
   const isProductionOrder = orderType === PRODUCTION_ORDER_TYPE;
   const isSaleOrder = orderType === SALE_ORDER_TYPE;
+  const productIndex = getOrderProductLookupIndex(productOptions);
+  const conversionByProductId = getOrderConversionLookupIndex(productConversions);
   return lines
     .filter(line => line.productCode.trim() || line.productName.trim())
     .map((line, index) => {
       const { ten_ghep: _legacyName, tenGhep: _legacyCamelName, ...canonicalSourceProduct } = line.sourceProduct || {};
       const selectedProduct = resolveOrderLineProduct(productOptions, line);
       // Tên sản xuất đã gắn tem không còn khớp danh mục. Hệ số kg vẫn lấy độ li chuẩn theo id dòng.
-      const weightCatalogProduct = selectedProduct ?? findOrderProductById(productOptions, line.productId);
-      // Đơn sản xuất: tên SX lấy theo đúng sản phẩm gắn với dòng (id), không lấy từ text dòng.
-      // Text dòng có thể còn tên của sản phẩm cùng mã khác độ dài (vd 6m) trong khi id/trọng lượng là 3m.
-      const productionIdName = isProductionOrder
-        ? String(findOrderProductById(productOptions, line.productId)?.productionName || '').trim()
-        : '';
+      const productById = productIndex.byId.get(line.productId.trim());
+      const weightCatalogProduct = selectedProduct ?? productById;
       // Tên sản xuất trên dòng sửa thường không còn khớp danh mục. ĐVT vẫn lấy nhóm theo id/mã
       // để lựa chọn Cuộn không bị ghi lại thành Tấm.
       const unitProduct = selectedProduct ?? (isCutLikeOrder ? orderUnitProductFromCatalog(productOptions, line) : null);
-      const resolved = resolveOrderProductFields(productOptions, line.productCode, {
-        productName: line.productName,
-        unit: line.unit
-      });
       const productCode = line.productCode.trim();
+      const resolvedProduct = productIndex.byCode.get(productCode.toLocaleLowerCase('vi'))?.[0];
+      const resolved = resolvedProduct
+        ? { productName: resolvedProduct.name, productionName: resolvedProduct.productionName, unit: resolvedProduct.unit || line.unit }
+        : { productName: productCode ? '' : line.productName, productionName: '', unit: line.unit };
       const productName = selectedProduct?.name || resolved.productName || line.productName.trim();
       const allowedUnits = unitProduct ? allowedOrderUnits(unitProduct) : [];
       // Đơn cắt/miền nam: mặc định Tấm; SP Đặc/Sóng giữ lựa chọn Tấm/Cuộn trên form.
@@ -971,9 +1040,9 @@ export function orderProductLinesToPayload(
       const trungVal = readOptionalRegionQty(line.slTrung);
       const namVal = readOptionalRegionQty(line.slNam);
       const isSouthOrder = isSouthOrderType(orderType);
-      const productRegion = String(selectedProduct?.mien || findOrderProductById(productOptions, line.productId)?.mien || line.sourceProduct?.mien ||
+      const productRegion = String(selectedProduct?.mien || productById?.mien || line.sourceProduct?.mien ||
         (isSouthOrder ? 'Miền Nam' : orderType === PRODUCTION_ORDER_TYPE ? '' : 'Miền Bắc'));
-      const productGroup = selectedProduct?.group || findOrderProductById(productOptions, line.productId)?.group || String(line.sourceProduct?.nhom_vthh || '');
+      const productGroup = selectedProduct?.group || productById?.group || String(line.sourceProduct?.nhom_vthh || '');
       const isRegionOrder = isProductionOrder || isSaleOrder || isCutLikeOrder;
       const regionTotal = isSouthOrder
         ? (namVal !== null && namVal > 0 ? namVal : null)
@@ -986,10 +1055,13 @@ export function orderProductLinesToPayload(
       const daiM = parsePercentInput(line.daiM);
       const note = line.note.trim();
       const nameHasZem = hasZemInName(line.productionName, line.productName, line.productCode, selectedProduct?.productionName, selectedProduct?.code);
-      const blockTem = temLiLockedForGroup(productGroup) || (isSouthOrder && nameHasZem);
-      const temValue = blockTem ? '' : String(line.tem || '').trim();
-      const mauTemValue = blockTem ? '' : String(line.mauTem || '').trim();
-      const danTem2DauValue = !blockTem && Boolean(line.danTem2Dau);
+      const productPxGroup = classifyProductPxGroup(productGroup);
+      const blockAllTemOptions = temLiLockedForGroup(productGroup)
+        || (isSouthOrder && nameHasZem && productPxGroup !== 'dac');
+      const blockTemSelection = blockAllTemOptions || (isSouthOrder && nameHasZem && productPxGroup === 'dac');
+      const temValue = blockTemSelection ? '' : String(line.tem || '').trim();
+      const mauTemValue = blockAllTemOptions ? '' : String(line.mauTem || '').trim();
+      const danTem2DauValue = !blockAllTemOptions && Boolean(line.danTem2Dau);
       // Ô "Độ li ĐM" là độ li định mức `(đm n li)` với mọi nhóm, kể cả Đặc. Không lấy độ li thực.
       // Tên đã có ZEM (hàng sóng) thì không dùng định mức li.
       const doLiFields = resolveOrderDoLiDmField({
@@ -1004,24 +1076,17 @@ export function orderProductLinesToPayload(
         savedDoLiDm: String(line.sourceProduct?.do_li_dm ?? '')
       });
       const { isDacField: isDacLiField, fieldToken: dacDoLiFieldToken } = doLiFields;
-      // Dán tem chỉ đổi `(đm n li)` với nhóm Đặc. Sóng và Rỗng giữ độ li.
-      // Đã ghi vào `(đm n li)` thì tên không lặp `(Dán Tem …)`, chỉ giữ màu và 2 Đầu.
+      // Dán tem miền Nam đổi độ li thực của nhóm Đặc; giữ nguyên độ li ĐM và mọi trọng lượng.
+      // Độ li thực đã lấy từ tem nên không lặp nhãn `(Dán Tem …)` trong tên, chỉ giữ màu và 2 Đầu.
       const temLiNumber = temValue.match(/[\d.,]+/)?.[0] || '';
       const currentDoLiDm = doLiFields.doLiDmValue;
       const temChangesDoLi = temMayReplaceDoLi(productGroup);
-      const temReplacesDoLiDm = Boolean(
-        isCutLikeOrder && temChangesDoLi && !nameHasZem && temLiNumber && currentDoLiDm && !/\bkg\b/iu.test(currentDoLiDm)
-      );
-      const doLiDmValue = temReplacesDoLiDm
-        ? (normalizeDoLiDm(`${temLiNumber} li`) || currentDoLiDm)
-        : currentDoLiDm;
-      // Hệ số kg dùng độ li sẽ lưu (đã theo tem), không dùng ô còn độ li danh mục.
-      const weightDoLiDm = temReplacesDoLiDm
-        ? (String(doLiDmValue).match(/[\d.,]+/)?.[0] || line.doLiDm)
-        : line.doLiDm;
+      const temReplacesDoLi = Boolean(isCutLikeOrder && temChangesDoLi && !nameHasZem && temLiNumber);
+      // Dán tem ở đơn miền Nam đổi độ li thực; không thay độ li ĐM và không tính lại trọng lượng.
+      const doLiDmValue = currentDoLiDm;
       const lineProductId = selectedProduct?.id || line.productId.trim() || '';
       const lineConversion = lineProductId
-        ? productConversions.find(item => item.sanPhamId === lineProductId)
+        ? conversionByProductId.get(lineProductId)
         : undefined;
       const alignedStandardKg = isSouthOrder
         ? alignSouthStandardKgToStoredDoLi({
@@ -1042,7 +1107,7 @@ export function orderProductLinesToPayload(
         : String(line.dinhMucTieuChuanKg ?? '');
       // Sóng định mức là kg, không ghi `(Dán Tem …)` vào tên. Chỉ giữ màu và 2 Đầu.
       const isSongGroup = classifyProductPxGroup(productGroup) === 'song';
-      const temSuffixOptions = { omitTemLabel: temReplacesDoLiDm || isSongGroup };
+      const temSuffixOptions = { omitTemLabel: temReplacesDoLi || isSongGroup };
       // Ghi đè stale trong sourceProduct khi user xóa tem/màu/bỏ tick 2 Đầu (undefined bị JSON.stringify loại bỏ).
       const moTaTem = isCutLikeOrder
         ? buildSouthTemSuffix(temValue, mauTemValue, danTem2DauValue, temSuffixOptions).trim()
@@ -1085,7 +1150,7 @@ export function orderProductLinesToPayload(
         selectedProduct?.productionName || ''
       ).trim();
       const northCutDimensions = normalizeOrderType(orderType) === CUT_ORDER_TYPE_NEW
-        ? productConversions.find(item => item.sanPhamId === (selectedProduct?.id || line.productId))
+        ? conversionByProductId.get(selectedProduct?.id || line.productId)
         : undefined;
       const preferRoll = isCuonProduct(unit);
       const catalogMainLength = (preferRoll ? northCutDimensions?.khoCuonDaiM : northCutDimensions?.khoTamDaiM)
@@ -1203,8 +1268,11 @@ export function orderProductLinesToPayload(
           }
         : {};
       const resolveProductionName = (tenSanXuat: string, cutLength?: number) => {
+        // Lưu đúng tên trên form. Không tự bổ sung tên thiếu từ ID/danh mục,
+        // không ghép lại đơn thường bằng các thông số không hiển thị.
+        if (!tenSanXuat.trim() || !isCutLikeOrder) return tenSanXuat.trim();
         const orderDoLi = isDacLiField ? dacDoLiFieldToken : doLiLine;
-        return updateMasterOrderProductionName(stripSouthTemSuffix(tenSanXuat || catalogProductionName), {
+        return updateMasterOrderProductionName(stripSouthTemSuffix(tenSanXuat), {
           nhomVthh: productGroup,
           maAmis: selectedProduct?.code || productCode,
           mien: productRegion,
@@ -1212,12 +1280,14 @@ export function orderProductLinesToPayload(
           doLiDm: doLiDmValue || undefined,
           mang: isSouthOrder || lineMang !== undefined ? lineMang : undefined,
           doLi: orderDoLi || undefined,
-          doDayM: isSongLine || !Number.isFinite(enteredWidth) ? undefined : enteredWidth,
-          addMissingWidth: widthDiffersForCode
+          // Đơn thường không có ô sửa khổ: kho ẩn có thể còn từ SP/biến thể trước.
+          // Giữ khổ trong tên đã chọn; chỉ đơn cắt/hạ khổ mới được thay khổ.
+          doDayM: !isCutLikeOrder || isSongLine || !Number.isFinite(enteredWidth) ? undefined : enteredWidth,
+          addMissingWidth: isCutLikeOrder && widthDiffersForCode
         });
       };
       const withOrderTem = (name: string) =>
-        formatOrderWaveProductionName(
+        !name || !isCutLikeOrder ? name : formatOrderWaveProductionName(
           isCutLikeOrder ? appendSouthTemToProductionName(name, temValue, mauTemValue, danTem2DauValue, temSuffixOptions) : name,
           productGroup
         );
@@ -1226,7 +1296,7 @@ export function orderProductLinesToPayload(
         const storedConversionResults = line.conversionResults
           ?.filter(result => result.unit && Number.isFinite(result.value))
           .map(result => ({ don_vi: result.unit, gia_tri: result.value }));
-        const rawTenSanXuat = productionIdName || line.productionName.trim() || catalogProductionName;
+        const rawTenSanXuat = line.productionName.trim();
         // Đơn sản xuất không có ô Dài: không áp mét lẻ từ ô Dài (có thể còn sót từ sản phẩm trước).
         const quyCachMDaiStored = isProductionOrder ? undefined : Number.isFinite(daiM) && daiM > 0
           ? daiM
@@ -1298,7 +1368,7 @@ export function orderProductLinesToPayload(
       // Có Định mức tiêu chuẩn thì hệ số độ li đã nằm trong số đó (recompute / align).
       // Chưa có thì KG/1m danh mục còn theo độ li chuẩn, phải nhân theo độ li sẽ lưu.
       const southSpecScale = parseSouthDinhMucKg(effectiveDinhMucTieuChuanKg) === null && !nameHasZem
-        ? (doLiDmWeightScale(weightDoLiDm, catalogWeightLi(weightCatalogProduct)) ?? 1)
+        ? (doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)) ?? 1)
         : 1;
       const southHasLength = southKgPerMeter !== null && Number.isFinite(daiM) && daiM > 0;
       const southFallback = isSouthOrder && !southHasLength
@@ -1334,7 +1404,7 @@ export function orderProductLinesToPayload(
       // Số nhập tay luôn ưu tiên hơn số tự tính (kể cả đơn miền nam đã cho sửa Tổng KG).
       const effectiveManualTotalKg = manualTotalKg ?? dinhMucTotalKg;
       const cutWeight = isCutLikeOrder
-        ? calculateCutOrderWeight(line.daiM, String(quantity), conversion, unit, productCode, productName, isSongLine ? '' : (line.kho || ''), doLiDmWeightScale(weightDoLiDm, catalogWeightLi(weightCatalogProduct)))
+        ? calculateCutOrderWeight(line.daiM, String(quantity), conversion, unit, productCode, productName, isSongLine ? '' : (line.kho || ''), doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)))
         : null;
 
       let cutQuyCach: string | undefined;
@@ -1411,8 +1481,7 @@ export function orderProductLinesToPayload(
         cutResults.push({ don_vi: 'm dài', gia_tri: cutMDai });
       }
 
-      const rawTenSanXuat =
-        productionIdName || line.productionName.trim() || selectedProduct?.productionName || resolved.productionName || '';
+      const rawTenSanXuat = line.productionName.trim();
       const tenSanXuat = resolveProductionName(rawTenSanXuat, quyCachMDai) || rawTenSanXuat;
       const productionDisplayName = withOrderTem(tenSanXuat);
 
@@ -1606,18 +1675,37 @@ export function OrdersPanel({
   const [restoringOrderId, setRestoringOrderId] = useState<string | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
+  const [showBulkSouthProducts, setShowBulkSouthProducts] = useState(false);
   const [formError, setFormError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
   const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [customerOptions, setCustomerOptions] = useState<CustomerOption[]>([]);
   const [productOptions, setProductOptions] = useState<OrderProductOption[]>([]);
   const [productConversions, setProductConversions] = useState<OrderProductConversion[]>([]);
+  const orderLookupCache = useRef(new Map<string, OrderLookupSnapshot>());
   const [isLoadingLookups, setIsLoadingLookups] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const [isSyncingProducts, setIsSyncingProducts] = useState(false);
   const [productSyncMessage, setProductSyncMessage] = useState('');
   const [orderForm, setOrderForm] = useState<OrderFormState>(emptyOrderForm);
+  const southBulkPreviewCache = useRef(new Map<string, SouthBulkProductPreview>());
+  useEffect(() => {
+    southBulkPreviewCache.current.clear();
+  }, [productOptions, productConversions, orderForm.orderType, orderForm.createdAt]);
   const lookupRegion = resolveOrderRegion(orderForm.orderType, orderForm.khu_vuc);
+  const bulkSouthProducts = useMemo<SouthBulkProduct[]>(() => productOptions.flatMap(product => {
+    if (!orderProductMatchesRegion(product, 'Miền Nam')) return [];
+    const inferredWidth = inferSpecsFromProductionName(product.productionName, product.group).kho;
+    const widthRaw = String(product.doDayM || inferredWidth || '').replace(/m\s*$/iu, '').trim().replace(',', '.');
+    const widthNumber = Number(widthRaw);
+    if (!Number.isFinite(widthNumber)) return [];
+    const width = widthNumber.toFixed(2).replace(/0+$/u, '').replace(/\.$/u, '');
+    if (!SOUTH_BULK_WIDTH_OPTIONS.includes(width as (typeof SOUTH_BULK_WIDTH_OPTIONS)[number])) return [];
+    const color = canonicalProductColor(
+      extractProductColor(product.productionName) || extractProductColor(product.name) || extractProductColor(product.code)
+    );
+    return color ? [{ product, width, color }] : [];
+  }), [productOptions]);
   const useNorthCutCatalog = normalizeOrderType(orderForm.orderType) === CUT_ORDER_TYPE_NEW;
   const lookupKey = `${lookupRegion}:${useNorthCutCatalog}`;
   const lookupKeyRef = useRef(lookupKey);
@@ -1698,9 +1786,22 @@ export function OrdersPanel({
     if (!formMode) return;
 
     let cancelled = false;
+    const cached = orderLookupCache.current.get(lookupKey);
+    setLookupError('');
+    if (cached) {
+      setStaffOptions(cached.staff);
+      setCustomerOptions(cached.customers);
+      setProductOptions(cached.products);
+      setProductConversions(cached.conversions);
+      setIsLoadingLookups(false);
+      if (Date.now() - cached.loadedAt < ORDER_LOOKUP_CACHE_TTL_MS) {
+        return () => { cancelled = true; };
+      }
+    } else {
+      setIsLoadingLookups(true);
+    }
 
     const loadLookups = async () => {
-      setIsLoadingLookups(true);
       setLookupError('');
 
       try {
@@ -1726,19 +1827,36 @@ export function OrdersPanel({
         const conversions = useNorthCutCatalog
           ? northCutOrderConversions(productData)
           : regionalOrderConversions(productData).map(withResolvedSheetKg);
+        const nextStaff = normalizeDaNangBusinessStaffOptions(staffData);
+        const nextCustomers = normalizeCustomerOptions(customerData);
+        const nextProducts = normalizeOrderProducts(productData);
 
         if (!cancelled) {
-          setStaffOptions(normalizeDaNangBusinessStaffOptions(staffData));
-          setCustomerOptions(normalizeCustomerOptions(customerData));
-          setProductOptions(normalizeOrderProducts(productData));
+          setStaffOptions(nextStaff);
+          setCustomerOptions(nextCustomers);
+          setProductOptions(nextProducts);
           setProductConversions(conversions);
+          orderLookupCache.current.set(lookupKey, {
+            staff: nextStaff,
+            customers: nextCustomers,
+            products: nextProducts,
+            conversions,
+            loadedAt: Date.now()
+          });
+          while (orderLookupCache.current.size > 3) {
+            const oldestKey = orderLookupCache.current.keys().next().value;
+            if (oldestKey === undefined) break;
+            orderLookupCache.current.delete(oldestKey);
+          }
         }
       } catch (error: any) {
         if (!cancelled) {
-          setStaffOptions([]);
-          setCustomerOptions([]);
-          setProductOptions([]);
-          setProductConversions([]);
+          if (!cached) {
+            setStaffOptions([]);
+            setCustomerOptions([]);
+            setProductOptions([]);
+            setProductConversions([]);
+          }
           setLookupError(error.message || 'Không thể tải dữ liệu tham chiếu.');
         }
       } finally {
@@ -1753,7 +1871,7 @@ export function OrdersPanel({
     return () => {
       cancelled = true;
     };
-  }, [formMode, lookupRegion, useNorthCutCatalog]);
+  }, [formMode, lookupKey, lookupRegion, useNorthCutCatalog]);
 
   /** Đồng bộ lại danh mục SP + bảng quy đổi ngay trong form thêm/sửa.
    * Chỉ setProductOptions/setProductConversions — KHÔNG đụng orderForm nên
@@ -1775,6 +1893,13 @@ export function OrdersPanel({
         : regionalOrderConversions(productData).map(withResolvedSheetKg);
       const nextOptions = normalizeOrderProducts(productData);
       if (lookupKeyRef.current !== requestedKey) return;
+      orderLookupCache.current.set(requestedKey, {
+        staff: staffOptions,
+        customers: customerOptions,
+        products: nextOptions,
+        conversions,
+        loadedAt: Date.now()
+      });
       setProductOptions(nextOptions);
       setProductConversions(conversions);
       setProductSyncMessage(`Đã đồng bộ ${nextOptions.length} sản phẩm.`);
@@ -2263,6 +2388,9 @@ export function OrdersPanel({
       productCode,
       productName: match?.name || '',
       productionName: match?.productionName || '',
+      // Không giữ quy cách của sản phẩm trước khi chọn mã mới trên đơn thường.
+      kho: '',
+      daiM: '',
       note: match?.productNote || '',
       // SP có màng (field riêng hoặc trong tên) thì tự fill; không có thì để trống để tự nhập.
       mang: match ? (match.mang || extractMang(match.productionName) || '') : '',
@@ -2337,6 +2465,99 @@ export function OrdersPanel({
         danTem2Dau: Boolean(parsedTem?.danTem2Dau)
       } : {})
     });
+  };
+
+  const buildSouthBulkLine = (
+    product: OrderProductOption,
+    quantity: number,
+    temColor: string,
+    twoEnds: boolean,
+    unit: SouthBulkUnit
+  ): OrderProductFormLine => {
+    const conversion = getOrderConversionLookupIndex(productConversions).get(product.id);
+    const parsedTem = parseSouthTemFromProductionName(product.productionName);
+    const inferred = inferSpecsFromProductionName(product.productionName, product.group);
+    const rawLength = String(product.doDaiM || '').replace(/m\s*$/iu, '').trim();
+    const rawWidth = String(product.doDayM || '').replace(/m\s*$/iu, '').trim();
+    const length = rawLength || (conversion?.khoTamDaiM ? String(conversion.khoTamDaiM) : '') || inferred.daiM;
+    const width = rawWidth || (conversion?.khoTamRongM ? String(conversion.khoTamRongM) : '') || inferred.kho;
+    const tem = product.tem || parsedTem.tem || '';
+    const catalogTemColor = product.mauTem || parsedTem.mauTem || '';
+    const line = newOrderProductFormLine();
+    return {
+      ...line,
+      productId: product.id,
+      productCode: product.code,
+      productName: product.name,
+      productionName: product.productionName,
+      note: product.productNote || '',
+      unit,
+      quantity: String(quantity),
+      slBac: '',
+      slTrung: '',
+      slNam: String(quantity),
+      doLi: product.doLi || '',
+      doLiDm: hasZemInName(product.productionName, product.name, product.code)
+        ? ''
+        : orderDoLiDmLiNumber(product.doLiDm, product.productionName) || inferred.doLiDm,
+      daiM: orderDuplicateDecimalText(length),
+      kho: orderDuplicateDecimalText(width),
+      mang: product.mang || extractMang(product.productionName) || '',
+      tem,
+      mauTem: temColor || catalogTemColor,
+      danTem2Dau: twoEnds,
+      doDaiTamTieuChuan: orderDuplicateDecimalText(String(conversion?.khoTamDaiM || length)),
+      dinhMucTieuChuanKg: orderDuplicateDecimalText(String(conversion?.trongLuongKgTam || product.totalWeight || '')),
+      tongKg: '',
+      dinhMucKg: '',
+      manualTongKg: false,
+      shouldRecalculateConversion: true
+    };
+  };
+
+  const getSouthBulkPreview = (
+    product: OrderProductOption,
+    quantity: number,
+    temColor: string,
+    twoEnds: boolean,
+    unit: SouthBulkUnit
+  ): SouthBulkProductPreview => {
+    const cacheKey = JSON.stringify([product.id, quantity, temColor, twoEnds, unit, orderForm.orderType, orderForm.createdAt]);
+    const cachedPreview = southBulkPreviewCache.current.get(cacheKey);
+    if (cachedPreview) return cachedPreview;
+    const line = buildSouthBulkLine(product, quantity, temColor, twoEnds, unit);
+    const payload = orderProductLinesToPayload(
+      [line], productOptions, orderForm.orderType, productConversions, orderForm.createdAt
+    )[0] as Record<string, unknown> | undefined;
+    const rawTotalWeight = payload?.tong_kg;
+    const totalWeight = rawTotalWeight === null || rawTotalWeight === undefined || rawTotalWeight === ''
+      ? Number.NaN
+      : Number(rawTotalWeight);
+    const preview = {
+      productionName: String(payload?.ten_san_xuat || product.productionName),
+      unitWeight: quantity > 0 && Number.isFinite(totalWeight) ? totalWeight / quantity : null,
+      totalWeight: Number.isFinite(totalWeight) ? totalWeight : null
+    };
+    if (southBulkPreviewCache.current.size >= 1500) {
+      const oldestKey = southBulkPreviewCache.current.keys().next().value;
+      if (oldestKey !== undefined) southBulkPreviewCache.current.delete(oldestKey);
+    }
+    southBulkPreviewCache.current.set(cacheKey, preview);
+    return preview;
+  };
+
+  const addSouthBulkProducts = (
+    items: Array<{ product: OrderProductOption; quantity: number; temColor: string; twoEnds: boolean; unit: SouthBulkUnit }>
+  ) => {
+    const newLines = items.map(item => buildSouthBulkLine(item.product, item.quantity, item.temColor, item.twoEnds, item.unit));
+    setOrderForm(previous => {
+      const existingLines = previous.productLines.filter(line =>
+        line.productId || line.productCode.trim() || line.productName.trim() || line.productionName.trim()
+      );
+      return { ...previous, productLines: [...existingLines, ...newLines] };
+    });
+    setSelectedProductLineKey(newLines[0]?.key || null);
+    setShowBulkSouthProducts(false);
   };
 
   const openCreateProduct = async (lineKey: string, selectedSource?: OrderProductOption) => {
@@ -2468,6 +2689,10 @@ export function OrdersPanel({
   };
 
   const handleSaveOrder = async () => {
+    if (!orderForm.staffName.trim()) {
+      setFormError('Vui lòng chọn nhân viên.');
+      return;
+    }
     const scopeError = orderScopeValidationError(
       orderForm.orderType,
       resolveOrderRegion(orderForm.orderType, orderForm.khu_vuc)
@@ -2522,10 +2747,12 @@ export function OrdersPanel({
     // Mã có khổ *Wm nhưng Tên SX không chứa khổ đó → tên sót của variant cũ, lưu sẽ ra ten_san_xuat sai.
     // Đơn cắt lẻ được hạ khổ / đổi dài nên tên SX khác khổ mã là hợp lệ → bỏ qua kiểm tra.
     for (const [lineIndex, line] of activeProductLines.entries()) {
-      if (isCutLikeOrder) break;
-      const productionName = line.productionName.trim()
-        || resolveOrderLineProduct(productOptions, line)?.productionName
-        || '';
+      const productionName = line.productionName.trim();
+      if (!productionName) {
+        setFormError(`Dòng ${lineIndex + 1}: Vui lòng chọn Tên sản xuất trước khi lưu.`);
+        return;
+      }
+      if (isCutLikeOrder) continue;
       const mismatch = detectOrderLineWidthMismatch(line.productCode.trim(), productionName);
       if (mismatch) {
         const nameWidths = mismatch.nameWidthsM.map(value => `${String(value).replace('.', ',')}m`).join(', ');
@@ -2561,7 +2788,10 @@ export function OrdersPanel({
     if (isCutLikeOrder) {
       productsWithConversion.push(...products);
     } else {
-      for (const [productIndex, product] of products.entries()) {
+      for (let batchStart = 0; batchStart < products.length; batchStart += ORDER_SAVE_BATCH_SIZE) {
+       const batchEnd = Math.min(batchStart + ORDER_SAVE_BATCH_SIZE, products.length);
+       for (let productIndex = batchStart; productIndex < batchEnd; productIndex += 1) {
+        const product = products[productIndex];
         if (activeProductLines[productIndex]?.shouldRecalculateConversion === false) {
           productsWithConversion.push(product);
           continue;
@@ -2682,6 +2912,8 @@ export function OrdersPanel({
           ...(manualTotalKg !== null ? { nguon_quy_doi: CUSTOMER_ENTERED_KG_SOURCE } : {}),
           ...(results.length > 0 ? { ket_qua_quy_doi: results } : {})
         });
+       }
+       if (batchEnd < products.length) await yieldToBrowser();
       }
     }
 
@@ -2836,6 +3068,12 @@ export function OrdersPanel({
         (!dateFrom || (orderIso && orderIso >= dateFrom)) &&
         (!dateTo || (orderIso && orderIso <= dateTo));
       return matchesType && matchesSearch && matchesDate;
+    }).sort((left, right) => {
+      const byCode = String(left.orderCode || '').localeCompare(String(right.orderCode || ''), 'vi', {
+        numeric: true,
+        sensitivity: 'base'
+      });
+      return -byCode || right.id.localeCompare(left.id, 'vi');
     });
   }, [visibleOrders, normalizedSearch, selectedType, dateFrom, dateTo]);
 
@@ -3137,10 +3375,13 @@ export function OrdersPanel({
               {wrapGuide(
                 'trang-thai-nv',
                 <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Nhân viên</span>
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Nhân viên *</span>
                   <SearchableSelect
                     value={orderForm.staffName}
-                    onChange={staffName => setOrderForm(prev => ({ ...prev, staffName }))}
+                    onChange={staffName => {
+                      setOrderForm(prev => ({ ...prev, staffName }));
+                      setFormError(current => current === 'Vui lòng chọn nhân viên.' ? '' : current);
+                    }}
                     options={staffOptions}
                     placeholder="NV Kinh doanh"
                     isLoading={isLoadingLookups}
@@ -3150,17 +3391,21 @@ export function OrdersPanel({
                       const staff = item as StaffOption;
                       return `${staff.name}`;
                     }}
-                    inputClassName={`${orderFieldClass} h-9 px-2.5 font-bold`}
+                    inputClassName={`${orderFieldClass} h-9 px-2.5 font-bold ${formError === 'Vui lòng chọn nhân viên.' ? 'border-red-400 bg-red-50' : ''}`}
                     allowCustomValue={false}
                   />
                 </label>
               )}
               {wrapGuide(
                 'khach-hang',
-                <div className="min-w-0 col-span-2 sm:col-span-2 xl:col-span-3">
-                  <div className="mb-0.5 flex flex-wrap items-center justify-between gap-x-2">
-                    <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Khách hàng</span>
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-zinc-700">
+                <div className="col-span-2 min-w-0 space-y-1.5 sm:col-span-2 xl:col-span-3">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <span className="text-[10px] font-black uppercase tracking-wide text-zinc-600">Khách hàng</span>
+                    <label className={`inline-flex min-h-7 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-within:ring-2 focus-within:ring-red-500/30 ${
+                      orderForm.multipleCustomers
+                        ? 'border-red-200 bg-red-50 text-red-800'
+                        : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+                    }`}>
                       <input
                         type="checkbox"
                         checked={orderForm.multipleCustomers}
@@ -3168,12 +3413,17 @@ export function OrdersPanel({
                           const multipleCustomers = event.target.checked;
                           setOrderForm(prev => ({ ...prev, multipleCustomers }));
                         }}
-                        className="accent-red-600"
+                        className="h-3.5 w-3.5 shrink-0 accent-red-600"
                       />
                       Nhiều khách hàng
                     </label>
                   </div>
-                  {!orderForm.multipleCustomers && <Select2
+                  {orderForm.multipleCustomers ? (
+                    <p role="status" className="flex min-h-9 items-center rounded-lg border border-red-100 bg-red-50/60 px-2.5 py-1.5 text-xs font-medium text-red-900">
+                      Chọn khách hàng ở từng dòng sản phẩm. Có thể để trống.
+                    </p>
+                  ) : <Select2
+                    aria-label="Khách hàng chung của đơn"
                     value={orderForm.customer}
                     disabled={isLoadingLookups}
                     onValueChange={customer => setOrderForm(prev => ({ ...prev, customer }))}
@@ -3213,6 +3463,16 @@ export function OrdersPanel({
               )}
 
               <div className="col-span-2 min-w-0 sm:col-span-4 xl:col-span-7">
+              {isFormSouthOrder && <div className="mb-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkSouthProducts(true)}
+                  disabled={isLoadingLookups || !bulkSouthProducts.length}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-extrabold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" /> Thêm nhiều sản phẩm
+                </button>
+              </div>}
               {wrapGuide(
                 'dong-sp',
               <div className="max-h-[65vh] overflow-auto">
@@ -3266,7 +3526,10 @@ export function OrdersPanel({
                       const temProduct = matchedLineProduct ?? findOrderProductById(productOptions, line.productId);
                       const temProductGroup = temProduct?.group || String(line.sourceProduct?.nhom_vthh || '');
                       const lineHasZem = hasZemInName(line.productionName, line.productName, line.productCode, temProduct?.productionName, temProduct?.code);
-                      const hideTemControls = temLiLockedForGroup(temProductGroup) || (isFormSouthOrder && lineHasZem);
+                      const temGroup = classifyProductPxGroup(temProductGroup);
+                      const hideTemControls = temLiLockedForGroup(temProductGroup)
+                        || (isFormSouthOrder && lineHasZem && temGroup !== 'dac');
+                      const disableTemSelection = isFormSouthOrder && lineHasZem && temGroup === 'dac';
                       const weightCatalogProduct = matchedLineProduct ?? findOrderProductById(productOptions, line.productId);
                       const cutWeight = line.shouldRecalculateConversion
                         ? calculateCutOrderWeight(line.daiM, cutEffectiveQty, matchedConversion, cutEffectiveUnit, line.productCode, matchedLineProduct?.name || line.productName, isSongOrderLine ? '' : (line.kho || ''), doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)))
@@ -3347,7 +3610,7 @@ export function OrdersPanel({
                       return renderProductLineShell(
                         line,
                         index,
-                        formMode === 'add' ? createOrderProductRow1GridClass : orderProductRow1GridClass,
+                        orderLineRow1GridClass(formMode === 'add', isSongOrderLine),
                         <>
                           <OrderLineField label="Mã AMIS" required>
                             <SearchableSelect
@@ -3376,7 +3639,7 @@ export function OrdersPanel({
                               className={`${orderFieldClass} ${matchedLineProduct ? 'bg-zinc-50 text-zinc-800' : 'bg-white'}`}
                             />
                           </OrderLineField>}
-                          <OrderLineField label="Màng">
+                          {!isSongOrderLine && <OrderLineField label="Màng">
                             <input
                               type="text"
                               value={line.mang ?? ''}
@@ -3385,7 +3648,7 @@ export function OrdersPanel({
                               placeholder="SUN PC"
                               title="Màng (tự điền khi sản phẩm có màng; để trống nếu không có, tự đổi trong tên sản xuất)"
                             />
-                          </OrderLineField>
+                          </OrderLineField>}
                           <OrderLineField label="Ghi chú">
                             <input
                               value={line.note}
@@ -3608,30 +3871,20 @@ export function OrdersPanel({
                               tem={line.tem || ''}
                               mauTem={line.mauTem || ''}
                               danTem2Dau={Boolean(line.danTem2Dau)}
+                              temDisabled={disableTemSelection}
                               onPatch={patch => {
                                 if (!Object.prototype.hasOwnProperty.call(patch, 'tem')) {
                                   updateProductLine(line.key, patch);
                                   return;
                                 }
                                 const catalogForTem = matchedLineProduct ?? findOrderProductById(productOptions, line.productId);
-                                const nextDoLiDm = nextDoLiDmAfterTem({
-                                  tem: patch.tem,
-                                  previousTem: line.tem,
-                                  currentDoLiDm: line.doLiDm,
-                                  catalogDoLiDm: orderDoLiDmLiNumber(catalogForTem?.doLiDm, catalogForTem?.productionName),
-                                  allowReplace: temMayReplaceDoLi(catalogForTem?.group),
-                                  zem: hasZemInName(line.productionName, line.productName, line.productCode)
-                                });
-                                if (!isFormSouthOrder || nextDoLiDm === String(line.doLiDm || '').trim()) {
-                                  updateProductLine(line.key, patch);
-                                  return;
-                                }
-                                updateConversionProductLine(line.key, {
+                                const nextTemLi = String(patch.tem || '').match(/[\d.,]+/)?.[0]?.replace(',', '.') || '';
+                                const restoredProductLi = String(catalogForTem?.doLi || line.sourceProduct?.do_li || '').match(/[\d.,]+/)?.[0]?.replace(',', '.') || '';
+                                updateProductLine(line.key, {
                                   ...patch,
-                                  doLiDm: nextDoLiDm,
-                                  manualTongKg: false,
-                                  tongKg: '',
-                                  dinhMucKg: ''
+                                  ...(isFormSouthOrder && temMayReplaceDoLi(temProductGroup) && !lineHasZem
+                                    ? { doLi: nextTemLi || restoredProductLi }
+                                    : {})
                                 });
                               }}
                               showLabels
@@ -3650,6 +3903,8 @@ export function OrdersPanel({
                   : orderForm.productLines.map((line, index) => {
                   const matchedLineProduct = resolveOrderLineProduct(productOptions, line);
                   const mismatched = isOrderLineOutsideRegion(line, matchedLineProduct, formRegion);
+                  const orderLineGroup = matchedLineProduct?.group || String(line.sourceProduct?.nhom_vthh || '');
+                  const isSongOrderLine = classifyProductPxGroup(orderLineGroup) === 'song';
                   const lineSanPhamId = String(matchedLineProduct?.id || line.productId || '').trim();
                   const productConversionOptions = lineSanPhamId ? productConversions.filter(item => item.sanPhamId === lineSanPhamId) : [];
                   const matchedConversion = productConversionOptions.find(item => conversionSupportsUnit(item, line.unit)) || productConversionOptions[0];
@@ -3705,7 +3960,7 @@ export function OrdersPanel({
                   return renderProductLineShell(
                     line,
                     index,
-                    productGridClass,
+                    orderLineRow1GridClass(formMode === 'add', isSongOrderLine),
                     <>
                       <OrderLineField label="Mã AMIS" required>
                         <SearchableSelect
@@ -3737,7 +3992,7 @@ export function OrdersPanel({
                           placeholder={matchedLineProduct ? '' : 'Tự động theo mã SP'}
                         />
                       </OrderLineField>}
-                      <OrderLineField label="Màng">
+                      {!isSongOrderLine && <OrderLineField label="Màng">
                         <input
                           type="text"
                           value={line.mang ?? ''}
@@ -3756,7 +4011,7 @@ export function OrdersPanel({
                           placeholder="Màng"
                           title="Màng (để trống nếu không có, tự đổi trong tên sản xuất)"
                         />
-                      </OrderLineField>
+                      </OrderLineField>}
                       <OrderLineField label="Ghi chú">
                         <input
                           value={line.note}
@@ -3966,6 +4221,19 @@ export function OrdersPanel({
         document.body
       )}
 
+      {showBulkSouthProducts && createPortal(
+        <React.Suspense fallback={<div className="fixed inset-0 z-[130] flex items-center justify-center bg-zinc-950/60 text-sm font-bold text-white">Đang mở danh sách sản phẩm…</div>}>
+          <BulkSouthProductsModal
+            products={bulkSouthProducts}
+            getPreview={getSouthBulkPreview}
+            formatWeight={value => value === null || !Number.isFinite(value) ? '—' : formatNumber(value, 4)}
+            onClose={() => setShowBulkSouthProducts(false)}
+            onAdd={addSouthBulkProducts}
+          />
+        </React.Suspense>,
+        document.body
+      )}
+
       {pendingOrderScopeChange ? createPortal(
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center bg-zinc-950/55 p-4 backdrop-blur-sm"
@@ -4093,6 +4361,9 @@ export function OrdersPanel({
                         const showTlTam = isTam && Boolean(line.tlTam);
                         const isRetail = isRetailCutOrderType(viewingOrder.orderType);
                         const destinationLead = isRetail ? retailCutDestinationLead(line) : '';
+                        const viewLineProduct = findOrderProductById(productOptions, line.productId);
+                        const viewLineGroup = viewLineProduct?.group || String(line.sourceProduct?.nhom_vthh || '');
+                        const hideViewMang = classifyProductPxGroup(viewLineGroup) === 'song';
                         const slLenhSx = formatNumber(getAllocatedQtyFromMap(allocatedQtyMap, viewingOrder.orderCode, {
                           productId: line.productId,
                           productCode: line.productCode,
@@ -4109,7 +4380,7 @@ export function OrdersPanel({
                             <td className="px-2 py-2 text-zinc-600">{formatOrderWaveProductionName(line.productionName || '') || line.productName || '-'}</td>
                             <td className="px-2 py-2 font-bold text-zinc-700">{line.customer || '-'}</td>
                             <td className="px-2 py-2 text-zinc-600">
-                              {line.mang ? <p>Màng: {line.mang}</p> : null}
+                              {line.mang && !hideViewMang ? <p>Màng: {line.mang}</p> : null}
                               <p>Ghi chú: {line.note || '-'}</p>
                             </td>
                             <td className="px-2 py-2 text-right font-bold tabular-nums text-zinc-700">

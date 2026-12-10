@@ -19,7 +19,7 @@ function enableCatLeSlipPortraitPage() {
   const style = document.createElement('style');
   style.id = CAT_LE_SLIP_PRINT_STYLE_ID;
   style.media = 'print';
-  style.textContent = '@page { size: 210mm 297mm; margin: 8mm; }';
+  style.textContent = '@page { size: A4 portrait; margin: 5mm; }';
   document.head.appendChild(style);
 }
 

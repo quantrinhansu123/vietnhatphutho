@@ -26,11 +26,17 @@ const SHOW_NVL_ACTUAL_WEIGHT_IMAGE = false;
 
 export type { NvlInboundLotOption };
 
-export async function fetchNvlInboundLots(maNpl: string, excludeSlipCode?: string): Promise<NvlInboundLotOption[]> {
+export async function fetchNvlInboundLots(
+  maNpl: string,
+  excludeSlipCode?: string,
+  options?: { danhMucIds?: string[] }
+): Promise<NvlInboundLotOption[]> {
   const code = String(maNpl || '').trim();
   if (!code) return [];
   const params = new URLSearchParams({ ma_npl: code });
   if (excludeSlipCode) params.set('exclude_ma_phieu', excludeSlipCode);
+  const danhMucIds = [...new Set((options?.danhMucIds || []).map(id => String(id || '').trim()).filter(Boolean))];
+  if (danhMucIds.length) params.set('id_danh_muc', danhMucIds.join(','));
   const res = await fetch(`/api/phieu-xuat-kho/lo-ton?${params.toString()}`);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -57,6 +63,8 @@ export type XuatNvlLine = {
   maHang: string;
   tenHang: string;
   tenSanXuat: string;
+  /** Diễn giải riêng từng dòng nhập NVL. */
+  lineNote?: string;
   donVi: string;
   nhomVthh: string;
   auxiliaryGroup: string;
@@ -108,9 +116,21 @@ function materialRowId(item: MaterialOption) {
   return [item.code, item.productionName || ''].join('\u0001');
 }
 
+function materialDisplayCode(item: MaterialOption) {
+  return String(item.groupCode || item.code || '').trim();
+}
+
 function materialMenuLabel(item: MaterialOption) {
   const sxName = String(item.productionName || '').trim();
-  return [item.code, sxName].filter(Boolean).join(' · ');
+  return [materialDisplayCode(item), sxName].filter(Boolean).join(' · ');
+}
+
+function materialSearchText(item: MaterialOption) {
+  // Vẫn cho phép tìm bằng mã con, nhưng không hiển thị mã con trong lựa chọn xuất.
+  return [item.groupCode, item.code, item.name, item.productionName]
+    .map(value => String(value || '').trim())
+    .filter(Boolean)
+    .join(' ');
 }
 
 function classLabel(value: string) {
@@ -224,6 +244,7 @@ export function emptyXuatNvlFields(patch?: Partial<XuatNvlLine>): XuatNvlLine {
     maHang: '',
     tenHang: '',
     tenSanXuat: '',
+    lineNote: '',
     donVi: '',
     nhomVthh: '',
     auxiliaryGroup: '',
@@ -281,12 +302,19 @@ export function XuatNvlDetail({
   const [chiPhiLineKey, setChiPhiLineKey] = useState<string | null>(null);
 
   function lotsFor(line: XuatNvlLine) {
-    return sortLotsFifo((lotsByCode[line.maHang.trim()] || []).filter(lot =>
-      Number(lot.so_luong_con) > 0 &&
-      fold(lot.ten_kho) === fold(line.srcId) &&
-      fold(lot.ten_npl) === fold(line.tenHang) &&
-      fold(lot.ten_nvl_sx) === fold(line.tenSanXuat)
-    ));
+    // Ưu tiên khớp theo dòng danh mục (id_danh_muc): vẫn đúng khi mã NPL trong danh mục đã đổi.
+    // Lô cũ chưa gắn danh mục thì khớp theo kho + tên + tên sản xuất.
+    return sortLotsFifo((lotsByCode[line.maHang.trim()] || []).filter(lot => {
+      if (Number(lot.so_luong_con) <= 0) return false;
+      if (lot.id_danh_muc && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(line.materialId || '')) {
+        return lot.id_danh_muc === line.materialId;
+      }
+      return (
+        fold(lot.ten_kho) === fold(line.srcId) &&
+        fold(lot.ten_npl) === fold(line.tenHang) &&
+        fold(lot.ten_nvl_sx) === fold(line.tenSanXuat)
+      );
+    }));
   }
 
   /** Phân bổ SL FIFO và tự điền giá — không gõ giá tay. */
@@ -353,21 +381,31 @@ export function XuatNvlDetail({
     onChange(next);
   }
 
-  const lotCodesKey = lines
-    .filter(line => line.srcLoai !== 'may' && line.maHang.trim())
-    .map(line => line.maHang.trim())
-    .sort()
-    .join('|');
+  // Mỗi mã kèm các dòng danh mục (id) đang chọn để lấy cả lô khớp theo id_danh_muc và Tồn đầu kỳ.
+  const lotCodesKey = [...new Set(
+    lines
+      .filter(line => line.srcLoai !== 'may' && line.maHang.trim())
+      .map(line => `${line.maHang.trim()}\u0001${line.materialId || ''}`)
+  )].sort().join('|');
 
   useEffect(() => {
-    const codes = [...new Set(lotCodesKey.split('|').map(code => code.trim()).filter(Boolean))];
+    const idsByCode = new Map<string, string[]>();
+    for (const entry of lotCodesKey.split('|')) {
+      const [rawCode, rawId = ''] = entry.split('\u0001');
+      const code = rawCode.trim();
+      if (!code) continue;
+      const ids = idsByCode.get(code) || [];
+      if (rawId.trim()) ids.push(rawId.trim());
+      idsByCode.set(code, ids);
+    }
+    const codes = [...idsByCode.keys()];
     if (codes.length === 0) return;
     let cancelled = false;
     (async () => {
       for (const code of codes) {
         if (cancelled) return;
         try {
-          const lots = await fetchNvlInboundLots(code);
+          const lots = await fetchNvlInboundLots(code, undefined, { danhMucIds: idsByCode.get(code) });
           if (cancelled) return;
           setLotsByCode(current => ({ ...current, [code]: lots }));
           setLotsError('');
@@ -683,9 +721,9 @@ export function XuatNvlDetail({
                   }}
                   options={sourceMaterials}
                   getValue={item => materialRowId(item as MaterialOption)}
-                  getLabel={item => (item as MaterialOption).code}
+                  getLabel={item => materialDisplayCode(item as MaterialOption)}
                   getOptionLabel={item => materialMenuLabel(item as MaterialOption)}
-                  getSearchText={item => materialMenuLabel(item as MaterialOption)}
+                  getSearchText={item => materialSearchText(item as MaterialOption)}
                   placeholder={line.srcId ? 'Mã NPL' : 'Chọn xuất từ trước'}
                   inputClassName={`${field} ${needsWarehousePick ? 'border-amber-300 bg-amber-50' : ''}`}
                   comboboxMode
@@ -719,8 +757,8 @@ export function XuatNvlDetail({
                 }} disabled={viewOnly} className={`${field} border-emerald-200 bg-emerald-50/50`} />
                 <div className={`${field} flex items-center bg-emerald-50/60 font-mono font-bold text-emerald-800`}>{formatNumber(kg || 0, 3)}</div>
                 <div className={`${field} flex items-center justify-end bg-sky-50 font-mono text-[11px] font-bold tabular-nums ${needsWarehousePick ? 'text-rose-700' : 'text-sky-800'}`}
-                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : 'Số lượng còn của lô nhập đã chọn'}>
-                  {needsWarehousePick ? 'Sai kho' : selectedLot ? formatNumber(selectedLot.so_luong_con, 3) : '—'}
+                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : selectedLot ? 'Số lượng còn của lô nhập đã chọn' : 'Tồn đầu kỳ (không có lô giá)'}>
+                  {needsWarehousePick ? 'Sai kho' : selectedLot ? formatNumber(selectedLot.so_luong_con, 3) : line.ton !== null ? formatNumber(line.ton, 3) : '—'}
                 </div>
                 {sourceKind === 'kho' && !viewOnly && lotsFor(line).length > 0 ? (
                   <select aria-label={'Lô nhập ' + line.maHang} className={field}

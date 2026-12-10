@@ -102,15 +102,24 @@ function fmt(value: number): string {
   }).format(rounded);
 }
 
-/** Hiển thị số trên xem trước và bản in. Giữ nguyên khi đang gõ dở `12.` hoặc `12,`. */
+/** Số trên ô nhập xem trước: giữ nguyên khi đang gõ (`12`, `12.`, `12.125`). Không làm tròn mỗi lần gõ. */
 export function formatSlipNumber(value: unknown): string {
   const text = String(value ?? '').trim();
   if (!text) return '';
   if (text.endsWith('.') || text.endsWith(',')) return text;
+  if (/^-?\d{1,3}(,\d{3})*$/.test(text)) return text;
+  const lastComma = text.lastIndexOf(',');
+  const lastDot = text.lastIndexOf('.');
+  const commaIsDecimal = lastComma >= 0 && (lastDot < 0 || lastComma > lastDot);
+  if (commaIsDecimal) {
+    // Đổi phẩy thập phân VN → chấm, giữ nguyên số chữ số đang gõ.
+    return text.replace(/\./g, '').replace(',', '.');
+  }
+  if (lastDot >= 0) return text.replace(/,/g, '');
   const parsed = parseSlipNumber(text);
   if (!Number.isFinite(parsed)) return text;
-  if (parsed === 0) return /^-?0(?:[,.]0*)?$/.test(text) ? '0.0' : '';
-  return fmt(parsed);
+  if (parsed === 0) return /^-?0(?:[,.]0*)?$/.test(text) ? '0' : '';
+  return text;
 }
 
 function printNum(value: unknown): string {

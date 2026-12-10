@@ -1,3 +1,11 @@
+/** Giờ làm việc + ghi chú riêng của từng công nhân trong một công việc. */
+export type PlanWorkTaskStaffDetail = {
+  staff: string;
+  startTime: string;
+  endTime: string;
+  note: string;
+};
+
 export type PlanWorkTask = {
   id: string;
   staff: string;
@@ -5,6 +13,10 @@ export type PlanWorkTask = {
   startTime: string;
   endTime: string;
   note: string;
+  /** Mô tả chi tiết công việc (nhập ở modal Thêm/Sửa công việc). */
+  moTaCv?: string;
+  /** Chi tiết theo từng công nhân (điền sẵn giờ từ form khi tick chọn); vắng khi không nhập. */
+  staffDetails?: PlanWorkTaskStaffDetail[];
 };
 
 export type WorkTaskParent = {
@@ -16,13 +28,23 @@ export function normalizeWorkTasks(raw: unknown, legacy: { staff?: string; descr
   if (Array.isArray(raw)) return raw.map((value, index) => {
     const row = value && typeof value === 'object' ? value as Record<string, unknown> : {};
     const text = (key: string) => String(row[key] ?? '').trim();
-    return {
+    const task: PlanWorkTask = {
       id: text('id') || `task-${index + 1}`, staff: text('staff'), description: text('description'),
-      startTime: text('startTime'), endTime: text('endTime'), note: text('note')
+      startTime: text('startTime'), endTime: text('endTime'), note: text('note'), moTaCv: text('moTaCv')
     };
+    if (Array.isArray(row.staffDetails)) {
+      const details = row.staffDetails.flatMap(value => {
+        const detail = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+        const detailText = (key: string) => String(detail[key] ?? '').trim();
+        const staff = detailText('staff') || detailText('staffId');
+        return staff ? [{ staff, startTime: detailText('startTime'), endTime: detailText('endTime'), note: detailText('note') }] : [];
+      });
+      if (details.length) task.staffDetails = details;
+    }
+    return task;
   });
   return legacy.staff || legacy.description || legacy.note
-    ? [{ id: 'legacy-task', staff: legacy.staff || '', description: legacy.description || '', note: legacy.note || '', startTime: '', endTime: '' }]
+    ? [{ id: 'legacy-task', staff: legacy.staff || '', description: legacy.description || '', note: legacy.note || '', startTime: '', endTime: '', moTaCv: '' }]
     : [];
 }
 
@@ -59,6 +81,19 @@ export function validateWorkTasks(tasks: readonly PlanWorkTask[], shiftLabel = '
     if (!task.id || ids.has(task.id)) return `${prefix}mã dòng bị trùng hoặc trống.`;
     ids.add(task.id);
     if (!task.description.trim()) return `${prefix}vui lòng nhập tên công việc.`;
+    for (const detail of task.staffDetails ?? []) {
+      if (!detail.startTime && !detail.endTime) continue;
+      const dStart = minutes(detail.startTime), dEnd = minutes(detail.endTime);
+      if (dStart === null || dEnd === null) return `${prefix}giờ của nhân sự ${detail.staff} phải đủ bắt đầu/kết thúc dạng HH:mm (00:00–23:59).`;
+      if (dStart === dEnd) return `${prefix}giờ kết thúc của nhân sự ${detail.staff} phải khác giờ bắt đầu.`;
+      if (shiftStart !== null && shiftEnd !== null && shiftStart !== shiftEnd) {
+        const overnight = shiftEnd < shiftStart;
+        const shiftFinish = shiftEnd + (overnight ? 1440 : 0);
+        const begin = dStart + (overnight && dStart < shiftStart ? 1440 : 0);
+        const finish = dEnd + (overnight && dEnd < shiftStart ? 1440 : 0);
+        if (begin < shiftStart || finish > shiftFinish || finish <= begin) return `${prefix}giờ của nhân sự ${detail.staff} phải nằm trong khung giờ ca ${range![1]}–${range![2]}.`;
+      }
+    }
     if (!task.startTime && !task.endTime) continue;
     const start = minutes(task.startTime), end = minutes(task.endTime);
     if (start === null || end === null) return `${prefix}nhập đủ giờ bắt đầu và kết thúc dạng HH:mm (00:00–23:59).`;

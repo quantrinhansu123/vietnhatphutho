@@ -1,7 +1,7 @@
 # nghiem_thu_cong_viec
 
 | **Bảng** | `nghiem_thu_cong_viec` |
-| **Tab** | `nghiem-thu` → `/nghiem-thu` (card **Nghiệm thu** trong Quản trị) |
+| **Tab** | `nghiem-thu` → `/nghiem-thu` (tab **Nhật ký vấn đề**; card **Nghiệm thu** ngoài menu chính `/` và trong Quản trị, dùng chung màn với [nghiem_thu_checklist.md](./nghiem_thu_checklist.md)) |
 | **SQL** | `supabase-nghiem-thu-cong-viec.sql` · script `node scripts/migrate-nghiem-thu-cong-viec.mjs` |
 
 **API:** `server.ts` — `GET/POST /api/nghiem-thu-cong-viec`, `GET/PUT/DELETE /api/nghiem-thu-cong-viec/:id`  

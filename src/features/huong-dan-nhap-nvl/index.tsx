@@ -46,14 +46,14 @@ const FORM_STEPS: GuideStep[] = [
   {
     id: 'ca-dot',
     title: 'Ca + Đợt',
-    body: 'Ca không bắt buộc. Phiếu SX (xuất máy / nhập lại / phế / băm–tạo hạt) cần Đợt 1–10.',
+    body: 'Ca không bắt buộc. Chỉ phiếu xuất NVL cho sản xuất (xuất đến máy) cần Đợt 1–10; phiếu nhập (nhập lại / phế / băm–tạo hạt) không có đợt.',
     target: 'ca-dot'
   },
   {
     id: 'lines',
     title: 'Dòng NVL',
     body: 'Nhập: chọn Kho nhập (Chính / Phụ / PC) + mã + SL + giá. Xuất: chọn Xuất từ + máy đích. Phế: SX01→PC, SX06→NVL Chính.',
-    tip: 'Nhập lại: bấm «Gợi ý kho nhập từ phiếu xuất cùng đợt–máy».',
+    tip: 'Nhập lại: bấm «Gợi ý kho nhập từ phiếu xuất gần nhất của máy».',
     target: 'lines'
   },
   {
@@ -287,7 +287,7 @@ export function HuongDanNhapNvlPanel({ onBack, onOpenForm }: Props) {
             </Spot>
             <Spot active={step.target === 'ca-dot'}>
               <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-[11px] font-bold">
-                Ca không bắt buộc · Đợt 1–10
+                Ca không bắt buộc · Đợt 1–10 (chỉ phiếu xuất NVL SX)
               </div>
             </Spot>
             <Spot active={step.target === 'lines'}>

@@ -9,6 +9,8 @@
 
 ## API (`server.ts`)
 
+**Mã phiếu TP tạo mới qua API phiếu kho:** `PXTP-YYYYMM-01`, tăng riêng theo tháng của `ngay_phieu`, độc lập dãy nhập `PNTP`. RPC `next_thanh_pham_slip_code` cấp số nguyên tử trong `supabase-thanh-pham-slip-number.sql`. Giữ mã phiếu đã có khi cập nhật. NVL và các luồng tự sinh phiếu nội bộ (cắt/chuyển kho) giữ quy tắc mã riêng hiện tại.
+
 | Method | Path | Ghi chú |
 |--------|------|---------|
 | GET | `/api/phieu-xuat-kho` | `handleWarehouseList` forced `xuat` |

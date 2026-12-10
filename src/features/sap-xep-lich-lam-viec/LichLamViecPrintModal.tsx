@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Printer, Trash2, X } from 'lucide-react';
+import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from '../../components/layout/constants';
 
 interface MachineCell {
   maMay: string;
   tenMay: string;
-  nhanSu: Array<{ name: string; maNhanSu?: string; vaiTro?: string; batDau?: string; ketThuc?: string; dispatch?: string }>;
+  nhanSu: Array<{ name: string; maNhanSu?: string; vaiTro?: string; batDau?: string; ketThuc?: string; dispatch?: string; ghiChu?: string }>;
 }
 
 interface LichRow {
@@ -141,9 +142,21 @@ function formatPersonTimeRange(startRaw: unknown, endRaw: unknown, shiftRangeRaw
   const normalizedStart = normalizeTimeText(start);
   const normalizedEnd = normalizeTimeText(end);
   const shiftRange = parseShiftTimeRange(shiftRangeRaw);
+  const toMinutes = (value: string) => {
+    const match = value.match(/^(\d{2}):(\d{2})$/);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const startMinutes = toMinutes(normalizedStart);
+  const shiftStartMinutes = toMinutes(shiftRange.start);
+  const endMinutes = toMinutes(normalizedEnd);
+  const shiftEndMinutes = toMinutes(shiftRange.end);
   const parts: string[] = [];
-  if (normalizedStart && normalizedStart !== shiftRange.start) parts.push(`làm lúc ${normalizedStart}`);
-  if (normalizedEnd && normalizedEnd !== shiftRange.end) parts.push(`về lúc ${normalizedEnd}`);
+  if (startMinutes !== null && shiftStartMinutes !== null && startMinutes < shiftStartMinutes) {
+    parts.push(`làm lúc ${normalizedStart}`);
+  }
+  if (endMinutes !== null && shiftEndMinutes !== null && endMinutes > shiftEndMinutes) {
+    parts.push(`về lúc ${normalizedEnd}`);
+  }
   return parts.join(' ');
 }
 
@@ -261,8 +274,16 @@ export const LICH_LAM_VIEC_PRINT_STYLE = `
   @page { size: A4 landscape; margin: 10mm; }
   * { box-sizing: border-box; }
   body { font-family: Arial, sans-serif; margin: 0; padding: 8mm; color: #111; }
-  h1 { font-size: 16px; text-align: center; margin: 4px 0; }
-  h2 { font-size: 13px; font-weight: 600; text-align: center; margin: 2px 0 10px; }
+  .print-header { border-bottom: 1px solid #18181b; padding-bottom: 8px; margin-bottom: 10px; }
+  .print-header-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .print-brand { display: flex; align-items: center; gap: 10px; }
+  .print-brand img { height: 40px; width: auto; object-fit: contain; }
+  .print-company-name { margin: 0; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #18181b; }
+  .print-company-sub { margin: 2px 0 0; font-size: 9.5px; font-weight: 600; color: #52525b; }
+  .print-meta { text-align: right; font-size: 10px; line-height: 1.4; color: #3f3f46; }
+  .print-title-block { text-align: center; margin-top: 6px; }
+  .print-title-block h1 { font-size: 16px; font-weight: 900; text-align: center; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; color: #09090b; }
+  .print-title-block h2 { font-size: 12px; font-weight: 700; text-align: center; margin: 4px 0 0; color: #27272a; }
   table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
   th, td { border: 1px solid #333; padding: 5px 6px; text-align: left; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; word-break: normal; }
   th { background: #f0f0f0; font-weight: bold; text-align: center; vertical-align: middle; }
@@ -273,6 +294,45 @@ export const LICH_LAM_VIEC_PRINT_STYLE = `
   .schedule-note-item { white-space: pre-line; font-size: 14px; line-height: 1.25; margin-top: 2px; }
   .schedule-note-item:first-child { margin-top: 0; }
 `;
+
+function countScheduleStaff(schedule: ScheduleData): number {
+  const staff = new Set<string>();
+  for (const row of schedule.lich ?? []) {
+    for (const cell of row.machines ?? []) {
+      for (const person of cell.nhanSu ?? []) {
+        const key = String(person.maNhanSu || person.name || '').trim().toLocaleLowerCase('vi');
+        if (key) staff.add(key);
+      }
+    }
+  }
+  return staff.size;
+}
+
+function buildLichLamViecPrintHeaderHtml(schedule: ScheduleData): string {
+  const machineCount = (schedule.may_list_hien_thi ?? schedule.may_list ?? []).length;
+  const staffCount = countScheduleStaff(schedule);
+  const dateLabel = formatDate(schedule.ngay);
+  return `<header class="print-header">
+  <div class="print-header-top">
+    <div class="print-brand">
+      <img src="${escHtml(vietNhatLogoUrl)}" alt="${escHtml(PRINT_COMPANY_NAME)}" />
+      <div>
+        <p class="print-company-name">${escHtml(PRINT_COMPANY_NAME)}</p>
+        <p class="print-company-sub">NHÀ MÁY SẢN XUẤT BAO BÌ &amp; TẤM NHỰA PHÚ THỌ</p>
+      </div>
+    </div>
+    <div class="print-meta">
+      <div><strong>Biểu mẫu:</strong> BM-SX-02</div>
+      <div><strong>Số máy/khu vực:</strong> ${machineCount}</div>
+      <div><strong>Tổng nhân sự:</strong> ${staffCount} người</div>
+    </div>
+  </div>
+  <div class="print-title-block">
+    <h1>LỊCH LÀM VIỆC THEO NGÀY CÁC TỔ</h1>
+    <h2>NGÀY ${escHtml(dateLabel)}</h2>
+  </div>
+</header>`;
+}
 
 export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
   const displayMachineList = schedule.may_list_hien_thi ?? schedule.may_list ?? [];
@@ -335,12 +395,20 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
               return sched ? `(${d} ${sched})` : '';
             })
             .filter(Boolean);
+          const personNotes = ordered
+            .map(p => {
+              const d = displayNameOf(p);
+              const note = String(p.ghiChu || '').trim();
+              return d && note ? `(${d}: ${note})` : '';
+            })
+            .filter(Boolean);
           const dispatched = ordered.filter(p => String(p.dispatch || '').trim());
           const hasNhanSu = ordered.some(p => displayNameOf(p));
           if (!hasNhanSu && cellNotes.length === 0) return '<td><span>-</span></td>';
           const parts: string[] = [];
           if (namesLine) parts.push(`<div>${escHtml(namesLine)}</div>`);
           for (const line of timeNotes) parts.push(`<div class="note-cell">${escHtml(line)}</div>`);
+          for (const line of personNotes) parts.push(`<div class="schedule-note-item">${escHtml(line)}</div>`);
           for (const p of dispatched) {
             const dName = displayNameOf(p) || 'NV';
             const fixed = String(p.dispatch || '')
@@ -364,7 +432,7 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
     ? `<tr><td class="footer-note" colspan="${displayMachineList.length + 2}">${escHtml(generalNote.trim())}</td></tr>`
     : '';
 
-  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Lịch làm việc ${escHtml(formatDate(schedule.ngay))}</title><style>${LICH_LAM_VIEC_PRINT_STYLE}</style></head><body><h1>LỊCH LÀM VIỆC THEO NGÀY CÁC TỔ</h1><h2>NGÀY ${escHtml(formatDate(schedule.ngay))}</h2><table><thead><tr><th class="schedule-time-col">Khung Giờ</th><th class="schedule-shift-col">Ca SX</th>${headerCells}</tr></thead><tbody>${bodyRowsHtml}${footerRow}</tbody></table></body></html>`;
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Lịch làm việc ${escHtml(formatDate(schedule.ngay))}</title><style>${LICH_LAM_VIEC_PRINT_STYLE}</style></head><body>${buildLichLamViecPrintHeaderHtml(schedule)}<table><thead><tr><th class="schedule-time-col">Khung Giờ</th><th class="schedule-shift-col">Ca SX</th>${headerCells}</tr></thead><tbody>${bodyRowsHtml}${footerRow}</tbody></table></body></html>`;
 }
 
 export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
@@ -791,12 +859,10 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
   };
 
   const handlePrint = () => {
-    const element = document.getElementById('lich-lam-viec-print-area');
-    if (!element) return;
+    if (!data) return;
     const win = window.open('', '', 'width=1200,height=800');
     if (!win) return;
-    win.document.write(`<!DOCTYPE html><html><head><title>Lịch làm việc ${formatDate(data?.ngay || ngay)}</title>
-      <style>${LICH_LAM_VIEC_PRINT_STYLE}</style></head><body>${element.innerHTML}</body></html>`);
+    win.document.write(buildLichLamViecPrintHtml(data));
     win.document.close();
     win.focus();
     win.print();
@@ -964,8 +1030,26 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
             </p>
           ) : (
             <div id="lich-lam-viec-print-area" style={{ fontFamily: 'Arial, sans-serif' }}>
-              <h1>LỊCH LÀM VIỆC THEO NGÀY CÁC TỔ</h1>
-              <h2>NGÀY {formatDate(data?.ngay || ngay)}</h2>
+              <header className="mb-2.5 border-b border-zinc-900 pb-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <img src={vietNhatLogoUrl} alt={PRINT_COMPANY_NAME} className="h-10 w-auto object-contain" />
+                    <div>
+                      <p className="text-[11px] font-extrabold uppercase tracking-wide text-zinc-900">{PRINT_COMPANY_NAME}</p>
+                      <p className="text-[9.5px] font-semibold text-zinc-600">NHÀ MÁY SẢN XUẤT BAO BÌ &amp; TẤM NHỰA PHÚ THỌ</p>
+                    </div>
+                  </div>
+                  <div className="text-right text-[10px] leading-tight text-zinc-700">
+                    <p><strong>Biểu mẫu:</strong> BM-SX-02</p>
+                    <p><strong>Số máy/khu vực:</strong> {displayMachineList.length}</p>
+                    <p><strong>Tổng nhân sự:</strong> {data ? countScheduleStaff(data) : 0} người</p>
+                  </div>
+                </div>
+                <div className="mt-1.5 text-center">
+                  <h1 className="text-base font-black uppercase tracking-wider text-zinc-950">LỊCH LÀM VIỆC THEO NGÀY CÁC TỔ</h1>
+                  <p className="mt-0.5 text-xs font-bold text-zinc-800">NGÀY {formatDate(data?.ngay || ngay)}</p>
+                </div>
+              </header>
               <div className="overflow-x-auto border border-zinc-300">
                 <table className="w-full border-collapse" style={{ fontSize: 16 }}>
                   <thead>
@@ -1049,6 +1133,15 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                                       {line}
                                     </div>
                                   ))}
+                                  {orderedNhanSu.map((p, pidx) => {
+                                    const personNote = String(p.ghiChu || '').trim();
+                                    if (!personNote) return null;
+                                    return (
+                                      <div key={`person-note-${pidx}`} className="schedule-note-item">
+                                        ({displayNameOf(p)}: {personNote})
+                                      </div>
+                                    );
+                                  })}
                                   {dispatched.map((p, pidx) => {
                                     const displayName = displayNameOf(p) || 'NV';
                                     const rawLines = String(p.dispatch || '')

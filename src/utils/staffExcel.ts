@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { formatHrDateVN, normalizeHrIsoDate } from '../features/_shared/hr';
 
 export type StaffExcelRow = {
   code: string;
@@ -10,8 +11,24 @@ export type StaffExcelRow = {
   status: string;
   username: string;
   password: string;
+  region?: string;
   /** Mã máy phân công, cách nhau bằng dấu phẩy. Trống = không giới hạn. */
   machines: string;
+  insuranceBookNumber: string;
+  idCardNumber: string;
+  contract: string;
+  mtcv: string;
+  salaryRegime: string;
+  joinDate: string;
+  /** Đánh dấu cột nào có mặt trong file Excel để tránh ghi đè trống dữ liệu cũ. */
+  presentFields: {
+    insuranceBookNumber: boolean;
+    idCardNumber: boolean;
+    contract: boolean;
+    mtcv: boolean;
+    salaryRegime: boolean;
+    joinDate: boolean;
+  };
   rowNumber: number;
 };
 
@@ -24,10 +41,17 @@ export type StaffExcelExportRow = {
   shift: string;
   status: string;
   username: string;
+  region?: string;
   machines: string;
+  insuranceBookNumber?: string;
+  idCardNumber?: string;
+  contract?: string;
+  mtcv?: string;
+  salaryRegime?: string;
+  joinDate?: string;
 };
 
-const CODE_HEADERS = ['ma nhan su', 'ma nv', 'ma_nhan_su', 'ma_nv', 'code'];
+const CODE_HEADERS = ['ma nhan su', 'ma nv', 'ma nhan vien', 'ma_nhan_su', 'ma_nv', 'code'];
 const NAME_HEADERS = ['ho ten', 'ten nhan su', 'nhan su', 'ten', 'name'];
 const BRANCH_HEADERS = ['chi nhanh', 'chi_nhanh', 'branch'];
 const DEPARTMENT_HEADERS = ['phong ban', 'phong_ban', 'department'];
@@ -36,7 +60,14 @@ const SHIFT_HEADERS = ['ca lam', 'ca', 'ca_lam', 'shift'];
 const STATUS_HEADERS = ['trang thai', 'trang_thai', 'status'];
 const USERNAME_HEADERS = ['ten dang nhap', 'ten_dang_nhap', 'username', 'login'];
 const PASSWORD_HEADERS = ['mat khau', 'mat_khau', 'password'];
+const REGION_HEADERS = ['khu vuc', 'khu_vuc', 'region'];
 const MACHINE_HEADERS = ['may phan cong', 'may duoc phan cong', 'may', 'machine', 'machines', 'ma may', 'may_phan_cong'];
+const INSURANCE_HEADERS = ['so so bao hiem', 'so so bh', 'so so bhxh', 'so bhxh', 'so_so_bao_hiem', 'bhxh'];
+const CCCD_HEADERS = ['so cccd', 'cccd', 'cmnd', 'so cmnd', 'so_cccd', 'cccd/cmnd'];
+const CONTRACT_HEADERS = ['hop dong', 'hop_dong', 'loai hop dong', 'so hop dong', 'contract'];
+const MTCV_HEADERS = ['mtcv', 'mo ta cong viec', 'mo_ta_cong_viec'];
+const SALARY_HEADERS = ['che do luong', 'che_do_luong', 'luong', 'salary'];
+const JOIN_DATE_HEADERS = ['thoi gian vao cty', 'thoi gian vao cong ty', 'ngay vao cong ty', 'ngay vao cty', 'ngay_vao_cong_ty', 'join date'];
 
 function normalizeHeader(value: unknown) {
   return String(value ?? '')
@@ -84,7 +115,14 @@ export async function parseStaffExcel(file: File): Promise<StaffExcelRow[]> {
   const statusIndex = findColumn(headers, STATUS_HEADERS);
   const usernameIndex = findColumn(headers, USERNAME_HEADERS);
   const passwordIndex = findColumn(headers, PASSWORD_HEADERS);
+  const regionIndex = findColumn(headers, REGION_HEADERS);
   const machineIndex = findColumn(headers, MACHINE_HEADERS);
+  const insuranceIndex = findColumn(headers, INSURANCE_HEADERS);
+  const cccdIndex = findColumn(headers, CCCD_HEADERS);
+  const contractIndex = findColumn(headers, CONTRACT_HEADERS);
+  const mtcvIndex = findColumn(headers, MTCV_HEADERS);
+  const salaryIndex = findColumn(headers, SALARY_HEADERS);
+  const joinDateIndex = findColumn(headers, JOIN_DATE_HEADERS);
 
   return matrix
     .slice(1)
@@ -98,7 +136,22 @@ export async function parseStaffExcel(file: File): Promise<StaffExcelRow[]> {
       status: statusIndex >= 0 ? cellToText(row[statusIndex]) : '',
       username: usernameIndex >= 0 ? cellToText(row[usernameIndex]) : '',
       password: passwordIndex >= 0 ? cellToText(row[passwordIndex]) : '',
+      region: regionIndex >= 0 ? cellToText(row[regionIndex]) : '',
       machines: machineIndex >= 0 ? cellToText(row[machineIndex]) : '',
+      insuranceBookNumber: insuranceIndex >= 0 ? cellToText(row[insuranceIndex]) : '',
+      idCardNumber: cccdIndex >= 0 ? cellToText(row[cccdIndex]) : '',
+      contract: contractIndex >= 0 ? cellToText(row[contractIndex]) : '',
+      mtcv: mtcvIndex >= 0 ? cellToText(row[mtcvIndex]) : '',
+      salaryRegime: salaryIndex >= 0 ? cellToText(row[salaryIndex]) : '',
+      joinDate: joinDateIndex >= 0 ? normalizeHrIsoDate(cellToText(row[joinDateIndex])) : '',
+      presentFields: {
+        insuranceBookNumber: insuranceIndex >= 0,
+        idCardNumber: cccdIndex >= 0,
+        contract: contractIndex >= 0,
+        mtcv: mtcvIndex >= 0,
+        salaryRegime: salaryIndex >= 0,
+        joinDate: joinDateIndex >= 0
+      },
       rowNumber: index + 2
     }))
     .filter(
@@ -112,7 +165,13 @@ export async function parseStaffExcel(file: File): Promise<StaffExcelRow[]> {
         row.status ||
         row.username ||
         row.password ||
-        row.machines
+        row.machines ||
+        row.insuranceBookNumber ||
+        row.idCardNumber ||
+        row.contract ||
+        row.mtcv ||
+        row.salaryRegime ||
+        row.joinDate
     );
 }
 
@@ -128,7 +187,13 @@ export function downloadStaffExcelTemplate() {
       'Trạng thái',
       'Tên đăng nhập',
       'Mật khẩu',
-      'Máy phân công'
+      'Máy phân công',
+      'Số sổ Bảo hiểm',
+      'Số CCCD',
+      'Hợp đồng',
+      'MTCV',
+      'Chế độ lương',
+      'Thời gian vào cty'
     ],
     [
       'NV001',
@@ -140,7 +205,13 @@ export function downloadStaffExcelTemplate() {
       'Đang làm',
       'nv001',
       '123456',
-      'MAY-01, MAY-02'
+      'MAY-01, MAY-02',
+      '2512345678',
+      '025090001234',
+      'HĐ không xác định thời hạn',
+      'Vận hành máy theo ca',
+      'Lương cơ bản + phụ cấp ca',
+      '01/03/2024'
     ]
   ]);
   worksheet['!cols'] = [
@@ -153,7 +224,13 @@ export function downloadStaffExcelTemplate() {
     { wch: 12 },
     { wch: 16 },
     { wch: 14 },
-    { wch: 22 }
+    { wch: 22 },
+    { wch: 18 },
+    { wch: 16 },
+    { wch: 26 },
+    { wch: 28 },
+    { wch: 26 },
+    { wch: 16 }
   ];
 
   const workbook = XLSX.utils.book_new();
@@ -172,7 +249,13 @@ export function downloadStaffExcel(rows: StaffExcelExportRow[]) {
     'Trạng thái': row.status,
     'Tên đăng nhập': row.username,
     'Mật khẩu': '',
-    'Máy phân công': row.machines
+    'Máy phân công': row.machines,
+    'Số sổ Bảo hiểm': row.insuranceBookNumber || '',
+    'Số CCCD': row.idCardNumber || '',
+    'Hợp đồng': row.contract || '',
+    'MTCV': row.mtcv || '',
+    'Chế độ lương': row.salaryRegime || '',
+    'Thời gian vào cty': formatHrDateVN(row.joinDate) || ''
   }));
   const worksheet = XLSX.utils.json_to_sheet(data);
   worksheet['!cols'] = [
@@ -185,7 +268,13 @@ export function downloadStaffExcel(rows: StaffExcelExportRow[]) {
     { wch: 12 },
     { wch: 16 },
     { wch: 14 },
-    { wch: 22 }
+    { wch: 22 },
+    { wch: 18 },
+    { wch: 16 },
+    { wch: 26 },
+    { wch: 28 },
+    { wch: 26 },
+    { wch: 16 }
   ];
 
   const workbook = XLSX.utils.book_new();

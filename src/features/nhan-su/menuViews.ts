@@ -45,19 +45,10 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
     children: [
       { tab: 'customers', label: 'Khách hàng' },
       { tab: 'orders', label: 'Đơn đặt hàng' },
-      { tab: 'shipping-orders', label: 'Lệnh giao / xuất hàng' },
+      { tab: 'shipping-orders', label: 'Lệnh xuất hàng' },
       { tab: 'products', label: 'Sản phẩm' },
       { tab: 'inventory-limits', label: 'Tồn kho tối thiểu - Tồn kho tối đa' },
       { tab: 'hang-loi-khach-hang', label: 'Báo cáo hàng lỗi hỏng' }
-    ]
-  },
-  {
-    menu: 'ban-giao',
-    label: 'Bàn giao',
-    children: [
-      { tab: 'ban-giao-dh', label: 'Đơn hàng' },
-      { tab: 'ban-giao-lenh-sx', label: 'Lệnh Sản xuất' },
-      { tab: 'ban-giao-ke-hoach-cv', label: 'Kế hoạch công việc' }
     ]
   },
   {
@@ -124,11 +115,6 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
       { tab: 'phieu-nhap-xuat-tong-hop-list', label: 'Danh sách xuất nhập kho NVL' },
       { tab: 'ton-kho', label: 'Tồn kho' }
     ]
-  },
-  {
-    menu: 'vehicles',
-    label: 'Lái xe',
-    children: [{ tab: 'vehicles', label: 'Lái xe' }]
   },
   {
     menu: 'machines',

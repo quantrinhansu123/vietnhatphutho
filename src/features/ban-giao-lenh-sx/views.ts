@@ -286,7 +286,7 @@ export const DEMO_ORDERS: DemoSourceOrder[] = [
   {
     id: 'dh-002',
     orderCode: 'DH002',
-    orderType: 'Đơn theo quy cách khách đặt',
+    orderType: 'Đơn đặt sản xuất theo quy cách của khách',
     customer: 'Xây dựng Thăng Long',
     note: 'Cán màng PE bảo vệ 2 mặt',
     products: [

@@ -61,6 +61,7 @@ export type TableId =
   | 'tong_hop_ncc'
   | 'thong_ke_nvl'
   | 'nghiem_thu_cong_viec'
+  | 'nghiem_thu_checklist'
   | 'control_board';
 
 export interface TableRegistryEntry {
@@ -149,7 +150,7 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
     apiPrefix: '/api/san-pham',
     serverLines: 'POST/PATCH/DELETE /api/san-pham (createOrReuse) + GET /api/san-pham/:id/with-conversions + audit-log + import-batch',
     appTab: 'products',
-    appLines: 'src/features/san-pham/index.tsx, src/features/san-pham/types.ts, src/features/san-pham/productFieldClass.ts',
+    appLines: 'src/features/san-pham/index.tsx, src/features/san-pham/ProductDetailLedger.tsx, src/features/san-pham/types.ts, src/features/san-pham/productFieldClass.ts',
     components: ['src/components/ProductQrScanner.tsx', 'src/components/LineEditorSheet.tsx'],
     utils: ['src/utils/productNplComponentsExcel.ts', 'src/utils/productCatalogExcel.ts', 'src/utils/productProductionName.ts', 'src/utils/productActorHeaders.ts']
   },
@@ -248,18 +249,23 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
   lenh_xuat_hang: {
     table: 'lenh_xuat_hang',
     label: 'Lệnh xuất hàng',
-    sql: ['supabase-lenh-xuat-hang.sql'],
+    sql: ['supabase-lenh-xuat-hang.sql', 'supabase-lenh-xuat-hang-bsx.sql'],
     apiPrefix: '/api/lenh-xuat-hang',
-    serverLines: '5705–5790',
+    serverLines: 'GET/POST/PUT/DELETE + next-ma-lenh',
     appTab: 'shipping-orders',
     appLines: 'src/features/lenh-xuat-hang/index.tsx',
-    components: [],
-    utils: []
+    components: ['src/components/ShippingDeliveryPrintSheet.tsx', 'src/components/ShippingWarehouseExportPrintSheet.tsx'],
+    utils: ['src/features/lenh-xuat-hang/quantity.ts']
   },
   lenh_sx: {
     table: 'lenh_sx',
     label: 'Lệnh sản xuất',
-    sql: ['supabase-lenh-sx.sql', 'supabase-lenh-sx-drop-personnel-columns.sql'],
+    sql: [
+      'supabase-lenh-sx.sql',
+      'supabase-lenh-sx-can-ty-le-tron.sql',
+      'supabase-lenh-sx-print-preview.sql',
+      'supabase-lenh-sx-drop-personnel-columns.sql'
+    ],
     apiPrefix: '/api/lenh-sx',
     serverLines: '4001–4434',
     appTab: 'production-orders',
@@ -284,6 +290,9 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
       'src/components/ProductionPlanNvlPrintSheet.tsx',
       'src/components/ControlBoardShiftSummaryTable.tsx',
       'src/features/ke-hoach-san-xuat/PtdmDetailModal.tsx',
+      'src/features/ke-hoach-san-xuat/WorkAllocationView.tsx',
+      'src/features/ke-hoach-san-xuat/AssignWorkerModal.tsx',
+      'src/features/ke-hoach-san-xuat/AddWorkTaskPanel.tsx',
       'src/components/MixingNormRatioPrintSheet.tsx'
     ],
     utils: [
@@ -798,7 +807,7 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
   },
   nghiem_thu_cong_viec: {
     table: 'nghiem_thu_cong_viec',
-    label: 'Nghiệm thu công việc',
+    label: 'Nghiệm thu công việc (nhật ký vấn đề)',
     sql: ['supabase-nghiem-thu-cong-viec.sql'],
     apiPrefix: '/api/nghiem-thu-cong-viec',
     serverLines: 'GET/POST/PUT/DELETE /api/nghiem-thu-cong-viec (+ Cloudinary /api/cloudinary/upload folder nghiem_thu_cong_viec)',
@@ -810,6 +819,24 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
       'src/features/nghiem-thu/types.ts'
     ],
     utils: ['src/features/_shared/recordHelpers.ts', 'src/features/so-che-do-may (VnCalendarPicker)']
+  },
+  nghiem_thu_checklist: {
+    table: 'nghiem_thu_checklist',
+    label: 'Checklist nghiệm thu (Thông báo 131126/TB-VN)',
+    sql: ['supabase-nghiem-thu-checklist.sql'],
+    apiPrefix: '/api/nghiem-thu-checklist',
+    serverLines: 'registerNghiemThuChecklistRoutes trong src/features/nghiem-thu/checklistRoutes.ts',
+    appTab: 'nghiem-thu',
+    appLines: 'src/features/nghiem-thu/ChecklistTab.tsx (nhúng trong src/features/nghiem-thu/index.tsx)',
+    components: [
+      'src/features/nghiem-thu/ChecklistTab.tsx',
+      'src/features/nghiem-thu/ChecklistPrintModal.tsx',
+      'src/features/nghiem-thu/checklistPrint.ts',
+      'src/features/nghiem-thu/checklistData.ts',
+      'src/features/nghiem-thu/checklistRoutes.ts',
+      'src/features/nghiem-thu/types.ts'
+    ],
+    utils: ['src/features/so-che-do-may (VnCalendarPicker, formatDateVN, parseDateStr)']
   },
   control_board: {
     table: 'control_board',

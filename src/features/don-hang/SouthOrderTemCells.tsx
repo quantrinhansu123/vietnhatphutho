@@ -29,13 +29,16 @@ export function SouthOrderTemCells({
   mauTem,
   danTem2Dau,
   onPatch,
-  showLabels = false
+  showLabels = false,
+  temDisabled = false
 }: {
   tem: string;
   mauTem: string;
   danTem2Dau: boolean;
   onPatch: (patch: TemPatch) => void;
   showLabels?: boolean;
+  /** Tắt riêng tem độ li; màu tem và 2 Đầu vẫn dùng được. */
+  temDisabled?: boolean;
 }) {
   const [temValue, setTemValue] = useState(tem);
   const [colorValue, setColorValue] = useState(mauTem);
@@ -60,13 +63,14 @@ export function SouthOrderTemCells({
       <div className="min-w-0 space-y-1" onMouseDown={stopRowClick} onClick={stopRowClick}>
         {showLabels ? <span className="block text-[10px] font-black uppercase tracking-wider text-zinc-500">Tem</span> : null}
         <SearchableSelect
-          value={temValue}
+          value={temDisabled ? '' : temValue}
+          disabled={temDisabled}
           onChange={next => {
             setTemValue(next);
             commit({ tem: next });
           }}
           options={TEM_OPTIONS}
-          placeholder="Chọn/nhập tem"
+          placeholder={temDisabled ? 'ZEM không dán tem' : 'Chọn/nhập tem'}
           getLabel={item => String(item)}
           getValue={item => String(item)}
           allowEmpty

@@ -95,6 +95,8 @@ export type WarehouseSlipPrintData = {
   slipType: 'nhap' | 'xuat';
   /** Loại nghiệp vụ cụ thể (vd. nhập mua ngoài, xuất theo máy/PTĐM). */
   slipCategory?: string;
+  /** Đợt nhập thành phẩm. */
+  batch?: string;
   warehouseKind: 'nvl' | 'san_pham' | 'tai_che' | 'hang_hong' | 'hang_hoa' | 'cong_cu_dung_cu' | 'gia_cong';
   slipDate: string;
   reason: string;
@@ -242,6 +244,7 @@ export function mergeWarehousePrintSlips(slips: WarehouseSlipPrintData[]): Wareh
     ...first,
     slipCode: joinUniquePrintValues(slips.map(slip => slip.slipCode)),
     slipCategory: joinUniquePrintValues(slips.map(slip => slip.slipCategory)),
+    batch: joinUniquePrintValues(slips.map(slip => slip.batch)),
     slipDate: first.slipDate,
     reason: joinUniquePrintValues(slips.map(slip => slip.reason)),
     note: joinUniquePrintValues(slips.map(slip => slip.note)),
@@ -479,6 +482,16 @@ function NhapKhoPrintBody({ data }: { data: WarehouseSlipPrintData }) {
         <p>
           <span>- Lý do nhập kho:</span> {reasonText || '.................................................................'}
         </p>
+        {data.warehouseKind === 'san_pham' && data.slipCategory ? (
+          <p>
+            <span>- Nguồn nhập:</span> {data.slipCategory}
+          </p>
+        ) : null}
+        {data.warehouseKind === 'san_pham' && data.batch ? (
+          <p>
+            <span>- Đợt:</span> {data.batch}
+          </p>
+        ) : null}
         {referenceText ? (
           <p>
             <span>- Theo chứng từ số</span> {referenceText} <span>ngày</span>{' '}

@@ -14,7 +14,9 @@
     "migrate:warehouse-numeric": "node scripts/migrate-warehouse-numeric.mjs",
     "migrate:nvl-document-names": "tsx scripts/migrate-nvl-document-names.ts",
     "migrate:ke-hoach-chi-tiet-cong-viec": "node scripts/migrate-ke-hoach-san-xuat-chi-tiet-cong-viec.mjs",
+    "migrate:remove-ke-hoach-cong-viec": "node scripts/remove-ke-hoach-cong-viec-data.mjs",
     "migrate:nghiem-thu-cong-viec": "node scripts/migrate-nghiem-thu-cong-viec.mjs",
+    "migrate:nghiem-thu-checklist": "node scripts/migrate-nghiem-thu-checklist.mjs",
     "backfill:ma-kho": "node scripts/backfill-ma-kho.mjs"
   },
   "dependencies": {

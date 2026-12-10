@@ -224,7 +224,7 @@ export const DEFAULT_ELEMENT_NOTES: ElementAnnotation[] = [
     kind: 'element',
     target: 'autofill-orders',
     title: 'Danh sách đơn đủ điều kiện',
-    note: 'Chỉ hiện Đơn bán, Đơn SX, Đơn theo quy cách khách đặt còn SL; mọi Đơn cắt lẻ (Bắc/Nam) đều bị loại và chuyển sang Lệnh cắt lẻ kho.'
+    note: 'Chỉ hiện Đơn bán, Đơn SX, Đơn đặt sản xuất theo quy cách của khách còn SL; mọi Đơn cắt lẻ (Bắc/Nam) đều bị loại và chuyển sang Lệnh cắt lẻ kho.'
   },
   {
     id: 'el-autofill-product-filters',

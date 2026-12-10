@@ -1,6 +1,6 @@
 # phieu_nhap_xuat_tong_hop
 
-**Tên NVL:** chứng từ chỉ lưu mã + tên sản xuất; JSON giữ `material_id`/`loai_danh_muc`, bỏ `ten_hang` với NVL. Lưới phiếu nhập chỉ có cột **Tên sản xuất** (không cột Tên). Form «Thêm NVL vào danh mục» chỉ hỏi mã + tên sản xuất. Migration/khôi phục: `docs/nvl-document-production-name.md`.
+**Tên NVL:** chứng từ chỉ lưu mã + tên sản xuất; JSON giữ `material_id`/`loai_danh_muc`, bỏ `ten_hang` với NVL. Lưới phiếu nhập chỉ có cột **Tên sản xuất** (không cột Tên), thêm **Diễn giải** theo dòng dạng textarea 3 dòng; với nhập NCC có thể thêm NVL vào danh mục ngay trong form. Migration/khôi phục: `docs/nvl-document-production-name.md`.
 
 | | |
 |---|---|
@@ -26,9 +26,9 @@
 
 `src/features/xuat-nhap-tong-hop/index.tsx` — `TongHopPanel` (form + **wizard quy trình**). `NvlDotMayPanel.tsx` — theo dõi xuất/nhập lại/phế theo đợt–máy–loại SX. `MoPhongNvlPanel.tsx` — trang mô phỏng nguồn dữ liệu mẫu. `list.tsx` — danh sách (+ cột Loại SX). `huong-dan-nhap-nvl` — hướng dẫn 7 quy trình. **Ca không bắt buộc**. **In đúng 1 phiếu** (`printSlips.ts`).
 
-**Loại sản xuất:** UI label «Loại sản xuất» (Đặc/Sóng/Rỗng), lưu cột `phan_xuong`. Không tạo mới «Xuất/Nhập theo phân xưởng» — dùng «Xuất theo máy» + Loại SX (phân biệt Máy Sóng 1 chạy đặc/sóng). Phiếu cũ PX vẫn đọc được.
+**Loại sản xuất:** UI label «Loại sản xuất» (Đặc/Sóng/Rỗng/Nẹp), lưu cột `phan_xuong`. Không tạo mới «Xuất/Nhập theo phân xưởng» — dùng «Xuất theo máy» + Loại SX (phân biệt Máy Sóng 1 chạy đặc/sóng). Phiếu cũ PX vẫn đọc được.
 
-**Wizard bán tự động:** chọn quy trình + bước → prefill `loai_nhap`/`loai_xuat`, mã, kho; user sửa rồi lưu từng phiếu. Nhập lại: nút gợi ý kho từ phiếu xuất cùng đợt–máy. Nhập phế: validate SX01→Kho PC, SX06→Kho NVL Chính.
+**Wizard bán tự động:** chọn quy trình + bước → prefill `loai_nhap`/`loai_xuat`, mã, kho; user sửa rồi lưu từng phiếu. Nhập thành phẩm từ máy tạo hạt và từ máy băm là hai loại riêng; phiếu lịch sử vẫn giữ nhãn cũ. Nhập lại: nút gợi ý kho từ phiếu xuất cùng đợt–máy. Từ tab Kiểm tra theo máy có thể mở phiếu nhập lại đã gắn NVL, ngày/ca/máy, Sổ trộn, kho cấp và giá; người dùng chọn loại nhập giữa/cuối đợt. Nhập phế: validate SX01→Kho PC, SX06→Kho NVL Chính.
 
 Khi xuất theo PTĐM, sau khi chọn phiếu tỷ lệ trộn định mức có thể mở ngăn trượt bên phải để xem các sản phẩm của lệnh sản xuất liên kết, theo các trường in trên phiếu lệnh. NVL trùng theo mã + tên sản xuất được cộng khối lượng thành một dòng trước; sau đó chọn một đơn giá cho dòng đã gộp.
 
@@ -48,17 +48,20 @@ API tests: `tests/api/nvlWarehouseFlow.test.ts` (opt-in integration test, 10 mã
 
 ## Quy ước
 
-- Xuất NVL: chọn đợt 1–10 bắt buộc trên form; API từ chối phiếu xuất NVL thiếu đợt hợp lệ. Có loại **Xuất theo máy** để chọn máy đích trực tiếp, không cần PTĐM. Danh sách lọc theo đợt và hiển thị cột Đợt để đối chiếu với máy/kho.
+- **Đợt (1–10) chỉ theo dõi ở phiếu xuất NVL cho sản xuất** (xuất đến máy: «Xuất theo máy» / theo PTĐM / legacy PX; hàm `needsDotSo` trong `model.ts`). API từ chối phiếu xuất loại này thiếu đợt hợp lệ. **Phiếu nhập không có đợt** (UI ẩn ô Đợt, `dot_so` luôn `null` ở server); phế băm/phế cái, trả NCC, xuất khác cũng không cần đợt. Có loại **Xuất theo máy** để chọn máy đích trực tiếp, không cần PTĐM. Danh sách lọc theo đợt (chỉ phiếu xuất có đợt). «NVL theo đợt–máy»: xuất theo đợt, nhập lại/phế cộng theo ngày–máy–loại SX (phiếu nhập cũ có `dot_so` bị bỏ qua).
 
-- Phiếu nhập: Nguồn Kho / Máy / NCC. Nhập lại / phế: máy nguồn + **Loại sản xuất** + đợt. Gợi ý kho nhập từ phiếu xuất cùng đợt–máy. Phế: SX01→Kho PC, SX06→Kho NVL Chính. Kho nhập chỉ Chính / Phụ / PC. Tên SX gõ + gợi ý (`revertOnBlurMismatch`).
+- Phiếu nhập: Nguồn Kho / Máy / NCC. Nhập lại / phế: máy nguồn + **Loại sản xuất** (không đợt). Gợi ý kho nhập từ phiếu xuất NVL SX gần nhất của cùng máy (+ Loại SX). Phế: SX01→Kho PC, SX06→Kho NVL Chính. Kho nhập chỉ Chính / Phụ / PC. Tên SX gõ + gợi ý (`revertOnBlurMismatch`).
 - Kho NVL được chọn và lưu theo từng dòng phiếu nhập (`chi_tiet[].kho_dong`). Kho phía trên chỉ là mặc định cho **dòng thêm sau khi chọn**, không ghi đè dòng đã có; lần chọn đầu điền dòng trống ban đầu. Có thể chỉnh kho riêng từng dòng (kể cả khi nguồn là Kho); đổi kho trên dòng sẽ bỏ mã NVL/giá cũ để chọn lại đúng danh mục.
 - Phiếu xuất (UI mới): tỷ lệ trộn, **theo máy**, trả NCC, phế băm/cái, khác — **không** tạo «Xuất theo phân xưởng». Xuất máy SX thường: đợt + ca + máy + Loại sản xuất; chuyển phế cho máy băm/tạo hạt không cần đợt hoặc Loại sản xuất. Lưới Xuất từ kho/máy; vật liệu nguồn kho chỉ hiện khi còn tồn, lô chọn lọc có số dư dương; ô tìm NVL hỗ trợ nhiều từ khóa ngăn cách bằng dấu phẩy. Phiếu cũ PX vẫn đọc.
+- **Lô tồn khi xuất từ kho:** `GET /api/phieu-xuat-kho/lo-ton?ma_npl=&id_danh_muc=` khớp lô nhập theo mã **hoặc** `id_danh_muc` (danh mục đổi mã không làm mất lô); form `xuatNvlDetail.tsx` ưu tiên khớp theo `id_danh_muc`, lô cũ chưa gắn danh mục mới so kho + tên + tên SX. Khi không có lô giá, vẫn cho xuất trong giới hạn `kho_nvl.ton_dau_ky`; dòng xuất không gắn lô và giá vốn để trống/0, không tự suy đoán giá. Tồn đầu kỳ được cộng vào kiểm tra tồn khả dụng; khi đổi mã trong danh mục kho NVL, đồng bộ `ma_npl` các phiếu có `id_danh_muc` tương ứng (script mẫu: `scratch/sync-slip-ma-npl.mjs`).
+- **Nguồn nhập theo loại nhập:** chọn loại nhập lại / phế / thành phẩm từ máy → Nguồn = Máy; từ NCC → NCC (`defaultNguonLoaiForLoaiNhap` trong `model.ts`). Chọn Nguồn = Kho cho loại nhập SX bị chặn kèm thông báo rõ.
 - Header lưu `nguoi_lap`, `nguoi_giao`, `dia_diem`, `ly_do`, `ghi_chu`. Người lập chọn từ nhân sự `trang_thai = Đang làm`. Chạy lại `supabase-phieu-nhap-xuat-tong-hop.sql` nếu thiếu 3 cột mới.
-- Phiếu **SX**: bắt buộc ngày + đợt (1–10) + **Loại sản xuất** (cột `phan_xuong`). Xuất máy: tồn đầu ca **không bắt buộc** (để trống thì không gửi `ton_dau_ca`).
+- Phiếu **xuất NVL SX**: bắt buộc ngày + đợt (1–10) + **Loại sản xuất** (cột `phan_xuong`). Phiếu nhập SX: ngày + Loại SX, không đợt. Xuất máy: tồn đầu ca **không bắt buộc** (để trống thì không gửi `ton_dau_ca`).
 - Quy trình băm / tạo hạt / trộn màu / mua ngoài: **wizard bán tự động** (`nvlProcessRecipes.ts`) gợi ý mã/kho/loại phiếu; chuyển PC→Chính/Phụ qua menu Chuyển kho. Mỗi nhập tạo lô giá; xuất trừ đúng `id_dong_nhap_nguon`.
 - Ảnh số cân: tạm ẩn (`SHOW_NVL_ACTUAL_WEIGHT_IMAGE = false`).
-- **Ca không bắt buộc** trên phiếu nhập và xuất (header `ca` / `ca_list`); nếu chọn nhiều ca thì phải cùng loại ca. Ca lấy mục `loai_cai_dat = Thời gian` trong `/cai-dat`. Nhập lại dùng ca đầu tiên (nếu có) để tham chiếu tồn cuối sổ trộn.
+- **Ca không bắt buộc** trên phiếu nhập và xuất (header `ca` / `ca_list`); riêng **Nhập kho từ Nhà cung cấp** ẩn trường Ca và lưu ca rỗng. Nếu chọn nhiều ca ở loại phiếu khác thì phải cùng loại ca. Ca lấy mục `loai_cai_dat = Thời gian` trong `/cai-dat`. Nhập lại dùng ca đầu tiên (nếu có) để tham chiếu tồn cuối sổ trộn.
 - `ten_kho` chỉ là tên kho. Máy ghi cột `may`. Row máy trên `nhap_kho`: `ma_may` có giá trị, `ten_kho=''`.
 - Báo cáo kho cũ bỏ dòng `nhap_kho.ma_may` không rỗng.
 - Không sửa `phieu_chuyen_kho`.
 - Chi phí kèm theo **từng dòng**: nút «Chi phí» mở modal (`ChiPhiLineModal`) — chọn phiếu nhập + SL + giá theo phiếu, hoặc «Thêm chi phí khác». Lưu `chi_tiet[].chi_phi_kem_theo` (`ten`, `don_gia`, `thanh_tien`, tối đa 50 khoản). `thanh_tien` dòng hàng vẫn là SL × đơn giá. Mirror cột trên `phieu_nhap_kho` / `phieu_xuat_kho`.
+- Bố cục phiếu nhập: «Loại sản xuất» nằm cùng hàng với «Nguồn nhập» (Nguồn nhập | Loại SX | Kho nhập mặc định); phiếu xuất giữ ở hàng đầu. Nhập–xuất–tồn theo Đặc/Sóng: xem tab Thống kê NVL (bộ lọc Loại sản xuất), manifest `thong_ke_nvl.md`.

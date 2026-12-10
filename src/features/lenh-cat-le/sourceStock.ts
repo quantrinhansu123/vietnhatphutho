@@ -1,6 +1,7 @@
 import { parseMeterLabel } from './logic';
 import { cutStockKey, type CutStockRow } from './stockSuggestions';
-import { buildMienCatalogIndex, computeMienStock, matchMienMovement, type KhoHangRegion, type MienCatalogProduct, type MienMovement } from '../kho-hang/mienStock';
+import { buildMienCatalogIndex, computeMienStock, matchMienMovement, type KhoHangRegion, type MienCatalogIndex, type MienCatalogProduct, type MienMovement } from '../kho-hang/mienStock';
+import { parseThanhPhamNumber } from '../phieu-xuat-nhap-kho/thanhPham';
 
 export interface SourceStockItem {
   region?: KhoHangRegion;
@@ -33,7 +34,45 @@ export interface SourceStockItem {
   tonCuoiMeters: number | null;
   totalMetersSource: 'ledger' | 'computed' | 'missing';
   missingConversion: boolean;
+  /** Ngày (YYYY-MM-DD) của lô nhập cũ nhất còn tồn theo FIFO. Trống = tồn đầu / không có phiếu nhập. */
+  ngayNhapCu: string;
   raw: CutStockRow;
+}
+
+/**
+ * Ngày nhập của lô cũ nhất còn tồn cho từng sản phẩm (FIFO): xuất kho trừ dần từ lô nhập cũ nhất.
+ * Khóa: `${miền}::${id sản phẩm}`.
+ */
+export function oldestRemainingImportDates(
+  index: MienCatalogIndex, movements: MienMovement[], to: string
+): Map<string, string> {
+  const lots = new Map<string, Array<{ date: string; qty: number }>>();
+  const issued = new Map<string, number>();
+  for (const movement of movements) {
+    const date = String(movement.ngay_phieu || '').slice(0, 10);
+    if (!date || (to && date > to)) continue;
+    const match = matchMienMovement(index, movement);
+    if (match.kind !== 'ok') continue;
+    const key = `${match.entry.region}::${match.entry.product.id}`;
+    const qty = Math.max(0, parseThanhPhamNumber(movement.so_luong));
+    if (String(movement.loai_phieu || '').trim().toLowerCase() === 'xuat') {
+      issued.set(key, (issued.get(key) || 0) + qty);
+    } else {
+      if (!lots.has(key)) lots.set(key, []);
+      lots.get(key)!.push({ date, qty });
+    }
+  }
+  const result = new Map<string, string>();
+  for (const [key, list] of lots) {
+    list.sort((a, b) => a.date.localeCompare(b.date));
+    let toConsume = issued.get(key) || 0;
+    for (const lot of list) {
+      const left = lot.qty - Math.min(lot.qty, toConsume);
+      toConsume = Math.max(0, toConsume - lot.qty);
+      if (left > 1e-9) { result.set(key, lot.date); break; }
+    }
+  }
+  return result;
 }
 
 /** Đọc hai danh mục miền và ghép phiếu theo định danh duy nhất trên cả hai miền. */
@@ -71,6 +110,7 @@ export async function fetchRegionalSourceStockPeriod(
   for (const kho of scopes) {
     const relevant = movements.filter(movement => String(movement.ten_kho || '').trim().toLocaleLowerCase('vi') === kho.toLocaleLowerCase('vi'));
     const stock = computeMienStock(catalogs, relevant, { from: params.from, to: params.to });
+    const oldestDates = oldestRemainingImportDates(index, relevant, params.to);
     for (const region of ['Miền Bắc', 'Miền Nam'] as const) {
       const byId = new Map(catalogs[region].map(product => [String(product.id), product]));
       for (const balance of stock.rows[region]) {
@@ -100,7 +140,8 @@ export async function fetchRegionalSourceStockPeriod(
           so_m_dai_mot_sp: product.kho_tam_dai ?? product.kho_cuon_dai,
           ton_dau: withOpening(balance.ton_dau), nhap: balance.nhap, xuat: balance.xuat, ton_cuoi: withOpening(balance.ton_cuoi)
         } as unknown as CutStockRow;
-        const item = normalizeSourceStockRows([raw])[0];
+        const ngayNhapCu = oldestDates.get(`${region}::${balance.id}`) || '';
+        const item = normalizeSourceStockRows([{ ...raw, ngay_nhap_cu: ngayNhapCu }])[0];
         item.key = `${region}::${balance.id}::${kho}`;
         item.region = region;
         item.productionName = String(product.ten_san_xuat || '');
@@ -241,6 +282,7 @@ export function normalizeSourceStockRows(rows: unknown[]): SourceStockItem[] {
         tonCuoiMeters,
         totalMetersSource,
         missingConversion,
+        ngayNhapCu: String(row.ngay_nhap_cu ?? '').trim().slice(0, 10),
         raw: row
       };
     });

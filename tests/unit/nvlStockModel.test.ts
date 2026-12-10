@@ -186,3 +186,22 @@ test('ngày ISO kiểm năm nhuận và giới hạn năm', () => {
   assert.equal(isIsoDate('0000-01-01'), false);
   assert.equal(isIsoDate('2026-02-29'), false);
 });
+
+test('lọc loại sản xuất Đặc/Sóng: nhập–xuất–tồn tách theo phan_xuong', () => {
+  const movements = [
+    movementOf(header('2026-02-01', 'nhap', { nguon_loai: 'may', nguon_id: 'M1', dich_loai: 'kho', phan_xuong: 'Đặc' }),
+      line(30, { kho_dong_id: 'Kho 1' })),
+    movementOf(header('2026-02-01', 'nhap', { nguon_loai: 'may', nguon_id: 'M2', dich_loai: 'kho', phan_xuong: 'Sóng' }),
+      line(50, { kho_dong_id: 'Kho 1' })),
+    movementOf(header('2026-02-02', 'xuat', { phan_xuong: 'Sóng' }),
+      line(20, { src_loai: 'kho', src_id: 'Kho 1', dich_dong_loai: 'may', dich_dong_id: 'M2' }))
+  ];
+  assert.equal(movements[0].loaiSx, 'Đặc');
+  const run = (loaiSx: string) => scopeBalance(movements.filter(m => m.loaiSx === loaiSx), [], '2026-02-01',
+    party => party.id === 'Kho 1', machine => machine, '2026-02-02', { excludeUsage: true }).rows[0];
+  assert.equal(run('Đặc').inbound, 30);
+  assert.equal(run('Đặc').closing, 30);
+  assert.equal(run('Sóng').inbound, 50);
+  assert.equal(run('Sóng').outbound, 20);
+  assert.equal(run('Sóng').closing, 30);
+});

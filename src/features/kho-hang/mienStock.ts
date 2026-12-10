@@ -36,6 +36,15 @@ export type MienCatalogProduct = {
 
 export type MienMovement = {
   id?: string;
+  ma_phieu?: string;
+  khach_hang?: string;
+  kho_di?: string | null;
+  kho_toi?: string | null;
+  ma_phieu_chuyen?: string | null;
+  may?: string | null;
+  ly_do?: string | null;
+  loai_nhap_kho?: string | null;
+  don_vi?: string;
   ma_sp: string;
   ten_sp: string;
   ten_san_xuat?: string | null;

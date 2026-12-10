@@ -15,10 +15,16 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import { scheduleShiftsConflict } from './src/utils/scheduleShiftConflict';
 import { nvlDocumentFetch, type NvlCatalogRef } from './src/utils/nvlDocument';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ProductionReport } from './src/types';
 import { hasFullMenuAccess, normalizeStaffViewPermissions, PRIMARY_ADMIN_USERNAME } from './src/features/nhan-su/menuViews';
+import {
+  normalizeHrAttachments,
+  normalizeHrFamilyContacts,
+  normalizeHrIsoDate
+} from './src/features/_shared/hr';
 import {
   applySoTronScopes,
   assertSoTron,
@@ -31,8 +37,18 @@ import { signSoTronToken, verifySoTronToken } from './src/features/so-tron/soTro
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
+import { registerNghiemThuChecklistRoutes } from './src/features/nghiem-thu/checklistRoutes';
 import { normalizeAssignablePositions } from './src/features/cai-dat-thoi-gian/staffAssignments';
+import { normalizeShippingLineQuantity, parseShippingQuantity } from './src/features/lenh-xuat-hang/quantity';
 import { isExternalStaffCode, resolveScheduleStaffName } from './src/utils/externalStaff';
+import {
+  buildCutOrderRouteMap,
+  buildTransferRouteMap,
+  extractCutOrderIdFromSlipCode,
+  type CutOrderRouteRecord,
+  type TransferSlipRecord,
+  type TransferSlipRoute
+} from './src/features/kho-hang/slipRoute';
 import { calculateProductConversionFormulas, resolveSheetKgPerUnit, roundImportedConversionWeight } from './src/utils/productConversionCalculation';
 import { truncateTo4Decimals } from './src/utils/weightTruncate';
 import { northCutConversion } from './src/utils/northCutConversion';
@@ -52,6 +68,8 @@ import {
   aggregateNhapKhoProducts,
   computeThanhPhamPeriodBalances,
   mergeNhapKhoCatalogWithPeriodBalances,
+  nhapKhoBalanceKey,
+  thanhPhamMergeKey,
   NHAP_KHO_LOAI_LIST,
   nhapKhoLoaiForKho,
   nhapKhoSeedMatchesKho,
@@ -458,6 +476,8 @@ const SUPABASE_CHI_PHI_DIEN_TABLE = process.env.SUPABASE_CHI_PHI_DIEN_TABLE || '
 const SUPABASE_CHI_PHI_BAO_DUONG_TABLE = process.env.SUPABASE_CHI_PHI_BAO_DUONG_TABLE || 'chi_phi_bao_duong';
 const SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE =
   process.env.SUPABASE_NGHIEM_THU_CONG_VIEC_TABLE || 'nghiem_thu_cong_viec';
+const SUPABASE_NGHIEM_THU_CHECKLIST_TABLE =
+  process.env.SUPABASE_NGHIEM_THU_CHECKLIST_TABLE || 'nghiem_thu_checklist';
 const SUPABASE_STAFF_DEPARTMENT = process.env.SUPABASE_STAFF_DEPARTMENT || 'Sản xuất';
 const SUPABASE_STAFF_BRANCH = process.env.SUPABASE_STAFF_BRANCH || 'Phú Thọ';
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME?.trim();
@@ -1501,6 +1521,43 @@ async function uploadImageToCloudinary(imageDataUrl: string, folder = 'phieu_can
   };
 }
 
+async function uploadFileToCloudinary(fileDataUrl: string, folder = 'nhan_su/tai_lieu') {
+  if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
+    throw new Error('Cloudinary chưa được cấu hình.');
+  }
+
+  const timestamp = Math.round(Date.now() / 1000).toString();
+  const safeFolder = folder.trim() || 'nhan_su/tai_lieu';
+  const signaturePayload = `folder=${safeFolder}&timestamp=${timestamp}${CLOUDINARY_API_SECRET}`;
+  const signature = crypto.createHash('sha1').update(signaturePayload).digest('hex');
+  const params = new FormData();
+  params.append('file', fileDataUrl);
+  params.append('api_key', CLOUDINARY_API_KEY);
+  params.append('timestamp', timestamp);
+  params.append('folder', safeFolder);
+  params.append('signature', signature);
+
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`, {
+    method: 'POST',
+    body: params
+  });
+
+  const data = await response.json();
+  if (!response.ok) {
+    if (data?.error?.message?.toLowerCase().includes('invalid signature')) {
+      throw new Error('Cloudinary từ chối chữ ký upload. Vui lòng kiểm tra lại CLOUDINARY_API_SECRET trong .env.');
+    }
+    throw new Error(data?.error?.message || 'Không thể tải file lên Cloudinary.');
+  }
+
+  return {
+    url: data.secure_url,
+    publicId: data.public_id,
+    bytes: Number(data.bytes || 0) || 0,
+    resourceType: String(data.resource_type || '')
+  };
+}
+
 function pickStaffName(row: Record<string, unknown>) {
   const direct = String(
     row.nhan_su ?? row.ho_ten ?? row.ten_nv ?? row.ten ?? row.ho_va_ten ?? row.ten_nhan_vien ?? ''
@@ -1574,6 +1631,14 @@ function mapStaffRecord(row: Record<string, unknown>) {
   const machineCodes = normalizeStaffMachineCodes(
     row.may_phan_cong ?? row.machineCodes ?? row.ma_may_list ?? []
   );
+  const insuranceBookNumber = pickStaffField(row, ['so_so_bao_hiem', 'insuranceBookNumber'], '');
+  const idCardNumber = pickStaffField(row, ['so_cccd', 'cccd', 'idCardNumber'], '');
+  const contract = pickStaffField(row, ['hop_dong', 'contract'], '');
+  const mtcv = pickStaffField(row, ['mtcv'], '');
+  const salaryRegime = pickStaffField(row, ['che_do_luong', 'salaryRegime'], '');
+  const joinDate = normalizeHrIsoDate(row.ngay_vao_cong_ty ?? row.joinDate ?? '');
+  const familyContacts = normalizeHrFamilyContacts(row.nguoi_lien_he ?? row.familyContacts ?? []);
+  const attachments = normalizeHrAttachments(row.file_dinh_kem ?? row.attachments ?? []);
 
   return {
     id: code || name,
@@ -1591,6 +1656,21 @@ function mapStaffRecord(row: Record<string, unknown>) {
     link_chu_ky: signatureUrl,
     region,
     khu_vuc: region,
+    insuranceBookNumber,
+    so_so_bao_hiem: insuranceBookNumber,
+    idCardNumber,
+    so_cccd: idCardNumber,
+    contract,
+    hop_dong: contract,
+    mtcv,
+    salaryRegime,
+    che_do_luong: salaryRegime,
+    joinDate,
+    ngay_vao_cong_ty: joinDate || null,
+    familyContacts,
+    nguoi_lien_he: familyContacts,
+    attachments,
+    file_dinh_kem: attachments,
     deletedAt,
     deleted_at: deletedAt,
     isDeleted: isStaffDeletedRow(row),
@@ -1731,6 +1811,31 @@ function isMissingStaffMachineColumn(error: { code?: string; message?: string } 
   return /may_phan_cong/i.test(String(error.message ?? ''));
 }
 
+const STAFF_PROFILE_DETAIL_COLUMNS = [
+  'so_so_bao_hiem',
+  'so_cccd',
+  'hop_dong',
+  'mtcv',
+  'che_do_luong',
+  'ngay_vao_cong_ty',
+  'nguoi_lien_he',
+  'file_dinh_kem'
+] as const;
+
+function stripStaffProfileDetailColumns(record: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...record };
+  for (const col of STAFF_PROFILE_DETAIL_COLUMNS) {
+    delete next[col];
+  }
+  return next;
+}
+
+function isMissingStaffProfileDetailColumn(error: { code?: string; message?: string } | null) {
+  if (!error || !isMissingColumnError(error)) return false;
+  const msg = String(error.message ?? '');
+  return STAFF_PROFILE_DETAIL_COLUMNS.some(col => new RegExp(col, 'i').test(msg));
+}
+
 function parseStaffBody(body: unknown): { error: string } | { record: Record<string, unknown> } {
   if (!body || typeof body !== 'object') {
     return { error: 'Dữ liệu không hợp lệ.' };
@@ -1803,6 +1908,70 @@ function parseStaffBody(body: unknown): { error: string } | { record: Record<str
     record.may_phan_cong = normalizeStaffMachineCodes(
       source.may_phan_cong ?? source.machineCodes ?? source.ma_may_list
     );
+  }
+
+  // Các trường hồ sơ chi tiết: chỉ ghi khi client gửi rõ để tránh Excel/PUT cũ ghi đè rỗng.
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'so_so_bao_hiem') ||
+    Object.prototype.hasOwnProperty.call(source, 'insuranceBookNumber')
+  ) {
+    record.so_so_bao_hiem = pickRowField(source, ['so_so_bao_hiem', 'insuranceBookNumber'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'so_cccd') ||
+    Object.prototype.hasOwnProperty.call(source, 'cccd') ||
+    Object.prototype.hasOwnProperty.call(source, 'idCardNumber')
+  ) {
+    record.so_cccd = pickRowField(source, ['so_cccd', 'cccd', 'idCardNumber'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'hop_dong') ||
+    Object.prototype.hasOwnProperty.call(source, 'contract')
+  ) {
+    record.hop_dong = pickRowField(source, ['hop_dong', 'contract'], '') || null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(source, 'mtcv')) {
+    record.mtcv = pickRowField(source, ['mtcv'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'che_do_luong') ||
+    Object.prototype.hasOwnProperty.call(source, 'salaryRegime')
+  ) {
+    record.che_do_luong = pickRowField(source, ['che_do_luong', 'salaryRegime'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'ngay_vao_cong_ty') ||
+    Object.prototype.hasOwnProperty.call(source, 'joinDate')
+  ) {
+    const rawJoin = pickRowField(source, ['ngay_vao_cong_ty', 'joinDate'], '');
+    if (rawJoin) {
+      const normalizedJoin = normalizeHrIsoDate(rawJoin);
+      if (!normalizedJoin) {
+        return { error: 'Thời gian vào công ty không hợp lệ (định dạng YYYY-MM-DD hoặc DD/MM/YYYY).' };
+      }
+      record.ngay_vao_cong_ty = normalizedJoin;
+    } else {
+      record.ngay_vao_cong_ty = null;
+    }
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'nguoi_lien_he') ||
+    Object.prototype.hasOwnProperty.call(source, 'familyContacts')
+  ) {
+    record.nguoi_lien_he = normalizeHrFamilyContacts(source.nguoi_lien_he ?? source.familyContacts);
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'file_dinh_kem') ||
+    Object.prototype.hasOwnProperty.call(source, 'attachments')
+  ) {
+    record.file_dinh_kem = normalizeHrAttachments(source.file_dinh_kem ?? source.attachments);
   }
 
   return { record };
@@ -2090,6 +2259,264 @@ function parseVehicleDeliveryRequestBody(
   };
 }
 
+function shippingOrderWriteError(error: { code?: string; message?: string }, table: string) {
+  const message = String(error.message || '').trim();
+  if (/liền mạch|dạng LXH|Thiếu mã lệnh|đã tồn tại/i.test(message) && !isMissingTableError(error) && !isMissingColumnError(error)) {
+    return message;
+  }
+  if (isMissingTableError(error)) {
+    return `Bảng ${table} chưa tồn tại. Hãy chạy file supabase-lenh-xuat-hang.sql trong Supabase SQL Editor.`;
+  }
+  if (isMissingColumnError(error)) {
+    const detail = message;
+    return `Bảng ${table} đang thiếu cột (thường là bsx / so_km). Hãy chạy file supabase-lenh-xuat-hang-bsx.sql trong Supabase SQL Editor, rồi Reload schema. Chi tiết: ${detail}`.trim();
+  }
+  if (error.code === '23505') {
+    return 'Mã lệnh xuất hàng đã tồn tại.';
+  }
+  return `Không thể lưu lệnh xuất hàng vào ${table}. ${message}`.trim();
+}
+
+const SHIPPING_ORDER_OPTIONAL_COLUMNS = ['bsx', 'so_km'] as const;
+
+function stripShippingOrderOptionalColumns(
+  record: Record<string, unknown>,
+  error: { message?: string } | null
+) {
+  const message = String(error?.message || '');
+  const next = { ...record };
+  let stripped = false;
+  for (const column of SHIPPING_ORDER_OPTIONAL_COLUMNS) {
+    if (!(column in next)) continue;
+    if (new RegExp(`\\b${column}\\b`, 'i').test(message) || /schema cache|does not exist|PGRST204/i.test(message)) {
+      delete next[column];
+      stripped = true;
+    }
+  }
+  // Nếu lỗi không chỉ rõ tên cột nhưng là missing-column, vẫn thử bỏ bsx/so_km.
+  if (!stripped && isMissingColumnError(error)) {
+    for (const column of SHIPPING_ORDER_OPTIONAL_COLUMNS) {
+      if (column in next) {
+        delete next[column];
+        stripped = true;
+      }
+    }
+  }
+  return stripped ? next : null;
+}
+
+/** Cùng quy tắc với generateNextShippingCode: LXH + STT (+ hậu tố chữ tùy chọn, vd LXH441A). */
+function parseShippingOrderStt(code: unknown): number | null {
+  const match = String(code ?? '')
+    .trim()
+    .toUpperCase()
+    .match(/^LXH(\d+)[A-Z]*$/);
+  if (!match) return null;
+  const num = Number(match[1]);
+  return Number.isFinite(num) ? num : null;
+}
+
+function isValidShippingOrderCode(code: unknown): boolean {
+  return /^LXH\d+[A-Z]*$/.test(String(code ?? '').trim().toUpperCase());
+}
+
+function formatShippingOrderCode(stt: number) {
+  const next = Math.max(1, Math.trunc(stt));
+  const width = Math.max(6, String(next).length);
+  return `LXH${String(next).padStart(width, '0')}`;
+}
+
+function nextShippingOrderCode(existingCodes: Iterable<string>) {
+  let max = 0;
+  for (const raw of existingCodes) {
+    const num = parseShippingOrderStt(raw);
+    if (num != null && num > max) max = num;
+  }
+  return formatShippingOrderCode(max + 1);
+}
+
+async function listShippingOrderCodeRows() {
+  if (!supabase) return [] as Array<{ id: string; ma_lenh: string; ngay_xuat: string }>;
+  const rows: Array<{ id: string; ma_lenh: string; ngay_xuat: string }> = [];
+  const pageSize = 1000;
+  for (let from = 0; from < 50000; from += pageSize) {
+    const { data, error } = await supabase
+      .from(SUPABASE_SHIPPING_ORDERS_TABLE)
+      .select('id, ma_lenh, ngay_xuat')
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    const batch = data || [];
+    for (const row of batch) {
+      rows.push({
+        id: String((row as { id?: unknown }).id ?? ''),
+        ma_lenh: String((row as { ma_lenh?: string }).ma_lenh || '').trim(),
+        ngay_xuat: String((row as { ngay_xuat?: string }).ngay_xuat || '').slice(0, 10)
+      });
+    }
+    if (batch.length < pageSize) break;
+  }
+  return rows;
+}
+
+async function listShippingOrderCodes() {
+  const rows = await listShippingOrderCodeRows();
+  return rows.map(row => row.ma_lenh);
+}
+
+/**
+ * Mã LXH: dạng LXH001 / LXH441A (hậu tố chữ tùy chọn).
+ * - Giữ nguyên mã khi sửa nội dung → OK.
+ * - Đổi mã khi cập nhật → chỉ cần đúng dạng + không trùng.
+ * - Tạo mới → STT phải = max+1 (cho phép hậu tố chữ trên cùng STT, vd LXH442A).
+ */
+async function validateShippingOrderCodeSequential(params: {
+  maLenh: string;
+  ngayXuat?: string | null;
+  excludeId?: string | null;
+  previousCode?: string | null;
+}) {
+  const code = String(params.maLenh || '').trim().toUpperCase();
+  const previous = String(params.previousCode || '').trim().toUpperCase();
+  if (!code) return 'Thiếu mã lệnh xuất hàng.';
+  if (!isValidShippingOrderCode(code)) {
+    return 'Mã lệnh phải dạng LXH001, LXH002... (có thể thêm hậu tố chữ, vd LXH441A).';
+  }
+  const stt = parseShippingOrderStt(code);
+  if (stt == null) return 'Mã lệnh phải dạng LXH001, LXH002... (có thể thêm hậu tố chữ, vd LXH441A).';
+  if (previous && code === previous) return null;
+
+  const rows = await listShippingOrderCodeRows();
+  const excludeId = String(params.excludeId || '').trim();
+  const others = rows.filter(row => row.id && row.id !== excludeId);
+  const duplicate = others.find(row => row.ma_lenh.trim().toUpperCase() === code);
+  if (duplicate) return `Mã lệnh ${code} đã tồn tại.`;
+
+  // Cập nhật / đổi mã lệnh đã có: không ép max+1 — chỉ chống trùng + đúng dạng.
+  if (previous) return null;
+
+  const ngay = String(params.ngayXuat || '').trim().slice(0, 10);
+  let globalMax = 0;
+  for (const row of others) {
+    const num = parseShippingOrderStt(row.ma_lenh);
+    if (num != null && num > globalMax) globalMax = num;
+  }
+  let dayMax = 0;
+  if (ngay) {
+    for (const row of others) {
+      if (row.ngay_xuat !== ngay) continue;
+      const num = parseShippingOrderStt(row.ma_lenh);
+      if (num != null && num > dayMax) dayMax = num;
+    }
+  }
+  const expectedStt = Math.max(globalMax, dayMax) + 1;
+  const expected = formatShippingOrderCode(expectedStt);
+  if (stt !== expectedStt) {
+    return `Mã lệnh phải liền mạch theo ngày: chỉ được dùng ${expected} (hoặc ${expected}A...), không chèn số vào giữa dãy.`;
+  }
+  return null;
+}
+
+async function writeShippingOrderRecord(params: {
+  mode: 'insert' | 'update';
+  id?: string;
+  record: Record<string, unknown>;
+  previousCode?: string | null;
+}) {
+  if (!supabase) {
+    return { error: { message: 'Supabase chưa được cấu hình.' } as { code?: string; message?: string }, data: null, warning: '' };
+  }
+
+  const run = async (record: Record<string, unknown>) => {
+    if (params.mode === 'insert') {
+      return supabase.from(SUPABASE_SHIPPING_ORDERS_TABLE).insert(record).select('*').single();
+    }
+    return supabase
+      .from(SUPABASE_SHIPPING_ORDERS_TABLE)
+      .update(record)
+      .eq('id', params.id)
+      .select('*')
+      .single();
+  };
+
+  const optionalColumnWarning =
+    'Đã lưu lệnh xuất nhưng DB chưa có cột bsx/so_km nên BSX và Số Km chưa được lưu. Chạy supabase-lenh-xuat-hang-bsx.sql trong Supabase SQL Editor rồi Reload schema.';
+
+  let record = { ...params.record };
+  if (!String(record.ma_lenh || '').trim()) {
+    record.ma_lenh = nextShippingOrderCode(await listShippingOrderCodes());
+  }
+
+  let previousCode = String(params.previousCode || '').trim();
+  if (params.mode === 'update' && !previousCode && params.id) {
+    const { data: current } = await supabase
+      .from(SUPABASE_SHIPPING_ORDERS_TABLE)
+      .select('ma_lenh')
+      .eq('id', params.id)
+      .maybeSingle();
+    previousCode = String((current as { ma_lenh?: string } | null)?.ma_lenh || '');
+  }
+
+  const sequenceError = await validateShippingOrderCodeSequential({
+    maLenh: String(record.ma_lenh || ''),
+    ngayXuat: record.ngay_xuat != null ? String(record.ngay_xuat) : null,
+    excludeId: params.mode === 'update' ? params.id : null,
+    previousCode: previousCode || null
+  });
+  if (sequenceError) {
+    return { error: { message: sequenceError }, data: null, warning: '' };
+  }
+
+  const originalCode = String(record.ma_lenh || '').trim();
+  let codeBumped = false;
+  let columnWarning = '';
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    let result = await run(record);
+    if (result.error && isMissingColumnError(result.error)) {
+      const stripped = stripShippingOrderOptionalColumns(record, result.error);
+      if (stripped) {
+        record = stripped;
+        result = await run(record);
+        if (!result.error) columnWarning = optionalColumnWarning;
+      }
+    }
+
+    if (!result.error) {
+      const bumpWarning = codeBumped
+        ? `Mã ${originalCode} đã được người khác lưu trước. Đã lưu thành mã ${String(record.ma_lenh)}.`
+        : '';
+      return {
+        error: null,
+        data: result.data,
+        warning: [bumpWarning, columnWarning].filter(Boolean).join(' ')
+      };
+    }
+
+    const duplicateCode = params.mode === 'insert' && result.error.code === '23505';
+    if (!duplicateCode) {
+      return { error: result.error, data: null, warning: '' };
+    }
+
+    try {
+      const codes = await listShippingOrderCodes();
+      let nextCode = nextShippingOrderCode(codes);
+      if (nextCode === String(record.ma_lenh || '').trim().toUpperCase()) {
+        nextCode = formatShippingOrderCode((parseShippingOrderStt(nextCode) || 0) + 1);
+      }
+      record = { ...record, ma_lenh: nextCode };
+      codeBumped = true;
+    } catch {
+      return { error: result.error, data: null, warning: '' };
+    }
+  }
+
+  return {
+    error: { code: '23505', message: 'Mã lệnh xuất hàng đã tồn tại.' },
+    data: null,
+    warning: ''
+  };
+}
+
 function parseShippingOrderBody(
   body: unknown
 ): { error: string } | { record: Record<string, unknown> } {
@@ -2120,14 +2547,27 @@ function parseShippingOrderBody(
       ma_sp: pickRowField(row, ['ma_sp', 'ma_san_pham', 'code'], ''),
       ten_sp: pickRowField(row, ['ten_sp', 'ten_san_pham', 'name'], ''),
       don_vi: pickRowField(row, ['don_vi', 'unit'], ''),
-      so_luong: Math.max(0, parseDriverReconciliationNumber(row.so_luong ?? row.quantity)),
+      so_luong: normalizeShippingLineQuantity(row.so_luong ?? row.quantity, parseDriverReconciliationNumber),
+      so_luong_text: (() => {
+        const raw = typeof row.so_luong_text === 'string' ? row.so_luong_text.trim() : '';
+        const parsed = parseShippingQuantity(raw);
+        const qty = normalizeShippingLineQuantity(row.so_luong ?? row.quantity, parseDriverReconciliationNumber);
+        return raw.length <= 100 && parsed != null && Math.abs(parsed - qty) < 1e-9 ? raw : null;
+      })(),
       don_gia: Math.max(0, parseDriverReconciliationNumber(row.don_gia ?? row.unit_price)),
       tong_tien: Math.max(
         0,
         parseDriverReconciliationNumber(
           row.tong_tien ?? row.total_amount ?? row.thanh_tien
         )
-      )
+      ),
+      thanh_toan: pickRowField(row, ['thanh_toan', 'hinh_thuc_tt', 'payment'], '') || null,
+      nhan_vien: pickRowField(row, ['nhan_vien', 'nguoi_phu_trach', 'nvql', 'staff'], '') || null,
+      ma_khach_hang: pickRowField(row, ['ma_khach_hang', 'customer_code'], '') || null,
+      ten_khach_hang: pickRowField(row, ['ten_khach_hang', 'customer_name', 'khach_hang'], '') || null,
+      dia_chi_giao: pickRowField(row, ['dia_chi_giao', 'dia_chi', 'address'], '') || null,
+      so_dien_thoai: pickRowField(row, ['so_dien_thoai', 'dien_thoai', 'phone'], '') || null,
+      ghi_chu: pickRowField(row, ['ghi_chu', 'note'], '') || null
     }))
     .map(row => ({
       ...row,
@@ -2149,6 +2589,14 @@ function parseShippingOrderBody(
       ten_khach_hang: customerName,
       dia_chi_giao: pickRowField(source, ['dia_chi_giao', 'dia_chi', 'address'], '') || null,
       so_dien_thoai: pickRowField(source, ['so_dien_thoai', 'dien_thoai', 'phone'], '') || null,
+      bsx: (() => {
+        const plate = pickRowField(source, ['bsx', 'bien_so_xe', 'plateNumber'], '').trim().toUpperCase();
+        return plate || null;
+      })(),
+      so_km: (() => {
+        const km = parseDriverReconciliationNumber(source.so_km ?? source.soKm ?? source.kilometers);
+        return km > 0 ? km : null;
+      })(),
       nhan_vien: pickRowField(source, ['nhan_vien', 'staff'], '') || null,
       trang_thai: pickRowField(source, ['trang_thai', 'status'], 'Chờ xuất') || 'Chờ xuất',
       ghi_chu: pickRowField(source, ['ghi_chu', 'notes', 'note'], '') || null,
@@ -5855,6 +6303,12 @@ type WarehouseSlipLineInput = {
   nhomVthh?: string;
   /** Mô tả tem đơn miền nam, ghi vào nhap_kho.mo_ta_tem. */
   moTaTem?: string;
+  /** Nhân viên kinh doanh của dòng nhập thành phẩm. */
+  salesEmployee?: string;
+  /** Khách hàng cho các luồng phiếu cũ/không phải nhập TP. */
+  khachHang?: string;
+  /** Diễn giải riêng trên dòng phiếu NVL. */
+  lineNote?: string;
   sourceInboundLineId?: string;
   sourceInboundSlipCode?: string;
 };
@@ -5872,6 +6326,15 @@ type NvlInboundLot = {
   so_luong_con: number;
   ten_kho: string;
   ten_nvl_sx: string;
+  /** Dòng danh mục kho_nvl mà lô thuộc về (đổi mã NPL trong danh mục không làm mất lô). */
+  id_danh_muc?: string;
+};
+
+type NvlInboundLotQuery = {
+  /** Danh mục kho_nvl của các dòng đang xuất — lô nhập khớp theo id_danh_muc dù ma_npl đã đổi. */
+  danhMucIds?: string[];
+  /** Lô đã chọn trên dòng xuất (xác minh khi lưu). */
+  lotIds?: string[];
 };
 
 function roundWarehouseMoney(value: number) {
@@ -6012,9 +6475,30 @@ async function buildNvlInboundAvgPriceForMonth(
  * Lô tồn NVL — đường nhanh: đọc cột `so_luong_da_xuat` / `so_luong_con` do trigger duy trì
  * (supabase-nvl-lo-ton-counter.sql), không quét lịch sử xuất. Chưa chạy migration thì rơi về cách tính cũ.
  */
+function nvlLotUuidList(values: string[] | undefined) {
+  return [...new Set((values || []).map(value => String(value || '').trim()).filter(isUuidValue))];
+}
+
+/** Khớp lô nhập theo mã NPL, hoặc theo dòng danh mục (id_danh_muc) / id lô đã chọn khi có. */
+function applyNvlLotMatch<T extends { eq: (column: string, value: string) => T; or: (filters: string) => T }>(
+  query: T,
+  code: string,
+  lotQuery: NvlInboundLotQuery | undefined,
+  withStamp: boolean
+): T {
+  const danhMucIds = withStamp ? nvlLotUuidList(lotQuery?.danhMucIds) : [];
+  const lotIds = nvlLotUuidList(lotQuery?.lotIds);
+  if (!danhMucIds.length && !lotIds.length) return query.eq('ma_npl', code);
+  const parts = [`ma_npl.eq."${code.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`];
+  if (danhMucIds.length) parts.push(`id_danh_muc.in.(${danhMucIds.join(',')})`);
+  if (lotIds.length) parts.push(`id.in.(${lotIds.join(',')})`);
+  return query.or(parts.join(','));
+}
+
 async function buildNvlInboundLots(
   maNpl: string,
-  excludeSlipCode?: string
+  excludeSlipCode?: string,
+  lotQuery?: NvlInboundLotQuery
 ): Promise<{ error?: string; lots: NvlInboundLot[] }> {
   if (!supabase) return { lots: [] };
   const code = String(maNpl || '').trim();
@@ -6022,12 +6506,17 @@ async function buildNvlInboundLots(
   const exclude = String(excludeSlipCode || '').trim();
   const { nvl: nvlLoaiKhosFast } = await loaiKhoLists();
   const nvlOrFast = nvlLoaiKhoOrClause(nvlLoaiKhosFast);
+  const withStamp = nvlLotUuidList(lotQuery?.danhMucIds).length > 0 && (await warehouseSlipsHaveCatalogStamp());
 
-  const { data: fastRows, error: fastError } = await queryWarehouseSplitRows('nhap', table => {
-    let query = supabase
-      .from(table)
-      .select('id, ma_phieu, ngay_phieu, ma_npl, ten_npl, don_vi, don_gia, so_luong, so_luong_da_xuat, so_luong_con, loai_phieu, loai_kho, ten_kho, ten_nvl_sx')
-      .eq('ma_npl', code)
+  const { data: fastRows, error: fastError } = await queryWarehouseSplitRows<any>('nhap', table => {
+    let query = applyNvlLotMatch<any>(
+      (supabase as any)
+        .from(table)
+        .select(`id, ma_phieu, ngay_phieu, ma_npl, ten_npl, don_vi, don_gia, so_luong, so_luong_da_xuat, so_luong_con, loai_phieu, loai_kho, ten_kho, ten_nvl_sx${withStamp ? ', id_danh_muc' : ''}`),
+      code,
+      lotQuery,
+      withStamp
+    )
       .eq('loai_phieu', 'nhap')
       .or(nvlOrFast);
     // Sửa phiếu: lô đã hết có thể hiện lại sau khi trừ phần phiếu này giữ → không lọc theo còn tồn.
@@ -6035,7 +6524,7 @@ async function buildNvlInboundLots(
     return query.order('ngay_phieu', { ascending: true }).order('created_at', { ascending: true });
   });
   if (fastError) {
-    if (isMissingColumnError(fastError)) return buildNvlInboundLotsByScan(maNpl, excludeSlipCode);
+    if (isMissingColumnError(fastError)) return buildNvlInboundLotsByScan(maNpl, excludeSlipCode, lotQuery);
     console.error('Supabase lo-ton fast query error:', fastError);
     return { error: `Không thể tải lô nhập. ${fastError.message}`, lots: [] };
   }
@@ -6082,7 +6571,10 @@ async function buildNvlInboundLots(
       so_luong_da_xuat,
       so_luong_con,
       ten_kho: String(row.ten_kho || '').trim(),
-      ten_nvl_sx: String(row.ten_nvl_sx || '').trim()
+      ten_nvl_sx: String(row.ten_nvl_sx || '').trim(),
+      ...(String((row as { id_danh_muc?: unknown }).id_danh_muc || '').trim()
+        ? { id_danh_muc: String((row as { id_danh_muc?: unknown }).id_danh_muc).trim() }
+        : {})
     });
   }
   return { lots: fastLots };
@@ -6091,19 +6583,25 @@ async function buildNvlInboundLots(
 /** Cách tính cũ (quét toàn bộ dòng xuất của mã) — chỉ dùng khi chưa chạy migration counter. */
 async function buildNvlInboundLotsByScan(
   maNpl: string,
-  excludeSlipCode?: string
+  excludeSlipCode?: string,
+  lotQuery?: NvlInboundLotQuery
 ): Promise<{ error?: string; lots: NvlInboundLot[] }> {
   if (!supabase) return { lots: [] };
   const code = String(maNpl || '').trim();
   if (!code) return { lots: [] };
   const { nvl: nvlLoaiKhosLot } = await loaiKhoLists();
   const nvlOrLot = nvlLoaiKhoOrClause(nvlLoaiKhosLot);
+  const withStamp = nvlLotUuidList(lotQuery?.danhMucIds).length > 0 && (await warehouseSlipsHaveCatalogStamp());
 
-  const { data: inboundRows, error: inboundError } = await queryWarehouseSplitRows('nhap', table =>
-    supabase
-      .from(table)
-      .select('id, ma_phieu, ngay_phieu, ma_npl, ten_npl, don_vi, don_gia, so_luong, loai_phieu, loai_kho, ten_kho, ten_nvl_sx')
-      .eq('ma_npl', code)
+  const { data: inboundRows, error: inboundError } = await queryWarehouseSplitRows<any>('nhap', table =>
+    applyNvlLotMatch<any>(
+      (supabase as any)
+        .from(table)
+        .select(`id, ma_phieu, ngay_phieu, ma_npl, ten_npl, don_vi, don_gia, so_luong, loai_phieu, loai_kho, ten_kho, ten_nvl_sx${withStamp ? ', id_danh_muc' : ''}`),
+      code,
+      lotQuery,
+      withStamp
+    )
       .eq('loai_phieu', 'nhap')
       .or(nvlOrLot)
       .order('ngay_phieu', { ascending: true })
@@ -6115,15 +6613,22 @@ async function buildNvlInboundLotsByScan(
     return { error: `Không thể tải lô nhập. ${inboundError.message}`, lots: [] };
   }
 
-  const { data: outboundRows, error: outboundError } = await queryWarehouseSplitRows('xuat', table =>
-    supabase
-      .from(table)
-      .select('id, ma_phieu, so_luong, id_dong_nhap_nguon, loai_phieu, loai_kho')
-      .eq('ma_npl', code)
-      .eq('loai_phieu', 'xuat')
-      .or(nvlOrLot)
-      .not('id_dong_nhap_nguon', 'is', null)
-  );
+  // Xuất theo đúng id lô (không lọc theo mã: dòng xuất có thể ghi mã mới sau khi danh mục đổi mã).
+  const inboundIds = (inboundRows || []).map(row => String(row.id || '').trim()).filter(Boolean);
+  const outboundRows: Array<{ ma_phieu?: unknown; so_luong?: unknown; id_dong_nhap_nguon?: unknown }> = [];
+  let outboundError: { message?: string } | null = null;
+  for (let start = 0; start < inboundIds.length && !outboundError; start += 100) {
+    const chunk = inboundIds.slice(start, start + 100);
+    const result = await queryWarehouseSplitRows('xuat', table =>
+      supabase
+        .from(table)
+        .select('id, ma_phieu, so_luong, id_dong_nhap_nguon, loai_phieu, loai_kho')
+        .eq('loai_phieu', 'xuat')
+        .in('id_dong_nhap_nguon', chunk)
+    );
+    if (result.error) outboundError = result.error;
+    else outboundRows.push(...result.data);
+  }
 
   if (outboundError) {
     if (isMissingColumnError(outboundError)) {
@@ -6169,7 +6674,10 @@ async function buildNvlInboundLotsByScan(
       so_luong_da_xuat,
       so_luong_con,
       ten_kho: String(row.ten_kho || '').trim(),
-      ten_nvl_sx: String(row.ten_nvl_sx || '').trim()
+      ten_nvl_sx: String(row.ten_nvl_sx || '').trim(),
+      ...(String((row as { id_danh_muc?: unknown }).id_danh_muc || '').trim()
+        ? { id_danh_muc: String((row as { id_danh_muc?: unknown }).id_danh_muc).trim() }
+        : {})
     });
   }
 
@@ -6203,7 +6711,8 @@ async function validateNvlExportLots(
   }
 
   for (const [lotId, request] of requestedByLot) {
-    const built = await buildNvlInboundLots(request.code, excludeSlipCode);
+    // Tìm theo id lô đã chọn (không phụ thuộc mã NPL hiện tại của danh mục) + lô ảo Tồn đầu kỳ.
+    const built = await buildNvlInboundLots(request.code, excludeSlipCode, { lotIds: [lotId] });
     if (built.error) return { error: built.error };
     const lot = built.lots.find(item => item.id === lotId);
     if (!lot) {
@@ -6318,6 +6827,9 @@ function parseWarehouseSlipLines(
       record.mDaiPerUnit ?? record.m_dai_per_unit ?? record.so_m_dai_mot_sp
     );
     const moTaTem = String(record.moTaTem ?? record.mo_ta_tem ?? '').trim();
+    const khachHangDong = String(record.khachHang ?? record.khach_hang ?? '').trim().slice(0, 200);
+    const salesEmployee = String(record.salesEmployee ?? record.nhan_vien_kinh_doanh ?? '').trim().slice(0, 200);
+    const lineNote = String(record.lineNote ?? record.ghi_chu_dong ?? record.dien_giai ?? '').trim().slice(0, 2000);
 
     if (!code) {
       return { error: loaiKho === 'san_pham' ? 'Mỗi dòng cần có mã sản phẩm.' : 'Mỗi dòng cần có mã NPL.' };
@@ -6381,6 +6893,9 @@ function parseWarehouseSlipLines(
       ...(mDaiPerUnit !== null && mDaiPerUnit > 0 ? { mDaiPerUnit } : {}),
       ...(nhomVthh ? { nhomVthh } : {}),
       ...(moTaTem ? { moTaTem } : {}),
+      ...(salesEmployee && loaiKho === 'san_pham' ? { salesEmployee } : {}),
+      ...(khachHangDong && loaiKho === 'san_pham' ? { khachHang: khachHangDong } : {}),
+      ...(lineNote ? { lineNote } : {}),
       ...(sourceInboundLineId ? { sourceInboundLineId } : {}),
       ...(sourceInboundSlipCode ? { sourceInboundSlipCode } : {})
     });
@@ -6437,9 +6952,12 @@ function parseWarehouseSlipBody(body: unknown): {
   caList: string[];
   tenKho: string | null;
   nguoiGiao: string | null;
+  khachHang?: string | null;
   diaDiem: string | null;
   /** Module 1: chi dung cho phieu nhap (tu nhap tu do). */
   loaiNhapKho: string | null;
+  /** Đợt nhập thành phẩm. */
+  dot: string | null;
   /** Module 1: phieu xuat NVL bat buoc; phieu nhap khong can. */
   may: string | null;
   /** Thành phẩm: dia chi phieu nhap. */
@@ -6484,6 +7002,17 @@ function parseWarehouseSlipBody(body: unknown): {
   ).trim();
   const loaiNhapKho =
     loaiPhieu === 'nhap' && loaiNhapKhoRaw ? loaiNhapKhoRaw.slice(0, 120) : null;
+  const dotRaw = String(source.dot ?? source.batch ?? '').trim();
+  const dot = loaiPhieu === 'nhap' && loaiKho === 'san_pham' && dotRaw ? dotRaw.slice(0, 120) : null;
+  const lyDo = String(source.lyDo ?? source.ly_do ?? source.reason ?? '').trim() || null;
+  const khachHang = String(source.khachHang ?? source.khach_hang ?? '').trim() || null;
+  const loaiNhapKhoLower = (loaiNhapKho || '').toLocaleLowerCase('vi');
+  const isTpProductionInbound = loaiPhieu === 'nhap' && loaiKho === 'san_pham' && /sản xuất|san xuat/.test(loaiNhapKhoLower);
+  const isTpReturnInbound = loaiPhieu === 'nhap' && loaiKho === 'san_pham' && loaiNhapKhoLower.startsWith('bán trả lại');
+  if (isTpProductionInbound && !dot) return { error: 'Nhập từ sản xuất bắt buộc nhập Đợt.' };
+  if (isTpReturnInbound && !khachHang) return { error: 'Nhập hàng trả lại bắt buộc nhập tên khách hàng.' };
+  const ghiChu = String(source.ghiChu ?? source.ghi_chu ?? source.note ?? '').trim() || null;
+  if (isTpReturnInbound && !ghiChu) return { error: 'Nhập hàng trả lại bắt buộc nhập ghi chú.' };
   const mayHeader = String(source.may ?? source.machine ?? '').trim() || null;
   const diaChi =
     String(source.diaChi ?? source.dia_chi ?? source.address ?? source.deliveryAddress ?? '').trim() ||
@@ -6536,15 +7065,17 @@ function parseWarehouseSlipBody(body: unknown): {
     loaiPhieu,
     loaiKho,
     ngayPhieu,
-    lyDo: String(source.lyDo ?? source.ly_do ?? source.reason ?? '').trim() || null,
-    ghiChu: String(source.ghiChu ?? source.ghi_chu ?? source.note ?? '').trim() || null,
+    lyDo,
+    ghiChu,
     nguoiLap: String(source.nguoiLap ?? source.nguoi_lap ?? source.createdBy ?? '').trim() || null,
     ca,
     caList,
     tenKho,
     nguoiGiao,
+    khachHang,
     diaDiem,
     loaiNhapKho,
+    dot,
     may: mayHeader,
     diaChi,
     soTronIds,
@@ -6579,8 +7110,10 @@ function buildWarehouseSlipInsertRecords(
     caList: string[];
     tenKho: string | null;
     nguoiGiao: string | null;
+    khachHang?: string | null;
     diaDiem: string | null;
     loaiNhapKho: string | null;
+    dot?: string | null;
     may: string | null;
     diaChi?: string | null;
     soTronIds?: string[];
@@ -6606,17 +7139,23 @@ function buildWarehouseSlipInsertRecords(
       don_gia: item.unitPrice,
       thanh_tien: item.lineAmount,
       chi_phi_kem_theo: Array.isArray(item.chi_phi_kem_theo) ? item.chi_phi_kem_theo : [],
-      ly_do: parsed.lyDo || '',
-      ghi_chu: parsed.ghiChu || '',
+      ly_do: parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && (parsed.loaiNhapKho || '').toLocaleLowerCase('vi').startsWith('bán trả lại') ? '' : parsed.lyDo || '',
+      ghi_chu: [parsed.ghiChu, item.lineNote].map(value => String(value || '').trim()).filter(Boolean).join(' · '),
       nguoi_lap: parsed.nguoiLap || nhanSu,
       nhan_su: nhanSu,
       ca: parsed.ca || '',
       ca_list: parsed.caList.length > 0 ? parsed.caList : null,
       ten_kho: parsed.tenKho || null,
       nguoi_giao: parsed.nguoiGiao || null,
+      // Khách theo từng dòng (TP) ưu tiên; thiếu thì dùng khách đầu phiếu.
+      ...((item.khachHang || parsed.khachHang) ? { khach_hang: item.khachHang || parsed.khachHang } : {}),
+      ...(parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && item.salesEmployee
+        ? { nhan_vien_kinh_doanh: item.salesEmployee }
+        : {}),
       dia_diem: parsed.diaDiem || null,
       dia_chi: parsed.loaiPhieu === 'nhap' ? parsed.diaChi || null : null,
       loai_nhap_kho: parsed.loaiPhieu === 'nhap' ? parsed.loaiNhapKho : null,
+      dot: parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' ? parsed.dot || null : null,
       so_tron_ids:
         parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && soTronIds.length > 0
           ? soTronIds
@@ -6667,6 +7206,23 @@ function generateWarehouseSlipCode(loaiPhieu: 'nhap' | 'xuat') {
   const date = now.toISOString().slice(0, 10).replace(/-/g, '');
   const time = now.toISOString().slice(11, 19).replace(/:/g, '');
   return `${loaiPhieu === 'nhap' ? 'PN' : 'PX'}-${date}-${time}`;
+}
+
+/** Cấp số TP nguyên tử trong DB: riêng loại nhập/xuất và tháng của ngày phiếu. */
+async function allocateThanhPhamSlipCode(loaiPhieu: 'nhap' | 'xuat', ngayPhieu: string) {
+  if (!supabase) throw new Error('Chưa kết nối cơ sở dữ liệu.');
+  const { data, error } = await supabase.rpc('next_thanh_pham_slip_code', {
+    p_loai_phieu: loaiPhieu,
+    p_ngay: ngayPhieu
+  });
+  if (error) {
+    throw new Error(`Không cấp được mã phiếu thành phẩm. Kiểm tra migration supabase-thanh-pham-slip-number.sql. ${error.message}`);
+  }
+  const prefix = `${loaiPhieu === 'nhap' ? 'PNTP' : 'PXTP'}-${ngayPhieu.slice(0, 7).replace('-', '')}-`;
+  if (typeof data !== 'string' || !data.startsWith(prefix) || !/^\d{2,}$/.test(data.slice(prefix.length))) {
+    throw new Error('Cơ sở dữ liệu trả mã phiếu thành phẩm không hợp lệ.');
+  }
+  return data;
 }
 
 /** Xóa các liên kết phiếu trộn định mức của 1 phiếu xuất kho NVL. */
@@ -6874,6 +7430,10 @@ const WAREHOUSE_SLIP_MODULE1_COLUMNS = [
 
 /** Tên sản xuất TP trên phiếu — strip nếu DB chưa chạy supabase-phieu-nhap-xuat-ten-san-xuat.sql. */
 const WAREHOUSE_SLIP_TEN_SX_COLUMNS = ['ten_san_xuat'];
+const WAREHOUSE_SLIP_SALES_STAFF_COLUMNS = ['nhan_vien_kinh_doanh'];
+
+/** Đợt nhập thành phẩm — strip nếu DB chưa chạy migration phiếu theo đợt. */
+const WAREHOUSE_SLIP_BATCH_COLUMNS = ['dot'];
 
 /** Cột phiếu TP — strip nếu DB chưa chạy supabase-phieu-xuat-nhap-kho-thanh-pham.sql. */
 const WAREHOUSE_SLIP_THANH_PHAM_COLUMNS = ['so_m2', 'so_m_dai', 'dia_chi', 'so_tron_ids'];
@@ -6896,6 +7456,8 @@ async function insertWarehouseSlipRecordsResilient(
     WAREHOUSE_SLIP_CATALOG_REF_COLUMNS,
     WAREHOUSE_SLIP_THANH_PHAM_COLUMNS,
     WAREHOUSE_SLIP_TEN_SX_COLUMNS,
+    WAREHOUSE_SLIP_SALES_STAFF_COLUMNS,
+    WAREHOUSE_SLIP_BATCH_COLUMNS,
     WAREHOUSE_SLIP_MODULE1_COLUMNS
   ];
   let attempt = records;
@@ -7507,8 +8069,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     }))
   );
 
-  const selectFull =
-    'id, ma_phieu, ma_sp, ten_sp, ma_npl, ten_npl, don_vi, nhom_vthh, ten_kho, loai_phieu, ngay_phieu, so_luong, trong_luong_kg, so_m2, so_m_dai, thanh_tien, don_gia';
+  const selectFull = '*';
   const selectCompat =
     'id, ma_phieu, ma_sp, ten_sp, ma_npl, ten_npl, don_vi, nhom_vthh, ten_kho, loai_phieu, ngay_phieu, so_luong, trong_luong_kg, thanh_tien, don_gia';
 
@@ -7562,6 +8123,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     // NVL lưu mã ở ma_npl/ten_npl, TP ở ma_sp/ten_sp — gộp về ma_sp/ten_sp để tính tồn chung.
     ma_sp: String(row.ma_sp ?? row.ma_npl ?? '').trim(),
     ten_sp: String(row.ten_sp ?? row.ten_npl ?? '').trim(),
+    ten_san_xuat: String(row.ten_san_xuat || row.ten_nvl_sx || '').trim(),
     don_vi: String(row.don_vi ?? '').trim(),
     nhom_vthh: String(row.nhom_vthh ?? '').trim(),
     // strictKho: chuẩn hóa kho trước để khớp alias (trống → Kho thành phẩm).
@@ -7591,10 +8153,11 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     ...new Set(rows.map(row => splitThanhPhamCodeAndQr(row.ma_sp).maSp).filter(Boolean))
   ];
   const catalogByMa = new Map<string, { tinh_chat: string; nhom_vthh: string }>();
+  const productionNamesByProduct = new Map<string, Set<string>>();
   if (baseCodes.length > 0) {
     const { data: products, error: productError } = await supabase
       .from(SUPABASE_PRODUCTS_TABLE)
-      .select('ma_sp, tinh_chat, nhom_vthh')
+      .select('ma_sp, ten_sp, ten_san_xuat, tinh_chat, nhom_vthh')
       .in('ma_sp', baseCodes.slice(0, 1000));
     if (productError) {
       console.warn('[nhap-kho] enrich san_pham skip:', productError.message);
@@ -7606,16 +8169,195 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
           tinh_chat: String((product as Record<string, unknown>).tinh_chat ?? '').trim(),
           nhom_vthh: String((product as Record<string, unknown>).nhom_vthh ?? '').trim()
         });
+        const productionName = String(product.ten_san_xuat ?? '').trim();
+        if (productionName) {
+          const key = thanhPhamMergeKey(code, String(product.ten_sp ?? ''));
+          const names = productionNamesByProduct.get(key) ?? new Set<string>();
+          names.add(productionName);
+          productionNamesByProduct.set(key, names);
+        }
       }
     }
   }
 
+  /** Tra cứu tuyến Kho đi → Kho tới cho các mã phiếu phát sinh từ Chuyển kho hoặc Lệnh cắt lẻ. */
+  async function loadSlipWarehouseRouteMap(slipCodes: string[]): Promise<Map<string, TransferSlipRoute>> {
+    const map = new Map<string, TransferSlipRoute>();
+    if (!supabase) return map;
+    const uniqueCodes = Array.from(new Set(slipCodes.map(code => code.trim()).filter(Boolean)));
+    if (uniqueCodes.length === 0) return map;
+
+    const chuyenKhoTable = process.env.SUPABASE_CHUYEN_KHO_TABLE || 'phieu_chuyen_kho';
+    for (let i = 0; i < uniqueCodes.length; i += 100) {
+      const chunk = uniqueCodes.slice(i, i + 100);
+      const inList = chunk.map(code => `"${code.replace(/["\\]/g, '')}"`).join(',');
+      const { data, error } = await supabase
+        .from(chuyenKhoTable)
+        .select('ma_phieu, kho_nguon, kho_dich, ma_phieu_xuat, ma_phieu_nhap, ma_phieu_xuat_huy, ma_phieu_nhap_huy')
+        .or(
+          `ma_phieu_xuat.in.(${inList}),ma_phieu_nhap.in.(${inList}),ma_phieu_xuat_huy.in.(${inList}),ma_phieu_nhap_huy.in.(${inList})`
+        );
+      if (error) {
+        if (!isMissingTableError(error)) {
+          console.warn('[nhap-kho] skip phieu_chuyen_kho route lookup:', error.message);
+        }
+        continue;
+      }
+      const transferMap = buildTransferRouteMap((data || []) as TransferSlipRecord[]);
+      for (const [k, v] of transferMap) map.set(k, v);
+    }
+
+    const cutOrderIds = Array.from(
+      new Set(
+        uniqueCodes
+          .map(extractCutOrderIdFromSlipCode)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    for (let i = 0; i < cutOrderIds.length; i += 100) {
+      const idChunk = cutOrderIds.slice(i, i + 100);
+      const { data, error } = await supabase
+        .from(SUPABASE_LENH_CAT_LE_TABLE)
+        .select('id, ma_lenh, kho_nguon, kho_dich, kho_actions')
+        .in('id', idChunk);
+      if (error) {
+        if (!isMissingTableError(error) && !isMissingColumnError(error)) {
+          console.warn('[nhap-kho] skip lenh_cat_le route lookup:', error.message);
+        }
+        continue;
+      }
+      const cutMap = buildCutOrderRouteMap((data || []) as CutOrderRouteRecord[]);
+      for (const [k, v] of cutMap) {
+        if (!map.has(k)) map.set(k, v);
+      }
+    }
+
+    return map;
+  }
+
+  const detailsByKey = new Map<string, Array<Record<string, unknown>>>();
+  const detailCatalog = new Map<string, typeof catalog>();
+  for (const seed of catalog) {
+    const key = thanhPhamMergeKey(seed.ma_sp, seed.ten_sp);
+    const list = detailCatalog.get(key) || [];
+    list.push(seed);
+    detailCatalog.set(key, list);
+  }
+  const pendingDetails: Array<{ key: string; detail: Record<string, unknown> }> = [];
+  const periodSlipCodes: string[] = [];
+  mapped.forEach((movement, index) => {
+    const day = String(movement.ngay_phieu || '').slice(0, 10);
+    if (day < tuNgay || day > denNgay) return;
+    const balance = computeThanhPhamPeriodBalances([movement], { from: tuNgay, to: denNgay, ...(strictKho ? { tenKho: normKhoFilter } : {}), catalog: detailCatalog.get(thanhPhamMergeKey(movement.ma_sp, movement.ten_sp)) || [] })[0];
+    if (!balance) return;
+    const key = nhapKhoBalanceKey(balance);
+    const raw = movements[index] as Record<string, unknown>;
+    const maPhieu = String(raw.ma_phieu ?? '').trim();
+    if (maPhieu) periodSlipCodes.push(maPhieu);
+    const detail: Record<string, unknown> = {
+      id: raw.id,
+      ma_phieu: raw.ma_phieu,
+      ngay_phieu: movement.ngay_phieu,
+      ten_kho: raw.ten_kho,
+      khach_hang: raw.khach_hang || raw.ten_khach_hang || '',
+      nhan_vien_kinh_doanh: raw.nhan_vien_kinh_doanh || '',
+      loai_phieu: movement.loai_phieu,
+      so_luong: movement.so_luong,
+      don_vi: movement.don_vi,
+      thanh_tien: movement.thanh_tien,
+      may: String(raw.may ?? raw.ma_may ?? raw.ten_may ?? '').trim(),
+      ly_do: String(raw.ly_do ?? '').trim(),
+      loai_nhap_kho: String(raw.loai_nhap_kho ?? '').trim(),
+      trong_luong_kg: movement.trong_luong_kg,
+      so_m2: movement.so_m2,
+      so_m_dai: movement.so_m_dai,
+      don_gia: Number(raw.don_gia ?? 0) || 0
+    };
+    pendingDetails.push({ key, detail });
+  });
+
+  // Nhân viên kinh doanh được tra theo chuỗi lệnh SX lưu trong lý do phiếu
+  // → đơn hàng gắn với lệnh SX → don_hang.nhan_vien.
+  const productionCodeByDetail = new Map<Record<string, unknown>, string[]>();
+  const allProductionCodes = new Set<string>();
+  for (const { detail } of pendingDetails) {
+    const codes = [...new Set((String(detail.ly_do || '').match(/\bLSX[\w-]*/gi) || []).map(code => code.trim()))];
+    productionCodeByDetail.set(detail, codes);
+    codes.forEach(code => allProductionCodes.add(code));
+  }
+  const salesStaffByProductionCode = new Map<string, string[]>();
+  if (allProductionCodes.size > 0) {
+    const productionOrderRows: Array<Record<string, unknown>> = [];
+    const productionCodes = [...allProductionCodes];
+    for (let index = 0; index < productionCodes.length; index += 100) {
+      const { data, error } = await supabase
+        .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
+        .select('ma_lenh_sx, ma_don_hang')
+        .in('ma_lenh_sx', productionCodes.slice(index, index + 100));
+      if (error) {
+        console.warn('[nhap-kho] skip sales staff lookup from lenh_sx:', error.message);
+        break;
+      }
+      productionOrderRows.push(...((data || []) as Array<Record<string, unknown>>));
+    }
+    const orderRefsByProductionCode = new Map<string, string[]>();
+    const orderRefs = new Set<string>();
+    for (const order of productionOrderRows) {
+      const code = String(order.ma_lenh_sx || '').trim();
+      const refs = String(order.ma_don_hang || '').split(/[,;+|/]+/).map(value => value.trim()).filter(Boolean);
+      if (!code || refs.length === 0) continue;
+      orderRefsByProductionCode.set(code.toLocaleLowerCase('vi'), refs);
+      refs.forEach(ref => orderRefs.add(ref));
+    }
+    const staffByOrderRef = new Map<string, string>();
+    const orderRefList = [...orderRefs];
+    for (let index = 0; index < orderRefList.length; index += 100) {
+      const { data, error } = await supabase
+        .from(SUPABASE_ORDERS_TABLE)
+        .select('ma_don_hang, nhan_vien')
+        .in('ma_don_hang', orderRefList.slice(index, index + 100));
+      if (error) {
+        console.warn('[nhap-kho] skip sales staff lookup from don_hang:', error.message);
+        break;
+      }
+      for (const order of (data || []) as Array<Record<string, unknown>>) {
+        const ref = String(order.ma_don_hang || '').trim().toLocaleLowerCase('vi');
+        const staff = String(order.nhan_vien || '').trim();
+        if (ref && staff) staffByOrderRef.set(ref, staff);
+      }
+    }
+    for (const [productionCode, refs] of orderRefsByProductionCode) {
+      const staff = [...new Set(refs.map(ref => staffByOrderRef.get(ref.toLocaleLowerCase('vi')) || '').filter(Boolean))];
+      if (staff.length > 0) salesStaffByProductionCode.set(productionCode, staff);
+    }
+  }
+  for (const { detail } of pendingDetails) {
+    const staff = [...new Set((productionCodeByDetail.get(detail) || [])
+      .flatMap(code => salesStaffByProductionCode.get(code.toLocaleLowerCase('vi')) || []))];
+    if (staff.length > 0 && !String(detail.nhan_vien_kinh_doanh || '').trim()) detail.nhan_vien_kinh_doanh = staff.join(' / ');
+  }
+
+  const routeMap = await loadSlipWarehouseRouteMap(periodSlipCodes);
+  for (const { key, detail } of pendingDetails) {
+    const linked = routeMap.get(String(detail.ma_phieu ?? '').trim());
+    if (linked) {
+      detail.kho_di = linked.kho_di;
+      detail.kho_toi = linked.kho_toi;
+      if (linked.ma_phieu_chuyen) detail.ma_phieu_chuyen = linked.ma_phieu_chuyen;
+    }
+    const entries = detailsByKey.get(key) || [];
+    entries.push(detail);
+    detailsByKey.set(key, entries);
+  }
   const displayLoaiKho = await resolveMaKho(displayKho);
   const enriched = rows.map(row => {
     const split = splitThanhPhamCodeAndQr(row.ma_sp);
     const productMeta = catalogByMa.get(split.maSp);
+    const catalogNames = productionNamesByProduct.get(thanhPhamMergeKey(split.maSp || row.ma_sp, row.ten_sp));
     return {
       ...row,
+      ten_san_xuat: row.ten_san_xuat || (catalogNames?.size === 1 ? [...catalogNames][0] : ''),
+      movement_details: detailsByKey.get(nhapKhoBalanceKey(row)) || [],
       ma_sp: split.maSp || row.ma_sp,
       ma_sp_full: row.ma_sp,
       ma_qr: split.maQr,
@@ -8641,11 +9383,13 @@ function validateCutOrderProductsKg(products: OrderProductRecord[], orderType: s
 function parseOrderBody(
   body: unknown,
   options?: { isCreate?: boolean }
-): { error: string } | { record: Record<string, string | number | null | OrderProductRecord[]> } {
+): { error: string } | { record: Record<string, string | number | boolean | null | OrderProductRecord[]> } {
   const source = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const orderCode = typeof source.orderCode === 'string' ? source.orderCode.trim() : '';
 
   if (!orderCode) return { error: 'Vui lòng nhập mã đơn hàng.' };
+  const staffName = typeof source.staffName === 'string' ? source.staffName.trim() : '';
+  if (!staffName) return { error: 'Vui lòng chọn nhân viên.' };
 
   const rawOrderType = typeof source.orderType === 'string' ? source.orderType.trim() : '';
   const scopeError = orderScopeValidationError(rawOrderType || 'Đơn bán', String(source.khu_vuc || ''));
@@ -8672,7 +9416,7 @@ function parseOrderBody(
     ma_don_hang: orderCode,
     loai_don_hang: orderType,
     trang_thai: status,
-    nhan_vien: typeof source.staffName === 'string' ? source.staffName.trim() : '',
+    nhan_vien: staffName,
     khach_hang: products.some(product => product.nhieu_khach_hang || product.khach_hang) ? lineCustomerSummary : defaultCustomer,
     san_pham: products,
     ghi_chu: typeof source.note === 'string' ? source.note.trim() : '',
@@ -8824,11 +9568,11 @@ function generateNextStaffCode(existingCodes: Iterable<string>) {
 }
 
 async function generateNextStaffCodeFromDb() {
-  if (!supabase) return 'NV001';
+  if (!supabase) return 'NV000001';
   const { data, error } = await supabase.from(SUPABASE_STAFF_TABLE).select('ma_nhan_su');
   if (error) {
     console.error('Supabase nhan_su next code query error:', error);
-    return 'NV001';
+    return 'NV000001';
   }
   return generateNextStaffCode((data || []).map(row => String((row as { ma_nhan_su?: string }).ma_nhan_su || '')));
 }
@@ -9261,7 +10005,8 @@ function parseProductionOrderBody(
       ngay_bat_dau: startDateOnly,
       ngay_ket_thuc: endDateOnly || null,
       may: pickRowField(source, ['may', 'machine'], ''),
-      ghi_chu: pickRowField(source, ['ghi_chu', 'note'], '')
+      ghi_chu: pickRowField(source, ['ghi_chu', 'note'], ''),
+      can_ty_le_tron: source.can_ty_le_tron === true || ['true', '1', 'yes'].includes(String(source.can_ty_le_tron ?? '').trim().toLowerCase())
     }
   };
 }
@@ -9306,7 +10051,17 @@ function productionOrderWriteErrorMessage(error: { code?: string; message?: stri
     return `Bảng ${SUPABASE_PRODUCTION_ORDERS_TABLE} chưa tồn tại. Hãy chạy file supabase-lenh-sx.sql trong Supabase SQL Editor.`;
   }
   if (isMissingColumnError(error)) {
-    return `Bảng ${SUPABASE_PRODUCTION_ORDERS_TABLE} đang thiếu cột. Hãy chạy file supabase-lenh-sx.sql.`;
+    const message = String(error.message || '');
+    const missingColumn =
+      message.match(/column\s+["'`]?([a-zA-Z_][a-zA-Z0-9_]*)/i)?.[1] ||
+      message.match(/find the\s+["'`]([a-zA-Z_][a-zA-Z0-9_]*)["'`]\s+column/i)?.[1];
+    const migration = missingColumn === 'can_ty_le_tron'
+      ? 'supabase-lenh-sx-can-ty-le-tron.sql'
+      : missingColumn && ['ma_so', 'ngay_lien_lac', 'dac_ta', 'lan_ban_hanh'].includes(missingColumn)
+        ? 'supabase-lenh-sx-print-preview.sql'
+        : 'supabase-lenh-sx.sql';
+    const detail = missingColumn ? ` Thiếu cột: ${missingColumn}.` : '';
+    return `Bảng ${SUPABASE_PRODUCTION_ORDERS_TABLE} đang thiếu cột.${detail} Hãy chạy file ${migration} trong Supabase SQL Editor rồi thử lại.`;
   }
   return `Không thể lưu lệnh sản xuất vào ${SUPABASE_PRODUCTION_ORDERS_TABLE}. ${error.message}`;
 }
@@ -9498,7 +10253,6 @@ async function saveProductionPlanSnapshot(options: {
     ngay_ke_hoach: options.planDate,
     trang_thai: 'Đã lập',
     so_lenh: options.lines.filter(line => line.nguon === 'lenh_sx').length,
-    so_cong_viec: options.lines.filter(line => line.nguon === 'ke_hoach_cv').length,
     ghi_chu: options.note,
     nguoi_lap: options.createdBy,
     ma_so: options.maSo || null,
@@ -9644,6 +10398,7 @@ async function saveProductionPlanSnapshot(options: {
     };
   });
 
+  if (detailRows.length === 0) return createdPlan;
   const { error: detailError } = await supabase.from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE).insert(detailRows);
   if (detailError) {
     console.error('Supabase ke_hoach_san_xuat_dong insert error:', detailError);
@@ -11586,21 +12341,25 @@ export function createApp() {
       }
 
       const source = req.body && typeof req.body === 'object' ? { ...(req.body as Record<string, unknown>) } : {};
-      const productsInput = parseOrderProductsInput(source);
-      if ('error' in productsInput) {
-        return res.status(400).json({ error: productsInput.error });
-      }
-
       let orderType = String(source.orderType ?? '').trim();
       if (!orderType) {
-        const { data: existingOrder } = await supabase
+        const { data: existingOrder, error: existingOrderError } = await supabase
           .from(SUPABASE_ORDERS_TABLE)
           .select('loai_don_hang')
           .eq('id', id)
           .maybeSingle();
+        if (existingOrderError) {
+          return res.status(500).json({ error: 'Không đọc được loại đơn hàng hiện tại.' });
+        }
+        if (!existingOrder) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
         orderType = String(existingOrder?.loai_don_hang ?? '').trim();
       }
       source.orderType = orderType;
+
+      const productsInput = parseOrderProductsInput(source);
+      if ('error' in productsInput) {
+        return res.status(400).json({ error: productsInput.error });
+      }
 
       const enrichedProducts = await enrichOrderProductsWithConversionData(productsInput.products, orderType);
       source.products = enrichedProducts;
@@ -11736,6 +12495,22 @@ export function createApp() {
       return res.json({ success: true, order: data });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi khôi phục đơn hàng.' });
+    }
+  });
+
+  app.post('/api/ke-hoach-sx/tu-lich', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    const date = parseProductionPlanDateInput(req.body?.ngay_ke_hoach);
+    if (!date) return res.status(400).json({ error: 'Ngày kế hoạch không hợp lệ.' });
+    const { data, error } = await supabase.from(SUPABASE_PRODUCTION_PLANS_TABLE)
+      .select('id, ngay_ke_hoach').eq('ngay_ke_hoach', date).limit(1);
+    if (error) return res.status(500).json({ error: productionPlanWriteErrorMessage(error) });
+    if (data?.length) return res.json({ plan: data[0], created: false });
+    try {
+      const plan = await saveProductionPlanSnapshot({ planDate: date, note: '', createdBy: '', lines: [] });
+      return res.status(201).json({ plan, created: true });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Không thể tạo kế hoạch ngày.' });
     }
   });
 
@@ -12213,8 +12988,6 @@ export function createApp() {
       if (!ngayLamViec) return res.status(400).json({ error: 'Thiếu ngày làm việc.' });
       if (!caLamViec) return res.status(400).json({ error: 'Thiếu ca làm việc.' });
 
-      const lenh = await findLenhSxForMachineDate(tenMay, maMay, ngayLamViec);
-
       // Chuẩn hóa từng dòng nhân sự — chỉ giữ dòng đã chọn nhân sự.
       const rows: Array<Record<string, unknown>> = [];
       for (const entry of nhanSuRaw) {
@@ -12231,8 +13004,8 @@ export function createApp() {
         const rowGhiChu =
           pickRowField(item, ['ghi_chu', 'ghiChu', 'cong_viec', 'congViec', 'note'], '') || ghiChu || '';
         rows.push({
-          id_lenh_sx: lenh ? lenh.id : null,
-          ma_lenh_sx: lenh ? lenh.ma_lenh_sx || null : null,
+          id_lenh_sx: null,
+          ma_lenh_sx: null,
           ngay_lam_viec: ngayLamViec,
           ca_lam_viec: caLamViec,
           vai_tro: pickRowField(item, ['vai_tro', 'vaiTro', 'role'], '') || null,
@@ -12259,16 +13032,17 @@ export function createApp() {
       if (staffSeen.size > 0) {
         const { data: conflictingRows, error: conflictError } = await supabase
           .from('phan_cong_nhan_su_chi_tiet')
-          .select('ma_may, ma_nhan_su')
+          .select('ma_may, ma_nhan_su, ca_lam_viec')
           .eq('ngay_lam_viec', ngayLamViec)
-          .eq('ca_lam_viec', caLamViec)
-          .neq('ma_may', maMay)
           .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER);
         if (conflictError) return res.status(500).json({ error: phanCongWriteError(conflictError) });
-        const conflict = (conflictingRows || []).find(row => staffSeen.has(String(row.ma_nhan_su || '').trim()));
+        const conflict = (conflictingRows || []).find(row =>
+          !(String(row.ma_may || '') === maMay && String(row.ca_lam_viec || '') === caLamViec) &&
+          scheduleShiftsConflict(caLamViec, String(row.ca_lam_viec || '')) &&
+          staffSeen.has(String(row.ma_nhan_su || '').trim()));
         if (conflict) {
           return res.status(409).json({
-            error: `Nhân sự ${resolveScheduleStaffName(conflict.ma_nhan_su)} đã được xếp ở máy ${String(conflict.ma_may || '').trim()} trong cùng ca.`
+            error: `Nhân sự ${resolveScheduleStaffName(conflict.ma_nhan_su)} đã được xếp ở máy ${String(conflict.ma_may || '').trim()}, ca ${String(conflict.ca_lam_viec || '')} trong ngày.`
           });
         }
       }
@@ -12741,32 +13515,6 @@ export function createApp() {
     }
   }
 
-  app.get('/api/ke-hoach-sx/cong-viec-options', async (_req, res) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
-    try {
-      const names = new Map<string, string>();
-      for (let offset = 0; ; offset += 1000) {
-        const { data, error } = await supabase
-          .from(SUPABASE_PRODUCTION_PLAN_LINES_TABLE)
-          .select('*')
-          .eq('nguon', 'ke_hoach_cv')
-          .order('id', { ascending: true })
-          .range(offset, offset + 999);
-        if (error) return res.status(500).json({ error: productionPlanWriteErrorMessage(error) });
-        for (const row of data || []) {
-          for (const task of normalizeWorkTasks(row.chi_tiet_cong_viec, { description: String(row.cong_viec || '') })) {
-            const name = task.description.trim();
-            if (name) names.set(name.toLocaleLowerCase('vi'), name);
-          }
-        }
-        if (!data || data.length < 1000) break;
-      }
-      return res.json({ names: [...names.values()].sort((a, b) => a.localeCompare(b, 'vi')) });
-    } catch (error: any) {
-      return res.status(500).json({ error: error.message || 'Không thể tải tên công việc đã lưu.' });
-    }
-  });
-
   app.get('/api/ke-hoach-sx/next-ma-so', async (_req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
     try {
@@ -12856,7 +13604,41 @@ export function createApp() {
         return res.status(500).json({ error: productionPlanWriteErrorMessage(error) });
       }
 
-      return res.json({ plans: data || [] });
+      if (req.query.include_schedule_dates !== '1') {
+        return res.json({ plans: data || [] });
+      }
+
+      const planDates = new Set((data || []).map(plan => String(plan.ngay_ke_hoach || '')));
+      const scheduleDates = new Set<string>();
+      const pageSize = 500;
+      for (let offset = 0; scheduleDates.size < 200; offset += pageSize) {
+        let scheduleQuery = supabase.from('phan_cong_nhan_su_chi_tiet')
+          .select('ngay_lam_viec')
+          .not('ma_nhan_su', 'is', null)
+          .neq('ma_nhan_su', '')
+          .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER)
+          .order('ngay_lam_viec', { ascending: false, nullsFirst: false })
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (planDate) {
+          scheduleQuery = scheduleQuery.eq('ngay_lam_viec', planDate);
+        } else {
+          if (fromDate) scheduleQuery = scheduleQuery.gte('ngay_lam_viec', fromDate);
+          if (toDate) scheduleQuery = scheduleQuery.lte('ngay_lam_viec', toDate);
+        }
+        const { data: assignments, error: scheduleError } = await scheduleQuery;
+        if (scheduleError) {
+          console.error('Schedule dates for production plans:', scheduleError);
+          return res.json({ plans: data || [], schedule_dates_error: 'Không tải được ngày có lịch làm việc.' });
+        }
+        for (const assignment of assignments || []) {
+          const date = String(assignment.ngay_lam_viec || '').slice(0, 10);
+          if (date && !planDates.has(date)) scheduleDates.add(date);
+          if (scheduleDates.size >= 200) break;
+        }
+        if (!assignments || assignments.length < pageSize) break;
+      }
+      return res.json({ plans: data || [], schedule_dates: [...scheduleDates] });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi tải kế hoạch sản xuất.' });
     }
@@ -13007,9 +13789,13 @@ export function createApp() {
     try {
       const source = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
       const planId = String(source.id ?? source.planId ?? '').trim();
+      const snapshotOnly = source.snapshot_only === true;
       const items = source.items;
       if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'Danh sách lệnh SX / kế hoạch CV trống.' });
+      }
+      if (items.some(item => item && typeof item === 'object' && (item as Record<string, unknown>).nguon === 'ke_hoach_cv')) {
+        return res.status(400).json({ error: 'Tính năng thêm công việc độc lập đã được gỡ. Hãy dùng Sắp xếp lịch làm việc để phân công.' });
       }
       // Kiểm tra migration trước khi cập nhật lệnh SX hoặc thay thế snapshot cũ.
       const { error: schemaError } = await supabase
@@ -13019,14 +13805,6 @@ export function createApp() {
       if (schemaError) {
         return res.status(500).json({ error: `Chưa thể lưu kế hoạch có dòng công việc con. Hãy chạy migration supabase-ke-hoach-san-xuat-chi-tiet-cong-viec.sql trước khi dùng API/UI mới. ${productionPlanWriteErrorMessage(schemaError)}` });
       }
-      const { error: headerSchemaError } = await supabase
-        .from(SUPABASE_PRODUCTION_PLANS_TABLE)
-        .select('so_cong_viec')
-        .limit(1);
-      if (headerSchemaError) {
-        return res.status(500).json({ error: productionPlanWriteErrorMessage(headerSchemaError) });
-      }
-
       const rawPlanDate = source.ngay_ke_hoach ?? source.planDate;
       const planDate = rawPlanDate ? parseProductionPlanDateInput(rawPlanDate) : todayDateString();
       if (!planDate) return res.status(400).json({ error: 'Ngày kế hoạch không hợp lệ.' });
@@ -13091,9 +13869,10 @@ export function createApp() {
           const shiftLabel = workShiftOptions.find(option => shiftNamesMatch(option.value, shift))?.label || shift;
           const taskError = validateWorkTasks(tasks, shiftLabel);
           if (taskError) return res.status(400).json({ error: taskError });
+          // Máy/khu vực không bắt buộc (cho phép «Chưa gán»); vẫn cần đúng một ca.
           if (Array.isArray(item.chi_tiet_cong_viec) &&
-            (!String(item.may || item.vi_tri || '').trim() || shift.split(',').filter(value => value.trim()).length !== 1)) {
-            return res.status(400).json({ error: 'Mỗi nhóm công việc cần chọn máy và đúng một ca.' });
+            shift.split(',').filter(value => value.trim()).length !== 1) {
+            return res.status(400).json({ error: 'Mỗi nhóm công việc cần chọn đúng một ca.' });
           }
         }
         const id = String(item.id ?? item.lenh_sx_id ?? '').trim();
@@ -13118,7 +13897,7 @@ export function createApp() {
         return res.status(400).json({ error: 'Có dòng lệnh SX / kế hoạch CV không hợp lệ.' });
       }
 
-      for (const item of updates) {
+      for (const item of snapshotOnly ? [] : updates) {
         const { error: updateError } = await supabase
           .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
           .update({
@@ -13171,13 +13950,8 @@ export function createApp() {
         return res.status(500).json({ error: snapshotError.message || 'Không thể lưu snapshot kế hoạch sản xuất.' });
       }
 
-      const scheduleSync = await syncProductionPlanToPhanCongNhanSu({
-        planDate,
-        currentLines: linesToSave,
-        previousPlanDate: previousPlanDate || undefined,
-        previousLines: previousPlanLines,
-        rawShiftSettings
-      });
+      // Lịch làm việc chỉ do người dùng sắp xếp; lưu kế hoạch không tự thêm máy hoặc nhân sự.
+      const scheduleSync = { inserted: 0, updated: 0, deleted: 0 };
 
       return res.json({
         success: true,
@@ -14113,16 +14887,30 @@ export function createApp() {
     }
   });
 
-  app.get('/api/lenh-xuat-hang', async (_req, res) => {
+  app.get('/api/lenh-xuat-hang', async (req, res) => {
     if (!supabase) {
       return res.json({ orders: [], total: 0, source: 'local' });
     }
 
     try {
-      const { data, error } = await supabase
+      const fromDate = parseWarehouseSlipDate(req.query.from ?? req.query.tu_ngay);
+      const toDate = parseWarehouseSlipDate(req.query.to ?? req.query.den_ngay);
+
+      let query = supabase
         .from(SUPABASE_SHIPPING_ORDERS_TABLE)
         .select('*')
-        .order('ngay_xuat', { ascending: false });
+        .order('created_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: false });
+
+      if (fromDate && toDate) {
+        query = query.gte('ngay_xuat', fromDate).lte('ngay_xuat', toDate);
+      } else if (fromDate) {
+        query = query.gte('ngay_xuat', fromDate);
+      } else if (toDate) {
+        query = query.lte('ngay_xuat', toDate);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         return respondSupabaseReadError(res, error, SUPABASE_SHIPPING_ORDERS_TABLE, {
@@ -14141,21 +14929,34 @@ export function createApp() {
     }
   });
 
+  /** Mã lệnh kế tiếp (LXH max+1) — dùng form tạo mới / gợi ý khi sửa. */
+  app.get('/api/lenh-xuat-hang/next-ma-lenh', async (_req, res) => {
+    if (!supabase) {
+      return res.json({ ma_lenh: 'LXH001', source: 'local' });
+    }
+    try {
+      const codes = await listShippingOrderCodes();
+      return res.json({ ma_lenh: nextShippingOrderCode(codes), source: 'supabase' });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Không lấy được mã lệnh kế tiếp.' });
+    }
+  });
+
   app.post('/api/lenh-xuat-hang', async (req, res) => {
     if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
 
     try {
       const parsed = parseShippingOrderBody(req.body);
       if ('error' in parsed) return res.status(400).json({ error: parsed.error });
-      const { data, error } = await supabase
-        .from(SUPABASE_SHIPPING_ORDERS_TABLE)
-        .insert(parsed.record)
-        .select('*')
-        .single();
+      const { data, error, warning } = await writeShippingOrderRecord({
+        mode: 'insert',
+        record: parsed.record
+      });
       if (error) {
-        return res.status(500).json({ error: vehicleWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
+        const status = /liền mạch|đã tồn tại|dạng LXH/i.test(String(error.message || '')) ? 400 : 500;
+        return res.status(status).json({ error: shippingOrderWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
       }
-      return res.status(201).json({ success: true, order: data });
+      return res.status(201).json({ success: true, order: data, warning: warning || undefined });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi thêm lệnh xuất hàng.' });
     }
@@ -14169,16 +14970,16 @@ export function createApp() {
     try {
       const parsed = parseShippingOrderBody(req.body);
       if ('error' in parsed) return res.status(400).json({ error: parsed.error });
-      const { data, error } = await supabase
-        .from(SUPABASE_SHIPPING_ORDERS_TABLE)
-        .update(parsed.record)
-        .eq('id', id)
-        .select('*')
-        .single();
+      const { data, error, warning } = await writeShippingOrderRecord({
+        mode: 'update',
+        id,
+        record: parsed.record
+      });
       if (error) {
-        return res.status(500).json({ error: vehicleWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
+        const status = /liền mạch|đã tồn tại|dạng LXH/i.test(String(error.message || '')) ? 400 : 500;
+        return res.status(status).json({ error: shippingOrderWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
       }
-      return res.json({ success: true, order: data });
+      return res.json({ success: true, order: data, warning: warning || undefined });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi cập nhật lệnh xuất hàng.' });
     }
@@ -14192,7 +14993,7 @@ export function createApp() {
     try {
       const { error } = await supabase.from(SUPABASE_SHIPPING_ORDERS_TABLE).delete().eq('id', id);
       if (error) {
-        return res.status(500).json({ error: vehicleWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
+        return res.status(500).json({ error: shippingOrderWriteError(error, SUPABASE_SHIPPING_ORDERS_TABLE) });
       }
       return res.json({ success: true });
     } catch (err: any) {
@@ -14735,7 +15536,11 @@ export function createApp() {
         return res.status(400).json({ error: 'Thiếu mã NPL (ma_npl).' });
       }
 
-      const built = await buildNvlInboundLots(maNpl, excludeSlipCode || undefined);
+      const splitIds = (value: unknown) =>
+        String(value ?? '').split(',').map(item => item.trim()).filter(Boolean);
+      const built = await buildNvlInboundLots(maNpl, excludeSlipCode || undefined, {
+        danhMucIds: splitIds(req.query.id_danh_muc)
+      });
       if (built.error) {
         return res.status(500).json({ error: built.error });
       }
@@ -14985,6 +15790,58 @@ export function createApp() {
       }
 
       const merged = mergeWarehouseMovementRows(...lists);
+      if (khoFilter === 'nvl' && maNpl && req.query.dien_giai_dong === '1') {
+        const inboundCodes = [...new Set<string>(merged
+          .filter(row => row.loai_phieu === 'nhap')
+          .map(row => String(row.ma_phieu ?? ''))
+          .filter(code => /^PN-\d{8}-\d{6}$/.test(code)))];
+        const headersByCode = new Map<string, { ghi_chu: unknown; chi_tiet: unknown }>();
+        for (let offset = 0; offset < inboundCodes.length; offset += 20) {
+          const codes = inboundCodes.slice(offset, offset + 20);
+          const filters = codes.flatMap(code => [
+            `ma_phieu_nhap.eq.${code}`,
+            `ma_phieu_nhap.like."${code},*"`,
+            `ma_phieu_nhap.like."*,${code},*"`,
+            `ma_phieu_nhap.like."*,${code}"`
+          ]);
+          const { data, error } = await supabase.from('phieu_nhap_xuat_tong_hop')
+            .select('ma_phieu_nhap, ghi_chu, chi_tiet')
+            .eq('loai', 'nhap')
+            .or(filters.join(','));
+          if (error) {
+            if (isMissingTableError(error)) break;
+            throw error;
+          }
+          for (const header of data || []) {
+            for (const code of String(header.ma_phieu_nhap ?? '').split(',')) {
+              headersByCode.set(code.trim(), header);
+            }
+          }
+        }
+        for (const row of merged) {
+          if (row.loai_phieu !== 'nhap') continue;
+          const header = headersByCode.get(String(row.ma_phieu ?? ''));
+          if (!header) continue;
+          const detail = Array.isArray(header.chi_tiet) ? header.chi_tiet : [];
+          const matchingNotes = new Set(detail
+            .filter(line => line && line.ma_hang === row.ma_npl
+              && normalizeKhoLabel(line.kho_dong_ten || line.kho_dong_id) === normalizeKhoLabel(row.ten_kho)
+              && String(line.ten_nvl_sx ?? '').trim() === String(row.ten_nvl_sx ?? '').trim()
+              && Number(line.so_luong) === Number(row.so_luong)
+              && roundWarehouseMoney(Number(line.don_gia)) === Number(row.don_gia))
+            .map(line => String(line.ghi_chu_dong ?? line.lineNote ?? line.dien_giai ?? '').trim()));
+          if (matchingNotes.size === 1) {
+            row.ghi_chu_dong = [...matchingNotes][0];
+            continue;
+          }
+          // Các dòng trùng thông số vẫn có ghi chú riêng trên từng vế nhập.
+          const headerNote = String(header.ghi_chu ?? '').trim();
+          const note = String(row.ghi_chu ?? '').trim();
+          const prefix = headerNote + ' · ';
+          row.ghi_chu_dong = !headerNote ? note : note === headerNote ? ''
+            : note.startsWith(prefix) ? note.slice(prefix.length) : note;
+        }
+      }
       merged.sort((a, b) => {
         const dateCmp = String(b?.ngay_phieu ?? '').localeCompare(String(a?.ngay_phieu ?? ''));
         if (dateCmp !== 0) return dateCmp;
@@ -15027,6 +15884,17 @@ export function createApp() {
             : 'Endpoint phiếu xuất chỉ tạo được phiếu xuất.'
         });
       }
+      if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && parsed.items.some(item => item.salesEmployee)) {
+        const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
+        const schemaCheck = await supabase.from(target).select('nhan_vien_kinh_doanh').limit(1);
+        if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu nhân viên kinh doanh. Hãy chạy supabase-phieu-nhap-kho-nhan-vien-kinh-doanh.sql. ${schemaCheck.error.message}` });
+      }
+
+      if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && parsed.items.some(item => item.khachHang)) {
+        const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
+        const schemaCheck = await supabase.from(target).select('khach_hang').limit(1);
+        if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu khách hàng. Cần chạy migration supabase-phieu-kho-khach-hang.sql. ${schemaCheck.error.message}` });
+      }
 
       if (parsed.loaiPhieu === 'xuat' && parsed.loaiKho === 'nvl') {
         const lotError = await validateNvlExportLots(parsed.items, undefined, { requireLot: true });
@@ -15041,7 +15909,9 @@ export function createApp() {
         parsed.loaiKho === 'nvl' ? 'kho_nvl' : 'kho_thanh_pham'
       );
 
-      const maPhieu = generateWarehouseSlipCode(parsed.loaiPhieu);
+      const maPhieu = parsed.loaiKho === 'san_pham'
+        ? await allocateThanhPhamSlipCode(parsed.loaiPhieu, parsed.ngayPhieu)
+        : generateWarehouseSlipCode(parsed.loaiPhieu);
       let records = buildWarehouseSlipInsertRecords(parsed, maPhieu);
       let khoNvlResult: { ensured: number; skipped: number; error?: string } | undefined;
       if (parsed.loaiKho === 'nvl' && String(parsed.tenKho || '').trim()) {
@@ -15210,6 +16080,18 @@ export function createApp() {
       const oldTypes = new Set(existing.map(row => warehouseSlipTypeOfRow(row)));
       if (oldTypes.size > 1 || !oldTypes.has(parsed.loaiPhieu)) {
         return res.status(400).json({ error: 'Không được đổi phiếu nhập thành phiếu xuất (và ngược lại).' });
+      }
+
+      if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && parsed.items.some(item => item.salesEmployee)) {
+        const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
+        const schemaCheck = await supabase.from(target).select('nhan_vien_kinh_doanh').limit(1);
+        if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu nhân viên kinh doanh. Hãy chạy supabase-phieu-nhap-kho-nhan-vien-kinh-doanh.sql. ${schemaCheck.error.message}` });
+      }
+
+      if (parsed.khachHang || parsed.items.some(item => item.khachHang)) {
+        const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
+        const schemaCheck = await supabase.from(target).select('khach_hang').limit(1);
+        if (schemaCheck.error) return res.status(503).json({ error: `Chưa thể lưu khách hàng. Cần chạy migration supabase-phieu-kho-khach-hang.sql. ${schemaCheck.error.message}` });
       }
 
       // Snapshot toàn bộ dòng cũ để lưu lịch sử sửa (chỉ áp dụng phiếu xuất kho NVL).
@@ -15731,6 +16613,16 @@ export function createApp() {
           .single());
       }
 
+      // DB chưa chạy migration hồ sơ chi tiết → thử lại không kèm các cột hồ sơ chi tiết.
+      if (insertError && isMissingStaffProfileDetailColumn(insertError)) {
+        staffRecord = stripStaffProfileDetailColumns(staffRecord);
+        ({ data: created, error: insertError } = await supabase
+          .from(SUPABASE_STAFF_TABLE)
+          .insert(staffRecord)
+          .select('*')
+          .single());
+      }
+
       if (insertError) {
         console.error('Supabase nhan_su insert error:', insertError);
         return res.status(500).json({ error: staffWriteErrorMessage(insertError) });
@@ -15908,6 +16800,17 @@ export function createApp() {
       // DB chưa chạy migration máy phân công → thử lại không kèm may_phan_cong.
       if (updateError && isMissingStaffMachineColumn(updateError)) {
         staffUpdateRecord = stripStaffMachineColumn(staffUpdateRecord);
+        ({ data: updated, error: updateError } = await supabase
+          .from(SUPABASE_STAFF_TABLE)
+          .update(staffUpdateRecord)
+          .eq('ma_nhan_su', code)
+          .select('*')
+          .single());
+      }
+
+      // DB chưa chạy migration hồ sơ chi tiết → thử lại không kèm các cột hồ sơ chi tiết.
+      if (updateError && isMissingStaffProfileDetailColumn(updateError)) {
+        staffUpdateRecord = stripStaffProfileDetailColumns(staffUpdateRecord);
         ({ data: updated, error: updateError } = await supabase
           .from(SUPABASE_STAFF_TABLE)
           .update(staffUpdateRecord)
@@ -16611,13 +17514,33 @@ export function createApp() {
           .map((value: unknown) => String(value || '').trim().toUpperCase())
           .filter(Boolean);
 
-      /** In lịch: có giờ bắt đầu → "làm lúc hh:mm"; có giờ kết thúc → "về lúc hh:mm". */
-      const formatDispatchPrintTime = (startRaw: unknown, endRaw: unknown) => {
+      /** In lịch chỉ ghi giờ phát sinh ngoài khung ca: sớm hơn → "làm lúc", muộn hơn → "về lúc". */
+      const formatDispatchPrintTime = (
+        startRaw: unknown,
+        endRaw: unknown,
+        scheduledStartRaw: unknown,
+        scheduledEndRaw: unknown,
+        showAnyDifference = false
+      ) => {
         const start = String(startRaw || '').trim().slice(0, 5);
         const end = String(endRaw || '').trim().slice(0, 5);
+        const scheduledStart = String(scheduledStartRaw || '').trim().slice(0, 5);
+        const scheduledEnd = String(scheduledEndRaw || '').trim().slice(0, 5);
+        const toMinutes = (value: string) => {
+          const match = value.match(/^(\d{1,2}):(\d{2})$/);
+          return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+        };
+        const startMinutes = toMinutes(start);
+        const scheduledStartMinutes = toMinutes(scheduledStart);
+        const endMinutes = toMinutes(end);
+        const scheduledEndMinutes = toMinutes(scheduledEnd);
         const parts: string[] = [];
-        if (/^\d{1,2}:\d{2}$/.test(start)) parts.push(`làm lúc ${start}`);
-        if (/^\d{1,2}:\d{2}$/.test(end)) parts.push(`về lúc ${end}`);
+        if (startMinutes !== null && scheduledStartMinutes !== null && (showAnyDifference ? startMinutes !== scheduledStartMinutes : startMinutes < scheduledStartMinutes)) {
+          parts.push(`làm lúc ${start}`);
+        }
+        if (endMinutes !== null && scheduledEndMinutes !== null && (showAnyDifference ? endMinutes !== scheduledEndMinutes : endMinutes > scheduledEndMinutes)) {
+          parts.push(`về lúc ${end}`);
+        }
         return parts.join(' ');
       };
 
@@ -16661,7 +17584,7 @@ export function createApp() {
         // Push theo created_at rồi sort ổn định theo vai trò khi trả về
         // (Trưởng ca → Trộn → Ra Tấm → khác) — xem sortNhanSuByRole bên dưới.
         // Luôn giữ nhân sự kể cả khi vai_tro trống (chưa có chức vụ): chỉ lọc theo ma_may + ma_nhan_su.
-        type MachineShiftData = Record<string, Record<string, Array<{ name: string; maNhanSu?: string; vaiTro?: string; batDau?: string; ketThuc?: string; dispatch?: string }>>>;
+        type MachineShiftData = Record<string, Record<string, Array<{ name: string; maNhanSu?: string; vaiTro?: string; batDau?: string; ketThuc?: string; dispatch?: string; ghiChu?: string }>>>;
         const machineData: MachineShiftData = {};
 
         for (const may of mayListHienThi) {
@@ -16685,6 +17608,7 @@ export function createApp() {
           const schedStart = String((phanCong as any).thoi_gian_bat_dau || '').trim().slice(0, 5);
           const schedEnd = String((phanCong as any).thoi_gian_ket_thuc || '').trim().slice(0, 5);
           const vaiTro = String((phanCong as any).vai_tro || '').trim();
+          const ghiChu = String((phanCong as any).ghi_chu || '').trim();
 
           // Find machine name from ma_may (kể cả máy bổ sung)
           const machine = allMachinesForLookup.find(
@@ -16733,23 +17657,29 @@ export function createApp() {
             // ưu tiên giờ điều động, thiếu phần nào thì lấy giờ lịch.
             const dispatchNotes = dispatchesForThisMachine.map(dd => {
               const toMachineName = resolveDestMachineName(dd);
-              const effStart = String(dd.thoi_gian_bat_dau || '').trim().slice(0, 5) || schedStart;
-              const effEnd = String(dd.thoi_gian_ket_thuc || '').trim().slice(0, 5) || schedEnd;
-              const timePhrase = formatDispatchPrintTime(effStart, effEnd);
+              const sameMachine = !toMachineName || toMachineName === machineName;
+              const timePhrase = formatDispatchPrintTime(
+                dd.thoi_gian_bat_dau,
+                dd.thoi_gian_ket_thuc,
+                schedStart,
+                schedEnd,
+                !sameMachine
+              );
               const toCa = String(dd.ca_dieu_dong || dd.ca || '').trim();
               const homeCa = String(phanCong.ca_lam_viec || '').trim();
-              const sameMachine = !toMachineName || toMachineName === machineName;
+              const dispatchNote = String(dd.ghi_chu || '').trim();
+              const timeAndNote = [timePhrase, dispatchNote].filter(Boolean).join(' · ');
               const sameCa = !toCa || shiftsMatchLabel(toCa, homeCa);
               if (!sameMachine) {
-                return timePhrase
-                  ? `(${lastName} Chuyển đến ${toMachineName} ${timePhrase})`
+                return timeAndNote
+                  ? `(${lastName} Chuyển đến ${toMachineName} ${timeAndNote})`
                   : `(${lastName} Chuyển đến ${toMachineName})`;
               }
               if (sameCa) {
-                return timePhrase ? `(${lastName} ${timePhrase})` : `(${lastName})`;
+                return timeAndNote ? `(${lastName} ${timeAndNote})` : '';
               }
-              return timePhrase
-                ? `(${lastName} Chuyển đến ca ${toCa} ${timePhrase})`
+              return timeAndNote
+                ? `(${lastName} Chuyển đến ca ${toCa} ${timeAndNote})`
                 : `(${lastName} Chuyển đến ca ${toCa})`;
             });
 
@@ -16759,7 +17689,8 @@ export function createApp() {
               vaiTro,
               batDau: schedStart,
               ketThuc: schedEnd,
-              dispatch: dispatchNotes.join('\n')
+              dispatch: dispatchNotes.filter(Boolean).join('\n'),
+              ghiChu
             });
           } else {
             // Employee stays in this machine (no dispatch from this machine)
@@ -16768,60 +17699,10 @@ export function createApp() {
               maNhanSu: staffCode,
               vaiTro,
               batDau: schedStart,
-              ketThuc: schedEnd
+              ketThuc: schedEnd,
+              ghiChu
             });
           }
-        }
-
-        // Người được điều động ĐẾN ca/máy này (kể cả cùng máy khác ca) — hiện ở ô đích
-        for (const dd of dieuDongList) {
-          const toCa = String(dd.ca_dieu_dong || '').trim();
-          const matchesDestCa =
-            !!toCa &&
-            (shiftsMatchLabel(toCa, tenCa) || shiftsMatchLabel(toCa, String(ca.ma_cai_dat || '')));
-          if (!matchesDestCa) continue;
-          // Chỉ hiện ở ô ca đích khi ca đích khác ca gốc (tránh trùng với ô gốc cùng ca)
-          const homeCa = String(dd.ca || '').trim();
-          if (shiftsMatchLabel(toCa, homeCa)) continue;
-
-          const rawDest = String(dd.may_dieu_dong || '').trim();
-          if (!rawDest || rawDest === 'Việc khác') continue;
-          const destMachine = allMachinesForLookup.find(m => m.ma_may === rawDest || m.ten_may === rawDest);
-          const destMachineName = destMachine?.ten_may || rawDest;
-          if (!machineData[destMachineName]) {
-            machineData[destMachineName] = {};
-          }
-          if (!machineData[destMachineName][tenCa]) {
-            machineData[destMachineName][tenCa] = [];
-          }
-
-          const { code: ddCode, short: lastName } = resolveStaffDisplayName((dd as any).ma_nhan_su);
-          const displayName = lastName || ddCode || String((dd as any).ma_nhan_su || '').trim();
-          const timePhrase = formatDispatchPrintTime(dd.thoi_gian_bat_dau, dd.thoi_gian_ket_thuc);
-          const fromMachine = String(dd.may_goc || '').trim();
-          const alreadyListed = displayName
-            ? machineData[destMachineName][tenCa].some(
-              p => (p.name || (p as { maNhanSu?: string }).maNhanSu) === displayName && String(p.dispatch || '').includes(displayName)
-            )
-            : false;
-          if (alreadyListed) continue;
-
-          const homeMachine = allMachinesForLookup.find(m => m.ma_may === fromMachine || m.ten_may === fromMachine);
-          const homeMachineName = homeMachine?.ten_may || fromMachine;
-          const sameMachine = homeMachineName === destMachineName;
-          const arrivalNote = sameMachine
-            ? timePhrase
-              ? `(${displayName} ${timePhrase} — từ ca ${homeCa || '—'})`
-              : `(${displayName} — từ ca ${homeCa || '—'})`
-            : timePhrase
-              ? `(${displayName} ${timePhrase} từ ${homeMachineName || 'máy khác'})`
-              : `(${displayName} từ ${homeMachineName || 'máy khác'})`;
-
-          machineData[destMachineName][tenCa].push({
-            name: displayName,
-            maNhanSu: ddCode,
-            dispatch: arrivalNote
-          });
         }
 
         const sortNhanSuByRole = (list: Array<{ vaiTro?: string }>) => {
@@ -19133,8 +20014,7 @@ async function loadKiemKhoLiveTongHopForDot(
       if (rawTo && !denNgay) return res.status(400).json({ error: 'Đến ngày không hợp lệ.', movements: [], total: 0 });
 
       const { san_pham: spLoaiKhos } = await loaiKhoLists();
-      const fullCols =
-        'id, ma_sp, ten_sp, ten_san_xuat, id_danh_muc, loai_danh_muc, loai_phieu, ngay_phieu, ten_kho, so_luong, trong_luong_kg, so_m2, so_m_dai, thanh_tien, don_gia';
+      const fullCols = '*';
       const compatCols = 'id, ma_sp, ten_sp, loai_phieu, ngay_phieu, ten_kho, so_luong, trong_luong_kg, thanh_tien, don_gia';
       const PAGE_SIZE = 1000;
       const lists: any[][] = [];
@@ -19170,6 +20050,10 @@ async function loadKiemKhoLiveTongHopForDot(
       }
       const movements = mergeWarehouseMovementRows(...lists).map((row: any, index: number) => ({
         id: String(row.id ?? `row-${index}`),
+        ma_phieu: String(row.ma_phieu ?? '').trim(),
+        khach_hang: String(row.khach_hang ?? row.ten_khach_hang ?? '').trim(),
+        nhan_vien_kinh_doanh: String(row.nhan_vien_kinh_doanh ?? '').trim(),
+        don_vi: String(row.don_vi ?? '').trim(),
         ma_sp: String(row.ma_sp ?? '').trim(),
         ten_sp: String(row.ten_sp ?? '').trim(),
         ten_san_xuat: String(row.ten_san_xuat ?? '').trim(),
@@ -19178,6 +20062,9 @@ async function loadKiemKhoLiveTongHopForDot(
         loai_phieu: String(row.loai_phieu ?? '').trim().toLowerCase() === 'xuat' ? 'xuat' : 'nhap',
         ngay_phieu: String(row.ngay_phieu ?? '').slice(0, 10),
         ten_kho: String(row.ten_kho ?? '').trim(),
+        may: String(row.may ?? row.ma_may ?? row.ten_may ?? '').trim(),
+        ly_do: String(row.ly_do ?? '').trim(),
+        loai_nhap_kho: String(row.loai_nhap_kho ?? '').trim(),
         so_luong: Number(row.so_luong) || 0,
         trong_luong_kg: Number(row.trong_luong_kg) || 0,
         so_m2: Number(row.so_m2) || 0,
@@ -20019,6 +20906,7 @@ async function loadKiemKhoLiveTongHopForDot(
     const lenhKhoChon = usableKho(lenh.kho_nguon);
     const khoDichChon = usableKho(lenh.kho_dich);
     const khoNguonCuaDong = (line: CatLeSanPhamLine) =>
+      usableKho((line.san_pham_nguon as { kho?: string } | undefined)?.kho) ||
       lenhKhoChon ||
       inferKhoChinhTuNhom(resolveCatLeNhomVthh(
         line.san_pham_nguon?.nhom_vthh,
@@ -22317,6 +23205,32 @@ async function loadKiemKhoLiveTongHopForDot(
     }
 
     try {
+      if (String(req.query.order_codes ?? '') === '1') {
+        const codes = new Set<string>();
+        const pageSize = 1000;
+        let offset = 0;
+        while (true) {
+          const page = await supabase
+            .from(SUPABASE_MIXING_NORM_TABLE)
+            .select('ma_lenh_sx')
+            .order('ma_lenh_sx', { ascending: true })
+            .range(offset, offset + pageSize - 1);
+          if (page.error) {
+            console.error('Supabase mixing norm order-code query error:', page.error);
+            return res.status(500).json({ error: mixingNormWriteError(page.error) });
+          }
+          const records = Array.isArray(page.data) ? page.data : [];
+          records.forEach(row => {
+            String((row as Record<string, unknown>).ma_lenh_sx ?? '')
+              .split(/[,;|/]+/).map(value => value.trim()).filter(Boolean)
+              .forEach(code => codes.add(code));
+          });
+          if (records.length < pageSize) break;
+          offset += pageSize;
+        }
+        return res.json({ orderCodes: [...codes] });
+      }
+
       const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
       const ngay =
         typeof req.query.ngay === 'string'
@@ -22428,26 +23342,62 @@ async function loadKiemKhoLiveTongHopForDot(
       const normOrderCodes = String(parsed.record.ma_lenh_sx ?? '')
         .split(/[,;|/]+/).map(value => value.trim()).filter(Boolean);
       if (normOrderCodes.length > 0 && supabase) {
-        try {
-          const { data: linkedOrders } = await supabase
-            .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
-            .select('ma_lenh_sx, trang_thai')
-            .in('ma_lenh_sx', normOrderCodes);
-          const normStatus = (value: unknown) =>
-            String(value ?? '').trim().toLowerCase().normalize('NFD')
-              .replace(/[\u0300-\u036f]/g, '')
-              .replace(/đ/g, 'd');
-          const done = (Array.isArray(linkedOrders) ? linkedOrders : []).find(row => {
-            const status = normStatus((row as Record<string, unknown>).trang_thai);
-            return status === 'hoan thanh' || status === 'huy';
-          }) as Record<string, unknown> | undefined;
-          if (done) {
-            return res.status(400).json({
-              error: `Lệnh SX ${String(done.ma_lenh_sx ?? '').trim()} đã ${String(done.trang_thai ?? '').trim()}, không thể tạo phiếu trộn định mức.`
+        const normalizeOrderCode = (value: unknown) => String(value ?? '').trim().toLocaleLowerCase('vi').replace(/\s+/g, '');
+        const requestedOrderCodes = new Set(normOrderCodes.map(normalizeOrderCode));
+        let offset = 0;
+        const pageSize = 1000;
+        while (true) {
+          const existingResult = await supabase
+            .from(SUPABASE_MIXING_NORM_TABLE)
+            .select('ma_lenh_sx')
+            .range(offset, offset + pageSize - 1);
+          if (existingResult.error) {
+            console.error('Supabase mixing norm duplicate-order check error:', existingResult.error);
+            return res.status(500).json({ error: mixingNormWriteError(existingResult.error) });
+          }
+          const duplicateCode = (Array.isArray(existingResult.data) ? existingResult.data : [])
+            .flatMap(row => String((row as Record<string, unknown>).ma_lenh_sx ?? '')
+              .split(/[,;|/]+/).map(value => value.trim()).filter(Boolean))
+            .find(code => requestedOrderCodes.has(normalizeOrderCode(code)));
+          if (duplicateCode) {
+            return res.status(409).json({
+              error: `Lệnh SX ${duplicateCode} đã có tỷ lệ phiếu trộn định mức. Vui lòng chọn lệnh khác trong danh sách.`
             });
           }
-        } catch {
-          // Bỏ qua kiểm tra khi không tra được trạng thái lệnh.
+          if (!Array.isArray(existingResult.data) || existingResult.data.length < pageSize) break;
+          offset += pageSize;
+        }
+
+        const { data: linkedOrders, error: linkedOrdersError } = await supabase
+          .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
+          .select('ma_lenh_sx, trang_thai, can_ty_le_tron')
+          .in('ma_lenh_sx', normOrderCodes);
+        if (linkedOrdersError) {
+          console.error('Supabase mixing norm production-order validation error:', linkedOrdersError);
+          return res.status(500).json({ error: `Không thể xác thực lệnh SX cần tỷ lệ trộn. ${linkedOrdersError.message || ''}`.trim() });
+        }
+        const normStatus = (value: unknown) =>
+          String(value ?? '').trim().toLowerCase().normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd');
+        for (const code of normOrderCodes) {
+          const order = (Array.isArray(linkedOrders) ? linkedOrders : []).find(
+            row => normalizeOrderCode((row as Record<string, unknown>).ma_lenh_sx) === normalizeOrderCode(code)
+          ) as Record<string, unknown> | undefined;
+          if (!order) {
+            return res.status(400).json({ error: `Không tìm thấy lệnh SX ${code} để xác thực tỷ lệ trộn.` });
+          }
+          const needsMixing = order.can_ty_le_tron === true ||
+            ['true', '1', 'yes'].includes(String(order.can_ty_le_tron ?? '').trim().toLowerCase());
+          if (!needsMixing) {
+            return res.status(400).json({ error: `Lệnh SX ${code} chưa được đánh dấu “Cần tỷ lệ trộn”.` });
+          }
+          const status = normStatus(order.trang_thai);
+          if (status === 'hoan thanh' || status === 'huy') {
+            return res.status(400).json({
+              error: `Lệnh SX ${String(order.ma_lenh_sx ?? '').trim()} đã ${String(order.trang_thai ?? '').trim()}, không thể tạo phiếu trộn định mức.`
+            });
+          }
         }
       }
 
@@ -24795,6 +25745,23 @@ async function loadKiemKhoLiveTongHopForDot(
     } catch (err: any) {
       console.error('Cloudinary upload error:', err);
       res.status(500).json({ error: err.message || 'Không thể upload ảnh.' });
+    }
+  });
+
+  app.post('/api/cloudinary/upload-file', async (req, res) => {
+    try {
+      const { fileDataUrl, folder } = req.body;
+      if (!fileDataUrl || typeof fileDataUrl !== 'string') {
+        return res.status(400).json({ error: 'Thiếu dữ liệu file.' });
+      }
+
+      const uploadFolder =
+        typeof folder === 'string' && folder.trim() ? folder.trim() : 'nhan_su/tai_lieu';
+      const result = await uploadFileToCloudinary(fileDataUrl, uploadFolder);
+      return res.status(201).json(result);
+    } catch (err: any) {
+      console.error('Cloudinary file upload error:', err);
+      res.status(500).json({ error: err.message || 'Không thể tải file lên.' });
     }
   });
 
@@ -27678,6 +28645,11 @@ async function loadKiemKhoLiveTongHopForDot(
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Lỗi khi xóa nghiệm thu.' });
     }
+  });
+
+  registerNghiemThuChecklistRoutes(app, {
+    supabase,
+    tableName: SUPABASE_NGHIEM_THU_CHECKLIST_TABLE
   });
 
   app.use('/api', (_req, res) => {

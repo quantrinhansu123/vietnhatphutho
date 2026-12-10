@@ -3,7 +3,7 @@
  * Wizard chọn quy trình + bước → gợi ý loại phiếu / mã / kho; user sửa rồi lưu từng phiếu.
  */
 
-export const LOAI_SAN_XUAT_OPTIONS = ['Đặc', 'Sóng', 'Rỗng'] as const;
+export const LOAI_SAN_XUAT_OPTIONS = ['Đặc', 'Sóng', 'Rỗng', 'Nẹp'] as const;
 export type LoaiSanXuat = (typeof LOAI_SAN_XUAT_OPTIONS)[number];
 
 /** Alias semantic: cột DB vẫn `phan_xuong`, UI gọi Loại sản xuất. */
@@ -28,7 +28,7 @@ export type NvlProcessStep = {
   mode: NvlProcessMode;
   /** Gợi ý loại nhập/xuất trên form. */
   loaiPhieu?: string;
-  /** Cần đợt + loại SX (phiếu SX). */
+  /** Cần loại SX (phiếu SX). Đợt chỉ bắt buộc ở phiếu xuất NVL cho sản xuất, không có ở phiếu nhập. */
   requiresSxMeta?: boolean;
   /** Cần chọn máy nguồn/đích. */
   requiresMay?: boolean;
@@ -157,7 +157,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         title: 'Nhập thành phẩm tạo hạt về Kho PC',
         description: 'Nhập MN06, MN04, SX03 vào Kho PC (từ máy tạo hạt).',
         mode: 'nhap',
-        loaiPhieu: 'Nhập thành phẩm từ máy tạo hạt, máy băm',
+        loaiPhieu: 'Nhập thành phẩm từ máy tạo hạt',
         requiresSxMeta: true,
         requiresMay: true,
         nguonLoai: 'may',
@@ -178,7 +178,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         title: 'Nhập phế phân xưởng tạo hạt (SX01)',
         description: 'Phế SX01 của tạo hạt nhập về Kho PC.',
         mode: 'nhap',
-        loaiPhieu: 'Nhập phế của các máy sóng, rỗng, đặc, tạo hạt',
+        loaiPhieu: 'Nhập phế của các máy sóng, rỗng, đặc, nẹp, tạo hạt',
         requiresSxMeta: true,
         requiresMay: true,
         nguonLoai: 'may',
@@ -230,7 +230,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         title: 'B4. Nhập HM05/HM09 @ PC rồi chuyển NVL Phụ',
         description: 'Nhập HM05, HM09 vào Kho PC (thành phẩm) rồi chuyển sang Kho NVL Phụ.',
         mode: 'nhap',
-        loaiPhieu: 'Nhập thành phẩm từ máy tạo hạt, máy băm',
+        loaiPhieu: 'Nhập thành phẩm từ máy tạo hạt',
         requiresSxMeta: true,
         requiresMay: true,
         nguonLoai: 'may',
@@ -273,7 +273,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
   {
     id: 'xuat-sx',
     title: '5. Xuất NVL cho sản xuất',
-    summary: 'Xuất theo máy + đợt + loại sản xuất (Đặc/Sóng/Rỗng). Không còn đích «phân xưởng».',
+    summary: 'Xuất theo máy + đợt + loại sản xuất (Đặc/Sóng/Rỗng/Nẹp). Không còn đích «phân xưởng».',
     steps: [
       {
         id: 'xuat-theo-may',
@@ -309,7 +309,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
   {
     id: 'nhap-lai',
     title: '6. Nhập lại giữa / cuối đợt',
-    summary: 'Chọn ngày, đợt, máy, loại SX. Kho nhập = kho đã xuất ở bước 5.',
+    summary: 'Chọn ngày, máy, loại SX (không chọn đợt). Kho nhập = kho đã xuất ở bước 5.',
     steps: [
       {
         id: 'nhap-lai-giua',
@@ -320,7 +320,7 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
         requiresSxMeta: true,
         requiresMay: true,
         nguonLoai: 'may',
-        note: 'Hệ thống gợi ý kho nhập từ phiếu xuất cùng đợt–máy.'
+        note: 'Hệ thống gợi ý kho nhập từ phiếu xuất gần nhất của máy.'
       },
       {
         id: 'nhap-lai-cuoi',
@@ -337,14 +337,14 @@ export const NVL_PROCESS_RECIPES: NvlProcessRecipe[] = [
   {
     id: 'nhap-phe',
     title: '7. Nhập phế từ sản xuất',
-    summary: 'SX01 → Kho PC; SX06 → Kho NVL Chính. Chọn ngày, đợt, máy, loại SX.',
+    summary: 'SX01 → Kho PC; SX06 → Kho NVL Chính. Chọn ngày, máy, loại SX.',
     steps: [
       {
         id: 'nhap-phe-sx',
         title: 'Nhập phế băm / đầu khuôn',
         description: 'Nhập SX01 về Kho PC, SX06 về Kho NVL Chính.',
         mode: 'nhap',
-        loaiPhieu: 'Nhập phế của các máy sóng, rỗng, đặc, tạo hạt',
+        loaiPhieu: 'Nhập phế của các máy sóng, rỗng, đặc, nẹp, tạo hạt',
         requiresSxMeta: true,
         requiresMay: true,
         nguonLoai: 'may',

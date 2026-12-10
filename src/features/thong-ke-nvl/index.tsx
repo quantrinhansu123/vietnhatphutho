@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Boxes, FileDown, LayoutDashboard, Loader2, Search } from 'lucide-react';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { VnCalendarPicker } from '../so-che-do-may';
-import { queueTongHopEdit, type TongHopHeader } from '../xuat-nhap-tong-hop/model';
+import { queueTongHopEdit, queueTongHopMachineReturn, type MachineReturnDraft, type TongHopHeader } from '../xuat-nhap-tong-hop/model';
 import { sumKemStored } from '../xuat-nhap-tong-hop/chiPhiKemTheo';
 import { formatMoney, formatNumber, formatQty } from '../../utils';
 import { normalizeWarehouseName } from '../kho-hang';
@@ -40,6 +40,8 @@ type SlipRecord = {
   chi_tiet: SlipLine[];
   dot_san_xuat_id?: string;
   dot_so?: number;
+  /** Loại sản xuất (Đặc | Sóng | Rỗng | Nẹp). */
+  phan_xuong?: string | null;
 };
 
 type ReportRow = {
@@ -55,6 +57,7 @@ type ReportRow = {
   may: string;
   source: string;
   dot: string;
+  loaiSx: string;
   unit: string;
   slNhap: number;
   donGiaNhap: number;
@@ -250,8 +253,9 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
   const [machines, setMachines] = useState<PickOption[]>([]);
   const [warehouses, setWarehouses] = useState<PickOption[]>([]);
   const [dot, setDot] = useState('');
+  const [loaiSx, setLoaiSx] = useState('');
   const [usage, setUsage] = useState<UsageReport[]>([]);
-  const [applied, setApplied] = useState({ from, to, machines, warehouses, dot });
+  const [applied, setApplied] = useState({ from, to, machines, warehouses, dot, loaiSx });
   const [records, setRecords] = useState<SlipRecord[]>([]);
   const [priceStock, setPriceStock] = useState<{ key: string; rows: WarehousePriceBalance[] } | null>(null);
   const [priceLoading, setPriceLoading] = useState(false);
@@ -354,7 +358,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
       ? 'Tất cả đợt'
       : dotOptions.find(option => option.id === applied.dot)?.label ||
         (applied.dot.startsWith('legacy:') ? `Đợt ${applied.dot.slice(7)}` : `Đợt ${applied.dot.slice(0, 8)}`);
-    return `${may} · ${kho} · ${dotDisplay}`;
+    return `${may} · ${kho} · ${dotDisplay} · ${applied.loaiSx ? `Loại SX ${applied.loaiSx}` : 'Tất cả loại SX'}`;
   }, [applied, dotOptions]);
 
   async function loadReport() {
@@ -369,7 +373,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
     setLoading(true);
     setError('');
     try {
-      const snapshot = { from, to, machines, warehouses, dot };
+      const snapshot = { from, to, machines, warehouses, dot, loaiSx };
       const fetchPages = async <T,>(path: string, params: URLSearchParams, field: string) => {
         const rows: T[] = [];
         const cursors = new Set<string>();
@@ -420,7 +424,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
 
   const priceStockKey = JSON.stringify([applied.from, applied.to, applied.warehouses.map(item => item.id).sort()]);
   async function loadPriceStock() {
-    if (applied.dot) return;
+    if (applied.dot || applied.loaiSx) return;
     setPriceLoading(true);
     setPriceError('');
     try {
@@ -456,12 +460,17 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
     const machineKey = (id: string) => machineAliases.get(foldPartyKey(id)) || foldPartyKey(id);
     const scoped = maySet.size > 0 || khoSet.size > 0;
     const dotFilter = applied.dot;
+    const loaiSxFilter = applied.loaiSx;
     const movements = records
       .filter(slip => slip.trang_thai !== 'huy')
       .flatMap(slip =>
         (Array.isArray(slip.chi_tiet) ? slip.chi_tiet : [])
           .map(line => movementOf(slip, line))
-          .filter(item => item.code && (!dotFilter || item.dot === dotFilter))
+          .filter(item =>
+            item.code &&
+            (!dotFilter || item.dot === dotFilter) &&
+            (!loaiSxFilter || item.loaiSx === loaiSxFilter)
+          )
       );
     // Lọc đợt: sổ trộn không gắn đợt → chỉ tính tồn theo chứng từ liên kết đợt đó.
     return scopeBalance(
@@ -479,9 +488,9 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
       },
       machineKey,
       applied.to,
-      { excludeUsage: Boolean(dotFilter) }
+      { excludeUsage: Boolean(dotFilter || loaiSxFilter) }
     );
-  }, [records, usage, applied.from, applied.to, applied.dot, maySet, khoSet, machineOptions, aliasKind]);
+  }, [records, usage, applied.from, applied.to, applied.dot, applied.loaiSx, maySet, khoSet, machineOptions, aliasKind]);
 
   const rows = useMemo<ReportRow[]>(() => {
     const out: ReportRow[] = [];
@@ -492,6 +501,8 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
       const detail = Array.isArray(slip.chi_tiet) ? slip.chi_tiet : [];
       const dotLabel = text(slip.dot_so);
       if (applied.dot && (text(slip.dot_san_xuat_id) || (slip.dot_so == null ? '' : `legacy:${slip.dot_so}`)) !== applied.dot) continue;
+      const loaiSxLabel = text(slip.phan_xuong);
+      if (applied.loaiSx && loaiSxLabel !== applied.loaiSx) continue;
       const totalKem = detail.reduce((sum, line) => sum + sumKemStored(line.chi_phi_kem_theo), 0);
       const totalKg = detail.reduce((sum, line) => sum + num(line.quy_doi_kg), 0);
       const kemPerKg = totalKg > 0 ? totalKem / totalKg : 0;
@@ -532,7 +543,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             tenSx,
             kho,
             may,
-            source, dot: dotLabel, unit,
+            source, dot: dotLabel, loaiSx: loaiSxLabel, unit,
             slNhap: qty,
             donGiaNhap: price,
             giaNhapKho: importPrice,
@@ -554,7 +565,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             tenSx,
             kho,
             may,
-            source, dot: dotLabel, unit,
+            source, dot: dotLabel, loaiSx: loaiSxLabel, unit,
             slNhap: 0,
             donGiaNhap: 0,
             giaNhapKho: 0,
@@ -596,7 +607,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
     };
   }, [rows]);
 
-  const filtersChanged = from !== applied.from || to !== applied.to || dot !== applied.dot ||
+  const filtersChanged = from !== applied.from || to !== applied.to || dot !== applied.dot || loaiSx !== applied.loaiSx ||
     machines.map(item => item.id).join('|') !== applied.machines.map(item => item.id).join('|') ||
     warehouses.map(item => item.id).join('|') !== applied.warehouses.map(item => item.id).join('|');
 
@@ -607,7 +618,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
       .join(' · ') || '0';
 
   function balanceQuantityLabel(field: 'used' | 'closing') {
-    if (balances.usageExcluded && field === 'used') return 'Chưa trừ (lọc đợt)';
+    if (balances.usageExcluded && field === 'used') return 'Chưa trừ (lọc đợt/loại SX)';
     if (balances.rows.some(row => row[field] === null)) return 'Chưa xác định';
     const byUnit = new Map<string, number>();
     for (const row of balances.rows) {
@@ -641,7 +652,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
       'Ten NVL',
       'Ten NVL san xuat',
       'Kho',
-      'Máy', 'Đợt', 'Nguồn', 'Đơn vị',
+      'Máy', 'Đợt', 'Loại SX', 'Nguồn', 'Đơn vị',
       'SL Nhap',
       'Don gia nhap',
       'Gia nhap kho',
@@ -660,7 +671,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
         esc(item.tenHang),
         esc(item.tenSx),
         esc(item.kho),
-        esc(item.may), esc(item.dot), esc(item.source), esc(item.unit),
+        esc(item.may), esc(item.dot), esc(item.loaiSx), esc(item.source), esc(item.unit),
         String(Math.round(item.slNhap * 1000) / 1000),
         String(Math.round(item.donGiaNhap * 1000) / 1000),
         String(Math.round(item.giaNhapKho * 1000) / 1000),
@@ -673,14 +684,14 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
     );
     const stockLines = balances.rows.map(row =>
       [esc(row.code), esc(row.name), esc(row.unit), row.opening, row.inbound, row.outbound,
-        balances.usageExcluded ? 'Chưa trừ (lọc đợt)' : (row.used ?? 'Chưa có dữ liệu'),
+        balances.usageExcluded ? 'Chưa trừ (lọc đợt/loại SX)' : (row.used ?? 'Chưa có dữ liệu'),
         row.closing ?? 'Chưa xác định'].join(','));
     const warnings = [
       ...(balances.duplicateShifts > 0
         ? [esc('Cảnh báo: có sổ trùng máy, ngày, ca — báo cáo dùng bản cập nhật mới nhất.')]
         : []),
       ...(balances.usageExcluded
-        ? [esc('Tồn theo đợt chỉ tính chứng từ liên kết đợt; sổ trộn không gắn đợt nên chưa trừ sử dụng.')]
+        ? [esc('Tồn theo đợt/loại SX chỉ tính chứng từ gắn đúng đợt/loại SX; sổ trộn không gắn đợt/loại SX nên chưa trừ sử dụng.')]
         : [])
     ];
     const priceLines = pricedWarehouseRows.map(({ material, price }) =>
@@ -691,7 +702,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
       ...warnings,
       header.join(','), ...lines, '', 'Mã NVL,Tên SX,Đơn vị,Tồn đầu,Nhập phạm vi,Xuất phạm vi,Sử dụng,Tồn cuối theo chứng từ',
       ...stockLines,
-      ...(priceStock?.key === priceStockKey ? ['', 'Tồn kho vật lý theo đơn giá (không bao gồm máy; không phân bổ theo đợt)',
+      ...(priceStock?.key === priceStockKey ? ['', 'Tồn kho vật lý theo đơn giá (không bao gồm máy; không phân bổ theo đợt/loại SX)',
         'Mã NVL,Tên SX,Kho,Đơn vị,Đơn giá,Tồn cuối,Thành tiền,Ghi chú', ...priceLines] : [])].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -709,7 +720,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
       {balances.duplicateShifts > 0 && <p className="mx-4 mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Có sổ trùng máy, ngày, ca.</p>}
       {balances.usageExcluded && (
         <p className="mx-4 mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-          Tồn theo đợt tính từ chứng từ gắn đợt đã chọn. Sổ trộn không gắn đợt nên cột Sử dụng chưa trừ; Tồn cuối = Tồn đầu + Nhập − Xuất.
+          Tồn theo đợt/loại SX tính từ chứng từ gắn đúng đợt/loại SX đã chọn (phiếu nhập NCC không gắn loại SX nên không tính). Sổ trộn không gắn đợt/loại SX nên cột Sử dụng chưa trừ; Tồn cuối = Tồn đầu + Nhập − Xuất.
         </p>
       )}
       <div className="overflow-auto">
@@ -721,7 +732,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             <td className="px-3 py-2 font-bold">{row.code}</td><td className="px-3 py-2">{row.name}</td><td className="px-3 py-2">{row.unit || '—'}</td>
             {[row.opening, row.inbound, row.outbound].map((value, index) => <td key={index} className="px-3 py-2 text-right tabular-nums">{formatQty(value)}</td>)}
             <td className="px-3 py-2 text-right tabular-nums">{
-              balances.usageExcluded ? 'Chưa trừ (lọc đợt)' : row.used === null ? 'Chưa có dữ liệu' : formatQty(row.used)
+              balances.usageExcluded ? 'Chưa trừ (lọc đợt/loại SX)' : row.used === null ? 'Chưa có dữ liệu' : formatQty(row.used)
             }</td>
             <td className="px-3 py-2 text-right font-bold tabular-nums">{row.closing === null ? 'Chưa xác định' : formatQty(row.closing)}</td>
           </tr>) : <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-zinc-500">Chưa có dòng tồn trong phạm vi đã chọn.</td></tr>}</tbody>
@@ -733,14 +744,14 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             <h3 className="text-sm font-bold text-zinc-900">Tồn kho theo đơn giá</h3>
             <p className="text-xs text-zinc-600">Đối chiếu kho vật lý theo lô nhập đến {formatDateVN(applied.to)}; không gồm tồn máy hoặc sử dụng tại máy.</p>
           </div>
-          <button type="button" disabled={priceLoading || Boolean(applied.dot)} onClick={() => void loadPriceStock()}
+          <button type="button" disabled={priceLoading || Boolean(applied.dot || applied.loaiSx)} onClick={() => void loadPriceStock()}
             className="min-h-9 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-bold text-zinc-800 disabled:opacity-50">
             {priceLoading ? 'Đang tải…' : 'Kiểm tra theo đơn giá'}
           </button>
         </div>
-        {applied.dot && <p className="mt-2 text-xs text-amber-800">Không thể phân bổ tồn theo đơn giá cho từng đợt từ dữ liệu lô hiện có.</p>}
+        {(applied.dot || applied.loaiSx) && <p className="mt-2 text-xs text-amber-800">Không thể phân bổ tồn theo đơn giá cho từng đợt/loại SX từ dữ liệu lô hiện có.</p>}
         {priceError && <p role="alert" className="mt-2 text-xs font-bold text-rose-700">{priceError}</p>}
-        {priceStock?.key === priceStockKey && !applied.dot && (
+        {priceStock?.key === priceStockKey && !applied.dot && !applied.loaiSx && (
           <div className="mt-3 overflow-auto">
             <table className="w-full min-w-[760px] border-collapse text-xs">
               <thead className="bg-zinc-50"><tr>{['Mã NVL', 'Tên sản xuất', 'Kho', 'ĐVT', 'Đơn giá', 'Tồn cuối', 'Thành tiền'].map(label =>
@@ -809,7 +820,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
 
       {viewMode !== 'machine-stock' ? <div role="tabpanel" id={`nvl-panel-${viewMode}`} aria-labelledby={`nvl-tab-${viewMode}`} className="space-y-4">
       <section aria-label="Bộ lọc báo cáo" className="rounded-lg border border-zinc-200 bg-white p-3">
-        <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,1fr))_repeat(2,minmax(0,1.25fr))_auto]">
+        <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-3 xl:grid-cols-[repeat(4,minmax(0,1fr))_repeat(2,minmax(0,1.25fr))_auto]">
           <label className="block min-w-0 space-y-1">
             <span className="text-xs font-medium text-zinc-700">Từ ngày</span>
             <VnCalendarPicker value={from} onChange={setFrom} triggerClassName="min-h-10" />
@@ -823,6 +834,16 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             <select className="min-h-10 w-full rounded-lg border border-zinc-200 px-2" value={dot} onChange={event => setDot(event.target.value)}>
               <option value="">Tất cả đợt</option>
               {dotOptions.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+          <label className="block min-w-0 space-y-1">
+            <span className="text-xs font-medium text-zinc-700">Loại sản xuất</span>
+            <select className="min-h-10 w-full rounded-lg border border-zinc-200 px-2" value={loaiSx} onChange={event => setLoaiSx(event.target.value)}>
+              <option value="">Tất cả loại SX</option>
+              <option value="Đặc">Đặc</option>
+              <option value="Sóng">Sóng</option>
+              <option value="Rỗng">Rỗng</option>
+              <option value="Nẹp">Nẹp</option>
             </select>
           </label>
           <div className="block min-w-0 space-y-1">
@@ -975,7 +996,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                           </button>
                         </td>
                         <td className={`${cell} whitespace-nowrap text-center font-semibold ${nhapTable ? 'text-emerald-800' : 'text-rose-800'}`}>
-                          {row.source || (nhapTable ? 'Phiếu nhập' : 'Phiếu xuất')}{row.dot ? ' · Đợt ' + row.dot : ''}
+                          {row.source || (nhapTable ? 'Phiếu nhập' : 'Phiếu xuất')}{row.loaiSx ? ' · ' + row.loaiSx : ''}{row.dot ? ' · Đợt ' + row.dot : ''}
                         </td>
                         <td className={`${cell} max-w-[16rem] truncate`} title={row.tenHang}>{row.tenHang}</td>
                         <td className={`${cell} max-w-[16rem] truncate`} title={row.tenSx}>{row.tenSx}</td>
@@ -1009,7 +1030,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
           <p className="text-sm font-bold text-zinc-700">{loading ? 'Đang tải…' : error ? 'Không thể hiển thị số liệu' : 'Chưa có số liệu'}</p>
         </div>
       )}
-      </div> : <div role="tabpanel" id="nvl-panel-machine-stock" aria-labelledby="nvl-tab-machine-stock"><MachineStockTab machines={machineOptions} shifts={shiftOptions} /></div>}
+      </div> : <div role="tabpanel" id="nvl-panel-machine-stock" aria-labelledby="nvl-tab-machine-stock"><MachineStockTab machines={machineOptions} shifts={shiftOptions} onCreateReturn={(draft: MachineReturnDraft) => { queueTongHopMachineReturn(draft); onEdit(); }} /></div>}
     </div>
   );
 }

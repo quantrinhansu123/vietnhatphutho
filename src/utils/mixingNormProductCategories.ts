@@ -296,11 +296,10 @@ const RULES: Rule[] = [
   {
     id: 'dac-mong-tcmb-3li',
     group: 'dac',
-    label: 'ĐẶC MỎNG (TCMB 3li)',
-    hint: '3li · TCMB · ECO/STD',
+    label: 'ĐẶC MỎNG (3li)',
+    hint: '3li · ECO/STD',
     match: s =>
       s.px === 'dac' &&
-      s.tcmb &&
       !s.np &&
       approx(s.doLi, 3, 0.2) &&
       hasAnyMang(s.mang, ['ECO', 'STD'])
@@ -308,11 +307,11 @@ const RULES: Rule[] = [
   {
     id: 'dac-day-4-6-tcmb',
     group: 'dac',
-    label: 'ĐẶC DÀY (4–6li TCMB)',
-    hint: '4li→6li · TCMB · ECO/STD',
+    label: 'ĐẶC DÀY (4–6li)',
+    hint: '4li→6li · ECO/STD',
     match: s =>
       s.px === 'dac' &&
-      s.tcmb &&
+      !s.np &&
       inRange(s.doLi, 4, 6) &&
       hasAnyMang(s.mang, ['ECO', 'STD'])
   },
@@ -330,11 +329,10 @@ const RULES: Rule[] = [
   {
     id: 'dac-day-8-10-tcmb',
     group: 'dac',
-    label: 'ĐẶC DÀY (8–10li TCMB)',
-    hint: '8li & 10li · TCMB · ECO/STD',
+    label: 'ĐẶC DÀY (8–10li)',
+    hint: '8li & 10li · ECO/STD',
     match: s =>
       s.px === 'dac' &&
-      s.tcmb &&
       (approx(s.doLi, 8, 0.3) || approx(s.doLi, 10, 0.3)) &&
       hasAnyMang(s.mang, ['ECO', 'STD'])
   },

@@ -78,11 +78,15 @@ export function normalizeStaffOptions(data: unknown): StaffOption[] {
 
 export function normalizeDaNangBusinessStaffOptions(data: unknown): StaffOption[] {
   const branches = normalizeHrBranches(data);
+  const orderStaffException = new Set(['trinh hong van']);
   const staff = branches.flatMap(branch =>
     branch.departments.flatMap(department => {
       const departmentText = normalizeLookupText(department.name);
-      if (departmentText !== 'phong kinh doanh') return [];
-      return department.members.map(member => ({ name: member.name }));
+      return department.members
+        .filter(member =>
+          departmentText === 'phong kinh doanh' || orderStaffException.has(normalizeLookupText(member.name))
+        )
+        .map(member => ({ name: member.name }));
     })
   );
 

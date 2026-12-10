@@ -36,6 +36,27 @@ export function resolveWorkshopType(nhomVthh: string): WorkshopType {
   return 'unknown';
 }
 
+export function canonicalVthhFromWorkshop(type: WorkshopType): string {
+  if (type === 'rong') return 'TP; PX Rỗng';
+  if (type === 'dac') return 'TP; PX Đặc';
+  if (type === 'song') return 'TP; PX Sóng';
+  return '';
+}
+
+/** Họ mã AMIS thường gặp: ECR = Rỗng, STS = Sóng, STD = Đặc. */
+export function canonicalVthhFromAmisCode(code?: string): string | null {
+  const text = String(code || '').trim().toUpperCase();
+  if (/^ECR\d/i.test(text)) return 'TP; PX Rỗng';
+  if (/^STS\d/i.test(text)) return 'TP; PX Sóng';
+  if (/^STD\d/i.test(text)) return 'TP; PX Đặc';
+  return null;
+}
+
+export function getProductCanonicalVthh(nhomVthh?: string): string | null {
+  const canonical = canonicalVthhFromWorkshop(resolveWorkshopType(nhomVthh || ''));
+  return canonical || null;
+}
+
 const WORKSHOP_PX_SHORT_LABEL: Record<Exclude<WorkshopType, 'unknown'>, string> = {
   song: 'Sóng',
   dac: 'Đặc',
@@ -116,61 +137,17 @@ export function getAllowedSecondaryGroups(workshop: WorkshopType): string[] | nu
   return null;
 }
 
-/** NVL chính: Kho NVL Chính, rồi Kho NVL Phụ, rồi Kho PC. */
-const MAIN_NVL_WAREHOUSE_PRIORITY = ['kho nvl chinh', 'kho nvl phu', 'kho pc'] as const;
-/** NVL phụ: Kho NVL Phụ, rồi Kho NVL Chính, rồi Kho PC. */
-const SECONDARY_NVL_WAREHOUSE_PRIORITY = ['kho nvl phu', 'kho nvl chinh', 'kho pc'] as const;
-
 type PreferredMaterial = {
   code: string;
   name: string;
   productionName: string;
-  warehouse: string;
   phanLoai: string;
 };
 
-function preferredWarehouseKey(name: string) {
-  const raw = String(name || '').trim();
-  if (!raw || raw === '-') return '';
-  return raw
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd');
-}
-
-function preferredWarehouseRank(warehouse: string, priority: readonly string[]) {
-  const index = priority.indexOf(preferredWarehouseKey(warehouse));
-  return index === -1 ? priority.length : index;
-}
-
-function preferredMaterialIdentityKey(item: { code: string; name: string; productionName: string }) {
-  return [
-    item.code.trim().toLocaleLowerCase('vi'),
-    item.name.trim().toLocaleLowerCase('vi'),
-    item.productionName.trim().toLocaleLowerCase('vi')
-  ].join('\0');
-}
-
-function pickPreferredMaterials<T extends PreferredMaterial>(
-  materials: T[],
-  phanLoai: string,
-  warehousePriority: readonly string[]
-): T[] {
-  const best = new Map<string, T>();
-  for (const item of materials) {
-    if (item.phanLoai !== phanLoai) continue;
-    const key = preferredMaterialIdentityKey(item);
-    const current = best.get(key);
-    if (
-      !current ||
-      preferredWarehouseRank(item.warehouse, warehousePriority) <
-        preferredWarehouseRank(current.warehouse, warehousePriority)
-    ) {
-      best.set(key, item);
-    }
-  }
-  return [...best.values()].sort((a, b) =>
+function pickMaterialsByClassification<T extends PreferredMaterial>(materials: T[], phanLoai: string): T[] {
+  return materials
+    .filter(item => item.phanLoai === phanLoai)
+    .sort((a, b) =>
     `${a.code} ${a.name} ${a.productionName}`.localeCompare(
       `${b.code} ${b.name} ${b.productionName}`,
       'vi'
@@ -179,22 +156,28 @@ function pickPreferredMaterials<T extends PreferredMaterial>(
 }
 
 /**
- * NVL chính: mọi kho có phân loại Nguyên vật liệu chính.
- * Trùng mã + tên + tên sản xuất thì giữ một dòng: Kho NVL Chính, rồi Kho NVL Phụ, rồi Kho PC.
+ * NVL chính: giữ riêng từng bản ghi danh mục có phân loại Nguyên vật liệu chính,
+ * kể cả khi mã/tên trùng nhau; material_id xác định đúng NVL và kho.
  */
 export function pickPreferredMainMaterials<T extends PreferredMaterial>(materials: T[]): T[] {
-  return pickPreferredMaterials(materials, 'Nguyên vật liệu chính', MAIN_NVL_WAREHOUSE_PRIORITY);
+  return pickMaterialsByClassification(materials, 'Nguyên vật liệu chính');
 }
 
 /**
- * NVL phụ: mọi kho có phân loại Nguyên vật liệu phụ.
- * Trùng mã + tên + tên sản xuất thì giữ một dòng: Kho NVL Phụ, rồi Kho NVL Chính, rồi Kho PC.
+ * NVL phụ: giữ riêng từng bản ghi danh mục có phân loại Nguyên vật liệu phụ,
+ * kể cả khi mã/tên trùng nhau; material_id xác định đúng NVL và kho.
  */
 export function pickPreferredSecondaryMaterials<T extends PreferredMaterial>(materials: T[]): T[] {
-  return pickPreferredMaterials(materials, 'Nguyên vật liệu phụ', SECONDARY_NVL_WAREHOUSE_PRIORITY);
+  return pickMaterialsByClassification(materials, 'Nguyên vật liệu phụ');
 }
 
-export function filterSecondaryMaterialOptions<T extends { id?: string; code: string; nhomVatTuPhu?: string }>(
+export function filterSecondaryMaterialOptions<T extends {
+  id?: string;
+  code: string;
+  name?: string;
+  productionName?: string;
+  nhomVatTuPhu?: string;
+}>(
   options: T[],
   allowedGroups: string[] | null,
   currentLine?: { materialId?: string; maNvl?: string }
@@ -205,7 +188,11 @@ export function filterSecondaryMaterialOptions<T extends { id?: string; code: st
     if (currentLine && ((item.id && item.id === currentLine.materialId) || item.code === currentLine.maNvl)) {
       return true;
     }
-    const groupKey = normalizeNhomVatTuPhuKey(item.nhomVatTuPhu || '');
+    // Dữ liệu danh mục cũ có thể chưa được gán `nhom_vat_tu_phu`.
+    // Suy nhóm từ tên/mã để các NVL như Băng dính, Bạt bọc vẫn xuất hiện trong picker.
+    const groupSource = String(item.nhomVatTuPhu || '').trim() ||
+      [item.name, item.productionName, item.code].map(value => String(value || '').trim()).filter(Boolean).join(' ');
+    const groupKey = normalizeNhomVatTuPhuKey(groupSource);
     return set.has(groupKey);
   });
 }

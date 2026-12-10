@@ -28,6 +28,7 @@ import {
 import { readSoTronActor, soTronAuthHeaders, soTronScopesFor } from './soTronSession';
 import type { SoTronActor } from './soTronPhanQuyen';
 import { computeSoTronSummary } from './summary';
+import { weightWithoutMembrane } from './membraneWeight';
 import type { SoTronSavedReport } from './index';
 import {
   auxiliaryNormWeightIndex,
@@ -558,15 +559,21 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
         .filter(r => str(r.ten_sp) || str(r.ma_sp) || str(r.so_luong) || str(r.trong_luong) || str(r.dinh_muc))
         .map(r => {
           const orig = r.origin ? { ...r.origin } : {};
-          return {
+          const productLine = {
             ...orig,
-            ma_lenh_sx: str(orig.ma_lenh_sx),
             ma_sp: r.ma_sp,
             ten_sp: r.ten_sp,
             mang: str(orig.mang),
             so_luong: str(r.so_luong),
+            trong_luong: str(r.trong_luong)
+          };
+          return {
+            ...productLine,
+            ma_lenh_sx: str(orig.ma_lenh_sx),
+            so_luong: str(r.so_luong),
             dinh_muc: str(r.dinh_muc),
             trong_luong: str(r.trong_luong),
+            trong_luong_khong_mang: weightWithoutMembrane(productLine, `${report.ma_may} ${report.ten_may}`),
             ghi_chu: str(r.ghi_chu || orig.ghi_chu),
             lan_1: str(r.lan_1),
             lan_2: str(r.lan_2),

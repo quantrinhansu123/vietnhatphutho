@@ -18,12 +18,14 @@ import { normalizeProducts } from '../san-pham';
 import { parseProductionNameParts } from '../../utils/productProductionName';
 import { isExternalStaffCode, resolveScheduleStaffName } from '../../utils/externalStaff';
 import { computeSoTronSummary, normalizeMang, SO_TRON_CHI_TIEU_MAU } from './summary';
+import { weightWithoutMembrane } from './membraneWeight';
 import { formatGiaoCaKg, tongGiaoCaKg } from './giaoCa';
 import { PhieuGiaoCaModal } from './PhieuGiaoCaModal';
 import { assertSoTron, canDeleteSoTron, canSeeSoTronThanhPham, type SoTronSlipGate } from './soTronPhanQuyen';
 import type { AuthUser } from '../../app/authUser';
 import { actorForSoTron, soTronAuthHeaders, soTronScopesFor } from './soTronSession';
 import { SoTronDatePicker, formatNgayVN } from './SoTronDatePicker';
+import { SoTronReauthDialog } from './SoTronReauthDialog';
 import { SuCoTimeInput } from './SuCoTimeInput';
 import { printPhieuGiaoCaSlip } from './printPhieuGiaoCa';
 import { normalizeProductionOrders, type ProductionOrderRow } from '../ke-hoach-san-xuat';
@@ -147,6 +149,14 @@ type BanGiaoRow = {
   lay_kho_tu_dong: boolean;
   ton_dau_tu_dong: boolean;
 };
+type NhapTrongNgayNvl = {
+  material_id: string;
+  ma_nvl: string;
+  ten_nvl: string;
+  ten_nvl_sx: string;
+  dvt: string;
+  la_nvl_phu: boolean;
+};
 type PhanCongItem = { ma_nhan_su: string; ten: string; vai_tro: string };
 
 export type SoTronSavedReport = {
@@ -185,6 +195,8 @@ export type SoTronSavedReport = {
     kg_1_sp?: number;
     m2_1_sp?: number;
     m_dai_1_sp?: number;
+    /** Trọng lượng nhựa chưa tính màng, tự lưu ngầm khi ghi sổ. */
+    trong_luong_khong_mang?: number;
     nguon_quy_doi?: string;
     ghi_chu: string;
   }[];
@@ -259,13 +271,13 @@ function round1(value: number) {
   return Math.round((value + Number.EPSILON) * 10) / 10;
 }
 
-/** Phần nghìn `,`, thập phân `.`, một chữ số (vd 1,234.6). */
+/** Phần nghìn `,`, thập phân `.`, tối đa 3 chữ số (vd 1,234.125). */
 function formatSoTronSo(value: number): string {
   if (!Number.isFinite(value)) return '';
   return new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1
-  }).format(round1(value));
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 3
+  }).format(round3(value));
 }
 
 /** Tồn cuối ca: phần nghìn `,`, thập phân `.`. */
@@ -281,12 +293,12 @@ function soLanTronTuCacCoi(blocks: { tong_trong_luong?: string; dinh_luong_coi?:
   return Math.ceil(total / (coiMau * HE_SO_LAN_TRON) - 1e-9);
 }
 
-/** Phần nghìn `,`, thập phân `.`, một chữ số (vd 1,234.6). */
+/** Phần nghìn `,`, thập phân `.`, tối đa 3 chữ số (vd 1,234.125). */
 function formatKg3(value: number) {
   return formatSoTronSo(value);
 }
 
-/** Giữ nguyên khi đang gõ `12` hoặc `12.`. Số cũ dạng `178,4` thì đổi sang `178.4`. */
+/** Giữ nguyên khi đang gõ `12`, `12.` hoặc `12.125`. Số cũ dạng `178,4` đổi sang `178.4` (không làm tròn khi gõ). */
 function formatSoTronInput(value: string): string {
   const text = str(value);
   if (!text || text.endsWith('.') || text.endsWith(',')) return text;
@@ -294,7 +306,11 @@ function formatSoTronInput(value: string): string {
   const lastComma = text.lastIndexOf(',');
   const lastDot = text.lastIndexOf('.');
   const commaIsDecimal = lastComma >= 0 && (lastDot < 0 || lastComma > lastDot);
-  return commaIsDecimal ? formatKg3(parseNum(text)) : text;
+  if (commaIsDecimal) {
+    // Đổi phẩy thập phân VN → chấm, giữ nguyên số chữ số đang gõ.
+    return text.replace(/\./g, '').replace(',', '.');
+  }
+  return text;
 }
 
 /** Tổng trọng lượng SP: phần nghìn `,`, thập phân `.`, luôn 2 chữ số (vd 1,234.50). */
@@ -447,12 +463,37 @@ function applyLanCoiWeights(
   };
 }
 
-/** Số dương làm tròn 2 chữ số — dùng cho snapshot quy đổi (undefined nếu trống/không hợp lệ). */
+/** Tính số thập phân bằng số nguyên để không làm tròn hoặc sinh đuôi sai số float. */
+function productDecimal(values: string[], multiply = false): string {
+  const parts = values.map(value => {
+    const text = String(parseNum(value));
+    const [mantissa, exponent = '0'] = text.toLowerCase().split('e');
+    const decimals = (mantissa.split('.')[1] || '').length;
+    let scale = decimals - Number(exponent);
+    let units = BigInt(mantissa.replace('.', ''));
+    if (scale < 0) { units *= 10n ** BigInt(-scale); scale = 0; }
+    return { units, scale };
+  });
+  const scale = multiply ? parts.reduce((sum, part) => sum + part.scale, 0) : Math.max(0, ...parts.map(part => part.scale));
+  const units = multiply
+    ? parts.reduce((total, part) => total * part.units, 1n)
+    : parts.reduce((total, part) => total + part.units * 10n ** BigInt(scale - part.scale), 0n);
+  const digits = (units < 0n ? -units : units).toString().padStart(scale + 1, '0');
+  const result = scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}`.replace(/\.?0+$/, '') : digits;
+  return `${units < 0n ? '-' : ''}${result}`;
+}
+
+function formatProductDecimal(value: string): string {
+  const [whole, fraction] = value.split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction ? `.${fraction}` : '');
+}
+
+/** Giữ nguyên số dương của snapshot quy đổi (undefined nếu trống/không hợp lệ). */
 function parsePositiveOrUndefined(value: unknown): number | undefined {
   const text = str(value).replace(',', '.');
   if (!text) return undefined;
   const parsed = Number(text);
-  return Number.isFinite(parsed) && parsed > 0 ? round2(parsed) : undefined;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /**
@@ -464,7 +505,7 @@ function perUnitFromOrderTotal(total: unknown, quantity: unknown): string {
   const totalNum = Number(str(total).replace(',', '.'));
   const qtyNum = Number(str(quantity).replace(',', '.'));
   if (!Number.isFinite(totalNum) || totalNum <= 0 || !Number.isFinite(qtyNum) || qtyNum <= 0) return '';
-  return String(round2(totalNum / qtyNum));
+  return String(totalNum / qtyNum);
 }
 
 /** Tự tính Trọng lượng = Số lượng × KG/1 SP mỗi lần đổi số lượng (kể cả khi ô đã có số). */
@@ -474,7 +515,7 @@ function withAutoTrongLuong(row: SanPhamRow, soLuong: string): SanPhamRow {
   if (!Number.isFinite(kgNum) || kgNum <= 0) return next;
   const qtyNum = Number(str(soLuong).replace(',', '.'));
   if (Number.isFinite(qtyNum) && qtyNum > 0) {
-    next.trong_luong = String(round2(qtyNum * kgNum));
+    next.trong_luong = productDecimal([String(qtyNum), String(kgNum)], true);
   } else if (!str(soLuong)) {
     next.trong_luong = '';
   }
@@ -490,16 +531,17 @@ function updateSpMetric(row: SanPhamRow, key: SpMetricKey, value: string): SanPh
   const qtyNum = Number(str(row.so_luong).replace(',', '.'));
   const kgNum = Number(str(value).replace(',', '.'));
   if (Number.isFinite(qtyNum) && qtyNum > 0 && Number.isFinite(kgNum) && kgNum > 0) {
-    next.trong_luong = String(round2(qtyNum * kgNum));
+    next.trong_luong = productDecimal([String(qtyNum), String(kgNum)], true);
   }
   return next;
 }
 
 /** Map 1 dòng SP form → JSON lưu DB (kèm snapshot quy đổi 1 SP). */
-function toBangSanPhamLine(row: SanPhamRow) {
+function toBangSanPhamLine(row: SanPhamRow, machine = '') {
   const kg = parsePositiveOrUndefined(row.kg_1_sp);
   const m2 = parsePositiveOrUndefined(row.m2_1_sp);
   const mDai = parsePositiveOrUndefined(row.m_dai_1_sp);
+  const weightNoMembrane = weightWithoutMembrane(row, machine);
   return {
     ma_lenh_sx: row.ma_lenh_sx,
     ...(str(row.san_pham_id) ? { san_pham_id: str(row.san_pham_id) } : {}),
@@ -512,11 +554,17 @@ function toBangSanPhamLine(row: SanPhamRow) {
     ...(kg !== undefined ? { kg_1_sp: kg } : {}),
     ...(m2 !== undefined ? { m2_1_sp: m2 } : {}),
     ...(mDai !== undefined ? { m_dai_1_sp: mDai } : {}),
+    ...(weightNoMembrane !== undefined ? { trong_luong_khong_mang: weightNoMembrane } : {}),
     ...(str(row.nguon_quy_doi) && (kg !== undefined || m2 !== undefined || mDai !== undefined)
       ? { nguon_quy_doi: str(row.nguon_quy_doi) }
       : {}),
     ghi_chu: row.ghi_chu.trim()
   };
+}
+
+function machineMembraneContext(machineCode: string, machineName: string, machines: MachineRow[]): string {
+  const found = findMachineByRef(machines, machineCode) || findMachineByRef(machines, machineName);
+  return [found?.type, found?.name, machineName, machineCode].filter(Boolean).join(' ');
 }
 
 function splitShifts(raw: string) {
@@ -907,6 +955,8 @@ export function SoTronPanel({
 }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [needsReauth, setNeedsReauth] = useState(false);
+  const [showReauth, setShowReauth] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const [machines, setMachines] = useState<MachineRow[]>([]);
@@ -1082,6 +1132,7 @@ export function SoTronPanel({
   }, [hasPrevReport, prevTonMap, banGiaoRows]);
   // Tổng xuất kho NVL theo ngày-máy-ca (Nhập Trong Ngày trong bảng Bàn Giao Ca Sau)
   const [nhapTrongNgayMap, setNhapTrongNgayMap] = useState<Map<string, number>>(new Map());
+  const [nhapTrongNgayNvls, setNhapTrongNgayNvls] = useState<NhapTrongNgayNvl[]>([]);
 
   const selectedOrders = useMemo(
     () => selectedLenh.map(code => orders.find(o => o.code === code)).filter((o): o is ProductionOrderRow => Boolean(o)),
@@ -1807,6 +1858,23 @@ export function SoTronPanel({
         desired.set(key, entry);
       }
     }
+    // NVL được cấp từ kho nhưng không nằm trong PTĐM vẫn cần có dòng để ghi sử dụng thực tế.
+    // Định mức để trống vì NVL phát sinh không có lượng chuẩn trên phiếu trộn.
+    for (const issued of nhapTrongNgayNvls) {
+      if (issued.la_nvl_phu) continue;
+      const disp = resolveNvlDisplay(issued.material_id, issued.ma_nvl, issued.ten_nvl, issued.ten_nvl_sx);
+      const key = (disp.material_id || disp.ma_nvl).toLowerCase();
+      if (!key || desired.has(key)) continue;
+      desired.set(key, {
+        material_id: disp.material_id,
+        ma: disp.ma_nvl,
+        ten: disp.ten_nvl,
+        sx: disp.ten_nvl_sx,
+        dvt: issued.dvt || 'kg',
+        nguon: new Set<string>(),
+        dinhMucKg: 0
+      });
+    }
     const foldRow = (map: Map<string, NvlRow>, row: NvlRow) => {
       const disp = resolveNvlDisplay(row.material_id, row.ma_nvl, row.ten_nvl, row.ten_nvl_sx);
       const key = (disp.material_id || disp.ma_nvl || row.key).toLowerCase();
@@ -1933,7 +2001,7 @@ export function SoTronPanel({
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coiMau, materials, selectedLenh, numLan]);
+  }, [coiMau, materials, selectedLenh, numLan, nhapTrongNgayNvls]);
 
   // Nhập Ca Trước = tồn cuối ĐÚNG ô ca trước logic (ngày + ca + máy, không tự lùi).
   useEffect(() => {
@@ -2018,6 +2086,7 @@ export function SoTronPanel({
     const caVal = selectedCa.trim() || orderCombos[0]?.ca || '';
     if (!ngay || !machineRaw) {
       setNhapTrongNgayMap(new Map());
+      setNhapTrongNgayNvls([]);
       return;
     }
     const resolved = resolveComboMachine(machineRaw);
@@ -2050,22 +2119,48 @@ export function SoTronPanel({
         });
         // Gộp số lượng theo mã NVL (itemCode = ma_npl), index thêm canonical key từ kho NVL
         const map = new Map<string, number>();
+        const issuedMaterials = new Map<string, NhapTrongNgayNvl>();
         for (const row of filtered) {
           const rawKey = (row.itemCode || '').toLowerCase();
           if (!rawKey) continue;
           const qty = Number(row.quantity) || 0;
           map.set(rawKey, round2((map.get(rawKey) || 0) + qty));
-          // Index thêm bằng canonical id từ kho NVL (nếu có)
-          const matEntry = materialByCode.get(rawKey);
-          if (matEntry && matEntry.id) {
-            const idKey = matEntry.id.toLowerCase();
-            if (idKey && idKey !== rawKey) {
-              map.set(idKey, round2((map.get(idKey) || 0) + qty));
-            }
+          if (qty <= 0) continue;
+          const productionName = str(row.itemProductionName);
+          const codeMatches = materials.filter(item => str(item.code).toLowerCase() === rawKey);
+          const exactCatalogMatches = productionName
+            ? codeMatches.filter(item => str(item.productionName).toLowerCase() === productionName.toLowerCase())
+            : [];
+          const catalog = exactCatalogMatches.length === 1
+            ? exactCatalogMatches[0]
+            : !productionName && codeMatches.length === 1
+              ? codeMatches[0]
+              : undefined;
+          const materialId = catalog?.id || '';
+          // Chỉ gắn lượng vào ID khi đối chiếu mã + tên sản xuất xác định duy nhất.
+          if (materialId) {
+            const idKey = materialId.toLowerCase();
+            if (idKey !== rawKey) map.set(idKey, round2((map.get(idKey) || 0) + qty));
+          }
+          const key = (materialId || rawKey).toLowerCase();
+          if (!issuedMaterials.has(key)) {
+            const auxiliaryGroup = str(catalog?.auxiliaryMaterialGroup);
+            const materialClass = str(row.materialClass).toLowerCase();
+            issuedMaterials.set(key, {
+              material_id: materialId,
+              ma_nvl: catalog?.code || row.itemCode,
+              ten_nvl: catalog?.name || row.itemName,
+              ten_nvl_sx: productionName || catalog?.productionName || '',
+              dvt: catalog?.unit || row.unit || 'kg',
+              la_nvl_phu: Boolean(auxiliaryGroup && auxiliaryGroup !== '-') ||
+                materialClass.includes('phụ') ||
+                materialClass.includes('nvl_phu')
+            });
           }
         }
         if (!alive) return;
         setNhapTrongNgayMap(map);
+        setNhapTrongNgayNvls([...issuedMaterials.values()]);
         // Chỉ tự điền Nhập Trong Ngày khi dòng còn cho phép (phiếu mới / chưa sửa tay).
         // Phiếu đã lưu hoặc người dùng sửa tay: giữ nguyên để không mất dữ liệu bàn giao.
         setBanGiaoRows(rows =>
@@ -2314,12 +2409,12 @@ export function SoTronPanel({
   }, [selectedOrders, mangByCode]);
 
   /** Điền SP từ gợi ý lệnh SX kèm snapshot quy đổi 1 SP (kg/m2/m dài). */
-  const applySpSuggestion = (row: SanPhamRow, value: string): SanPhamRow => {
+  const applySpSuggestion = (row: SanPhamRow, value: string, selected?: (typeof productSuggestions)[number]): SanPhamRow => {
     const cands = productSuggestions.filter(
       s => s.value === value || s.label === value || s.tenSp === value || s.maSp === value
     );
     // Ưu tiên SP thuộc đúng Mã lệnh của dòng (cùng mã SP có thể nằm ở nhiều lệnh)
-    const hit = cands.find(s => str(row.ma_lenh_sx) && s.maLenh === str(row.ma_lenh_sx)) || cands[0];
+    const hit = selected || cands.find(s => str(row.ma_lenh_sx) && s.maLenh === str(row.ma_lenh_sx)) || cands[0];
     if (!hit) {
       const split = splitMaTenSp(value);
       const ma = split.ma || row.ma_sp;
@@ -2328,44 +2423,62 @@ export function SoTronPanel({
     const next: SanPhamRow = {
       ...row,
       ten_sp: hit.tenSp,
-      ma_sp: hit.maSp || row.ma_sp,
-      san_pham_id: hit.sanPhamId || row.san_pham_id,
-      ma_lenh_sx: row.ma_lenh_sx || hit.maLenh,
+      ma_sp: hit.maSp,
+      san_pham_id: hit.sanPhamId,
+      ma_lenh_sx: hit.maLenh,
       mang: hit.mang || resolveMang(hit.maSp, hit.tenSp),
-      dinh_muc: row.dinh_muc || hit.kg1Sp || '',
-      kg_1_sp: hit.kg1Sp || row.kg_1_sp,
-      m2_1_sp: hit.m2MotSp || row.m2_1_sp,
-      m_dai_1_sp: hit.mDaiMotSp || row.m_dai_1_sp,
-      nguon_quy_doi: hit.nguonQuyDoi || row.nguon_quy_doi
+      dinh_muc: hit.kg1Sp || '',
+      kg_1_sp: hit.kg1Sp || '',
+      m2_1_sp: hit.m2MotSp || '',
+      m_dai_1_sp: hit.mDaiMotSp || '',
+      nguon_quy_doi: hit.nguonQuyDoi || 'lenh-sx',
+      trong_luong: ''
     };
-    if (!str(row.trong_luong)) return withAutoTrongLuong(next, next.so_luong);
-    return next;
+    return withAutoTrongLuong(next, next.so_luong);
   };
 
-  /** Điền SP khi gõ/chọn Mã sản phẩm: khớp mã thì fill tên + snapshot, không thì chỉ set mã. */
-  const applySpSuggestionByMa = (row: SanPhamRow, ma: string): SanPhamRow => {
-    const code = str(ma);
-    const cands = productSuggestions.filter(s => s.maSp === code);
-    // Ưu tiên SP thuộc đúng Mã lệnh của dòng; chưa chọn lệnh thì tự gán lệnh của SP
-    const hit = cands.find(s => str(row.ma_lenh_sx) && s.maLenh === str(row.ma_lenh_sx)) || cands[0];
-    if (!hit) {
-      return { ...row, ma_sp: code, mang: row.mang || resolveMang(code, row.ten_sp) };
-    }
-    const next: SanPhamRow = {
-      ...row,
-      ma_sp: hit.maSp,
-      ten_sp: hit.tenSp,
-      san_pham_id: hit.sanPhamId || row.san_pham_id,
-      ma_lenh_sx: row.ma_lenh_sx || hit.maLenh,
-      mang: hit.mang || resolveMang(hit.maSp, hit.tenSp),
-      dinh_muc: row.dinh_muc || hit.kg1Sp || '',
-      kg_1_sp: hit.kg1Sp || row.kg_1_sp,
-      m2_1_sp: hit.m2MotSp || row.m2_1_sp,
-      m_dai_1_sp: hit.mDaiMotSp || row.m_dai_1_sp,
-      nguon_quy_doi: hit.nguonQuyDoi || row.nguon_quy_doi
-    };
-    if (!str(row.trong_luong)) return withAutoTrongLuong(next, next.so_luong);
-    return next;
+  const renderSpPicker = (row: SanPhamRow, codeOnly: boolean, fieldClass: string) => {
+    const options = productSuggestions
+      .map((suggestion, index) => ({ ...suggestion, selectionKey: String(index) }))
+      .filter(suggestion => !str(row.ma_lenh_sx) || suggestion.maLenh === str(row.ma_lenh_sx));
+    const current = options.find(suggestion =>
+      suggestion.maSp === row.ma_sp && suggestion.tenSp === row.ten_sp &&
+      (!row.san_pham_id || suggestion.sanPhamId === row.san_pham_id)
+    );
+    return (
+      <SearchableSelect
+        value={current?.selectionKey ?? (codeOnly ? row.ma_sp : row.ten_sp)}
+        options={options}
+        onChange={value => {
+          const selected = options.find(suggestion => suggestion.selectionKey === value);
+          setSpRows(rows => rows.map(item => item.key !== row.key ? item : selected
+            ? applySpSuggestion(item, selected.value, selected)
+            : value === '' ? {
+              ...item, san_pham_id: '', ma_sp: '', ten_sp: '', mang: '',
+              kg_1_sp: '', m2_1_sp: '', m_dai_1_sp: '', nguon_quy_doi: '', dinh_muc: '', trong_luong: ''
+            } : item));
+        }}
+        getValue={item => (item as (typeof options)[number]).selectionKey}
+        getLabel={item => {
+          const suggestion = item as (typeof options)[number];
+          return codeOnly ? suggestion.maSp : suggestion.tenSp;
+        }}
+        getOptionLabel={item => (item as (typeof options)[number]).label}
+        getSearchText={item => {
+          const suggestion = item as (typeof options)[number];
+          return `${suggestion.maSp} ${suggestion.tenSp} ${suggestion.maLenh}`;
+        }}
+        placeholder={codeOnly ? 'Tìm mã SP...' : 'Tìm mã / tên sản xuất...'}
+        inputClassName={fieldClass}
+        dropdownMinWidth={codeOnly ? 340 : 900}
+        comboboxMode
+        multiline={!codeOnly}
+        desktopAutoFlip
+        maxResults={Math.max(1, options.length)}
+        showAllWhenQueryMatchesSelection
+        skipUnchangedBlurCommit
+      />
+    );
   };
 
   // Các combo sẽ lưu mà ngày này đã có sổ trộn (trừ phiếu đang sửa) — theo ca đã lọc
@@ -2585,7 +2698,7 @@ export function SoTronPanel({
           bang_nvl: bangNvl,
           bang_san_pham: spRows
             .filter(row => row.ten_sp.trim() !== '' || row.ma_sp.trim() !== '')
-            .map(toBangSanPhamLine),
+            .map(row => toBangSanPhamLine(row, machineMembraneContext(idn.ma_may, idn.ten_may, machines))),
           bang_hang_loi: loiRows
             .filter(row => row.ten_loi.trim() !== '')
             .map(row => ({ ten_loi: row.ten_loi.trim(), so_luong: row.so_luong.trim() })),
@@ -3111,9 +3224,22 @@ export function SoTronPanel({
         const res = await fetch(url, {
           method: editingId || dup ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json', ...soTronAuthHeaders() },
-          body: serializeNvlDocument({ ...basePayload, ma_may: idn.ma_may, ten_may: idn.ten_may, ca: idn.ca, scope: scopes })
+          body: serializeNvlDocument({
+            ...basePayload,
+            ma_may: idn.ma_may,
+            ten_may: idn.ten_may,
+            ca: idn.ca,
+            bang_san_pham: spRows
+              .filter(row => row.ten_sp.trim() !== '' || row.ma_sp.trim() !== '')
+              .map(row => toBangSanPhamLine(row, machineMembraneContext(idn.ma_may, idn.ten_may, machines))),
+            scope: scopes
+          })
         });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          setNeedsReauth(true);
+          setShowReauth(true);
+        }
         return { idn, ok: res.ok, updated: Boolean(editingId || dup), error: str(data.error), id: str(data?.report?.id || dup?.id) };
       };
       const targets = editingId ? [identities[0]] : identities;
@@ -3170,7 +3296,7 @@ export function SoTronPanel({
 
   // Tổng + style dùng cho tờ phiếu nhập liệu kiểu sổ giấy (giống mẫu hình)
   const paperSpTotalSoLuong = spRows.reduce((s, r) => s + parseNum(r.so_luong), 0);
-  const paperSpTotalTrongLuong = spRows.reduce((s, r) => s + parseNum(r.trong_luong), 0);
+  const paperSpTotalTrongLuong = productDecimal(spRows.map(row => row.trong_luong));
   const paperLoiTotal = loiRows.reduce((s, r) => s + parseNum(r.so_luong), 0);
   // 5 số tổng hợp lưu cùng phiếu: Tổng NVL (kg) / SP có màng (kg) / SP không màng (kg) /
   // Tổng lỗi hỏng (kg) / Chỉ tiêu % = tổng SP / 3100 * 100 (xem summary.ts)
@@ -3458,7 +3584,21 @@ export function SoTronPanel({
           }`}
         >
           {message.text}
+          {needsReauth && currentUser?.username && (
+            <button type="button" onClick={() => setShowReauth(true)} className="ml-3 rounded-lg border border-rose-300 bg-white px-3 py-1 font-bold text-rose-700">Xác thực lại</button>
+          )}
         </div>
+      )}
+      {showReauth && currentUser?.username && (
+        <SoTronReauthDialog
+          username={currentUser.username}
+          onClose={() => setShowReauth(false)}
+          onDone={() => {
+            setShowReauth(false);
+            setNeedsReauth(false);
+            setMessage({ type: 'info', text: 'Đã xác thực lại. Dữ liệu trên form được giữ nguyên; bấm Lưu để tiếp tục.' });
+          }}
+        />
       )}
 
       {/* TAB 1: DANH SÁCH */}
@@ -4137,23 +4277,7 @@ export function SoTronPanel({
                         </select>
                       </td>
                       <td className="px-2 py-1.5">
-                        <input
-                          value={row.ten_sp}
-                          list={`so-tron-sp-suggest-${row.key}`}
-                          onChange={e => {
-                            const value = e.target.value;
-                            setSpRows(rows => rows.map((r, i) => (i === ri ? applySpSuggestion(r, value) : r)));
-                          }}
-                          placeholder="Tên hàng / mã SP"
-                          className={inputClass}
-                        />
-                        <datalist id={`so-tron-sp-suggest-${row.key}`}>
-                          {productSuggestions.map(s => (
-                            <option key={`${s.maLenh}-${s.maSp}`} value={s.value}>
-                              {s.label}
-                            </option>
-                          ))}
-                        </datalist>
+                        {renderSpPicker(row, false, inputClass)}
                       </td>
                       <td className="px-2 py-1.5">
                         <input
@@ -4601,19 +4725,19 @@ export function SoTronPanel({
                 })()}
                 {!isTruongCaView ? (
                 <>
-                <div className="border-b border-slate-300 bg-slate-50 px-3 py-2" data-so-tron-scope="vat-tu" inert={!soTronAccess.canVatTu}>
-                  <div className="flex flex-col gap-1.5">
+                <div className="overflow-x-auto border-b border-slate-300 bg-slate-50 px-3 py-2" data-so-tron-scope="vat-tu" inert={!soTronAccess.canVatTu}>
+                  <div className="grid w-full min-w-max grid-cols-[auto_minmax(240px,1fr)_repeat(6,max-content)] items-center gap-x-2 gap-y-1.5">
                     {coiRowLans.map((rowLan, rowPos) => {
                       const field = fieldOf(rowLan);
                       return (
-                        <span key={`${rowLan}-${rowPos}`} className="flex flex-wrap items-center justify-start gap-2">
+                        <span key={`${rowLan}-${rowPos}`} className="col-span-8 grid grid-cols-subgrid items-center whitespace-nowrap">
                     <span className="flex items-center gap-1">
                       Lần
                       <span className="inline-flex h-7 min-w-[42px] items-center justify-center rounded-md border border-slate-300 bg-slate-100 px-2 text-[12px] font-bold text-black">
                         L{rowLan + 1}
                       </span>
                     </span>
-                    <label className="flex items-center gap-1">
+                    <label className="flex min-w-[240px] flex-1 items-center gap-1">
                       Sản phẩm
                       <select
                         value={field.key}
@@ -4639,7 +4763,7 @@ export function SoTronPanel({
                           setLanIndex(rowLan);
                         }}
                         title={field.item.ten_sp || field.item.ma_sp || 'Chọn sản phẩm'}
-                        className="h-7 w-[390px] max-w-full rounded-md border border-slate-300 bg-white px-1.5 text-[12px] font-bold text-slate-800"
+                        className="h-7 w-0 min-w-[160px] flex-1 rounded-md border border-slate-300 bg-white px-1.5 text-[12px] font-bold text-slate-800"
                       >
                         <option value="">Chọn sản phẩm</option>
                         {coiMauGroups.map(group => (
@@ -4655,7 +4779,7 @@ export function SoTronPanel({
                     </label>
                     {(() => {
                       const group = coiMauGroups.find(item => item.key === field.key);
-                      if (!group) return null;
+                      if (!group) return <><span /><span /></>;
                       const dinhMau = (group.blocks || []).map(block => parseNum(block.dinh_luong_coi)).find(value => value > 0) || 0;
                       const soLan = soLanTronTuCacCoi(group.blocks);
                       return (
@@ -4767,11 +4891,11 @@ export function SoTronPanel({
                         <button
                           type="button"
                           onClick={() => removeCoiRow(rowPos)}
-                          className="h-7 rounded-md border border-slate-300 bg-white px-2 text-[12px] font-bold text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                          className="h-7 w-9 rounded-md border border-slate-300 bg-white px-2 text-[12px] font-bold text-slate-500 hover:bg-rose-50 hover:text-rose-600"
                         >
                           Bỏ
                         </button>
-                      ) : null}
+                      ) : <span aria-hidden="true" className="h-7 w-9" />}
                     </span>
                         </span>
                       );
@@ -5160,13 +5284,13 @@ export function SoTronPanel({
                 {soTronAccess.canSeeThanhPham ? (
                 <div data-so-tron-scope="thanh-pham" className="mx-2 mt-5 flex flex-col divide-y-2 divide-slate-800 overflow-hidden rounded-md border border-slate-800 lg:flex-row lg:divide-x-2 lg:divide-y-0" inert={!soTronAccess.canThanhPham}>
                   {/* Sản phẩm */}
-                  <div className="min-w-[880px] flex-1 flex flex-col justify-between">
+                  <div className="min-w-[1280px] flex-1 flex flex-col justify-between">
                     <div>
                       <p className="border-b border-slate-800 bg-slate-100 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
                         Sản Phẩm
                       </p>
                       <div className="overflow-x-auto">
-                        <table className="w-full min-w-[880px] border-collapse text-center">
+                        <table className="w-full min-w-[1280px] border-collapse text-center">
                           <thead>
                             <tr>
                               <th className={`${paperTh} w-[120px] min-w-[110px]`}>Mã lệnh</th>
@@ -5174,9 +5298,9 @@ export function SoTronPanel({
                               <th className={`${paperTh} min-w-[200px]`}>Tên Hàng Hóa</th>
                               <th className={`${paperTh} w-[70px] min-w-[64px]`} title="M dài / 1 tấm — tự fill từ lệnh SX, sửa tay được">M dài/1 tấm</th>
                               <th className={`${paperTh} w-[80px] min-w-[72px]`} title="Màng SP: tự tra theo mã SP từ danh mục (không chọn/sửa tay)">Màng</th>
-                              <th className={`${paperTh} w-[56px] min-w-[50px]`}>SL</th>
-                              <th className={`${paperTh} w-[78px] min-w-[72px]`} title="Trọng lượng định mức trên một tấm">TL Định Mức/Tấm</th>
-                              <th className={`${paperTh} w-[68px] min-w-[60px]`}>Trọng lượng</th>
+                              <th className={`${paperTh} w-[120px] min-w-[120px]`}>SL</th>
+                              <th className={`${paperTh} w-[150px] min-w-[150px]`} title="Trọng lượng định mức trên một tấm">TL Định Mức/Tấm</th>
+                              <th className={`${paperTh} w-[180px] min-w-[180px]`}>Trọng lượng</th>
                               <th className={`${paperTh} min-w-[90px]`}>Ghi chú</th>
                               <th className={`${paperTh} w-[28px] min-w-[28px]`} />
                             </tr>
@@ -5209,79 +5333,10 @@ export function SoTronPanel({
                                   </select>
                                 </td>
                                 <td className={`${paperTd} w-[110px] min-w-[100px]`}>
-                                  <input
-                                    value={row.ma_sp}
-                                    list={`so-tron-paper-sp-ma-${row.key}`}
-                                    onChange={e => {
-                                      const value = e.target.value;
-                                      setSpRows(rows =>
-                                        rows.map((r, i) => (i === ri ? applySpSuggestionByMa(r, value) : r))
-                                      );
-                                    }}
-                                    placeholder="Mã SP"
-                                    className={`${paperCellInput} font-mono`}
-                                    title={row.ma_sp}
-                                  />
-                                  <datalist id={`so-tron-paper-sp-ma-${row.key}`}>
-                                    {(() => {
-                                      const inOrder = productSuggestions.filter(
-                                        s => !str(row.ma_lenh_sx) || s.maLenh === str(row.ma_lenh_sx)
-                                      );
-                                      // Lệnh chưa có dòng SP (hoặc chưa chọn lệnh) → hiện tất cả để vẫn chọn được
-                                      const list = inOrder.length > 0 ? inOrder : productSuggestions;
-                                      return list
-                                        .filter(
-                                          s =>
-                                            s.maSp === row.ma_sp ||
-                                            !spRows.some(
-                                              (other, index) => index !== ri && other.ma_sp && other.ma_sp === s.maSp
-                                            )
-                                        )
-                                        .map(s => (
-                                          <option key={`${s.maLenh}-${s.maSp}`} value={s.maSp}>
-                                            {s.tenSp}
-                                          </option>
-                                        ));
-                                    })()}
-                                  </datalist>
+                                  {renderSpPicker(row, true, `${paperCellInput} font-mono`)}
                                 </td>
                                 <td className={`${paperTd} min-w-[200px]`}>
-                                  <input
-                                    value={tenSpHienThi(row.ma_sp, row.ten_sp)}
-                                    list={`so-tron-paper-sp-${row.key}`}
-                                    onChange={e => {
-                                      const value = e.target.value;
-                                      setSpRows(rows =>
-                                        rows.map((r, i) => (i === ri ? applySpSuggestion(r, value) : r))
-                                      );
-                                    }}
-                                    placeholder="Tên hàng hóa"
-                                    className={paperCellInputLeft}
-                                    title={tenSpHienThi(row.ma_sp, row.ten_sp)}
-                                  />
-                                  <datalist id={`so-tron-paper-sp-${row.key}`}>
-                                    {(() => {
-                                      const inOrder = productSuggestions.filter(
-                                        s => !str(row.ma_lenh_sx) || s.maLenh === str(row.ma_lenh_sx)
-                                      );
-                                      // Lệnh chưa có dòng SP (hoặc chưa chọn lệnh) → hiện tất cả để vẫn chọn được
-                                      const list = inOrder.length > 0 ? inOrder : productSuggestions;
-                                      return list
-                                        .filter(
-                                          s =>
-                                            s.tenSp === tenSpHienThi(row.ma_sp, row.ten_sp) ||
-                                            !spRows.some(
-                                              (other, index) =>
-                                                index !== ri && tenSpHienThi(other.ma_sp, other.ten_sp) === s.tenSp
-                                            )
-                                        )
-                                        .map(s => (
-                                          <option key={`${s.maLenh}-${s.maSp}`} value={s.tenSp}>
-                                            {s.maSp ? `${s.maSp} · ${s.maLenh}` : s.maLenh}
-                                          </option>
-                                        ));
-                                    })()}
-                                  </datalist>
+                                  {renderSpPicker(row, false, paperCellInputLeft)}
                                 </td>
                                 <td className={`${paperTd} w-[70px] min-w-[64px]`}>
                                   <input
@@ -5305,7 +5360,7 @@ export function SoTronPanel({
                                     {row.mang || '—'}
                                   </span>
                                 </td>
-                                <td className={`${paperTd} w-[56px] min-w-[50px]`}>
+                                <td className={`${paperTd} w-[120px] min-w-[120px]`}>
                                   <input
                                     value={row.so_luong}
                                     onChange={e =>
@@ -5316,7 +5371,7 @@ export function SoTronPanel({
                                     className={paperNumInput}
                                   />
                                 </td>
-                                <td className={`${paperTd} w-[62px] min-w-[56px]`}>
+                                <td className={`${paperTd} w-[150px] min-w-[150px]`}>
                                   <input
                                     value={row.dinh_muc}
                                     onChange={e =>
@@ -5325,7 +5380,7 @@ export function SoTronPanel({
                                     className={paperNumInput}
                                   />
                                 </td>
-                                <td className={`${paperTd} w-[68px] min-w-[60px]`}>
+                                <td className={`${paperTd} w-[180px] min-w-[180px]`}>
                                   <input
                                     value={row.trong_luong}
                                     onChange={e =>
@@ -5359,7 +5414,7 @@ export function SoTronPanel({
                                 <td colSpan={5} className="border border-slate-700 px-1 py-1 text-left text-[12px]">Cộng</td>
                                 <td className="border border-slate-700 px-1 py-1 text-right tabular-nums">{formatQty(round2(paperSpTotalSoLuong))}</td>
                                 <td className="border border-slate-700" />
-                                <td className="border border-slate-700 px-1 py-1 text-right tabular-nums">{formatQty(round2(paperSpTotalTrongLuong))}</td>
+                                <td className="border border-slate-700 px-1 py-1 text-right tabular-nums">{formatProductDecimal(paperSpTotalTrongLuong)}</td>
                                 <td colSpan={2} className="border border-slate-700" />
                               </tr>
                             )}
@@ -5907,7 +5962,7 @@ export function SoTronPanel({
                         lenh_sx: row.nguon
                       };
                     }),
-                    bang_san_pham: spRows.map(toBangSanPhamLine),
+                    bang_san_pham: spRows.map(row => toBangSanPhamLine(row, machineMembraneContext(machineRef, machineRef, machines))),
                     bang_hang_loi: loiRows.map(row => ({ ten_loi: row.ten_loi.trim(), so_luong: row.so_luong.trim() })),
                     bang_ban_giao: banGiaoRows.map(row => {
                       const lay = parseNum(row.lay_trong_kho);

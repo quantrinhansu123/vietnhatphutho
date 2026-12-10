@@ -157,7 +157,7 @@ export function buildCatLeSlipPrintModel(
   const maLenh = String(lenh.ma_lenh || '').trim() || (isDraft ? 'Bản nháp (chưa lưu)' : '—');
   const placeDateText = ngayCatIso ? formatPhuThoDateLower(ngayCatIso) : 'Phú Thọ';
   const loaiDon =
-    String(options?.loaiDon || '').trim() || 'Đơn theo quy cách của khách đặt / Lệnh cắt lẻ';
+    String(options?.loaiDon || '').trim() || 'Đơn đặt sản xuất theo quy cách của khách / Lệnh cắt lẻ';
 
   return {
     maLenh,

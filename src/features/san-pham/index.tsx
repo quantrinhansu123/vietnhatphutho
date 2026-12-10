@@ -60,6 +60,7 @@ import {
   normalizeDinhMucKg,
   normalizeDoLiDm,
   parseDoDaiMLength,
+  resolveDacHangPhe,
   resolveSongDoDaiTamTieuChuan,
   seedProductionSpecs,
   sortProductsByKgThenMeters,
@@ -74,6 +75,7 @@ import { buildSearchIndex, matchSearchIndex, parseSearchQuery, type SearchMatchM
 import ProductQrPrintModal, {
   type ProductQrPrintLabel as WarehouseProductQrPrintLabel
 } from '../../components/ProductQrPrintModal';
+import { ProductDetailLedger } from './ProductDetailLedger';
 
 type ProductQrPrintLabel = {
   key: string;
@@ -123,7 +125,7 @@ async function createQrDataUrl(payload: string) {
   });
 }
 
-export type ProductViewTab = 'info' | 'codes' | 'issued-qr' | 'components' | 'kiem-kho' | 'nhap-kho' | 'xuat-kho';
+export type ProductViewTab = 'info' | 'so-chi-tiet' | 'codes' | 'issued-qr' | 'components' | 'kiem-kho' | 'nhap-kho' | 'xuat-kho';
 
 type ProductWarehouseSlipRow = {
   id: string;
@@ -711,7 +713,7 @@ function findDuplicateProductIdentity(
 export function ProductViewModal({
   product,
   regionScope,
-  initialTab = 'info',
+  initialTab = 'so-chi-tiet',
   materialOptions,
   isLoadingMaterials,
   isSaving,
@@ -723,7 +725,8 @@ export function ProductViewModal({
   onPrintCodes,
   onPrintIssuedQrCodes,
   canEditComponents: canEditComponentsProp,
-  canEditQrCodes = false
+  canEditQrCodes = false,
+  conversion = null
 }: {
   product: ProductRow;
   regionScope?: 'mb' | 'mn';
@@ -740,6 +743,7 @@ export function ProductViewModal({
   onPrintIssuedQrCodes?: (codes: ProductIssuedQrCode[]) => Promise<void>;
   canEditComponents?: boolean;
   canEditQrCodes?: boolean;
+  conversion?: ProductConversionFactors | null;
 }) {
   const canEditComponents = canEditComponentsProp ?? Boolean(onEdit);
   const { canDelete: canDeleteWarehouseSlip } = useTabAccess('warehouse-slip-thanh-pham');
@@ -1690,7 +1694,7 @@ export function ProductViewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-3">
-      <div className="flex h-full max-h-[98vh] min-h-[85vh] w-full max-w-[96vw] flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl xl:max-w-7xl">
+      <div className="flex h-full max-h-[98vh] min-h-[85vh] w-full max-w-[98vw] flex-col overflow-hidden rounded-t-2xl border border-zinc-200 bg-white shadow-2xl sm:rounded-2xl xl:max-w-[96vw]">
         <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-3">
           <div>
             <p className="text-xs font-black uppercase tracking-wider text-red-500">Xem sản phẩm</p>
@@ -1731,6 +1735,16 @@ export function ProductViewModal({
         </div>
 
         <div className="flex flex-wrap gap-1 border-b border-zinc-200 px-4">
+          <button
+            type="button"
+            onClick={() => setTab('so-chi-tiet')}
+            className={`flex items-center gap-1.5 border-b-2 px-4 py-3 text-xs font-black uppercase tracking-wider transition ${
+              tab === 'so-chi-tiet' ? 'border-[#ef1b2d] text-[#ef1b2d]' : 'border-transparent text-zinc-500 hover:text-zinc-900'
+            }`}
+          >
+            <ClipboardList className="h-4 w-4" />
+            Sổ chi tiết
+          </button>
           <button
             type="button"
             onClick={() => setTab('info')}
@@ -1784,7 +1798,23 @@ export function ProductViewModal({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          {tab === 'info' ? (
+          {tab === 'so-chi-tiet' ? (
+            <ProductDetailLedger
+              product={product}
+              regionScope={regionScope}
+              conversion={conversion}
+              openingStockOverride={
+                regionScope
+                  ? (() => {
+                      const raw = String(product.openingStock ?? '').trim();
+                      if (!raw || raw === '-' || raw === '—') return 0;
+                      const parsed = Number(raw);
+                      return Number.isFinite(parsed) ? parsed : 0;
+                    })()
+                  : openingStockNum
+              }
+            />
+          ) : tab === 'info' ? (
             <div className="space-y-3">
               <section className="rounded-lg border border-zinc-200 bg-zinc-50/80">
                 <p className="border-b border-zinc-200 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-zinc-500">
@@ -2545,6 +2575,9 @@ export function normalizeProducts(data: unknown): ProductRow[] {
       const code = String(record.ma_sp ?? record.ma_san_pham ?? record.productCode ?? record.code ?? '').trim();
       const name = String(record.ten_sp ?? record.ten_san_pham ?? record.productName ?? record.name ?? '').trim();
       if (!code && !name) return null;
+      const productionName = String(record.ten_san_xuat ?? record.productionName ?? '').trim();
+      const storedHangPhe = String(record.hang_phe ?? '').trim();
+      const hangPhe = resolveDacHangPhe(productionName, storedHangPhe) || storedHangPhe;
 
       return {
         id: String(record.id ?? '').trim() || code || name,
@@ -2554,7 +2587,7 @@ export function normalizeProducts(data: unknown): ProductRow[] {
         amisOldCode: String(record.ma_amis_cu ?? '').trim(),
         name,
         productNote: String(record.ghi_chu_san_pham ?? '').trim(),
-        productionName: String(record.ten_san_xuat ?? record.productionName ?? '').trim(),
+        productionName,
         tenGoc: String(record.ten_goc ?? '').trim(),
         mau: String(record.mau ?? '').trim(),
         np: String(record.np ?? '').trim(),
@@ -2572,7 +2605,7 @@ export function normalizeProducts(data: unknown): ProductRow[] {
         doDayM: String(record.kho_rong ?? record.do_day_m ?? '').trim(),
         doDaiM: String(record.do_dai_m ?? '').trim(),
         mang: String(record.mang ?? '').trim(),
-        hangPhe: String(record.hang_phe ?? '').trim(),
+        hangPhe,
 
         tem: String(record.tem ?? '').trim() || undefined,
         mauTem: String(record.mau_tem ?? '').trim() || undefined,
@@ -4027,7 +4060,7 @@ function ProductsPanelContent({
   const [reassignWarehouseName, setReassignWarehouseName] = useState('');
   const [productActionMessage, setProductActionMessage] = useState('');
   const [viewingProduct, setViewingProduct] = useState<ProductRow | null>(null);
-  const [productViewTab, setProductViewTab] = useState<ProductViewTab>('info');
+  const [productViewTab, setProductViewTab] = useState<ProductViewTab>('so-chi-tiet');
   const [materialOptions, setMaterialOptions] = useState<MaterialOption[]>([]);
   const [isLoadingMaterialOptions, setIsLoadingMaterialOptions] = useState(false);
   const [isSavingProductNpl, setIsSavingProductNpl] = useState(false);
@@ -4188,7 +4221,7 @@ function ProductsPanelContent({
     }
   };
 
-  const openProductView = (product: ProductRow, tab: ProductViewTab = 'info') => {
+  const openProductView = (product: ProductRow, tab: ProductViewTab = 'so-chi-tiet') => {
     setProductActionMessage('');
     setProductError('');
     setProductFormError('');
@@ -6280,6 +6313,7 @@ function ProductsPanelContent({
           canEditComponents={canEdit}
           canEditQrCodes={canEdit && !regionScope}
           isDeleting={deletingProductId === viewingProduct.id}
+          conversion={productConversions.find(item => item.sanPhamId === viewingProduct.id) || null}
         />
       )}
 

@@ -178,3 +178,27 @@ export async function uploadImage(imageDataUrl: string, folder?: string) {
     imagePublicId: String(data.publicId ?? data.imagePublicId ?? '')
   };
 }
+
+export async function uploadAttachmentFile(
+  fileDataUrl: string,
+  folder?: string,
+  fileName?: string
+) {
+  const res = await fetch('/api/cloudinary/upload-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileDataUrl, folder, fileName })
+  });
+  const data = await res.json().catch(() => ({}));
+
+  if (!res.ok) {
+    throw new Error(data.error || 'Không thể tải file lên.');
+  }
+
+  return {
+    url: String(data.url ?? ''),
+    publicId: String(data.publicId ?? ''),
+    bytes: Number(data.bytes ?? 0) || 0,
+    resourceType: String(data.resourceType ?? '')
+  };
+}

@@ -22,11 +22,11 @@ export type TongHopHeader = {
   dia_diem: string | null;
   ly_do: string | null;
   ghi_chu: string | null;
-  /** Đợt SX (phiếu liên quan sản xuất). */
+  /** Đợt SX — chỉ phiếu xuất NVL cho sản xuất; phiếu nhập luôn null. */
   dot_san_xuat_id?: string | null;
   dot_so?: string | null;
   /**
-   * Loại sản xuất (Đặc | Sóng | Rỗng) — cột DB vẫn `phan_xuong`.
+   * Loại sản xuất (Đặc | Sóng | Rỗng | Nẹp) — cột DB vẫn `phan_xuong`.
    * Phiếu cũ «Xuất theo phân xưởng» cũng đọc từ đây.
    */
   phan_xuong?: string | null;
@@ -38,6 +38,34 @@ export type TongHopHeader = {
 let pendingEdit: TongHopHeader | null = null;
 let pendingView: TongHopHeader | null = null;
 let pendingProcess: { processId?: string; stepId?: string } | null = null;
+
+export type MachineReturnDraft = {
+  reportId: string;
+  date: string;
+  shift: string;
+  machineId: string;
+  lines: Array<{
+    materialId: string;
+    code: string;
+    name: string;
+    productionName: string;
+    unit: string;
+    available: number;
+    suggestedWarehouse: string;
+  }>;
+};
+
+let pendingMachineReturn: MachineReturnDraft | null = null;
+
+export function queueTongHopMachineReturn(draft: MachineReturnDraft) {
+  pendingMachineReturn = draft;
+}
+
+export function takePendingTongHopMachineReturn() {
+  const draft = pendingMachineReturn;
+  pendingMachineReturn = null;
+  return draft;
+}
 
 export function queueTongHopProcess(opts: { processId?: string; stepId?: string }) {
   pendingProcess = opts;
@@ -111,7 +139,7 @@ export function pickNhapCoreWarehouses<T extends { label: string }>(warehouses: 
 export const LOAI_XUAT_MAY_PTDM = 'Xuất kho cho máy theo phiếu tỷ lệ trộn';
 /** Xuất NVL trực tiếp đến máy, không bắt buộc chọn phiếu tỷ lệ trộn. */
 export const LOAI_XUAT_MAY = 'Xuất theo máy';
-/** Xuất NVL lên máy theo phân xưởng Đặc / Sóng / Rỗng (không bắt buộc PTĐM). */
+/** Xuất NVL lên máy theo loại sản xuất (không bắt buộc PTĐM). */
 export const LOAI_XUAT_PHAN_XUONG = 'Xuất theo phân xưởng';
 export const LOAI_XUAT_TRA_NCC = 'Xuất cho trả lại Nhà cung cấp (hàng không đúng quy cách, chất lượng)';
 export const LOAI_XUAT_PHE_BAM = 'Xuất phế băm cho máy tạo hạt';
@@ -189,7 +217,7 @@ export function formatNvlPriceValue(raw: unknown) {
   return `${value < 0 ? '-' : ''}${grouped}${digits ? `.${fraction}` : ''}`;
 }
 
-/** Nơi hàng xuất đến, suy từ loại xuất. `flex` = kho hoặc máy (Xuất khác / loại tự gõ). `phan-xuong` = Đặc/Sóng/Rỗng (không chọn máy). */
+/** Nơi hàng xuất đến, suy từ loại xuất. `flex` = kho hoặc máy (Xuất khác / loại tự gõ). `phan-xuong` là đích xưởng (không chọn máy). */
 export function xuatDenKind(loaiXuat: string): 'may-ptdm' | 'ncc' | 'may' | 'phan-xuong' | 'flex' {
   const value = String(loaiXuat || '').trim();
   const folded = foldLoai(value);
@@ -208,14 +236,14 @@ export function xuatDenKind(loaiXuat: string): 'may-ptdm' | 'ncc' | 'may' | 'pha
   return 'flex';
 }
 
-/** Giá trị Đặc/Sóng/Rỗng — UI gọi «Loại sản xuất», cột DB `phan_xuong`. */
-export const PHAN_XUONG_OPTIONS = ['Đặc', 'Sóng', 'Rỗng'] as const;
+/** Giá trị Loại sản xuất — UI gọi «Loại sản xuất», cột DB `phan_xuong`. */
+export const PHAN_XUONG_OPTIONS = ['Đặc', 'Sóng', 'Rỗng', 'Nẹp'] as const;
 export type PhanXuong = (typeof PHAN_XUONG_OPTIONS)[number];
 export const LOAI_SAN_XUAT_OPTIONS = PHAN_XUONG_OPTIONS;
 export type LoaiSanXuat = PhanXuong;
 export const LOAI_SAN_XUAT_LABEL = 'Loại sản xuất';
 
-/** Đợt sản xuất cố định trên phiếu SX: Đợt 1 … Đợt 10 (lưu `dot_so` = "1"…"10"). */
+/** Đợt sản xuất cố định trên phiếu xuất NVL SX: Đợt 1 … Đợt 10 (lưu `dot_so` = "1"…"10"). */
 export const DOT_SAN_XUAT_OPTIONS = Array.from({ length: 10 }, (_, i) => String(i + 1));
 
 /** Chuẩn hóa snapshot đợt về "1"…"10" (chấp nhận "Đợt 3", "3", …). */
@@ -234,7 +262,7 @@ export function formatDotSoLabel(dotSo: string) {
   return n ? `Đợt ${n}` : '';
 }
 
-/** Lọc máy theo phân xưởng (Đặc / Sóng / Rỗng) dựa trên mã/tên máy. */
+/** Lọc máy theo loại sản xuất dựa trên mã/tên máy. */
 export function machineMatchesPhanXuong(machineLabel: string, phanXuong: string) {
   const px = String(phanXuong || '').trim();
   if (!px) return true;
@@ -246,6 +274,7 @@ export function machineMatchesPhanXuong(machineLabel: string, phanXuong: string)
   if (px === 'Đặc') return folded.includes('dac') || /\bst\b|std0|dac/.test(folded);
   if (px === 'Sóng') return folded.includes('song') || folded.includes('sts');
   if (px === 'Rỗng') return folded.includes('rong') || folded.includes('ecr');
+  if (px === 'Nẹp') return folded.includes('nep');
   return true;
 }
 
@@ -267,6 +296,16 @@ export function isGranulationOrShreddingFlow(value: string) {
   return folded.includes('tao hat') || folded.includes('may bam') || folded.includes('bam');
 }
 
+/**
+ * Nguồn nhập mặc định theo loại nhập: nhập lại / phế / thành phẩm từ máy → Máy; nhập từ NCC → NCC.
+ * Trả '' khi loại nhập không quyết định nguồn (người dùng tự chọn).
+ */
+export function defaultNguonLoaiForLoaiNhap(loaiNhap: string): '' | 'may' | 'ncc' {
+  if (foldLoai(loaiNhap).includes('nha cung cap')) return 'ncc';
+  if (isSxRelatedLoaiNhap(loaiNhap) || isNhapLaiTheoPhanXuong(loaiNhap)) return 'may';
+  return '';
+}
+
 export function isNhapLaiTheoPhanXuong(loaiNhap: string) {
   return foldLoai(loaiNhap).includes('nhap lai theo phan xuong');
 }
@@ -275,6 +314,7 @@ export function getMachinesForInboundWorkshop(phanXuong: string) {
   if (phanXuong === 'Đặc') return ['Máy Đặc 1', 'Máy Sóng 1'];
   if (phanXuong === 'Sóng') return ['Máy Sóng 2', 'Máy Sóng 1'];
   if (phanXuong === 'Rỗng') return ['Máy Rỗng'];
+  if (phanXuong === 'Nẹp') return ['Máy Nẹp 1'];
   return [];
 }
 
@@ -282,6 +322,14 @@ export function isSxRelatedLoaiXuat(loaiXuat: string) {
   if (xuatPheMayKhongCanDot(loaiXuat)) return false;
   const kind = xuatDenKind(loaiXuat);
   return kind === 'may' || kind === 'may-ptdm' || kind === 'phan-xuong';
+}
+
+/**
+ * Đợt sản xuất (Đợt 1–10) chỉ theo dõi ở phiếu xuất NVL cho sản xuất (xuất đến máy).
+ * Phiếu nhập (kể cả nhập lại / phế / thành phẩm từ máy) và xuất khác / trả NCC / chuyển phế không có đợt.
+ */
+export function needsDotSo(mode: TongHopMode, loaiXuat: string) {
+  return mode === 'xuat' && isSxRelatedLoaiXuat(loaiXuat);
 }
 
 /** Chỉ loại xuất này mới hiện / bắt buộc ô Phân xưởng. */
@@ -296,8 +344,8 @@ export const LOAI_NHAP_OPTIONS = [
   'Nhập kho từ Nhà cung cấp',
   'Nhập lại từ máy giữa đợt',
   'Nhập lại từ máy cuối đợt',
-  'Nhập phế của các máy sóng, rỗng, đặc, tạo hạt',
-  'Nhập thành phẩm từ máy tạo hạt, máy băm',
+  'Nhập phế của các máy sóng, rỗng, đặc, nẹp, tạo hạt',
+  'Nhập thành phẩm từ máy tạo hạt',
   'Nhập lại phế băm xuất cho máy tạo hạt (khi chưa tạo hạt xong)',
   'Nhập thành phẩm từ máy băm',
   'Nhập lại phế cái xuất cho máy băm (khi chưa băm xong)',
@@ -306,7 +354,7 @@ export const LOAI_NHAP_OPTIONS = [
 
 export const LOAI_NHAP_THEO_PHAN_XUONG_DEPRECATED = 'Nhập lại theo phân xưởng';
 
-/** Phiếu cần chọn Loại sản xuất (Đặc/Sóng/Rỗng) khi có máy. */
+/** Phiếu cần chọn Loại sản xuất khi có máy. */
 export function needsLoaiSanXuat(mode: TongHopMode, loaiNhap: string, loaiXuat: string) {
   if (mode === 'xuat') return isSxRelatedLoaiXuat(loaiXuat);
   return isSxRelatedLoaiNhap(loaiNhap) || isNhapLaiTheoPhanXuong(loaiNhap);

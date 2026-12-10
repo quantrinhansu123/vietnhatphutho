@@ -166,6 +166,27 @@ function matchOrderProductCode(product: OrderProductOption, normalizedCode: stri
     product.newCode.trim().toLocaleLowerCase('vi') === normalizedCode;
 }
 
+const orderProductsByCodeCache = new WeakMap<OrderProductOption[], Map<string, OrderProductOption[]>>();
+const productionNamesByCodeCache = new WeakMap<OrderProductOption[], Map<string, string[]>>();
+
+function getOrderProductsByCodeIndex(products: OrderProductOption[]) {
+  const cached = orderProductsByCodeCache.get(products);
+  if (cached) return cached;
+  const index = new Map<string, OrderProductOption[]>();
+  for (const product of products) {
+    const codes = new Set([product.code, product.newCode]
+      .map(code => code.trim().toLocaleLowerCase('vi'))
+      .filter(Boolean));
+    for (const code of codes) {
+      const matches = index.get(code);
+      if (matches) matches.push(product);
+      else index.set(code, [product]);
+    }
+  }
+  orderProductsByCodeCache.set(products, index);
+  return index;
+}
+
 /** Tách chuỗi mã gộp (lệnh SX nhiều đơn: "DH1, DH2") thành từng mã. */
 export function splitOrderCodeList(value: unknown): string[] {
   return String(value || '')
@@ -381,9 +402,11 @@ export function listProductionNamesByCode(
   productionName = ''
 ): string[] {
   const normalizedCode = String(productCode || '').trim().toLocaleLowerCase('vi');
-  const direct = normalizedCode
-    ? products.filter(product => matchOrderProductCode(product, normalizedCode))
-    : [];
+  const cacheKey = `${normalizedCode}||${normalizedCode ? '' : String(productionName || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi')}`;
+  const namesCache = productionNamesByCodeCache.get(products);
+  const cachedNames = namesCache?.get(cacheKey);
+  if (cachedNames) return cachedNames;
+  const direct = normalizedCode ? getOrderProductsByCodeIndex(products).get(normalizedCode) || [] : [];
   const source =
     direct.length > 0
       ? direct
@@ -393,7 +416,11 @@ export function listProductionNamesByCode(
   ))
     .map(product => product.productionName.trim() || product.productionName.trim())
     .filter(name => Boolean(name));
-  return [...new Set(names)];
+  const uniqueNames = [...new Set(names)];
+  const nextNamesCache = namesCache || new Map<string, string[]>();
+  nextNamesCache.set(cacheKey, uniqueNames);
+  if (!namesCache) productionNamesByCodeCache.set(products, nextNamesCache);
+  return uniqueNames;
 }
 
 /** Dropdown đơn hàng: Sóng tăng theo ĐM kg, cùng ĐM tăng theo m dài. */
@@ -519,6 +546,8 @@ export interface OrderProductOption {
   productionName: string;
   /** Ghi chú sản phẩm từ danh mục miền. */
   productNote?: string;
+  /** Phân loại hàng phế lưu trên danh mục sản phẩm. */
+  hangPhe?: string;
   group: string;
   unit: string;
   newCode: string;
@@ -645,6 +674,7 @@ export function normalizeOrderProducts(data: unknown): OrderProductOption[] {
         name: product.name,
         productionName,
         productNote: String(product.productNote || '').trim(),
+        hangPhe: String(product.hangPhe || '').trim(),
         group: product.group,
         unit: product.unit === '-' ? '' : product.unit,
         newCode: product.newCode,

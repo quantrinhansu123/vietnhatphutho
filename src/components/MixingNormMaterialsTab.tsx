@@ -38,6 +38,9 @@ import {
   normalizeNhomVatTuPhuKey,
   isTapeOrStampMaterial,
   resolveWorkshopType,
+  canonicalVthhFromWorkshop,
+  canonicalVthhFromAmisCode,
+  getProductCanonicalVthh,
   roundWeight4,
   calcAuxiliaryWeight,
   getAllowedSecondaryGroups,
@@ -84,6 +87,8 @@ export {
   normalizeNhomVatTuPhuKey,
   isTapeOrStampMaterial,
   resolveWorkshopType,
+  canonicalVthhFromWorkshop,
+  getProductCanonicalVthh,
   calcAuxiliaryWeight,
   getAllowedSecondaryGroups
 };
@@ -150,6 +155,7 @@ export type MixingNormRow = {
 type MaterialOption = {
   id: string;
   code: string;
+  mainCode: string;
   name: string;
   productionName: string;
   unit: string;
@@ -214,6 +220,15 @@ type LineForm = {
   nhomVthh?: string;
 };
 
+function secondaryMaterialCategory(line: LineForm, material?: MaterialOption): string {
+  return normalizeNhomVatTuPhuKey([
+    material?.nhomVatTuPhu,
+    line.tenNvlSanXuat,
+    line.tenNvl,
+    line.maNvl
+  ].filter(Boolean).join(' '));
+}
+
 type ProductForm = {
   key: string;
   /** Các mã SP được chọn trong ô "Mã sản phẩm" — có thể chọn nhiều SP dùng chung 1 công thức trộn. */
@@ -261,33 +276,6 @@ const inputClass =
 
 export const CANONICAL_NHOM_VTHH = ['TP; PX Rỗng', 'TP; PX Đặc', 'TP; PX Sóng'] as const;
 
-export function getProductCanonicalVthh(nhomVthh?: string): string | null {
-  const t = resolveWorkshopType(nhomVthh || '');
-  if (t === 'rong') return 'TP; PX Rỗng';
-  if (t === 'dac') return 'TP; PX Đặc';
-  if (t === 'song') return 'TP; PX Sóng';
-  return null;
-}
-
-export function getSecondaryProductVthhGroups(
-  product: Pick<SecondaryProductForm, 'maSpCodes' | 'maSpIds'>,
-  catalogProductsById: Map<string, ProductOption>,
-  catalogProducts: ProductOption[]
-): string[] {
-  const set = new Set<string>();
-  for (const id of product.maSpIds) {
-    const cat = catalogProductsById.get(id);
-    const v = getProductCanonicalVthh(cat?.nhomVthh);
-    if (v) set.add(v);
-  }
-  for (const code of product.maSpCodes) {
-    const cat = findCatalogProductByAnyCode(catalogProducts, code);
-    const v = getProductCanonicalVthh(cat?.nhomVthh);
-    if (v) set.add(v);
-  }
-  return [...set];
-}
-
 /** Khóa chọn SP = `san_pham_id` (SP chỉ có 1 biến thể) hoặc `san_pham_id§<biến thể>` (cùng SP khác tên ghép / ghi chú). */
 const VARIANT_SEP = '§';
 
@@ -299,6 +287,61 @@ function splitSelectionKey(key: string): { id: string; variant: string } {
 
 function baseProductId(key: string): string {
   return splitSelectionKey(key).id;
+}
+
+function getCatalogProductCanonicalVthh(
+  product?: Pick<ProductOption, 'nhomVthh' | 'productionName' | 'tenSanXuat' | 'name' | 'amisCode' | 'code' | 'newCode'>
+): string | null {
+  if (!product) return null;
+  // Some catalog rows have no VTHH group; the production/product name still
+  // identifies Đặc, Sóng, or Rỗng and should drive the auxiliary VTHH default.
+  for (const value of [product.nhomVthh, product.productionName, product.tenSanXuat, product.name]) {
+    const canonical = getProductCanonicalVthh(String(value || '').trim());
+    if (canonical) return canonical;
+  }
+  for (const code of [product.amisCode, product.code, product.newCode]) {
+    const fromAmis = canonicalVthhFromAmisCode(code);
+    if (fromAmis) return fromAmis;
+  }
+  return null;
+}
+
+export function getSecondaryProductVthhGroups(
+  product: Pick<SecondaryProductForm, 'maSpCodes' | 'maSpIds'>,
+  catalogProductsById: Map<string, ProductOption>,
+  catalogProducts: ProductOption[]
+): string[] {
+  const set = new Set<string>();
+  for (const id of product.maSpIds) {
+    const cat = catalogProductsById.get(id) || catalogProductsById.get(baseProductId(id));
+    const v = getCatalogProductCanonicalVthh(cat);
+    if (v) set.add(v);
+  }
+  for (const code of product.maSpCodes) {
+    const cat = findCatalogProductByAnyCode(catalogProducts, code);
+    const v = getCatalogProductCanonicalVthh(cat) || canonicalVthhFromAmisCode(code);
+    if (v) set.add(v);
+  }
+  return [...set];
+}
+
+/** VTHH mặc định cho Băng dính/Tem: 1 nhóm duy nhất từ SP phụ, không thì suy từ PX SP phụ/chính. */
+export function resolveDefaultSecondaryVthh(
+  secondaryProduct: Pick<SecondaryProductForm, 'maSpCodes' | 'maSpIds'>,
+  formProducts: Array<Pick<ProductForm, 'maSpCodes' | 'maSpIds'>>,
+  catalogProductsById: Map<string, ProductOption>,
+  catalogProducts: ProductOption[]
+): string {
+  const groups = getSecondaryProductVthhGroups(secondaryProduct, catalogProductsById, catalogProducts);
+  if (groups.length === 1) return groups[0];
+  if (groups.length > 1) return '';
+  const workshop = resolveSecondaryWorkshopType(
+    secondaryProduct as SecondaryProductForm,
+    formProducts as ProductForm[],
+    catalogProductsById,
+    catalogProducts
+  );
+  return canonicalVthhFromWorkshop(workshop);
 }
 
 function hashVariantText(text: string): string {
@@ -510,6 +553,7 @@ function normalizeMaterials(data: unknown): MaterialOption[] {
       return {
         id: String(row.id ?? '').trim() || `${code}|${name}|${productionName}`,
         code,
+        mainCode: String(row.ma_nhom ?? '').trim() || code,
         name,
         productionName,
         unit: unitRaw === '%' ? '%' : 'kg',
@@ -599,6 +643,20 @@ function parseNumberOrNull(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Giới hạn số chữ số sau dấu thập phân theo quy ước dấu chấm. */
+function limitDecimalPlaces(value: string, maxPlaces = 4): string {
+  const dotIndex = value.indexOf('.');
+  if (dotIndex < 0) return value;
+  const integerPart = value.slice(0, dotIndex);
+  const fractionPart = value.slice(dotIndex + 1).replace(/\./g, '');
+  return `${integerPart}.${fractionPart.slice(0, maxPlaces)}`;
+}
+
+function hasTooManyDecimalPlaces(value: string, maxPlaces = 4): boolean {
+  const dotIndex = value.indexOf('.');
+  return dotIndex >= 0 && value.slice(dotIndex + 1).replace(/\./g, '').length > maxPlaces;
+}
+
 /** Khối lượng (kg): % → tổng TL × % / 100; kg → = giá trị. */
 export function calcNvlKhoiLuong(
   tongTrongLuong: number | null,
@@ -630,16 +688,19 @@ function normalizeProductLookupKey(value: string) {
   return value.trim().toLocaleLowerCase('vi').replace(/\s+/g, '');
 }
 
-/** Ô đã chọn: mã - tên NVL. Tên sản xuất có cột riêng nên không hiện ở đây. */
-function materialSelectedLabel(item: Pick<MaterialOption, 'code' | 'name'>) {
-  return item.code.trim();
+/** Ô đã chọn giữ rõ kho để phân biệt các NVL có cùng mã. */
+function materialSelectedLabel(item: Pick<MaterialOption, 'mainCode' | 'warehouse'>) {
+  const code = item.mainCode.trim();
+  const warehouse = item.warehouse.trim();
+  return warehouse ? `${code} · ${warehouse}` : code;
 }
 
 /** Dropdown: mã và tên sản xuất. Không có tên sản xuất thì dùng tên NVL. */
-function materialDropdownLabel(item: Pick<MaterialOption, 'code' | 'name' | 'productionName'> & { nhomVatTuPhu?: string }) {
-  const detail = item.productionName.trim();
-  const base = [item.code.trim(), detail].filter(Boolean).join(' - ');
-  return item.nhomVatTuPhu ? `${base} (${item.nhomVatTuPhu})` : base;
+function materialDropdownLabel(item: Pick<MaterialOption, 'mainCode' | 'name' | 'productionName' | 'warehouse'> & { nhomVatTuPhu?: string }) {
+  const detail = item.productionName.trim() || item.name.trim();
+  const base = [item.mainCode.trim(), detail].filter(Boolean).join(' - ');
+  const tags = [item.nhomVatTuPhu, item.warehouse].map(value => String(value || '').trim()).filter(Boolean);
+  return tags.length > 0 ? `${base} (${tags.join(' · ')})` : base;
 }
 
 
@@ -648,10 +709,13 @@ function materialDropdownLabel(item: Pick<MaterialOption, 'code' | 'name' | 'pro
  * Cùng mã + một dòng có tên SX, dòng kia để trống → không trùng.
  */
 function isDuplicateMixingMaterialLine(
-  a: Pick<LineForm, 'maNvl' | 'tenNvl' | 'tenNvlSanXuat'> & { nhomVthh?: string },
-  b: Pick<LineForm, 'maNvl' | 'tenNvl' | 'tenNvlSanXuat'> & { nhomVthh?: string },
+  a: Pick<LineForm, 'materialId' | 'maNvl' | 'tenNvl' | 'tenNvlSanXuat'> & { nhomVthh?: string },
+  b: Pick<LineForm, 'materialId' | 'maNvl' | 'tenNvl' | 'tenNvlSanXuat'> & { nhomVthh?: string },
   isSecondary = false
 ) {
+  const aId = String(a.materialId || '').trim();
+  const bId = String(b.materialId || '').trim();
+  if (aId && bId && aId !== bId) return false;
   const aCode = normalizeProductLookupKey(a.maNvl);
   const bCode = normalizeProductLookupKey(b.maNvl);
   const sameCode = Boolean(aCode && aCode === bCode);
@@ -748,16 +812,50 @@ function pxLabelsForProductOption(option: Pick<ProductOption, 'nhomVthh' | "prod
   return pxLabelsForCatalogHit(option);
 }
 
+type CatalogProductCodeIndex = {
+  byCode: Map<string, ProductOption>;
+  byNewCode: Map<string, ProductOption>;
+  byAmisCode: Map<string, ProductOption[]>;
+};
+
+const catalogProductCodeIndexes = new WeakMap<ProductOption[], CatalogProductCodeIndex>();
+
+function getCatalogProductCodeIndex(products: ProductOption[]): CatalogProductCodeIndex {
+  const cached = catalogProductCodeIndexes.get(products);
+  if (cached) return cached;
+
+  const index: CatalogProductCodeIndex = {
+    byCode: new Map(),
+    byNewCode: new Map(),
+    byAmisCode: new Map()
+  };
+  for (const product of products) {
+    const code = normalizeProductLookupKey(product.code || '');
+    const newCode = normalizeProductLookupKey(product.newCode || '');
+    const amisCode = normalizeProductLookupKey(product.amisCode || '');
+    if (code && !index.byCode.has(code)) index.byCode.set(code, product);
+    if (newCode && !index.byNewCode.has(newCode)) index.byNewCode.set(newCode, product);
+    if (amisCode) {
+      const matches = index.byAmisCode.get(amisCode);
+      if (matches) matches.push(product);
+      else index.byAmisCode.set(amisCode, [product]);
+    }
+  }
+  catalogProductCodeIndexes.set(products, index);
+  return index;
+}
+
 function findCatalogProductByAnyCode(products: ProductOption[], value: string) {
   const key = normalizeProductLookupKey(value);
   if (!key) return undefined;
-  const byMaSp = products.find(product => normalizeProductLookupKey(product.code) === key);
+  const index = getCatalogProductCodeIndex(products);
+  const byMaSp = index.byCode.get(key);
   if (byMaSp) return byMaSp;
-  const byNewCode = products.find(product => normalizeProductLookupKey(product.newCode || '') === key);
+  const byNewCode = index.byNewCode.get(key);
   if (byNewCode) return byNewCode;
-  const amisMatches = products.filter(product => normalizeProductLookupKey(product.amisCode || '') === key);
+  const amisMatches = index.byAmisCode.get(key) || [];
   if (amisMatches.length === 1) return amisMatches[0];
-  return amisMatches.find(product => normalizeProductLookupKey(product.code) === key) ?? amisMatches[0];
+  return amisMatches[0];
 }
 
 function findCatalogProductForProductionLine(
@@ -831,16 +929,18 @@ function resolveSecondaryWorkshopType(
 ): WorkshopType {
   // 1. Kiểm tra các mã SP được chọn trong khối NVL phụ
   for (const id of secondaryProduct.maSpIds) {
-    const catalog = catalogProductsById.get(id);
-    if (catalog?.nhomVthh) {
-      const type = resolveWorkshopType(catalog.nhomVthh);
+    const catalog = catalogProductsById.get(id) || catalogProductsById.get(baseProductId(id));
+    const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
+    if (canonicalVthh) {
+      const type = resolveWorkshopType(canonicalVthh);
       if (type !== 'unknown') return type;
     }
   }
   for (const code of secondaryProduct.maSpCodes) {
     const catalog = findCatalogProductByAnyCode(catalogProducts, code);
-    if (catalog?.nhomVthh) {
-      const type = resolveWorkshopType(catalog.nhomVthh);
+    const canonicalVthh = getCatalogProductCanonicalVthh(catalog) || canonicalVthhFromAmisCode(code);
+    if (canonicalVthh) {
+      const type = resolveWorkshopType(canonicalVthh);
       if (type !== 'unknown') return type;
     }
   }
@@ -848,16 +948,18 @@ function resolveSecondaryWorkshopType(
   // 2. Dự phòng: Lấy theo sản phẩm chính của phiếu trộn
   for (const p of formProducts) {
     for (const id of p.maSpIds) {
-      const catalog = catalogProductsById.get(id);
-      if (catalog?.nhomVthh) {
-        const type = resolveWorkshopType(catalog.nhomVthh);
+      const catalog = catalogProductsById.get(id) || catalogProductsById.get(baseProductId(id));
+      const canonicalVthh = getCatalogProductCanonicalVthh(catalog);
+      if (canonicalVthh) {
+        const type = resolveWorkshopType(canonicalVthh);
         if (type !== 'unknown') return type;
       }
     }
     for (const code of p.maSpCodes) {
       const catalog = findCatalogProductByAnyCode(catalogProducts, code);
-      if (catalog?.nhomVthh) {
-        const type = resolveWorkshopType(catalog.nhomVthh);
+      const canonicalVthh = getCatalogProductCanonicalVthh(catalog) || canonicalVthhFromAmisCode(code);
+      if (canonicalVthh) {
+        const type = resolveWorkshopType(canonicalVthh);
         if (type !== 'unknown') return type;
       }
     }
@@ -1000,9 +1102,13 @@ function collectSavedSecondaryProducts(
     const maSpIds = group.codes.map((code, idx) =>
       group.ids[idx] || findCatalogProductByAnyCode(catalogProducts, code)?.id || ''
     );
-    // Tự suy luận VTHH nếu toàn bộ sản phẩm trong block cùng một nhóm
-    const vthhGroups = getSecondaryProductVthhGroups({ maSpCodes: group.codes, maSpIds }, catalogById, catalogProducts);
-    const inferredVthh = vthhGroups.length === 1 ? vthhGroups[0] : '';
+    // Tự suy luận VTHH (SP phụ → fallback họ mã AMIS / PX).
+    const inferredVthh = resolveDefaultSecondaryVthh(
+      { maSpCodes: group.codes, maSpIds },
+      [],
+      catalogById,
+      catalogProducts
+    );
     return {
       key: `secondary-${index}-${group.codes[0] || 'block'}`,
       maSpCodes: group.codes,
@@ -1368,6 +1474,8 @@ export default function MixingNormMaterialsTab() {
   /** Phạm vi máy của người đăng nhập (null = không giới hạn). */
   const { scope: machineScope } = useMyMachineScope();
   const [rows, setRows] = useState<MixingNormRow[]>([]);
+  const [normOrderCodes, setNormOrderCodes] = useState<string[]>([]);
+  const [hasLoadedNormOrderCodes, setHasLoadedNormOrderCodes] = useState(false);
   const [materials, setMaterials] = useState<MaterialOption[]>([]);
   const [productionOrders, setProductionOrders] = useState<MixingProductionOrder[]>([]);
   const [machines, setMachines] = useState<Array<{ code: string; name: string; type: string }>>([]);
@@ -1418,6 +1526,35 @@ export default function MixingNormMaterialsTab() {
       productionName: line.tenNvlSanXuat
     });
   };
+
+  // Khi mở/sửa phiếu, dữ liệu NVL phụ có thể được dựng trước khi danh mục SP tải xong.
+  // Sau khi đã có danh mục, tự điền VTHH Băng dính/Tem theo SP phụ hoặc SP chính.
+  useEffect(() => {
+    if (!catalogProducts.length || !form.secondaryProducts.length) return;
+    setForm(prev => {
+      let changed = false;
+      const secondaryProducts = prev.secondaryProducts.map(product => {
+        const defaultVthh = resolveDefaultSecondaryVthh(
+          product,
+          prev.products,
+          catalogProductsById,
+          catalogProducts
+        );
+        if (!defaultVthh) return product;
+        let linesChanged = false;
+        const lines = product.lines.map(line => {
+          if (line.nhomVthh) return line;
+          const material = findMaterialForLine(line, secondaryMaterialOptions);
+          if (!isTapeOrStampMaterial(secondaryMaterialCategory(line, material))) return line;
+          changed = true;
+          linesChanged = true;
+          return { ...line, nhomVthh: defaultVthh };
+        });
+        return linesChanged ? { ...product, lines } : product;
+      });
+      return changed ? { ...prev, secondaryProducts } : prev;
+    });
+  }, [catalogProducts, catalogProductsById, form.secondaryProducts, secondaryMaterialOptions]);
 
   const materialSelectValue = (line: LineForm, pool?: MaterialOption[]) =>
     findMaterialForLine(line, pool)?.id || line.maNvl;
@@ -1545,11 +1682,35 @@ export default function MixingNormMaterialsTab() {
     return selectedOrders.find(order => normalizeMachineKey(order.machine))?.machine.trim() || '';
   }, [selectedOrders]);
 
+  const orderCodesWithMixingNorm = useMemo(() => {
+    const codes = new Set<string>();
+    normOrderCodes.forEach(code => {
+      const key = normalizeProductLookupKey(code);
+      if (key) codes.add(key);
+    });
+    rows.forEach(row => {
+      splitLsxCodes(row.ma_lenh_sx).forEach(code => {
+        const key = normalizeProductLookupKey(code);
+        if (key) codes.add(key);
+      });
+    });
+    return codes;
+  }, [rows, normOrderCodes]);
+
+  const editingOrderCodes = useMemo(() => {
+    const current = rows.find(row => row.id === editingId);
+    return new Set(splitLsxCodes(current?.ma_lenh_sx || '').map(normalizeProductLookupKey));
+  }, [rows, editingId]);
+
   /** Lệnh SX hiện trong ô select2: ẩn lệnh đã xong, lọc theo máy phiếu (nếu đã chọn), mới → cũ. */
   const eligibleOrderOptions = useMemo(() => {
+    if (!hasLoadedNormOrderCodes) return [];
     return productionOrders
       .filter(order => {
+        if (!order.requiresMixingRatio) return false;
         if (isMixingDoneOrderStatus(order.status)) return false;
+        const orderKey = normalizeProductLookupKey(order.orderCode);
+        if (orderCodesWithMixingNorm.has(orderKey) && !editingOrderCodes.has(orderKey)) return false;
         if (!normalizeMachineKey(form.may)) return true;
         const orderMachine = normalizeMachineKey(order.machine);
         return !orderMachine || isSameMachineGroup(order.machine, form.may);
@@ -1559,7 +1720,7 @@ export default function MixingNormMaterialsTab() {
         const tb = Date.parse(b.createdAt || '');
         return (Number.isFinite(tb) ? tb : -1) - (Number.isFinite(ta) ? ta : -1);
       });
-  }, [productionOrders, form.may]);
+  }, [productionOrders, form.may, orderCodesWithMixingNorm, editingOrderCodes, hasLoadedNormOrderCodes]);
 
   /**
    * Gộp các lệnh đã chọn thành 1 context để toàn bộ logic SP/cân/trọng lượng
@@ -1800,12 +1961,23 @@ export default function MixingNormMaterialsTab() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/bang-tron-vat-tu-dinh-muc');
-      const data = await res.json().catch(() => ({}));
+      const [res, codesRes] = await Promise.all([
+        fetch('/api/bang-tron-vat-tu-dinh-muc'),
+        fetch('/api/bang-tron-vat-tu-dinh-muc?order_codes=1')
+      ]);
+      const [data, codesData] = await Promise.all([
+        res.json().catch(() => ({})),
+        codesRes.json().catch(() => ({}))
+      ]);
       if (!res.ok) throw new Error(data.error || 'Không tải được phiếu trộn định mức.');
+      if (!codesRes.ok) throw new Error(codesData.error || 'Không tải được danh sách lệnh đã có phiếu trộn.');
       setRows(normalizeRows(data));
+      setNormOrderCodes(Array.isArray(codesData.orderCodes) ? codesData.orderCodes.map(String) : []);
+      setHasLoadedNormOrderCodes(true);
     } catch (err: any) {
       setRows([]);
+      setNormOrderCodes([]);
+      setHasLoadedNormOrderCodes(false);
       setError(err?.message || 'Không tải được phiếu trộn định mức.');
     } finally {
       setLoading(false);
@@ -2288,15 +2460,6 @@ export default function MixingNormMaterialsTab() {
     }));
   };
 
-  const updateMixingBatch = (productKey: string, value: string) => {
-    setForm(prev => ({
-      ...prev,
-      products: prev.products.map(product => product.key === productKey
-        ? { ...product, dinhLuongCoi: value }
-        : product)
-    }));
-  };
-
   // Giữ đúng vị trí từng mã (kể cả ô trống '') để maSpIds[index] luôn ứng với maSpCodes[index].
   const resolveValidProductIds = (codes: string[], currentIds: string[] = []): string[] =>
     codes.map((code, index) => {
@@ -2387,19 +2550,11 @@ export default function MixingNormMaterialsTab() {
     };
   };
 
-  /** Nhãn 1 lệnh SX trong ô chọn nhiều lệnh: `<mã lệnh> - <tên lệnh> - <tên máy>`. */
-  const orderOptionLabel = (order: MixingProductionOrder) => {
-    const machineName = getMachineDisplayName(order.machine);
-    const orderName = resolveMixingOrderDisplayName(order);
-    const code = order.orderCode.trim();
-    const parts = [code];
-    if (orderName && orderName !== code) parts.push(orderName);
-    if (machineName) parts.push(machineName);
-    return parts.filter(Boolean).join(' - ');
-  };
+  /** Chip lệnh SX chỉ hiện mã lệnh; danh sách tìm kiếm vẫn tra được tên lệnh/máy. */
+  const orderOptionLabel = (order: MixingProductionOrder) => order.orderCode.trim();
 
   const orderOptionSearchText = (order: MixingProductionOrder) =>
-    `${order.orderCode} ${order.orderName || ''} ${order.machine} ${getMachineDisplayName(order.machine)} ${order.productLines.map(l => `${l.productCode} ${l.productName}`).join(' ')}`;
+    `${order.orderCode} ${order.orderName || ''} ${order.machine} ${getMachineDisplayName(order.machine)}`;
 
   /**
    * Chọn nhiều lệnh SX (select2) — các lệnh phải cùng máy, bỏ qua lệnh đã xong.
@@ -2409,6 +2564,14 @@ export default function MixingNormMaterialsTab() {
     const currentKeys = new Set(selectedOrders.map(order => order.id));
     const added = next.filter(order => !currentKeys.has(order.id));
     for (const order of added) {
+      if (!editingId && !order.requiresMixingRatio) {
+        setError(`Lệnh SX ${order.orderCode} chưa được đánh dấu “Cần tỷ lệ trộn”.`);
+        return;
+      }
+      if (!editingId && orderCodesWithMixingNorm.has(normalizeProductLookupKey(order.orderCode))) {
+        setError(`Lệnh SX ${order.orderCode} đã có tỷ lệ phiếu trộn định mức. Vui lòng chọn lệnh khác trong danh sách.`);
+        return;
+      }
       if (isMixingDoneOrderStatus(order.status)) {
         setError(`Lệnh SX ${order.orderCode} đã ${String(order.status).trim()}, không thể tạo phiếu trộn định mức.`);
         return;
@@ -2855,12 +3018,12 @@ export default function MixingNormMaterialsTab() {
           keptIds.push(id);
         });
         if (keptCodes.length > 0) {
-          const groups = getSecondaryProductVthhGroups(
+          const defaultVthh = resolveDefaultSecondaryVthh(
             { maSpCodes: keptCodes, maSpIds: keptIds },
+            prev.products,
             catalogProductsById,
             catalogProducts
           );
-          const defaultVthh = groups.length === 1 ? groups[0] : '';
           block.maSpCodes = keptCodes;
           block.maSpIds = keptIds;
           block.maSp = keptCodes.join(', ');
@@ -2905,8 +3068,12 @@ export default function MixingNormMaterialsTab() {
           codes.every((code, index) => code === product.maSpCodes[index]) &&
           ids.every((id, index) => id === (product.maSpIds[index] || ''));
         if (unchanged) return product;
-        const groups = getSecondaryProductVthhGroups({ maSpCodes: codes, maSpIds: ids }, catalogProductsById, catalogProducts);
-        const defaultVthh = groups.length === 1 ? groups[0] : '';
+        const defaultVthh = resolveDefaultSecondaryVthh(
+          { maSpCodes: codes, maSpIds: ids },
+          prev.products,
+          catalogProductsById,
+          catalogProducts
+        );
         const nextLines = defaultVthh
           ? product.lines.map(line => (!line.nhomVthh ? { ...line, nhomVthh: defaultVthh } : line))
           : product.lines;
@@ -2924,11 +3091,12 @@ export default function MixingNormMaterialsTab() {
   const updateLine = (productKey: string, lineKey: string, patch: Partial<LineForm>) => {
     setForm(prev => ({
       ...prev,
-      products: prev.products.map(product =>
-        product.key !== productKey
-          ? product
-          : { ...product, lines: product.lines.map(line => line.key === lineKey ? { ...line, ...patch } : line) }
-      )
+      products: prev.products.map(product => {
+        if (product.key !== productKey) return product;
+        const lines = product.lines.map(line => line.key === lineKey ? { ...line, ...patch } : line);
+        const batchTotal = lines.reduce((sum, line) => sum + (parseNumberOrNull(line.giaTri) ?? 0), 0);
+        return { ...product, lines, dinhLuongCoi: batchTotal > 0 ? String(roundMixing(batchTotal)) : '' };
+      })
     }));
   };
 
@@ -2990,15 +3158,19 @@ export default function MixingNormMaterialsTab() {
       ...prev,
       secondaryProducts: prev.secondaryProducts.map(product => {
         if (product.key !== productKey) return product;
-        const groups = getSecondaryProductVthhGroups(product, catalogProductsById, catalogProducts);
-        const defaultVthh = groups.length === 1 ? groups[0] : '';
+        const defaultVthh = resolveDefaultSecondaryVthh(
+          product,
+          prev.products,
+          catalogProductsById,
+          catalogProducts
+        );
         return {
           ...product,
           lines: product.lines.map(line => {
             if (line.key !== lineKey) return line;
             const patched = patchLineFromMaterial(line, materialId);
             const lineMat = findMaterialForLine(patched, secondaryMaterialOptions);
-            const isTapeOrStamp = isTapeOrStampMaterial(lineMat?.nhomVatTuPhu || patched.tenNvl || patched.maNvl);
+            const isTapeOrStamp = isTapeOrStampMaterial(secondaryMaterialCategory(patched, lineMat));
             return {
               ...patched,
               nhomVthh: isTapeOrStamp ? (patched.nhomVthh || defaultVthh) : ''
@@ -3021,8 +3193,9 @@ export default function MixingNormMaterialsTab() {
   const addSecondaryLine = (productKey: string) => {
     setForm(prev => {
       const target = prev.secondaryProducts.find(p => p.key === productKey);
-      const groups = target ? getSecondaryProductVthhGroups(target, catalogProductsById, catalogProducts) : [];
-      const defaultVthh = groups.length === 1 ? groups[0] : '';
+      const defaultVthh = target
+        ? resolveDefaultSecondaryVthh(target, prev.products, catalogProductsById, catalogProducts)
+        : '';
       return {
         ...prev,
         secondaryProducts: prev.secondaryProducts.map(product =>
@@ -3040,7 +3213,9 @@ export default function MixingNormMaterialsTab() {
       products: prev.products.map(product => {
         if (product.key !== productKey) return product;
         if (product.lines.length <= 1) return product;
-        return { ...product, lines: product.lines.filter(line => line.key !== lineKey) };
+        const lines = product.lines.filter(line => line.key !== lineKey);
+        const batchTotal = lines.reduce((sum, line) => sum + (parseNumberOrNull(line.giaTri) ?? 0), 0);
+        return { ...product, lines, dinhLuongCoi: batchTotal > 0 ? String(roundMixing(batchTotal)) : '' };
       })
     }));
   };
@@ -3098,6 +3273,13 @@ export default function MixingNormMaterialsTab() {
       setError('Vui lòng chọn ít nhất 1 lệnh SX.');
       return;
     }
+    if (!editingId) {
+      const existingCode = orderCodes.find(code => orderCodesWithMixingNorm.has(normalizeProductLookupKey(code)));
+      if (existingCode) {
+        setError(`Lệnh SX ${existingCode} đã có tỷ lệ phiếu trộn định mức. Vui lòng chọn lệnh khác trong danh sách.`);
+        return;
+      }
+    }
     // Lệnh SX lưu dạng text (nhiều lệnh nối nhau) — 1 phiếu cho nhiều lệnh.
     const orderByCode = new Map(
       productionOrders.map(order => [normalizeProductLookupKey(order.orderCode), order])
@@ -3105,6 +3287,13 @@ export default function MixingNormMaterialsTab() {
     const matchedOrders = orderCodes
       .map(code => orderByCode.get(normalizeProductLookupKey(code)))
       .filter((order): order is MixingProductionOrder => Boolean(order));
+    if (!editingId) {
+      const notRequired = matchedOrders.find(order => !order.requiresMixingRatio);
+      if (notRequired) {
+        setError(`Lệnh SX ${notRequired.orderCode} chưa được đánh dấu “Cần tỷ lệ trộn”.`);
+        return;
+      }
+    }
     const effectiveMay =
       form.may.trim() ||
       matchedOrders.find(order => normalizeMachineKey(order.machine))?.machine.trim() ||
@@ -3184,6 +3373,11 @@ export default function MixingNormMaterialsTab() {
       }
       for (const [lineIndex, line] of product.lines.entries()) {
         if (!line.maNvl.trim() && !line.tenNvl.trim()) continue;
+        if (hasTooManyDecimalPlaces(line.giaTri)) {
+          setErrorProductKey(product.key);
+          setError(`Giá trị NVL #${lineIndex + 1} của SP ${product.maSp} chỉ được có tối đa 4 chữ số sau dấu chấm.`);
+          return;
+        }
         const value = parseNumberOrNull(line.giaTri);
         if (value === null || value < 0) {
           setErrorProductKey(product.key);
@@ -3240,8 +3434,12 @@ export default function MixingNormMaterialsTab() {
       }
       for (const [lineIndex, line] of product.lines.entries()) {
         if (!line.maNvl.trim() && !line.tenNvl.trim()) continue;
+        if (hasTooManyDecimalPlaces(line.giaTri)) {
+          setError(`Giá trị NVL phụ #${lineIndex + 1} của SP ${product.maSp} chỉ được có tối đa 4 chữ số sau dấu chấm.`);
+          return;
+        }
         const lineMat = findMaterialForLine(line, secondaryMaterialOptions);
-        const nhomVatTuPhuKey = normalizeNhomVatTuPhuKey(lineMat?.nhomVatTuPhu || line.tenNvl || line.maNvl);
+        const nhomVatTuPhuKey = secondaryMaterialCategory(line, lineMat);
         if (nhomVatTuPhuKey === 'Băng Dính' || nhomVatTuPhuKey === 'Tem') {
           if (!line.nhomVthh || !CANONICAL_NHOM_VTHH.includes(line.nhomVthh as any)) {
             setError(
@@ -3406,9 +3604,9 @@ export default function MixingNormMaterialsTab() {
               ? (secondaryMaterialOptions.find(option => option.id === line.materialId.trim()) ||
                 findMaterialForLine(line, secondaryMaterialOptions))
               : findMaterialForLine(line, secondaryMaterialOptions);
-            const nhomVatTuPhu = mat?.nhomVatTuPhu || '';
+            const nhomVatTuPhu = secondaryMaterialCategory(line, mat);
             const donVi = mat?.donViGoc || mat?.unit || line.donVi || 'kg';
-            const isTapeOrStamp = isTapeOrStampMaterial(nhomVatTuPhu || line.tenNvl || line.maNvl);
+            const isTapeOrStamp = isTapeOrStampMaterial(nhomVatTuPhu);
             const lineWorkshop = isTapeOrStamp && line.nhomVthh ? resolveWorkshopType(line.nhomVthh) : workshopType;
             const weight = calcAuxiliaryWeight(lineWorkshop, nhomVatTuPhu, donVi, gia_tri);
             return {
@@ -3499,6 +3697,12 @@ export default function MixingNormMaterialsTab() {
       // Ghép record trả về vào list — không tải lại toàn bộ danh sách sau mỗi lần lưu.
       const savedRecord = data && typeof data === 'object' ? (data as { record?: unknown }).record : null;
       const savedRows = savedRecord ? normalizeRows([savedRecord]) : [];
+      if (!editingId) {
+        setNormOrderCodes(prev => [...new Set([
+          ...prev,
+          ...splitLsxCodes(payload.ma_lenh_sx)
+        ])]);
+      }
       if (savedRows.length > 0) {
         const saved = savedRows[0];
         setRows(prev => {
@@ -3583,8 +3787,8 @@ export default function MixingNormMaterialsTab() {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm lg:flex lg:items-center lg:gap-3">
-        <label className="flex h-11 flex-1 items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 focus-within:border-[#ef1b2d] focus-within:ring-2 focus-within:ring-[#ef1b2d]/10">
+      <section className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm">
+        <label className="flex h-10 min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 focus-within:border-[#ef1b2d] focus-within:ring-2 focus-within:ring-[#ef1b2d]/10">
           <Search className="h-4 w-4 text-zinc-400" />
           <input
             value={query}
@@ -3596,7 +3800,7 @@ export default function MixingNormMaterialsTab() {
         <button
           type="button"
           onClick={handlePrintFiltered}
-          className="mt-3 flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-extrabold text-zinc-800 transition hover:border-zinc-950 lg:mt-0"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-300 bg-white px-3 text-xs font-extrabold text-zinc-800 transition hover:border-zinc-950"
         >
           <Printer className="h-4 w-4" />
           In danh sách
@@ -3605,7 +3809,7 @@ export default function MixingNormMaterialsTab() {
           <button
             type="button"
             onClick={openCreate}
-            className="mt-3 flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#ef1b2d] px-4 text-xs font-extrabold text-white transition hover:bg-[#b30d1c] lg:mt-0"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#ef1b2d] px-3 text-xs font-extrabold text-white transition hover:bg-[#b30d1c]"
           >
             <Plus className="h-4 w-4" />
             Thêm phiếu định mức
@@ -4032,7 +4236,7 @@ export default function MixingNormMaterialsTab() {
                     };
                   });
                   const quantityChars = Math.max(12, ...numericValues.map(value => value.quantity.length + 4),
-                    new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(lineTotals.gia).length + 4);
+                    new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(lineTotals.gia).length + 4);
                   const percentChars = Math.max(10, ...numericValues.map(value => value.percent.length + 4), `${roundPercent(lineTotals.percent)}%`.length + 4);
                   const weightChars = Math.max(18, ...numericValues.map(value => value.weight.length + 4),
                     formatKhoiLuongDisplay(productTotal > 0 ? productTotal : lineTotals.kg).length + 4);
@@ -4043,15 +4247,14 @@ export default function MixingNormMaterialsTab() {
                       key={product.key}
                       className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 shadow-sm"
                     >
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <p className="flex flex-wrap items-center gap-1.5 text-xs font-black uppercase tracking-wider text-zinc-600">
+                      <div className="mb-2 flex flex-nowrap items-center justify-between gap-2 overflow-x-auto pb-1">
+                        <p className="min-w-0 flex-1 break-words text-xs font-black uppercase tracking-wider text-zinc-600">
                           <span>
                             SP #{productIndex + 1}
                             {product.maSp ? ` · ${product.maSp}` : ''}
                           </span>
-                          <PxTypeMarks labels={collectWorkshopPxLabels(selectedProductOptions.flatMap(option => pxLabelsForProductOption(option)))} />
                         </p>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex shrink-0 flex-nowrap items-center gap-2 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => openProductGroupModal(product.key)}
@@ -4096,7 +4299,6 @@ export default function MixingNormMaterialsTab() {
                                     key={valueKey}
                                     className="inline-flex max-w-full items-start gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-800"
                                   >
-                                    <PxTypeMarks labels={pxLabelsForProductOption(option)} />
                                     <span className="min-w-0 flex-1 leading-snug">{productLabel(option)}</span>
                                     <button
                                       type="button"
@@ -4199,10 +4401,11 @@ export default function MixingNormMaterialsTab() {
                           <span className="text-[11px] font-bold text-zinc-500">Định lượng 1 cối trộn mẫu tiêu chuẩn (kg)</span>
                           <input
                             value={product.dinhLuongCoi}
-                            onChange={event => updateMixingBatch(product.key, event.target.value)}
-                            className={inputClass}
+                            readOnly
+                            className={`${inputClass} bg-zinc-100 font-black`}
                             inputMode="decimal"
-                            placeholder="VD: 500"
+                            placeholder="Tự tính từ tổng NVL chính"
+                            title="Tự động bằng tổng Giá trị các dòng NVL chính"
                           />
                         </label>
                       </div>
@@ -4258,8 +4461,9 @@ export default function MixingNormMaterialsTab() {
                                       getOptionLabel={item => materialDropdownLabel(item as MaterialOption)}
                                       getSearchText={item => {
                                         const m = item as MaterialOption;
-                                        return `${m.code} ${m.name} ${m.productionName}`;
+                                        return `${m.mainCode} ${m.name} ${m.productionName} ${m.warehouse}`;
                                       }}
+                                      maxResults={mainMaterialOptions.length}
                                       inputClassName={`${inputClass} text-[13px]`}
                                       openUpward
                                       showAllWhenQueryMatchesSelection
@@ -4284,7 +4488,7 @@ export default function MixingNormMaterialsTab() {
                                       value={line.giaTri}
                                       onChange={event =>
                                         updateLine(product.key, line.key, {
-                                          giaTri: event.target.value
+                                          giaTri: limitDecimalPlaces(event.target.value)
                                         })
                                       }
                                       className={`${inputClass} min-w-0 px-2 text-right font-mono text-[13px] font-bold tabular-nums`}
@@ -4321,7 +4525,7 @@ export default function MixingNormMaterialsTab() {
                                   <span className="flex items-center text-xs font-black uppercase tracking-wide text-zinc-700">Tổng</span>
                                   <span />
                                   <span className="whitespace-nowrap text-right font-mono text-[13px] font-black tabular-nums text-zinc-800">
-                                    {new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(lineTotals.gia)}
+                                    {new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(lineTotals.gia)}
                                   </span>
                                   <span className="whitespace-nowrap text-right font-mono text-[13px] font-black tabular-nums text-zinc-700">{roundPercent(lineTotals.percent)}%</span>
                                   <span className="whitespace-nowrap text-right font-mono text-[13px] font-black tabular-nums text-zinc-700">{roundPercent(lineTotals.percent)}%</span>
@@ -4482,8 +4686,8 @@ export default function MixingNormMaterialsTab() {
                               <div className="space-y-2">
                                 {product.lines.map((line, index) => {
                                   const lineMat = findMaterialForLine(line, secondaryMaterialOptions);
-                                  const nhomVatTuPhu = lineMat?.nhomVatTuPhu || '';
-                                  const isTapeOrStamp = isTapeOrStampMaterial(nhomVatTuPhu || line.tenNvl || line.maNvl);
+                                  const nhomVatTuPhu = secondaryMaterialCategory(line, lineMat);
+                                  const isTapeOrStamp = isTapeOrStampMaterial(nhomVatTuPhu);
                                   const lineVal = parseNumberOrNull(line.giaTri);
                                   const donVi = lineMat?.donViGoc || line.donVi || 'kg';
                                   const lineWorkshop = isTapeOrStamp && line.nhomVthh ? resolveWorkshopType(line.nhomVthh) : workshopType;
@@ -4505,8 +4709,9 @@ export default function MixingNormMaterialsTab() {
                                         getOptionLabel={item => materialDropdownLabel(item as MaterialOption)}
                                         getSearchText={item => {
                                           const m = item as MaterialOption;
-                                          return `${m.code} ${m.name} ${m.productionName} ${m.nhomVatTuPhu || ''}`;
+                                          return `${m.mainCode} ${m.name} ${m.productionName} ${m.nhomVatTuPhu || ''} ${m.warehouse}`;
                                         }}
+                                        maxResults={filteredOptions.length}
                                         inputClassName={inputClass}
                                         openUpward
                                         showAllWhenQueryMatchesSelection
@@ -4569,7 +4774,7 @@ export default function MixingNormMaterialsTab() {
                                       <input
                                         value={line.giaTri}
                                         onChange={event => updateSecondaryLine(product.key, line.key, {
-                                          giaTri: event.target.value
+                                          giaTri: limitDecimalPlaces(event.target.value)
                                         })}
                                         className={inputClass + ' text-right'}
                                         inputMode="decimal"
@@ -4608,7 +4813,7 @@ export default function MixingNormMaterialsTab() {
               </section>
             </div>
 
-            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-4 py-3 sm:px-5">
+            <div className="flex shrink-0 flex-nowrap items-center justify-end gap-2 overflow-x-auto border-t border-zinc-200 bg-zinc-50 px-4 py-3 sm:px-5 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
               <button
                 type="button"
                 onClick={closeForm}

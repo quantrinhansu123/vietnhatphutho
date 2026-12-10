@@ -19,7 +19,8 @@ type Props = {
 type AggRow = {
   key: string;
   ngay: string;
-  dotSo: string;
+  /** Đợt lấy từ phiếu xuất NVL SX (phiếu nhập không có đợt). */
+  dots: string[];
   may: string;
   loaiSx: string;
   xuatKg: number;
@@ -126,46 +127,65 @@ export function NvlDotMayPanel({ onBack, onOpenForm }: Props) {
   const machineLabel = (id: string) => machines.find(item => item.id === id)?.label || id || '—';
 
   const rows = useMemo(() => {
+    // Đợt chỉ có ở phiếu xuất NVL SX. Phiếu nhập lại / phế không có đợt → cộng theo ngày–máy–loại SX.
     const map = new Map<string, AggRow>();
-    for (const row of records) {
-      if (row.trang_thai === 'huy') continue;
-      const dotSo = normalizeDotSo(row.dot_so);
-      if (dotFilter && dotSo !== dotFilter) continue;
-      const loaiSx = String(row.phan_xuong || '').trim();
-      if (loaiSxFilter && loaiSx !== loaiSxFilter) continue;
-      const may = extractMay(row);
-      if (mayFilter && may !== mayFilter) continue;
-      const ngay = String(row.ngay || '').slice(0, 10);
-      const key = `${ngay}|${dotSo}|${may}|${loaiSx}`;
+    const dotSets = new Map<string, Set<string>>();
+    const getAgg = (key: string, ngay: string, may: string, loaiSx: string) => {
       let agg = map.get(key);
       if (!agg) {
-        agg = {
-          key,
-          ngay,
-          dotSo,
-          may,
-          loaiSx,
-          xuatKg: 0,
-          nhapLaiKg: 0,
-          pheKg: 0,
-          phieuCount: 0
-        };
+        agg = { key, ngay, dots: [], may, loaiSx, xuatKg: 0, nhapLaiKg: 0, pheKg: 0, phieuCount: 0 };
         map.set(key, agg);
       }
-      agg.phieuCount += 1;
+      return agg;
+    };
+    const keyOf = (row: TongHopHeader) => {
+      const loaiSx = String(row.phan_xuong || '').trim();
+      const may = extractMay(row);
+      const ngay = String(row.ngay || '').slice(0, 10);
+      return { loaiSx, may, ngay, key: `${ngay}|${may}|${loaiSx}` };
+    };
+    const passesFilters = (loaiSx: string, may: string) =>
+      (!loaiSxFilter || loaiSx === loaiSxFilter) && (!mayFilter || may === mayFilter);
+    const qtyOf = (row: TongHopHeader) => {
       const detail = Array.isArray(row.chi_tiet) ? row.chi_tiet : [];
-      const qty = detail.reduce((sum, item) => sum + lineQty(item as Record<string, unknown>), 0);
-      if (row.loai === 'xuat') agg.xuatKg += qty;
-      else {
-        const kind = classifyNhap(row.loai_nhap);
-        if (kind === 'phe') agg.pheKg += qty;
-        else if (kind === 'nhap_lai') agg.nhapLaiKg += qty;
-      }
+      return detail.reduce((sum, item) => sum + lineQty(item as Record<string, unknown>), 0);
+    };
+
+    for (const row of records) {
+      if (row.trang_thai === 'huy' || row.loai !== 'xuat') continue;
+      const dotSo = normalizeDotSo(row.dot_so);
+      if (!dotSo) continue;
+      if (dotFilter && dotSo !== dotFilter) continue;
+      const { loaiSx, may, ngay, key } = keyOf(row);
+      if (!passesFilters(loaiSx, may)) continue;
+      const agg = getAgg(key, ngay, may, loaiSx);
+      agg.phieuCount += 1;
+      agg.xuatKg += qtyOf(row);
+      const dots = dotSets.get(key) || new Set<string>();
+      dots.add(dotSo);
+      dotSets.set(key, dots);
     }
-    return [...map.values()].sort((a, b) => {
-      if (a.ngay !== b.ngay) return b.ngay.localeCompare(a.ngay);
-      return Number(a.dotSo || 0) - Number(b.dotSo || 0);
-    });
+
+    for (const row of records) {
+      if (row.trang_thai === 'huy' || row.loai !== 'nhap') continue;
+      const kind = classifyNhap(row.loai_nhap);
+      if (kind === 'other') continue;
+      const { loaiSx, may, ngay, key } = keyOf(row);
+      if (!passesFilters(loaiSx, may)) continue;
+      // Lọc theo đợt: chỉ lấy nhập lại / phế của ngày–máy–loại SX có xuất thuộc đợt đó.
+      if (dotFilter && !map.has(key)) continue;
+      const agg = getAgg(key, ngay, may, loaiSx);
+      agg.phieuCount += 1;
+      if (kind === 'phe') agg.pheKg += qtyOf(row);
+      else agg.nhapLaiKg += qtyOf(row);
+    }
+
+    return [...map.values()]
+      .map(agg => ({ ...agg, dots: [...(dotSets.get(agg.key) || [])].sort((a, b) => Number(a) - Number(b)) }))
+      .sort((a, b) => {
+        if (a.ngay !== b.ngay) return b.ngay.localeCompare(a.ngay);
+        return a.may.localeCompare(b.may);
+      });
   }, [records, dotFilter, loaiSxFilter, mayFilter]);
 
   return (
@@ -271,7 +291,7 @@ export function NvlDotMayPanel({ onBack, onOpenForm }: Props) {
                 return (
                   <tr key={row.key} className="border-t border-zinc-100 hover:bg-zinc-50">
                     <td className="px-3 py-2 font-semibold">{formatTongHopDate(row.ngay)}</td>
-                    <td className="px-3 py-2">{formatDotSoLabel(row.dotSo) || '—'}</td>
+                    <td className="px-3 py-2">{row.dots.map(formatDotSoLabel).join(', ') || '—'}</td>
                     <td className="px-3 py-2">{machineLabel(row.may)}</td>
                     <td className="px-3 py-2">{row.loaiSx || '—'}</td>
                     <td className="px-3 py-2 text-right font-mono">{formatQty(row.xuatKg)}</td>
@@ -304,7 +324,9 @@ export function NvlDotMayPanel({ onBack, onOpenForm }: Props) {
         </table>
       </div>
       <p className="text-[11px] font-semibold text-zinc-500">
-        * Còn lại ≈ Xuất − Nhập lại (tham chiếu theo đợt–máy–loại SX; không thay sổ tồn chi tiết theo lô).
+        Đợt chỉ theo dõi ở phiếu xuất NVL sản xuất. Phiếu nhập lại / phế không có đợt nên được cộng theo ngày–máy–loại SX.
+        <br />
+        * Còn lại ≈ Xuất − Nhập lại (tham chiếu theo ngày–máy–loại SX; không thay sổ tồn chi tiết theo lô).
       </p>
     </div>
   );

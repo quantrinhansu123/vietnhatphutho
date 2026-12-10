@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRightLeft, CheckSquare, GripVertical, Plus, Square, X } from 'lucide-react';
 import {
   MIXING_NORM_CATEGORIES,
@@ -83,12 +83,13 @@ type Props = {
 };
 
 const GROUP_ORDER: MixingNormCategoryGroup[] = ['dac', 'rong', 'song', 'other'];
+const PRODUCT_TYPE_TABS: MixingNormCategoryGroup[] = ['rong', 'song', 'dac', 'other'];
 
 const GROUP_HEADER_CLASS: Record<MixingNormCategoryGroup, string> = {
   song: 'bg-sky-100 text-sky-900 border-sky-200',
   dac: 'bg-amber-100 text-amber-900 border-amber-200',
   rong: 'bg-emerald-100 text-emerald-900 border-emerald-200',
-  other: 'bg-zinc-200 text-zinc-800 border-zinc-300'
+  other: 'bg-red-50 text-red-700 border-red-400'
 };
 
 const DRAG_MIME = 'application/x-mixing-norm-product-keys';
@@ -144,10 +145,18 @@ export default function MixingNormProductGroupModal({
   const initialAssignments = useMemo(() => new Map([...productSignals].map(([key, signals]) =>
     [key, classifyMixingNormCategory(signals)])), [productSignals]);
 
+  const productTypeGroupForKey = useCallback((key: string): MixingNormCategoryGroup => {
+    const signalGroup = productSignals.get(key)?.px;
+    if (signalGroup === 'song' || signalGroup === 'dac' || signalGroup === 'rong') return signalGroup;
+    const initialCategoryId = initialAssignments.get(key);
+    return initialCategoryId ? mixingNormCategoryById(initialCategoryId).group : 'other';
+  }, [initialAssignments, productSignals]);
+
   const [assignments, setAssignments] = useState<Map<string, string>>(initialAssignments);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   /** SP được chọn để kéo thả nhiều cái cùng lúc. */
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [activeProductType, setActiveProductType] = useState<MixingNormCategoryGroup>('song');
   const [draggingKeys, setDraggingKeys] = useState<string[]>([]);
   const [dropTargetId, setDropTargetId] = useState('');
   const [showMoveModal, setShowMoveModal] = useState(false);
@@ -192,6 +201,10 @@ export default function MixingNormProductGroupModal({
   useEffect(() => {
     if (!open) return;
     setAssignments(new Map(initialAssignments));
+    const firstProductType = products
+      .map(product => productTypeGroupForKey(product.key))
+      .find(group => group !== 'other');
+    setActiveProductType(firstProductType || 'other');
     // Tick sẵn SP đã gắn block hiện tại — UI giống lúc đang chọn.
     const preset = new Set<string>();
     if (preselectedProductKeys && preselectedProductKeys.size > 0) {
@@ -209,7 +222,7 @@ export default function MixingNormProductGroupModal({
     setDropTargetId('');
     setShowMoveModal(false);
     setMoveTargetCategoryId('');
-  }, [open, initialAssignments, preselectedProductKeys, products]);
+  }, [open, initialAssignments, preselectedProductKeys, products, productTypeGroupForKey]);
 
   // Chọn hết SP con trong cột → tự tick category; thiếu 1 con → bỏ tick.
   useEffect(() => {
@@ -224,14 +237,35 @@ export default function MixingNormProductGroupModal({
     });
   }, [open, selectedKeys, grouped]);
 
-  /** Hiện đủ mọi category theo cột trái → phải (Sóng → Đặc → Rỗng → Khác). */
+  /** Luôn hiển thị loại đang chọn cùng KHÁC; các nhóm trống vẫn là đích kéo/thả. */
   const columns = useMemo(
-    () =>
-      GROUP_ORDER.flatMap(group =>
-        MIXING_NORM_CATEGORIES.filter(category => category.group === group && (grouped.get(category.id)?.length || 0) > 0)
-      ),
-    [grouped]
+    () => GROUP_ORDER.flatMap(group => {
+      if (group !== activeProductType && group !== 'other') return [];
+      return MIXING_NORM_CATEGORIES.filter(category => category.group === group);
+    }).sort((left, right) => {
+      const leftEmpty = (grouped.get(left.id) || []).length === 0;
+      const rightEmpty = (grouped.get(right.id) || []).length === 0;
+      return Number(leftEmpty) - Number(rightEmpty);
+    }),
+    [activeProductType, grouped]
   );
+
+  const groupProductCounts = useMemo(() => {
+    const counts = new Map<MixingNormCategoryGroup, number>(GROUP_ORDER.map(group => [group, 0]));
+    grouped.forEach((items, categoryId) => {
+      const group = mixingNormCategoryById(categoryId).group;
+      counts.set(group, (counts.get(group) || 0) + items.length);
+    });
+    return counts;
+  }, [grouped]);
+
+  const moveTargetCategories = useMemo(() => {
+    const targetGroups = new Set<MixingNormCategoryGroup>(['other']);
+    selectedKeys.forEach(key => targetGroups.add(productTypeGroupForKey(key)));
+    return GROUP_ORDER.flatMap(group =>
+      targetGroups.has(group) ? MIXING_NORM_CATEGORIES.filter(category => category.group === group) : []
+    );
+  }, [productTypeGroupForKey, selectedKeys]);
 
   const toggleCategory = (categoryId: string) => {
     const list = grouped.get(categoryId) || [];
@@ -248,6 +282,8 @@ export default function MixingNormProductGroupModal({
   };
 
   const toggleProductSelect = (productKey: string) => {
+    const productType = productTypeGroupForKey(productKey);
+    if (productType !== 'other') setActiveProductType(productType);
     setSelectedKeys(prev => {
       const next = new Set(prev);
       if (next.has(productKey)) next.delete(productKey);
@@ -257,10 +293,11 @@ export default function MixingNormProductGroupModal({
   };
 
   const moveProducts = (productKeys: string[], categoryId: string) => {
+    if (!MIXING_NORM_CATEGORIES.some(category => category.id === categoryId)) return;
     const targetGroup = mixingNormCategoryById(categoryId).group;
     const unique = [...new Set(productKeys.filter(key => {
-      const initial = initialAssignments.get(key);
-      return initial && mixingNormCategoryById(initial).group === targetGroup;
+      if (!initialAssignments.has(key)) return false;
+      return targetGroup === 'other' || productTypeGroupForKey(key) === targetGroup;
     }))];
     if (unique.length === 0) return;
     setAssignments(prev => {
@@ -363,16 +400,29 @@ export default function MixingNormProductGroupModal({
         ) : (
           <div className="flex h-full min-h-0 flex-col">
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-zinc-100 px-3 pt-3 pb-2">
-              {GROUP_ORDER.map(group => {
-                const count = columns.filter(item => item.group === group).length;
+              {PRODUCT_TYPE_TABS.map(group => {
+                const isActive = activeProductType === group;
                 return (
-                  <span
+                  <button
+                    type="button"
                     key={group}
-                    className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${GROUP_HEADER_CLASS[group]}`}
+                    onClick={() => setActiveProductType(group)}
+                    aria-pressed={isActive}
+                    className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
+                      isActive
+                        ? GROUP_HEADER_CLASS[group]
+                        : group === 'other'
+                          ? 'border-red-300 bg-white text-red-600 hover:bg-red-50'
+                          : 'border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50'
+                    }`}
                   >
-                    {group === 'other' ? 'Cần xử lý thủ công' : mixingNormCategoryGroupLabel(group)}
-                    <span className="ml-1.5 opacity-70">{count} cột</span>
-                  </span>
+                    {group === 'other' ? 'KHÁC' : mixingNormCategoryGroupLabel(group)}
+                    {group !== 'other' ? (
+                      <span className="ml-2 text-sm font-black text-red-600">
+                        {groupProductCounts.get(group) || 0} SP
+                      </span>
+                    ) : null}
+                  </button>
                 );
               })}
               {selectedKeys.size > 0 ? (
@@ -422,7 +472,9 @@ export default function MixingNormProductGroupModal({
                           ? 'border-amber-400 bg-amber-100/80 ring-2 ring-amber-300'
                           : isChecked
                             ? 'border-[#ef1b2d]/45 bg-red-50/50 ring-1 ring-[#ef1b2d]/20'
-                            : 'border-zinc-200 bg-zinc-50'
+                            : category.group === 'other'
+                              ? 'border-red-300 bg-zinc-50'
+                              : 'border-zinc-200 bg-zinc-50'
                       }`}
                     >
                       <div className="shrink-0 border-b border-zinc-200/80 px-2.5 py-2">
@@ -440,7 +492,7 @@ export default function MixingNormProductGroupModal({
                             )}
                           </button>
                           <div className="min-w-0 flex-1">
-                            <p className="text-[11px] font-black uppercase leading-snug tracking-wide text-zinc-800">
+                            <p className={`text-[11px] font-black uppercase leading-snug tracking-wide ${category.group === 'other' ? 'text-red-600' : 'text-zinc-800'}`}>
                               {category.label}
                             </p>
                             <p className="mt-0.5 text-[10px] font-semibold leading-snug text-zinc-500">
@@ -487,6 +539,8 @@ export default function MixingNormProductGroupModal({
                                       selectedKeys.has(product.key) && selectedKeys.size > 0
                                         ? [...selectedKeys]
                                         : [product.key];
+                                    const productType = productTypeGroupForKey(product.key);
+                                    if (productType !== 'other') setActiveProductType(productType);
                                     setDraggingKeys(keys);
                                     if (!selectedKeys.has(product.key)) {
                                       setSelectedKeys(new Set([product.key]));
@@ -659,7 +713,7 @@ export default function MixingNormProductGroupModal({
                   <option value="">— Chọn nhóm —</option>
                   {GROUP_ORDER.map(group => (
                     <optgroup key={group} label={mixingNormCategoryGroupLabel(group)}>
-                      {columns
+                      {moveTargetCategories
                         .filter(category => category.group === group)
                         .map(category => (
                           <option key={category.id} value={category.id}>

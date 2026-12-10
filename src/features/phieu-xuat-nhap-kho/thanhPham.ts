@@ -195,7 +195,7 @@ export function nhapKhoPerUnitKey(kg: number, m2: number, mDai: number): string 
   return `${part(kg)}|${part(m2)}|${part(mDai)}`;
 }
 
-/** Sổ nhap_kho: cùng mã + tên nhưng khác quy đổi là hai dòng. */
+/** Sổ nhap_kho: giữ riêng biến thể theo tên sản xuất và quy đổi của 1 SP. */
 export function nhapKhoProductKey(
   maSp: string,
   tenSp: string,
@@ -381,6 +381,7 @@ export function subTonKhoMetric(a: TonKhoMetric, b: TonKhoMetric): TonKhoMetric 
 export type ThanhPhamMovementRow = {
   ma_sp: string;
   ten_sp: string;
+  ten_san_xuat?: string;
   don_vi?: string;
   nhom_vthh?: string;
   ten_kho?: string;
@@ -437,6 +438,7 @@ export function computeThanhPhamPeriodBalances(
   type Acc = {
     ma_sp: string;
     ten_sp: string;
+    ten_san_xuat: string;
     don_vi: string;
     nhom_vthh: string;
     ten_kho: string;
@@ -470,12 +472,13 @@ export function computeThanhPhamPeriodBalances(
     const seed = matchNhapKhoSeed(seedsByProduct.get(thanhPhamMergeKey(ma_sp, ten_sp)) || [], row);
     const key = seed
       ? `${nhapKhoProductKey(seed.ma_sp, seed.ten_sp, seed.trong_luong_kg_mot_sp, seed.so_m2_mot_sp, seed.so_m_dai_mot_sp, seed.ten_san_xuat)}||${ten_kho}`
-      : `${thanhPhamMergeKey(ma_sp, ten_sp)}||${String(row.ten_san_xuat || '').trim().toLocaleLowerCase('vi')}||${ten_kho}`;
+      : `${nhapKhoProductKey(ma_sp, ten_sp, 0, 0, 0, row.ten_san_xuat)}||${ten_kho}`;
     let acc = map.get(key);
     if (!acc) {
       acc = {
         ma_sp,
         ten_sp,
+        ten_san_xuat: String(seed?.ten_san_xuat || row.ten_san_xuat || '').trim(),
         don_vi: String(row.don_vi || '').trim(),
         nhom_vthh: String(row.nhom_vthh || '').trim(),
         ten_kho,
@@ -490,6 +493,7 @@ export function computeThanhPhamPeriodBalances(
       map.set(key, acc);
     } else {
       if (!acc.don_vi && row.don_vi) acc.don_vi = String(row.don_vi).trim();
+      if (!acc.ten_san_xuat && row.ten_san_xuat) acc.ten_san_xuat = row.ten_san_xuat.trim();
       if (!acc.nhom_vthh && row.nhom_vthh) acc.nhom_vthh = String(row.nhom_vthh).trim();
     }
 
@@ -510,6 +514,7 @@ export function computeThanhPhamPeriodBalances(
     .map(acc => ({
       ma_sp: acc.ma_sp,
       ten_sp: acc.ten_sp,
+      ten_san_xuat: acc.ten_san_xuat,
       don_vi: acc.don_vi,
       nhom_vthh: acc.nhom_vthh,
       loai_kho: 'san_pham',
@@ -549,7 +554,7 @@ export type NhapKhoProductSeed = {
   /** Mã SP chuẩn gốc của biến thể cắt lẻ (nhap_kho.ma_sp_cu) — dùng tổng hợp về sau. */
   ma_sp_cu?: string;
   mo_ta_tem?: string;
-  /** Tên sản xuất của dòng hàng (NVL: tên NVL sản xuất; TP: để trống). */
+  /** Tên sản xuất lưu trên dòng hàng. */
   ten_san_xuat?: string;
   /** Id dòng sổ nhap_kho gốc (dòng cũ nhất trong nhóm). */
   id?: string;
@@ -573,8 +578,10 @@ function matchNhapKhoSeed(
   if (seeds.length === 1) return seeds[0];
   const productionName = String(row.ten_san_xuat || '').trim().toLocaleLowerCase('vi');
   if (productionName) {
-    const exact = seeds.find(seed => String(seed.ten_san_xuat || '').trim().toLocaleLowerCase('vi') === productionName);
-    if (exact) return exact;
+    const exactProductionMatches = seeds.filter(seed =>
+      String(seed.ten_san_xuat || '').trim().toLocaleLowerCase('vi') === productionName
+    );
+    if (exactProductionMatches.length === 1) return exactProductionMatches[0];
   }
   const qty = Math.max(0, parseThanhPhamNumber(row.so_luong));
   const kg = Math.max(0, parseThanhPhamNumber(row.trong_luong_kg));
@@ -595,9 +602,10 @@ function matchNhapKhoSeed(
   return best;
 }
 
-function nhapKhoBalanceKey(row: {
+export function nhapKhoBalanceKey(row: {
   ma_sp: string;
   ten_sp: string;
+  ten_san_xuat?: string;
   trong_luong_kg_mot_sp?: number;
   so_m2_mot_sp?: number;
   so_m_dai_mot_sp?: number;
@@ -606,9 +614,7 @@ function nhapKhoBalanceKey(row: {
   const kg = positivePerUnit(row.trong_luong_kg_mot_sp);
   const m2 = positivePerUnit(row.so_m2_mot_sp);
   const mDai = positivePerUnit(row.so_m_dai_mot_sp);
-  const tenSanXuat = String(row.ten_san_xuat || '').trim();
-  if (kg > 0 || m2 > 0 || mDai > 0 || tenSanXuat) return nhapKhoProductKey(row.ma_sp, row.ten_sp, kg, m2, mDai, tenSanXuat);
-  return thanhPhamMergeKey(row.ma_sp, row.ten_sp);
+  return nhapKhoProductKey(row.ma_sp, row.ten_sp, kg, m2, mDai, row.ten_san_xuat);
 }
 
 /**
@@ -653,7 +659,8 @@ export function aggregateNhapKhoProducts(
     const kg = positivePerUnit(row.trong_luong_kg_mot_sp);
     const m2 = positivePerUnit(row.so_m2_mot_sp);
     const mDai = positivePerUnit(row.so_m_dai_mot_sp);
-    const key = nhapKhoProductKey(ma_sp, ten_sp, kg, m2, mDai, row.ten_san_xuat);
+    const ten_san_xuat = String(row.ten_san_xuat || '').trim();
+    const key = nhapKhoProductKey(ma_sp, ten_sp, kg, m2, mDai, ten_san_xuat);
     const existing = map.get(key);
     if (existing) {
       if (!existing.don_vi && row.don_vi) existing.don_vi = String(row.don_vi).trim();
@@ -697,7 +704,8 @@ export function aggregateNhapKhoProducts(
 
 /**
  * Danh sách SP = sổ nhap_kho; tồn đầu / nhập / xuất / tồn = từ phiếu NX (đã compute).
- * Khớp theo mã + tên + quy đổi 1 SP. Cùng mã tên nhưng khác hệ số không cộng chung tồn.
+ * Khớp theo mã + tên bán hàng + tên sản xuất + quy đổi 1 SP.
+ * Cùng mã tên nhưng khác tên sản xuất hoặc hệ số không cộng chung tồn.
  * SP có trong nhap_kho nhưng chưa có phiếu → số liệu 0.
  */
 export function mergeNhapKhoCatalogWithPeriodBalances(
@@ -729,6 +737,7 @@ export function mergeNhapKhoCatalogWithPeriodBalances(
     existing.xuat = addTonKhoMetric(existing.xuat, row.xuat);
     existing.ton_cuoi = subTonKhoMetric(addTonKhoMetric(existing.ton_dau, existing.nhap), existing.xuat);
     if (!existing.don_vi && row.don_vi) existing.don_vi = row.don_vi;
+    if (!existing.ten_san_xuat && row.ten_san_xuat) existing.ten_san_xuat = row.ten_san_xuat;
     if (!existing.nhom_vthh && row.nhom_vthh) existing.nhom_vthh = row.nhom_vthh;
   }
 
@@ -759,7 +768,7 @@ export function mergeNhapKhoCatalogWithPeriodBalances(
         ma_amis: seed.ma_amis || balance.ma_amis || '',
         ...(seed.ma_sp_cu ? { ma_sp_cu: seed.ma_sp_cu } : {}),
         mo_ta_tem: seed.mo_ta_tem || balance.mo_ta_tem || '',
-        ten_san_xuat: seed.ten_san_xuat || (balance as TonKhoThanhPhamPeriodRow).ten_san_xuat || '',
+        ten_san_xuat: seed.ten_san_xuat || balance.ten_san_xuat || '',
         id: seed.id || ''
       });
       continue;
