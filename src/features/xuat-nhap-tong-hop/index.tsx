@@ -30,6 +30,7 @@ import {
   isNhapCoreWarehouse,
   isNvlWarehouseName,
   isSxRelatedLoaiNhap,
+  isGeneratedScrapInbound,
   DOT_SAN_XUAT_OPTIONS,
   formatDotSoLabel,
   isXuatTheoPhanXuong,
@@ -818,7 +819,7 @@ export function TongHopPanel({
     if (mode === 'xuat' || mode === 'nhap') {
       for (const line of lines) {
         const qty = parseLocalizedNumber(line.soLuong);
-        if (mode === 'nhap' && (nguonLoai === 'ncc' || !nguonId)) continue;
+        if (mode === 'nhap' && (nguonLoai === 'ncc' || !nguonId || isGeneratedScrapInbound(loaiNhap))) continue;
         if (line.ton !== null && qty > line.ton + 1e-9) {
           setError(`${line.maHang || 'Dòng'}: số lượng ${formatQty(qty)} vượt tồn ${line.ton === null ? '—' : formatQty(line.ton)}.`);
           return;

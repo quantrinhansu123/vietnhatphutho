@@ -6,7 +6,7 @@
 import { isIsoDate } from '../../utils/isoDate';
 import type { Express } from 'express';
 import { findExceededMachinePriceGroup, machinePriceGroupKey } from './machineReturnPriceGroups';
-import { isSxRelatedLoaiXuat, parseNvlPrice } from './model';
+import { isGeneratedScrapInbound, isSxRelatedLoaiXuat, parseNvlPrice } from './model';
 
 type ChiPhiKemTheo = { ten: string; don_gia: number; thanh_tien: number };
 
@@ -976,6 +976,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       await assertMachineReturnStock(header, true, editingId);
       return;
     }
+    if (header.loai === 'nhap' && isGeneratedScrapInbound(header.loaiNhap)) return;
     type StockGroup = { party: { loai: 'kho' | 'may'; id: string }; qty: number; code: string };
     const groups = new Map<string, StockGroup>();
     const sources: Array<{ party: { loai: 'kho' | 'may'; id: string }; code: string; qty: number }> = [];
