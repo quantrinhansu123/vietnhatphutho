@@ -12857,7 +12857,6 @@ export function createApp() {
       const tenMay = pickRowField(body, ['may', 'ten_may', 'tenMay'], '');
       const caLamViec = pickRowField(body, ['ca_lam_viec', 'caLamViec', 'ca'], '');
       const ghiChu = pickRowField(body, ['ghi_chu', 'ghiChu', 'note'], '');
-
       if (!ngayLamViec) return res.status(400).json({ error: 'Thiếu ngày làm việc.' });
       if (!maMay) return res.status(400).json({ error: 'Thiếu máy.' });
       if (!caLamViec) return res.status(400).json({ error: 'Thiếu ca làm việc.' });
@@ -13072,6 +13071,30 @@ export function createApp() {
           ? (body as { nhanSu: unknown[] }).nhanSu
           : [];
 
+      const normalizedCa = String(caLamViec || '').trim().toLowerCase();
+      const isAdminCa = normalizedCa === 'hc' || normalizedCa.startsWith('hc ') || normalizedCa.includes('hanh_chinh') || normalizedCa.includes('hanh chinh');
+      const legacyAdminMachineCode = 'KHONG_CHAY';
+
+      const inputStaffCodes = [...new Set(nhanSuRaw
+        .map(entry => entry && typeof entry === 'object'
+          ? pickRowField(entry as Record<string, unknown>, ['ma_nhan_su', 'maNhanSu', 'personnelId'], '')
+          : '')
+        .filter(Boolean))];
+      const staffNamesByCode = new Map<string, string>();
+      if (inputStaffCodes.length > 0) {
+        const { data: staffRows } = await supabase
+          .from(SUPABASE_STAFF_TABLE)
+          .select('ma_nhan_su, nhan_su')
+          .in('ma_nhan_su', inputStaffCodes);
+        for (const staffRow of staffRows || []) {
+          const code = String(staffRow.ma_nhan_su || '').trim();
+          const name = String(staffRow.nhan_su || '').trim();
+          if (code && name) staffNamesByCode.set(code, name);
+        }
+      }
+      const staffDisplayName = (code: unknown) =>
+        staffNamesByCode.get(String(code || '').trim()) || resolveScheduleStaffName(code);
+
       if (!maMay) return res.status(400).json({ error: 'Thiếu máy.' });
       if (!ngayLamViec) return res.status(400).json({ error: 'Thiếu ngày làm việc.' });
       if (!caLamViec) return res.status(400).json({ error: 'Thiếu ca làm việc.' });
@@ -13086,9 +13109,9 @@ export function createApp() {
         const ketThuc = pickRowField(item, ['thoi_gian_ket_thuc', 'thoiGianKetThuc', 'end'], '');
         // Không validate thời gian (cho phép trống, cho phép trùng) — yêu cầu màn xếp lịch #3.
         if (batDau && !PHAN_CONG_TIME_RE.test(batDau))
-          return res.status(400).json({ error: `Giờ bắt đầu không hợp lệ (${resolveScheduleStaffName(maNhanSu)}).` });
+          return res.status(400).json({ error: `Giờ bắt đầu không hợp lệ (${staffDisplayName(maNhanSu)}).` });
         if (ketThuc && !PHAN_CONG_TIME_RE.test(ketThuc))
-          return res.status(400).json({ error: `Giờ kết thúc không hợp lệ (${resolveScheduleStaffName(maNhanSu)}).` });
+          return res.status(400).json({ error: `Giờ kết thúc không hợp lệ (${staffDisplayName(maNhanSu)}).` });
         const rowGhiChu = pickRowField(item, ['ghi_chu', 'ghiChu', 'cong_viec', 'congViec', 'note'], '');
         rows.push({
           id_lenh_sx: null,
@@ -13111,7 +13134,7 @@ export function createApp() {
         const staffCode = String(row.ma_nhan_su || '').trim();
         if (staffSeen.has(staffCode)) {
           return res.status(409).json({
-            error: `Nhân sự ${resolveScheduleStaffName(staffCode)} bị chọn trùng trong cùng lịch.`
+            error: `Nhân sự ${staffDisplayName(staffCode)} bị chọn trùng trong cùng lịch.`
           });
         }
         staffSeen.add(staffCode);
@@ -13119,17 +13142,20 @@ export function createApp() {
       if (staffSeen.size > 0) {
         const { data: conflictingRows, error: conflictError } = await supabase
           .from('phan_cong_nhan_su_chi_tiet')
-          .select('ma_may, ma_nhan_su, ca_lam_viec')
+          .select('ma_may, may, ma_nhan_su, ca_lam_viec')
           .eq('ngay_lam_viec', ngayLamViec)
           .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER);
         if (conflictError) return res.status(500).json({ error: phanCongWriteError(conflictError) });
         const conflict = (conflictingRows || []).find(row =>
-          !(String(row.ma_may || '') === maMay && String(row.ca_lam_viec || '') === caLamViec) &&
+          !(String(row.ca_lam_viec || '') === caLamViec && (
+            String(row.ma_may || '') === maMay ||
+            (maMay === 'HANH_CHINH' && isAdminCa && String(row.ma_may || '') === legacyAdminMachineCode)
+          )) &&
           scheduleShiftsConflict(caLamViec, String(row.ca_lam_viec || '')) &&
           staffSeen.has(String(row.ma_nhan_su || '').trim()));
         if (conflict) {
           return res.status(409).json({
-            error: `Nhân sự ${resolveScheduleStaffName(conflict.ma_nhan_su)} đã được xếp ở máy ${String(conflict.ma_may || '').trim()}, ca ${String(conflict.ca_lam_viec || '')} trong ngày.`
+            error: `Nhân sự ${staffDisplayName(conflict.ma_nhan_su)} đã được xếp ở máy ${String(conflict.may || conflict.ma_may || '').trim()}, ca ${String(conflict.ca_lam_viec || '')} trong ngày.`
           });
         }
       }
@@ -13143,6 +13169,19 @@ export function createApp() {
         .eq('ca_lam_viec', caLamViec)
         .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER);
       if (deleteError) return res.status(500).json({ error: phanCongWriteError(deleteError) });
+
+      // Ca hành chính trước đây từng được lưu dưới mã máy KHONG_CHAY.
+      // Khi cập nhật bằng mã HANH_CHINH, thay thế luôn nhóm cũ để tránh sót bản ghi.
+      if (maMay === 'HANH_CHINH' && isAdminCa) {
+        const { error: legacyDeleteError } = await supabase
+          .from('phan_cong_nhan_su_chi_tiet')
+          .delete()
+          .eq('ma_may', legacyAdminMachineCode)
+          .eq('ngay_lam_viec', ngayLamViec)
+          .eq('ca_lam_viec', caLamViec)
+          .neq('ma_nhan_su', SCHEDULE_NOTE_MARKER);
+        if (legacyDeleteError) return res.status(500).json({ error: phanCongWriteError(legacyDeleteError) });
+      }
 
       const groupNoteResult = await saveScheduleGroupNote({ maMay, tenMay, ngayLamViec, caLamViec, ghiChu });
       if (groupNoteResult.error) return res.status(500).json({ error: phanCongWriteError(groupNoteResult.error) });

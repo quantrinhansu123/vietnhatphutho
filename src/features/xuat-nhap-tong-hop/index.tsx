@@ -614,7 +614,10 @@ export function TongHopPanel({
       dot_san_xuat_id: null,
       // Đợt chỉ theo dõi ở xuất NVL cho sản xuất; phiếu nhập không có đợt.
       dot_so: needsDotSo(mode, loaiXuat) ? normalizeDotSo(dotSo) || null : null,
-      phan_xuong: loaiSanXuat || null,
+      phan_xuong: mode === 'nhap' && (
+        isGranulationOrShreddingFlow(loaiNhap) ||
+        (nguonLoai === 'may' && isGranulationOrShreddingFlow(machines.find(item => item.id === nguonId)?.label || ''))
+      ) ? null : loaiSanXuat || null,
       phieu_xuat_goc_id: null,
       phieu_xuat_goc_ma: null,
       lines: (mode === 'xuat' ? splitLinesByLot(payloadLines) : payloadLines).map((line, lineIndex) => ({
@@ -708,7 +711,7 @@ export function TongHopPanel({
     }
     if (mode === 'nhap' && isSxRelatedLoaiNhap(loaiNhap)) {
       const foldedNhap = loaiNhap.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-      const isGeneralScrapInbound = foldedNhap.includes('nhap phe cua cac may song rong dac nep tao hat');
+      const isGeneralScrapInbound = foldedNhap.includes('nhap phe cua cac may song rong dac');
       const sourceMachine = nguonLoai === 'may' ? machines.find(item => item.id === nguonId) : undefined;
       const sourceMachineLabel = sourceMachine ? machineChoiceLabel(sourceMachine) : '';
       const isGranulationOrShreddingInbound =
@@ -1567,7 +1570,11 @@ export function TongHopPanel({
 
   // Đợt chỉ ở phiếu xuất NVL cho sản xuất (xuất đến máy); phiếu nhập không có đợt.
   const needsDotHeader = needsDotSo(mode, loaiXuat);
-  const showLoaiSanXuat = needsLoaiSanXuat(mode, loaiNhap, loaiXuat);
+  const skipsInboundLoaiSanXuat = mode === 'nhap' && (
+    isGranulationOrShreddingFlow(loaiNhap) ||
+    (nguonLoai === 'may' && isGranulationOrShreddingFlow(machines.find(item => item.id === nguonId)?.label || ''))
+  );
+  const showLoaiSanXuat = needsLoaiSanXuat(mode, loaiNhap, loaiXuat) && !skipsInboundLoaiSanXuat;
   const showShiftHeader = !(mode === 'nhap' && loaiNhap === 'Nhập kho từ Nhà cung cấp');
   const headerFieldCount = 2 + (showLoaiSanXuat && mode !== 'nhap' ? 1 : 0) + (needsDotHeader ? 1 : 0) + (showShiftHeader ? 1 : 0);
   const headerGridClass = ({

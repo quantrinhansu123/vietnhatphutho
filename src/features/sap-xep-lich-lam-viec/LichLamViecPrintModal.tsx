@@ -31,14 +31,37 @@ function isAdministrativeMachine(machine: { ma_may?: string; ten_may?: string })
   return code === HANH_CHINH_MACHINE_CODE || name === 'hành chính' || name === 'hanh chinh';
 }
 
+function isAdministrativeShiftRow(row: LichRow) {
+  return [row.maCa, row.tenCa].some(value => {
+    const shift = String(value || '').trim().toUpperCase();
+    return shift === 'HC' || /^HC\s*\(/.test(shift) || shift.includes('HÀNH CHÍNH') || shift.includes('HANH CHINH');
+  });
+}
+
+function isLegacyAdministrativeCell(cell: MachineCell) {
+  return isNoRunMachine({ ma_may: cell.maMay, ten_may: cell.tenMay });
+}
+
+function isNoRunMachine(machine: { ma_may?: string; ten_may?: string }) {
+  const code = String(machine.ma_may || '').trim().toUpperCase();
+  const name = String(machine.ten_may || '').trim().toLocaleLowerCase('vi');
+  return code === 'KHONG_CHAY' || name === 'không chạy' || name === 'khong chay';
+}
+
 function orderedMachineCells(row: LichRow, includeAdministrativeColumn: boolean): MachineCell[] {
-  if (!includeAdministrativeColumn) return row.machines;
-  const administrativeCell = row.machines.find(cell => isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay })) || {
+  const isAdminShift = isAdministrativeShiftRow(row);
+  const administrativeCell = includeAdministrativeColumn
+    ? row.machines.find(cell => isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay })) ||
+      (isAdminShift ? row.machines.find(isLegacyAdministrativeCell) : undefined) || {
     maMay: HANH_CHINH_MACHINE_CODE,
     tenMay: 'Hành chính',
     nhanSu: []
-  };
-  return [administrativeCell, ...row.machines.filter(cell => !isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay }))];
+      }
+    : null;
+  const visibleMachineCells = row.machines.filter(cell =>
+    !isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay }) && !isLegacyAdministrativeCell(cell)
+  );
+  return includeAdministrativeColumn ? [administrativeCell!, ...visibleMachineCells] : visibleMachineCells;
 }
 
 interface ScheduleNote {
@@ -328,7 +351,9 @@ function countScheduleStaff(schedule: ScheduleData): number {
 }
 
 function buildLichLamViecPrintHeaderHtml(schedule: ScheduleData): string {
-  const machineCount = (schedule.may_list_hien_thi ?? schedule.may_list ?? []).filter(may => !isAdministrativeMachine(may)).length;
+  const machineCount = (schedule.may_list_hien_thi ?? schedule.may_list ?? []).filter(may =>
+    !isAdministrativeMachine(may) && !isNoRunMachine(may)
+  ).length;
   const staffCount = countScheduleStaff(schedule);
   const dateLabel = formatDate(schedule.ngay);
   return `<header class="print-header">
@@ -354,8 +379,8 @@ function buildLichLamViecPrintHeaderHtml(schedule: ScheduleData): string {
 
 export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
   const allDisplayMachines = schedule.may_list_hien_thi ?? schedule.may_list ?? [];
-  const includeAdministrativeColumn = allDisplayMachines.some(isAdministrativeMachine);
-  const displayMachineList = allDisplayMachines.filter(may => !isAdministrativeMachine(may));
+  const includeAdministrativeColumn = allDisplayMachines.some(isAdministrativeMachine) || (schedule.lich ?? []).some(isAdministrativeShiftRow);
+  const displayMachineList = allDisplayMachines.filter(may => !isAdministrativeMachine(may) && !isNoRunMachine(may));
   const shiftList = schedule.ca_list ?? [];
   const notes = schedule.ghi_chu_chi_tiet ?? [];
   const generalNote = schedule.ghi_chu_chung?.ghi_chu || '';
@@ -389,13 +414,18 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
         : '';
       const shiftTd = `<td class="schedule-shift-col">${escHtml(row.previewTenCa)}</td>`;
       const machineTds = orderedMachineCells(row, includeAdministrativeColumn)
-        .map(cell => {
+        .map((cell, cellIndex) => {
+          const cellClass = includeAdministrativeColumn && cellIndex === 0 ? ' class="schedule-admin-col"' : '';
           const displayNameOf = (p: { name?: string; maNhanSu?: string }) =>
             String(p.name || p.maNhanSu || '').trim();
           const ordered = sortSchedulePeopleForPrint(cell.nhanSu);
           const cellNotes =
             notesByCell.get(noteCellKey(cell.maMay, canonical(row.tenCa))) ??
             notesByCell.get(noteCellKey(cell.maMay, canonical(row.maCa || ''))) ??
+            (isAdministrativeShiftRow(row) && isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay })
+              ? notesByCell.get(noteCellKey('KHONG_CHAY', canonical(row.tenCa))) ??
+                notesByCell.get(noteCellKey('KHONG_CHAY', canonical(row.maCa || '')))
+              : undefined) ??
             [];
           const namesLine = ordered
             .map(p => {
@@ -424,7 +454,7 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
             .filter(Boolean);
           const dispatched = ordered.filter(p => String(p.dispatch || '').trim());
           const hasNhanSu = ordered.some(p => displayNameOf(p));
-          if (!hasNhanSu && cellNotes.length === 0) return '<td><span>-</span></td>';
+          if (!hasNhanSu && cellNotes.length === 0) return `<td${cellClass}><span>-</span></td>`;
           const parts: string[] = [];
           if (namesLine) parts.push(`<div>${escHtml(namesLine)}</div>`);
           for (const line of timeNotes) parts.push(`<div class="note-cell">${escHtml(line)}</div>`);
@@ -441,7 +471,6 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
           for (const n of cellNotes) {
             parts.push(`<div class="schedule-note-item">(${escHtml(n.ghi_chu)})</div>`);
           }
-          const cellClass = isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay }) ? ' class="schedule-admin-col"' : '';
           return `<td${cellClass}>${parts.join('')}</td>`;
         })
         .join('');
@@ -545,8 +574,8 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
 
   const machineList = data?.may_list ?? [];
   const allDisplayMachines = data?.may_list_hien_thi ?? machineList;
-  const includeAdministrativeColumn = allDisplayMachines.some(isAdministrativeMachine);
-  const displayMachineList = allDisplayMachines.filter(may => !isAdministrativeMachine(may));
+  const includeAdministrativeColumn = allDisplayMachines.some(isAdministrativeMachine) || (data?.lich ?? []).some(isAdministrativeShiftRow);
+  const displayMachineList = allDisplayMachines.filter(may => !isAdministrativeMachine(may) && !isNoRunMachine(may));
   const shiftList = data?.ca_list ?? [];
   const notes = data?.ghi_chu_chi_tiet ?? [];
   const hasSchedule = Boolean(data && allDisplayMachines.length > 0 && data.ca_list && data.ca_list.length > 0);
@@ -1108,6 +1137,10 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                           const cellNotes =
                             notesByCell.get(noteCellKey(cell.maMay, canonicalShift(row.tenCa))) ??
                             notesByCell.get(noteCellKey(cell.maMay, canonicalShift(row.maCa || ''))) ??
+                            (isAdministrativeShiftRow(row) && isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay })
+                              ? notesByCell.get(noteCellKey('KHONG_CHAY', canonicalShift(row.tenCa))) ??
+                                notesByCell.get(noteCellKey('KHONG_CHAY', canonicalShift(row.maCa || '')))
+                              : undefined) ??
                             [];
                           // Dòng 1: tên NV cách nhau bằng dấu phẩy (kèm giờ riêng nếu khác giờ ca).
                           // NV chưa có chức vụ (vaiTro trống — VD máy Công việc khác / Hành chính):
@@ -1143,7 +1176,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                           return (
                             <td
                               key={midx}
-                              className={`border border-zinc-300 px-2 py-2 align-top ${isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay }) ? 'schedule-admin-col' : ''}`}
+                              className={`border border-zinc-300 px-2 py-2 align-top ${includeAdministrativeColumn && midx === 0 ? 'schedule-admin-col' : ''}`}
                             >
                               {!hasNhanSu && cellNotes.length === 0 ? (
                                 <span className="text-zinc-400">-</span>

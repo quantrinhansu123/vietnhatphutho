@@ -247,6 +247,7 @@ function uniq(values: string[]): string[] {
 
 const groupKey = (maMay: string, ngay: string, ca: string) => `${maMay}||${ngay}||${ca}`;
 const HANH_CHINH_MACHINE_CODE = 'HANH_CHINH';
+const LEGACY_ADMIN_MACHINE_CODE = 'KHONG_CHAY';
 
 function isAdministrativeShift(value: string): boolean {
   const normalized = String(value || '').trim().toLowerCase();
@@ -955,7 +956,13 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     (code: string, fallback = '') =>
       machineByCode.get(code) ||
       fallback ||
-      (code === HANH_CHINH_MACHINE_CODE ? 'Hành chính' : code === 'CONG_VIEC_KHAC' ? 'Công việc khác' : code) ||
+      (code === HANH_CHINH_MACHINE_CODE
+        ? 'Hành chính'
+        : code === 'CONG_VIEC_KHAC'
+          ? 'Công việc khác'
+          : code === 'KHONG_CHAY'
+            ? 'Không chạy'
+            : code) ||
       '',
     [machineByCode]
   );
@@ -1226,7 +1233,10 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   // ── Sửa lịch theo ngày & máy (1 máy + 1 ca) ────────────────────────────────
   const batchMatchingGroups = useMemo(() => {
     if (!batchMachine || !batchDate) return [];
-    return groups.filter(g => g.ma_may === batchMachine && g.ngay_lam_viec === batchDate);
+    return groups.filter(g => g.ngay_lam_viec === batchDate && (
+      g.ma_may === batchMachine ||
+      (batchMachine === HANH_CHINH_MACHINE_CODE && g.ma_may === LEGACY_ADMIN_MACHINE_CODE && isAdministrativeShift(g.ca_lam_viec))
+    ));
   }, [groups, batchMachine, batchDate]);
 
   const batchShiftOptions = useMemo<ShiftOpt[]>(() => {
@@ -1260,7 +1270,10 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     }
     const label = machineName(machineCode);
     const matching = groups
-      .filter(g => g.ma_may === machineCode && g.ngay_lam_viec === date)
+      .filter(g => g.ngay_lam_viec === date && (
+        g.ma_may === machineCode ||
+        (machineCode === HANH_CHINH_MACHINE_CODE && g.ma_may === LEGACY_ADMIN_MACHINE_CODE && isAdministrativeShift(g.ca_lam_viec))
+      ))
       .sort((a, b) => a.ca_lam_viec.localeCompare(b.ca_lam_viec, 'vi'));
 
     if (matching.length === 0) {
@@ -1405,7 +1418,10 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
 
     // Kiểm tra trùng nhân sự với các máy khác trong cùng ca
     const conflictingGroup = groups.find(group =>
-      !(group.ma_may === batchMachineCode && group.ngay_lam_viec === batchDate) &&
+      !(group.ngay_lam_viec === batchDate && (
+        group.ma_may === batchMachineCode ||
+        (batchMachineCode === HANH_CHINH_MACHINE_CODE && group.ma_may === LEGACY_ADMIN_MACHINE_CODE && isAdministrativeShift(group.ca_lam_viec))
+      )) &&
       group.ngay_lam_viec === batchDate &&
       group.ca_lam_viec === batchCa &&
       group.rows.some(row => allCodes.includes(row.ma_nhan_su))
