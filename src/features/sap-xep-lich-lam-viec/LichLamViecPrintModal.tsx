@@ -23,6 +23,24 @@ interface PreviewLichRow extends LichRow {
   showKhungGio: boolean;
 }
 
+const HANH_CHINH_MACHINE_CODE = 'HANH_CHINH';
+
+function isAdministrativeMachine(machine: { ma_may?: string; ten_may?: string }) {
+  const code = String(machine.ma_may || '').trim().toUpperCase();
+  const name = String(machine.ten_may || '').trim().toLowerCase();
+  return code === HANH_CHINH_MACHINE_CODE || name === 'hành chính' || name === 'hanh chinh';
+}
+
+function orderedMachineCells(row: LichRow, includeAdministrativeColumn: boolean): MachineCell[] {
+  if (!includeAdministrativeColumn) return row.machines;
+  const administrativeCell = row.machines.find(cell => isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay })) || {
+    maMay: HANH_CHINH_MACHINE_CODE,
+    tenMay: 'Hành chính',
+    nhanSu: []
+  };
+  return [administrativeCell, ...row.machines.filter(cell => !isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay }))];
+}
+
 interface ScheduleNote {
   id: string;
   ngay_lam_viec: string;
@@ -289,6 +307,7 @@ export const LICH_LAM_VIEC_PRINT_STYLE = `
   th { background: #f0f0f0; font-weight: bold; text-align: center; vertical-align: middle; }
   .schedule-time-col { width: 11%; font-size: 12px; font-weight: 600; text-align: center; vertical-align: middle; white-space: nowrap; }
   .schedule-shift-col { width: 9%; font-size: 12px; font-weight: 600; text-align: center; vertical-align: middle; white-space: nowrap; }
+  .schedule-admin-col { width: 11%; }
   .note-cell { white-space: pre-line; font-style: normal; color: inherit; }
   .footer-note { background: #ffeb3b; font-size: 13px; padding: 6px 8px; font-weight: bold; text-align: center; vertical-align: middle; line-height: 1.35; }
   .schedule-note-item { white-space: pre-line; font-size: 14px; line-height: 1.25; margin-top: 2px; }
@@ -309,7 +328,7 @@ function countScheduleStaff(schedule: ScheduleData): number {
 }
 
 function buildLichLamViecPrintHeaderHtml(schedule: ScheduleData): string {
-  const machineCount = (schedule.may_list_hien_thi ?? schedule.may_list ?? []).length;
+  const machineCount = (schedule.may_list_hien_thi ?? schedule.may_list ?? []).filter(may => !isAdministrativeMachine(may)).length;
   const staffCount = countScheduleStaff(schedule);
   const dateLabel = formatDate(schedule.ngay);
   return `<header class="print-header">
@@ -334,7 +353,9 @@ function buildLichLamViecPrintHeaderHtml(schedule: ScheduleData): string {
 }
 
 export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
-  const displayMachineList = schedule.may_list_hien_thi ?? schedule.may_list ?? [];
+  const allDisplayMachines = schedule.may_list_hien_thi ?? schedule.may_list ?? [];
+  const includeAdministrativeColumn = allDisplayMachines.some(isAdministrativeMachine);
+  const displayMachineList = allDisplayMachines.filter(may => !isAdministrativeMachine(may));
   const shiftList = schedule.ca_list ?? [];
   const notes = schedule.ghi_chu_chi_tiet ?? [];
   const generalNote = schedule.ghi_chu_chung?.ghi_chu || '';
@@ -357,9 +378,9 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
     notesByCell.set(key, list);
   }
 
-  const headerCells = displayMachineList
+  const headerCells = `${includeAdministrativeColumn ? '<th class="schedule-admin-col"></th>' : ''}${displayMachineList
     .map(may => `<th>${escHtml(machineLabel(may))}</th>`)
-    .join('');
+    .join('')}`;
 
   const bodyRowsHtml = previewRows
     .map(row => {
@@ -367,7 +388,7 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
         ? `<td rowspan="${row.khungGioRowSpan}" class="schedule-time-col">${escHtml(row.previewKhungGio)}</td>`
         : '';
       const shiftTd = `<td class="schedule-shift-col">${escHtml(row.previewTenCa)}</td>`;
-      const machineTds = row.machines
+      const machineTds = orderedMachineCells(row, includeAdministrativeColumn)
         .map(cell => {
           const displayNameOf = (p: { name?: string; maNhanSu?: string }) =>
             String(p.name || p.maNhanSu || '').trim();
@@ -420,7 +441,8 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
           for (const n of cellNotes) {
             parts.push(`<div class="schedule-note-item">(${escHtml(n.ghi_chu)})</div>`);
           }
-          return `<td>${parts.join('')}</td>`;
+          const cellClass = isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay }) ? ' class="schedule-admin-col"' : '';
+          return `<td${cellClass}>${parts.join('')}</td>`;
         })
         .join('');
       return `<tr>${timeTd}${shiftTd}${machineTds}</tr>`;
@@ -428,7 +450,7 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
     .join('');
 
   const footerRow = generalNote.trim()
-    ? `<tr><td class="footer-note" colspan="${displayMachineList.length + 2}">${escHtml(generalNote.trim())}</td></tr>`
+    ? `<tr><td class="footer-note" colspan="${displayMachineList.length + 2 + (includeAdministrativeColumn ? 1 : 0)}">${escHtml(generalNote.trim())}</td></tr>`
     : '';
 
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Lịch làm việc ${escHtml(formatDate(schedule.ngay))}</title><style>${LICH_LAM_VIEC_PRINT_STYLE}</style></head><body>${buildLichLamViecPrintHeaderHtml(schedule)}<table><thead><tr><th class="schedule-time-col">Khung Giờ</th><th class="schedule-shift-col">Ca SX</th>${headerCells}</tr></thead><tbody>${bodyRowsHtml}${footerRow}</tbody></table></body></html>`;
@@ -522,10 +544,12 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
   }, [fetchSchedule, isOpen]);
 
   const machineList = data?.may_list ?? [];
-  const displayMachineList = data?.may_list_hien_thi ?? machineList;
+  const allDisplayMachines = data?.may_list_hien_thi ?? machineList;
+  const includeAdministrativeColumn = allDisplayMachines.some(isAdministrativeMachine);
+  const displayMachineList = allDisplayMachines.filter(may => !isAdministrativeMachine(may));
   const shiftList = data?.ca_list ?? [];
   const notes = data?.ghi_chu_chi_tiet ?? [];
-  const hasSchedule = Boolean(data && displayMachineList.length > 0 && data.ca_list && data.ca_list.length > 0);
+  const hasSchedule = Boolean(data && allDisplayMachines.length > 0 && data.ca_list && data.ca_list.length > 0);
   const previewRows = useMemo(() => buildPreviewRows(data?.lich ?? []), [data?.lich]);
 
   const machineOptions = useMemo(() => {
@@ -1054,6 +1078,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                     <tr className="bg-zinc-100">
                       <th className="schedule-time-col border border-zinc-300 px-2 py-2 text-left font-bold">Khung Giờ</th>
                       <th className="schedule-shift-col border border-zinc-300 px-2 py-2 text-left font-bold">Ca SX</th>
+                      {includeAdministrativeColumn ? <th className="schedule-admin-col border border-zinc-300 px-2 py-2" /> : null}
                       {displayMachineList.map((may, i) => (
                         <th key={may.ma_may || may.id || i} className="border border-zinc-300 px-2 py-2 text-left font-bold">
                           {machineLabel(may)}
@@ -1073,7 +1098,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                           </td>
                         ) : null}
                         <td className="schedule-shift-col border border-zinc-300 px-2 py-2">{row.previewTenCa}</td>
-                        {row.machines.map((cell, midx) => {
+                        {orderedMachineCells(row, includeAdministrativeColumn).map((cell, midx) => {
                           // Luôn in theo thứ tự vai trò cố định (Trưởng ca → Trộn → Ra Tấm → Ra Tấm 2),
                           // kể cả khi có điều động hay giờ làm sớm/muộn khác giờ ca.
                           // Luôn hiển thị tên kể cả khi chưa có chức vụ (vaiTro trống): fallback về mã NV.
@@ -1116,7 +1141,10 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                             .filter(Boolean);
                           const hasNhanSu = orderedNhanSu.some(p => displayNameOf(p));
                           return (
-                            <td key={midx} className="border border-zinc-300 px-2 py-2 align-top">
+                            <td
+                              key={midx}
+                              className={`border border-zinc-300 px-2 py-2 align-top ${isAdministrativeMachine({ ma_may: cell.maMay, ten_may: cell.tenMay }) ? 'schedule-admin-col' : ''}`}
+                            >
                               {!hasNhanSu && cellNotes.length === 0 ? (
                                 <span className="text-zinc-400">-</span>
                               ) : (
@@ -1176,7 +1204,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
                     ))}
                     {generalNote.trim() ? (
                       <tr>
-                        <td className="footer-note border border-zinc-300 px-3 py-2 text-center font-bold" style={{ backgroundColor: '#ffeb3b', fontSize: 13, textAlign: 'center', lineHeight: 1.35 }} colSpan={displayMachineList.length + 2}>
+                        <td className="footer-note border border-zinc-300 px-3 py-2 text-center font-bold" style={{ backgroundColor: '#ffeb3b', fontSize: 13, textAlign: 'center', lineHeight: 1.35 }} colSpan={displayMachineList.length + 2 + (includeAdministrativeColumn ? 1 : 0)}>
                           {generalNote.trim()}
                         </td>
                       </tr>

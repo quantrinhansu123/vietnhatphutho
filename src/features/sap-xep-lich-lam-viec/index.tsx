@@ -246,6 +246,12 @@ function uniq(values: string[]): string[] {
 }
 
 const groupKey = (maMay: string, ngay: string, ca: string) => `${maMay}||${ngay}||${ca}`;
+const HANH_CHINH_MACHINE_CODE = 'HANH_CHINH';
+
+function isAdministrativeShift(value: string): boolean {
+  const normalized = String(value || '').trim().toLowerCase();
+  return normalized === 'hc' || normalized === 'hanh_chinh' || normalized.includes('hành chính') || normalized.includes('hanh chinh');
+}
 
 function str(v: unknown): string {
   return v === null || v === undefined ? '' : String(v).trim();
@@ -946,7 +952,11 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     [staffByCode]
   );
   const machineName = useCallback(
-    (code: string, fallback = '') => machineByCode.get(code) || fallback || code || '',
+    (code: string, fallback = '') =>
+      machineByCode.get(code) ||
+      fallback ||
+      (code === HANH_CHINH_MACHINE_CODE ? 'Hành chính' : code === 'CONG_VIEC_KHAC' ? 'Công việc khác' : code) ||
+      '',
     [machineByCode]
   );
 
@@ -1126,33 +1136,27 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
    */
   const getBlockShiftOptions = useCallback(
     (block: ScheduleBlock): ShiftOpt[] => {
-      if (!block.maMay || !formNgayLamViec) return [];
-
-      const taken = new Set<string>();
-      for (const g of groups) {
-        if (g.ma_may === block.maMay && g.ngay_lam_viec === formNgayLamViec) {
-          if (g.key === editingKey) continue;
-          taken.add(g.ca_lam_viec);
-        }
+      if (!formNgayLamViec) return [];
+      const out = shiftOptions.filter(option => {
+        const isAdmin = isAdministrativeShift(option.value) || isAdministrativeShift(option.label);
+        const machineCode = isAdmin ? HANH_CHINH_MACHINE_CODE : block.maMay;
+        if (!machineCode) return false;
+        const takenInGroups = groups.some(group =>
+          group.ma_may === machineCode &&
+          group.ngay_lam_viec === formNgayLamViec &&
+          group.key !== editingKey &&
+          group.ca_lam_viec === option.value
+        );
+        const takenInForm = formBlocks.some(other => {
+          if (other.key === block.key || !other.caLamViec) return false;
+          const otherMachine = isAdministrativeShift(other.caLamViec) ? HANH_CHINH_MACHINE_CODE : other.maMay;
+          return otherMachine === machineCode && other.caLamViec === option.value;
+        });
+        return !takenInGroups && !takenInForm;
+      });
+      if (block.caLamViec && !out.some(option => option.value === block.caLamViec)) {
+        out.push({ value: block.caLamViec, label: block.caLamViec });
       }
-      for (const other of formBlocks) {
-        if (other.key === block.key) continue;
-        if (other.maMay !== block.maMay) continue;
-        if (other.caLamViec) taken.add(other.caLamViec);
-      }
-
-      const seen = new Set<string>();
-      const out: ShiftOpt[] = [];
-      const push = (value: string, label: string) => {
-        if (value && !seen.has(value)) {
-          seen.add(value);
-          out.push({ value, label: label || value });
-        }
-      };
-      for (const s of shiftOptions) {
-        if (!taken.has(s.value)) push(s.value, s.label);
-      }
-      if (block.caLamViec) push(block.caLamViec, block.caLamViec);
       return out;
     },
     [shiftOptions, groups, formBlocks, editingKey, formNgayLamViec]
@@ -1174,10 +1178,17 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   const applyShiftTimesToBlock = useCallback((blockKey: string, ca: string) => {
     setFormBlocks(prev => prev.map(block => {
       if (block.key !== blockKey) return block;
-      if (!ca) return { ...block, caLamViec: ca };
+      const isAdmin = isAdministrativeShift(ca);
+      const maMay = isAdmin
+        ? HANH_CHINH_MACHINE_CODE
+        : block.maMay === HANH_CHINH_MACHINE_CODE
+          ? ''
+          : block.maMay;
+      if (!ca) return { ...block, caLamViec: ca, maMay };
       const times = lookupShiftTimes(ca, shiftTimeMap);
       return {
         ...block,
+        maMay,
         caLamViec: ca,
         thoiGianBatDau: times.start,
         thoiGianKetThuc: times.end,
@@ -1227,11 +1238,15 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         out.push({ value, label: label || value });
       }
     };
-    for (const s of shiftOptions) push(s.value, s.label);
-    for (const g of groups) push(g.ca_lam_viec, g.ca_lam_viec);
+    for (const s of shiftOptions) {
+      if (batchMachine || isAdministrativeShift(s.value) || isAdministrativeShift(s.label)) push(s.value, s.label);
+    }
+    for (const g of groups) {
+      if (batchMachine || g.ma_may === HANH_CHINH_MACHINE_CODE) push(g.ca_lam_viec, g.ca_lam_viec);
+    }
     if (batchCa) push(batchCa, batchCa);
     return out;
-  }, [shiftOptions, groups, batchCa]);
+  }, [shiftOptions, groups, batchCa, batchMachine]);
 
   // Nạp dữ liệu khi đổi máy hoặc ngày — giữ đúng thứ tự đã xếp, không ép vai trò mặc định cũ
   const loadBatchDataForMachineAndDate = useCallback((date: string, machineCode: string, caValue = '') => {
@@ -1284,8 +1299,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
 
   const openBatchModal = () => {
     const initDate = normalizeIsoDateProp(initialDate) || todayISO();
-    const initMachine = filterMachine || '';
     const initCa = filterShift || '';
+    const initMachine = isAdministrativeShift(initCa) ? HANH_CHINH_MACHINE_CODE : filterMachine || '';
     setBatchDate(initDate);
     setBatchMachine(initMachine);
     setBatchCa(initCa);
@@ -1366,9 +1381,10 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   };
 
   const handleSaveBatch = async () => {
-    if (!batchMachine.trim()) return setBatchError('Vui lòng chọn máy.');
     if (!batchDate.trim()) return setBatchError('Vui lòng chọn ngày làm việc.');
     if (!batchCa.trim()) return setBatchError('Vui lòng chọn ca làm việc.');
+    const batchMachineCode = isAdministrativeShift(batchCa) ? HANH_CHINH_MACHINE_CODE : batchMachine.trim();
+    if (!batchMachineCode) return setBatchError('Vui lòng chọn máy.');
 
     if (batchPeople.some(p => p.thueNgoai && !p.maNhanSu.trim())) {
       return setBatchError('Vui lòng nhập tên người thuê ngoài hoặc xóa dòng trống.');
@@ -1389,7 +1405,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
 
     // Kiểm tra trùng nhân sự với các máy khác trong cùng ca
     const conflictingGroup = groups.find(group =>
-      !(group.ma_may === batchMachine && group.ngay_lam_viec === batchDate) &&
+      !(group.ma_may === batchMachineCode && group.ngay_lam_viec === batchDate) &&
       group.ngay_lam_viec === batchDate &&
       group.ca_lam_viec === batchCa &&
       group.rows.some(row => allCodes.includes(row.ma_nhan_su))
@@ -1417,8 +1433,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         removable: p.removable
       }));
       const payload = {
-        ma_may: batchMachine.trim(),
-        may: machineName(batchMachine.trim()),
+        ma_may: batchMachineCode,
+        may: machineName(batchMachineCode),
         ngay_lam_viec: batchDate.trim(),
         ca_lam_viec: batchCa,
         ghi_chu: batchCongViec.trim(),
@@ -1650,8 +1666,10 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     for (let i = 0; i < formBlocks.length; i++) {
       const block = formBlocks[i];
       const label = formBlocks.length > 1 ? `Tổ hợp ${i + 1}: ` : '';
-      if (!block.maMay.trim()) return setError(`${label}Vui lòng chọn máy.`);
       if (!block.caLamViec.trim()) return setError(`${label}Vui lòng chọn ca làm việc.`);
+      if (!block.maMay.trim() && !isAdministrativeShift(block.caLamViec)) {
+        return setError(`${label}Vui lòng chọn máy.`);
+      }
 
       if (block.people.some(p => p.thueNgoai && !p.maNhanSu.trim())) {
         return setError(`${label}Vui lòng nhập tên người thuê ngoài hoặc xóa dòng trống.`);
@@ -1692,7 +1710,10 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     const seenCombos = new Set<string>();
     for (let i = 0; i < formBlocks.length; i++) {
       const block = formBlocks[i];
-      const combo = groupKey(block.maMay.trim(), formNgayLamViec.trim(), block.caLamViec);
+      const machineCode = isAdministrativeShift(block.caLamViec)
+        ? HANH_CHINH_MACHINE_CODE
+        : block.maMay.trim();
+      const combo = groupKey(machineCode, formNgayLamViec.trim(), block.caLamViec);
       if (seenCombos.has(combo)) {
         return setError(`Tổ hợp ${i + 1}: trùng máy / ca với tổ hợp khác trong form.`);
       }
@@ -1725,8 +1746,8 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
           removable: p.removable
         }));
         const payload = {
-          ma_may: block.maMay.trim(),
-          may: machineName(block.maMay.trim()),
+          ma_may: isAdministrativeShift(ca) ? HANH_CHINH_MACHINE_CODE : block.maMay.trim(),
+          may: machineName(isAdministrativeShift(ca) ? HANH_CHINH_MACHINE_CODE : block.maMay.trim()),
           ngay_lam_viec: formNgayLamViec.trim(),
           ca_lam_viec: ca,
           ghi_chu: block.congViec.trim(),
@@ -1739,7 +1760,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `Không lưu được lịch ca ${ca}.`);
-        onScheduleChanged?.(formNgayLamViec.trim(), block.maMay.trim(), ca, nhanSuList.map(person => ({
+        onScheduleChanged?.(formNgayLamViec.trim(), isAdministrativeShift(ca) ? HANH_CHINH_MACHINE_CODE : block.maMay.trim(), ca, nhanSuList.map(person => ({
           ma_nhan_su: person.ma_nhan_su,
           vai_tro: person.vai_tro,
           thoi_gian_bat_dau: person.thoi_gian_bat_dau,
@@ -2126,7 +2147,11 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                   value={formNgayLamViec}
                   onChange={val => {
                     setFormNgayLamViec(val);
-                    setFormBlocks(prev => prev.map(block => ({ ...block, caLamViec: '' })));
+                    setFormBlocks(prev => prev.map(block => ({
+                      ...block,
+                      maMay: block.maMay === HANH_CHINH_MACHINE_CODE ? '' : block.maMay,
+                      caLamViec: ''
+                    })));
                     setPendingTransfers([]);
                   }}
                 />
@@ -2181,41 +2206,50 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     </div>
 
                     <div className="grid grid-cols-1 items-start gap-4 border-b border-zinc-100 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_156px_156px]">
-                        <label className="block min-w-0 space-y-1">
-                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                            Máy <span className="text-[#ef1b2d]">*</span>
-                          </span>
-                          <SearchableSelect
-                            value={block.maMay}
-                            onChange={value => {
-                              const label =
-                                machines.find(item => item.code === value)?.name ||
-                                machineName(value) ||
-                                value;
-                              setFormBlocks(prev =>
-                                prev.map(item =>
-                                  item.key !== block.key
-                                    ? item
-                                    : {
-                                        ...item,
-                                        maMay: value,
-                                        caLamViec: '',
-                                        congViec: '',
-                                        thoiGianBatDau: '',
-                                        thoiGianKetThuc: '',
-                                        people: buildPeopleForMachineRoles(label, value, [], { start: '', end: '' })
-                                      }
-                                )
-                              );
-                            }}
-                            options={machines}
-                            placeholder="Chọn máy..."
-                            getValue={item => (item as MachineOpt).code}
-                            getLabel={item => (item as MachineOpt).name}
-                            getSearchText={item => `${(item as MachineOpt).code} ${(item as MachineOpt).name}`}
-                            maxResults={80}
-                          />
-                        </label>
+                        {isAdministrativeShift(block.caLamViec) ? (
+                          <div className="min-w-0 space-y-1">
+                            <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Máy</span>
+                            <div className="flex h-10 items-center rounded-lg border border-dashed border-zinc-200 bg-zinc-50 px-3 text-xs font-semibold text-zinc-500">
+                              Không áp dụng cho ca hành chính
+                            </div>
+                          </div>
+                        ) : (
+                          <label className="block min-w-0 space-y-1">
+                            <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
+                              Máy <span className="text-[#ef1b2d]">*</span>
+                            </span>
+                            <SearchableSelect
+                              value={block.maMay}
+                              onChange={value => {
+                                const label =
+                                  machines.find(item => item.code === value)?.name ||
+                                  machineName(value) ||
+                                  value;
+                                setFormBlocks(prev =>
+                                  prev.map(item =>
+                                    item.key !== block.key
+                                      ? item
+                                      : {
+                                          ...item,
+                                          maMay: value,
+                                          caLamViec: '',
+                                          congViec: '',
+                                          thoiGianBatDau: '',
+                                          thoiGianKetThuc: '',
+                                          people: buildPeopleForMachineRoles(label, value, [], { start: '', end: '' })
+                                        }
+                                  )
+                                );
+                              }}
+                              options={machines}
+                              placeholder="Chọn máy..."
+                              getValue={item => (item as MachineOpt).code}
+                              getLabel={item => (item as MachineOpt).name}
+                              getSearchText={item => `${(item as MachineOpt).code} ${(item as MachineOpt).name}`}
+                              maxResults={80}
+                            />
+                          </label>
+                        )}
 
                         <div className="space-y-1">
                           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
@@ -2228,7 +2262,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                             value={block.caLamViec}
                             onChange={val => applyShiftTimesToBlock(block.key, val)}
                             options={blockShiftOptions}
-                            disabled={!block.maMay || !formNgayLamViec}
+                            disabled={!formNgayLamViec}
                           />
                           {block.caLamViec && shiftTimeMap.size > 0 ? (
                             <p className="text-[11px] font-semibold text-zinc-400">
@@ -2716,24 +2750,33 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     }}
                   />
                 </label>
-                <label className="space-y-1.5">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                    Máy <span className="text-[#ef1b2d]">*</span>
-                  </span>
-                  <SearchableSelect
-                    value={batchMachine}
-                    onChange={value => {
-                      setBatchMachine(value);
-                      loadBatchDataForMachineAndDate(batchDate, value, batchCa);
-                    }}
-                    options={machines}
-                    placeholder="Chọn máy..."
-                    getValue={item => (item as MachineOpt).code}
-                    getLabel={item => (item as MachineOpt).name}
-                    getSearchText={item => `${(item as MachineOpt).code} ${(item as MachineOpt).name}`}
-                    maxResults={80}
-                  />
-                </label>
+                {isAdministrativeShift(batchCa) ? (
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Máy</span>
+                    <div className="flex h-10 items-center rounded-lg border border-dashed border-zinc-200 bg-zinc-50 px-3 text-xs font-semibold text-zinc-500">
+                      Không áp dụng cho ca hành chính
+                    </div>
+                  </div>
+                ) : (
+                  <label className="space-y-1.5">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
+                      Máy <span className="text-[#ef1b2d]">*</span>
+                    </span>
+                    <SearchableSelect
+                      value={batchMachine}
+                      onChange={value => {
+                        setBatchMachine(value);
+                        loadBatchDataForMachineAndDate(batchDate, value, batchCa);
+                      }}
+                      options={machines}
+                      placeholder="Chọn máy..."
+                      getValue={item => (item as MachineOpt).code}
+                      getLabel={item => (item as MachineOpt).name}
+                      getSearchText={item => `${(item as MachineOpt).code} ${(item as MachineOpt).name}`}
+                      maxResults={80}
+                    />
+                  </label>
+                )}
                 <div className="space-y-1.5">
                   <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                     Ca làm việc <span className="text-[#ef1b2d]">*</span>
@@ -2743,7 +2786,13 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                     value={batchCa}
                     onChange={val => {
                       setBatchCa(val);
-                      if (batchDate && batchMachine) {
+                      const nextMachine = isAdministrativeShift(val)
+                        ? HANH_CHINH_MACHINE_CODE
+                        : batchMachine === HANH_CHINH_MACHINE_CODE
+                          ? ''
+                          : batchMachine;
+                      setBatchMachine(nextMachine);
+                      if (batchDate) {
                         const times = val ? lookupShiftTimes(val, shiftTimeMap) : { start: '', end: '' };
                         setBatchThoiGianBatDau(times.start);
                         setBatchThoiGianKetThuc(times.end);
@@ -2752,11 +2801,11 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                           thoiGianBatDau: times.start,
                           thoiGianKetThuc: times.end
                         })));
-                        if (val) {
+                        if (val && nextMachine) {
                           const target = groups.find(g =>
-                            g.ma_may === batchMachine && g.ngay_lam_viec === batchDate && g.ca_lam_viec === val
+                            g.ma_may === nextMachine && g.ngay_lam_viec === batchDate && g.ca_lam_viec === val
                           );
-                          if (target) loadBatchDataForMachineAndDate(batchDate, batchMachine, val);
+                          if (target) loadBatchDataForMachineAndDate(batchDate, nextMachine, val);
                         }
                       }
                     }}
@@ -2766,7 +2815,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
               </div>
 
               {/* Thông báo trạng thái lịch hiện có */}
-              {!batchDate || !batchMachine ? (
+              {!batchDate || (!batchMachine && !isAdministrativeShift(batchCa)) ? (
                 <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-8 text-center text-xs font-bold text-zinc-500">
                   Vui lòng chọn Ngày làm việc và Máy để tải thông tin ca và danh sách nhân sự.
                 </div>

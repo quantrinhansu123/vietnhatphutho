@@ -623,7 +623,7 @@ export function TongHopPanel({
         loai_danh_muc: (mode === 'xuat' ? srcIsNvl(line.srcLoai, line.srcId) : warehouses.find(kho => kho.id === line.khoId)?.vatTu !== false) ? 'kho_nvl' : 'san_pham',
         ...((mode === 'xuat' ? !srcIsNvl(line.srcLoai, line.srcId) : warehouses.find(kho => kho.id === line.khoId)?.vatTu === false) ? { ten_hang: line.tenHang } : {}),
         ten_nvl_sx: resolveTenSx(line.maHang, line.tenSanXuat, line.materialId),
-        ghi_chu_dong: String(line.lineNote || '').trim() || null,
+        ghi_chu_dong: mode === 'nhap' && nguonLoai === 'ncc' ? String(line.lineNote || '').trim() || null : null,
         don_vi: line.donVi,
         so_luong: line.soLuong,
         don_gia: line.donGia,
@@ -708,7 +708,13 @@ export function TongHopPanel({
     }
     if (mode === 'nhap' && isSxRelatedLoaiNhap(loaiNhap)) {
       const foldedNhap = loaiNhap.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-      if (!isGranulationOrShreddingFlow(loaiNhap) && !loaiSanXuat.trim()) {
+      const isGeneralScrapInbound = foldedNhap.includes('nhap phe cua cac may song rong dac nep tao hat');
+      const sourceMachine = nguonLoai === 'may' ? machines.find(item => item.id === nguonId) : undefined;
+      const sourceMachineLabel = sourceMachine ? machineChoiceLabel(sourceMachine) : '';
+      const isGranulationOrShreddingInbound =
+        isGranulationOrShreddingFlow(sourceMachineLabel) ||
+        (!isGeneralScrapInbound && isGranulationOrShreddingFlow(loaiNhap));
+      if (!isGranulationOrShreddingInbound && !loaiSanXuat.trim()) {
         setError(`Chọn ${LOAI_SAN_XUAT_LABEL} (Đặc / Sóng / Rỗng / Nẹp) cho phiếu nhập SX.`);
         return;
       }
@@ -1812,6 +1818,10 @@ export function TongHopPanel({
 
   // Phiếu nhập: Loại sản xuất nằm cùng hàng với Nguồn nhập; phiếu xuất: giữ ở hàng đầu.
   const loaiSxTrenCung = showLoaiSanXuat && mode !== 'nhap';
+  const showInboundLineNote = mode === 'nhap' && nguonLoai === 'ncc';
+  const inboundGridTemplate = showInboundLineNote
+    ? '2rem minmax(8rem,1fr) minmax(6.5rem,0.9fr) minmax(10rem,1.6fr) minmax(13rem,1.4fr) 4.5rem 8rem 4rem 4.5rem 4.75rem 4.75rem 4.5rem 3.25rem 1.75rem'
+    : '2rem minmax(8rem,1fr) minmax(6.5rem,0.9fr) minmax(10rem,1.6fr) 4.5rem 8rem 4rem 4.5rem 4.75rem 4.75rem 4.5rem 3.25rem 1.75rem';
   const loaiSanXuatField = (
     <label className="block min-w-0 space-y-0.5">
       <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500" title="Đặc / Sóng / Rỗng / Nẹp — gõ tìm hoặc thêm mới">
@@ -1992,7 +2002,11 @@ export function TongHopPanel({
                       setNguonLoai(nguonMacDinh);
                       setNguonId('');
                       setTonCuoiRef(null);
-                      setLines(current => current.map(line => ({ ...line, ton: null })));
+                      setLines(current => current.map(line => ({
+                        ...line,
+                        ton: null,
+                        ...(nguonMacDinh === 'ncc' ? {} : { lineNote: '' })
+                      })));
                     }
                   }}
                   options={LOAI_NHAP_OPTIONS.map(item => ({ id: item, label: item }))}
@@ -2100,6 +2114,7 @@ export function TongHopPanel({
                           maHang: '',
                           tenHang: '',
                           tenSanXuat: '',
+                          ...(nextLoai === 'ncc' ? {} : { lineNote: '' }),
                           donVi: '',
                           ton: null
                         })));
@@ -2345,12 +2360,12 @@ export function TongHopPanel({
           )}
           <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-sm">
                <div className="min-w-[92rem]">
-               <div className="grid grid-cols-[2rem_minmax(8rem,1fr)_minmax(6.5rem,0.9fr)_minmax(10rem,1.6fr)_minmax(13rem,1.4fr)_4.5rem_8rem_4rem_4.5rem_4.75rem_4.75rem_4.5rem_3.25rem_1.75rem] items-center gap-1 bg-[#ef1b2d] px-2 py-1.5 text-[9px] font-black uppercase tracking-wide text-white">
+               <div className="grid items-center gap-1 bg-[#ef1b2d] px-2 py-1.5 text-[9px] font-black uppercase tracking-wide text-white" style={{ gridTemplateColumns: inboundGridTemplate }}>
                  <span className="text-center">#</span>
                  <span>Kho NVL</span>
                  <span>Mã</span>
                 <span>Tên sản xuất</span>
-                <span>Diễn giải</span>
+                {showInboundLineNote ? <span>Diễn giải</span> : null}
                 <span>SL</span>
                 <span>Giá</span>
                 <span>Kg</span>
@@ -2396,7 +2411,8 @@ export function TongHopPanel({
                 return (
                   <div
                     key={line.key}
-                     className="grid grid-cols-[2rem_minmax(8rem,1fr)_minmax(6.5rem,0.9fr)_minmax(10rem,1.6fr)_minmax(13rem,1.4fr)_4.5rem_8rem_4rem_4.5rem_4.75rem_4.75rem_4.5rem_3.25rem_1.75rem] items-center gap-1 border-b border-zinc-100 px-2 py-1 last:border-b-0"
+                     className="grid items-center gap-1 border-b border-zinc-100 px-2 py-1 last:border-b-0"
+                     style={{ gridTemplateColumns: inboundGridTemplate }}
                   >
                     <div className="text-center text-[11px] font-bold text-zinc-500">{index + 1}</div>
                     <SearchableSelect
@@ -2497,15 +2513,17 @@ export function TongHopPanel({
                     ) : (
                       <div className={`${fieldClass} flex items-center bg-zinc-50 text-zinc-400`}>—</div>
                     )}
-                    <textarea
-                      rows={3}
-                      value={line.lineNote || ''}
-                      onChange={viewOnly ? undefined : event => patchLine(index, { lineNote: event.target.value })}
-                      disabled={viewOnly}
-                      className="min-h-[4.5rem] w-full min-w-0 resize-y rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs font-semibold leading-5 text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10 disabled:bg-zinc-50 disabled:text-zinc-500"
-                      placeholder="Nhập diễn giải cho dòng NVL..."
-                      aria-label={`Diễn giải dòng ${index + 1}`}
-                    />
+                    {showInboundLineNote ? (
+                      <textarea
+                        rows={3}
+                        value={line.lineNote || ''}
+                        onChange={viewOnly ? undefined : event => patchLine(index, { lineNote: event.target.value })}
+                        disabled={viewOnly}
+                        className="min-h-[4.5rem] w-full min-w-0 resize-y rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs font-semibold leading-5 text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10 disabled:bg-zinc-50 disabled:text-zinc-500"
+                        placeholder="Nhập diễn giải cho dòng NVL..."
+                        aria-label={`Diễn giải dòng ${index + 1}`}
+                      />
+                    ) : null}
                     <input
                       value={line.soLuong}
                       onChange={viewOnly ? undefined : event => patchLine(index, { soLuong: event.target.value, khoId })}
