@@ -1960,7 +1960,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                       <th className="min-w-[140px] px-4 py-3">Vị trí / Vai trò</th>
                       <th className="min-w-[220px] px-4 py-3">Ghi chú</th>
                       <th className="px-4 py-3">Thời gian</th>
-                      <th className="w-[72px] px-3 py-3 text-center">Thao tác</th>
+                      <th className="w-[72px] whitespace-nowrap px-3 py-3 text-center">Thao tác</th>
                     </tr>
                   </thead>
                   {groupByDateShift(filteredGroups).map(dateBlock => (
@@ -2012,7 +2012,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                                     <span className="inline-flex rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs font-black text-zinc-800 shadow-sm">
                                       {shift.ca}
                                     </span>
-                                    <div className="mt-1.5 text-[10px] font-semibold text-zinc-400">
+                                    <div className="mt-1.5 text-xs font-bold text-zinc-800">
                                       {shift.peopleCount} nhân sự
                                     </div>
                                   </td>
