@@ -1820,7 +1820,10 @@ export function TongHopPanel({
       </span>
       <SearchableSelect
         value={loaiSanXuat}
-        onChange={viewOnly ? undefined : setLoaiSanXuat}
+        onChange={viewOnly ? undefined : value => {
+          setError('');
+          setLoaiSanXuat(value);
+        }}
         options={LOAI_SAN_XUAT_OPTIONS.map(item => ({ id: item, label: item }))}
         getValue={(item: unknown) => String((item as { id: string }).id)}
         getLabel={(item: unknown) => String((item as { label: string }).label)}
@@ -1981,6 +1984,7 @@ export function TongHopPanel({
                 <SearchableSelect
                   value={loaiNhap}
                   onChange={value => {
+                    setError('');
                     setLoaiNhap(value);
                     if (value === 'Nhập kho từ Nhà cung cấp') setCas([]);
                     // Loại nhập quyết định nguồn: nhập lại / phế / thành phẩm từ máy → Máy; từ NCC → NCC.
