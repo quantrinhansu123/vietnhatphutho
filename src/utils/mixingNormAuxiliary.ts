@@ -142,7 +142,19 @@ type PreferredMaterial = {
   name: string;
   productionName: string;
   phanLoai: string;
+  warehouse?: string;
 };
+
+function isSecondaryMaterialWarehouse(value: unknown): boolean {
+  const key = String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ');
+  return key === 'kho nvl phu' || key === 'kho pc';
+}
 
 function pickMaterialsByClassification<T extends PreferredMaterial>(materials: T[], phanLoai: string): T[] {
   return materials
@@ -168,7 +180,14 @@ export function pickPreferredMainMaterials<T extends PreferredMaterial>(material
  * kể cả khi mã/tên trùng nhau; material_id xác định đúng NVL và kho.
  */
 export function pickPreferredSecondaryMaterials<T extends PreferredMaterial>(materials: T[]): T[] {
-  return pickMaterialsByClassification(materials, 'Nguyên vật liệu phụ');
+  return materials
+    .filter(item => item.phanLoai === 'Nguyên vật liệu phụ' || isSecondaryMaterialWarehouse(item.warehouse))
+    .sort((a, b) =>
+      `${a.code} ${a.name} ${a.productionName}`.localeCompare(
+        `${b.code} ${b.name} ${b.productionName}`,
+        'vi'
+      )
+    );
 }
 
 export function filterSecondaryMaterialOptions<T extends {
@@ -177,6 +196,7 @@ export function filterSecondaryMaterialOptions<T extends {
   name?: string;
   productionName?: string;
   nhomVatTuPhu?: string;
+  warehouse?: string;
 }>(
   options: T[],
   allowedGroups: string[] | null,
@@ -185,6 +205,8 @@ export function filterSecondaryMaterialOptions<T extends {
   if (!allowedGroups || allowedGroups.length === 0) return options;
   const set = new Set(allowedGroups.map(normalizeNhomVatTuPhuKey));
   return options.filter(item => {
+    // Hiển thị đầy đủ Kho NVL Phụ và Kho PC, kể cả vật tư không thuộc nhóm lọc theo xưởng.
+    if (isSecondaryMaterialWarehouse(item.warehouse)) return true;
     if (currentLine && ((item.id && item.id === currentLine.materialId) || item.code === currentLine.maNvl)) {
       return true;
     }

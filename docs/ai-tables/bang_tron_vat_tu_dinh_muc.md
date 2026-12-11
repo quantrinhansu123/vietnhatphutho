@@ -76,6 +76,8 @@ Danh sách hiển thị **1 dòng / phiếu** (nhiều SP gộp trong phiếu). 
 
 **NVL phụ** nhập giống NVL chính: bấm **Thêm sản phẩm** → **tự điền + chọn các SP đã chọn ở block sản phẩm chính cùng vị trí** (block phụ #N lấy SP của block chính #N, có thể sửa lại; bỏ qua mã đã dùng ở block phụ khác để không trùng khi lưu), rồi **Thêm NVL phụ**. Không tự fill theo lệnh SX. Với **Băng dính / Tem**, ô **Chọn VTHH** tự điền Đặc / Sóng / Rỗng khi suy được một nhóm duy nhất từ: nhóm VTHH hoặc tên SP phụ → họ mã AMIS (`ECR`/`STS`/`STD`) → fallback SP chính trên phiếu (`resolveDefaultSecondaryVthh`). Tổng Cuộn/Tấm (theo lệnh SX) hiển thị theo từng block phụ và tổng toàn danh sách NVL phụ. Lưu thành block `loai: "nvl_phu"` (`ma_sp` nối bằng dấu phẩy). Trùng mã SP chỉ chặn **trong** NVL chính hoặc **trong** NVL phụ — cùng mã ở cả hai phần là hợp lệ. Phiếu cũ gắn `nvl_phu` trên từng SP công thức vẫn mở được; nhóm các SP cùng danh sách NVL phụ thành 1 block.
 
+Picker NVL phụ luôn gồm toàn bộ danh mục có **Phân loại = Nguyên vật liệu phụ**, cộng thêm mọi NVL thuộc **Kho NVL phụ** và **Kho PC**; bộ lọc nhóm theo xưởng không ẩn các vật tư của hai kho này.
+
 `nvl_phu[].don_vi` luôn lấy từ đơn vị chính `kho_nvl.don_vi` của NVL đã chọn; API tra lại danh mục trước khi lưu để không nhận đơn vị sai từ client/dữ liệu cũ.
 Mỗi dòng NVL lưu kèm `material_id` trong JSON để phiếu xuất kho gộp đúng theo ID danh mục; API tra lại `kho_nvl.id` và bổ sung ID cho payload mới.
 
