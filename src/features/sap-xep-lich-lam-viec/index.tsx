@@ -53,6 +53,17 @@ function normalizeMachineText(value: string) {
     .trim();
 }
 
+function isDepartmentLeadForMachine(staff: StaffOpt, machineName: string, machineCode = '') {
+  if (!staff.isDepartmentLead) return false;
+  const department = normalizeMachineText(staff.department);
+  const machine = normalizeMachineText(`${machineName} ${machineCode}`);
+  if (department === 'px dac') return machine.includes('dac') || machine.includes('song 1');
+  if (department === 'px song') return machine.includes('song');
+  if (department === 'px rong') return machine.includes('rong');
+  if (department === 'px nep') return machine.includes('nep');
+  return false;
+}
+
 /** Gợi ý vai trò cho ô Vai trò: vai trò cố định của máy; máy không có vai trò cố định thì gộp mọi vai trò đã cấu hình. */
 function roleOptionsForMachine(machineName: string, machineCode = ''): string[] {
   const fixed = resolveFixedRolesForMachine(machineName, machineCode);
@@ -116,7 +127,14 @@ type SchedGroup = {
 };
 
 type MachineOpt = { code: string; name: string };
-type StaffOpt = { code: string; name: string; department: string; status: string };
+type StaffOpt = {
+  code: string;
+  name: string;
+  department: string;
+  status: string;
+  isDepartmentLead?: boolean;
+  machineLeadOnly?: boolean;
+};
 type ShiftOpt = { value: string; label: string };
 
 /** Chỉ nhân sự trạng thái "Đang làm" mới được chọn mới. */
@@ -363,6 +381,7 @@ function normalizeStaff(data: unknown): StaffOpt[] {
       : [];
     for (const dept of depts) {
       const deptName = str((dept as { name?: unknown })?.name);
+      const deptLead = str((dept as { lead?: unknown })?.lead);
       const members = dept && typeof dept === 'object' && Array.isArray((dept as { members?: unknown }).members)
         ? (dept as { members: unknown[] }).members
         : [];
@@ -373,7 +392,15 @@ function normalizeStaff(data: unknown): StaffOpt[] {
         const name = str(mr.name);
         if (!code || !name) continue;
         const status = str((mr as { status?: unknown }).status ?? (mr as { trang_thai?: unknown }).trang_thai) || 'Đang làm';
-        if (!byCode.has(code)) byCode.set(code, { code, name, department: deptName, status });
+        if (!byCode.has(code)) {
+          byCode.set(code, {
+            code,
+            name,
+            department: deptName,
+            status,
+            isDepartmentLead: Boolean(deptLead) && normalizeMachineText(name) === normalizeMachineText(deptLead)
+          });
+        }
       }
     }
   }
@@ -795,9 +822,12 @@ function PeopleEditorTable({
                 <PersonEditorRow
                   key={person.key}
                   person={person}
-                  activeStaff={activeStaff.filter(staff => !people.some(other =>
-                    other.key !== person.key && !other.thueNgoai && other.maNhanSu.trim() === staff.code
-                  ))}
+                  activeStaff={activeStaff.filter(staff =>
+                    (!staff.machineLeadOnly || normalizeMachineText(person.vaiTro).includes('truong ca')) &&
+                    !people.some(other =>
+                      other.key !== person.key && !other.thueNgoai && other.maNhanSu.trim() === staff.code
+                    )
+                  )}
                   directory={directory}
                   roleOptions={roleOptions}
                   onTransfer={onTransfer ? () => onTransfer(person.key) : undefined}
@@ -926,12 +956,20 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   }, [staff]);
 
   /** Dropdown chọn mới chỉ hiện người đang làm thuộc Phân xưởng sản xuất; lịch cũ vẫn tra tên qua staffByCode. */
+  // Danh sách người đang làm; bộ lọc theo máy/vai trò được áp dụng khi mở từng dropdown.
   const activeStaff = useMemo(
-    () => staff.filter(s => isPhongBanSanXuat(s.department) && isActiveStaffStatus(s.status)),
+    () => staff.filter(s => isActiveStaffStatus(s.status)),
     [staff]
   );
 
-  const availableStaffForShift = (date: string, shift: string, excludedGroupKey: string, otherPeople: PersonForm[] = []) => {
+  const availableStaffForShift = (
+    date: string,
+    shift: string,
+    excludedGroupKey: string,
+    otherPeople: PersonForm[] = [],
+    machineName = '',
+    machineCode = ''
+  ) => {
     const assigned = new Set(otherPeople.filter(person => !person.thueNgoai).map(person => person.maNhanSu.trim()));
     if (date && shift) {
       for (const group of groups) {
@@ -939,7 +977,15 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         for (const row of group.rows) assigned.add(row.ma_nhan_su.trim());
       }
     }
-    return activeStaff.filter(person => !assigned.has(person.code));
+    return activeStaff
+      .filter(person =>
+        isPhongBanSanXuat(person.department) || isDepartmentLeadForMachine(person, machineName, machineCode)
+      )
+      .filter(person => !assigned.has(person.code))
+      .map(person => ({
+        ...person,
+        machineLeadOnly: !isPhongBanSanXuat(person.department)
+      }));
   };
 
   const machineByCode = useMemo(() => {
@@ -2368,7 +2414,9 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                           formNgayLamViec,
                           block.caLamViec,
                           editingKey,
-                          formBlocks.filter(other => other.key !== block.key && other.caLamViec === block.caLamViec).flatMap(other => other.people)
+                          formBlocks.filter(other => other.key !== block.key && other.caLamViec === block.caLamViec).flatMap(other => other.people),
+                          machineName(block.maMay),
+                          block.maMay
                         )}
                         directory={staffByCode}
                         roleOptions={roleOptionsForMachine(machines.find(m => m.code === block.maMay)?.name || '', block.maMay)}
@@ -2909,7 +2957,14 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
 
                     <PeopleEditorTable
                       people={batchPeople}
-                      activeStaff={availableStaffForShift(batchDate, batchCa, groupKey(batchMachine, batchDate, batchCa))}
+                      activeStaff={availableStaffForShift(
+                        batchDate,
+                        batchCa,
+                        groupKey(batchMachine, batchDate, batchCa),
+                        [],
+                        machineName(batchMachine),
+                        batchMachine
+                      )}
                       directory={staffByCode}
                       roleOptions={roleOptionsForMachine(machines.find(m => m.code === batchMachine)?.name || '', batchMachine)}
                       onPatch={updateBatchPerson}
