@@ -1837,7 +1837,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         item.ca_lam_viec !== group.ca_lam_viec
       ));
       setMessage('Đã xóa lịch làm việc.');
-      if (!editingKey) await onScheduleSaved?.(formNgayLamViec.trim());
+      if (!editingKey) await onScheduleSaved?.(group.ngay_lam_viec);
       if (detailGroup?.key === group.key) setDetailGroup(null);
       onScheduleChanged?.(group.ngay_lam_viec, group.ma_may, group.ca_lam_viec, []);
     } catch (err: any) {
