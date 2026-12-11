@@ -1830,11 +1830,16 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       const res = await fetch(`/api/phan-cong-nhan-su/nhom?${params}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Không xóa được lịch làm việc.');
+      // Cập nhật ngay giao diện sau khi server xác nhận xóa để không phải chờ tải lại danh sách.
+      setRows(current => current.filter(item =>
+        item.ma_may !== group.ma_may ||
+        item.ngay_lam_viec !== group.ngay_lam_viec ||
+        item.ca_lam_viec !== group.ca_lam_viec
+      ));
       setMessage('Đã xóa lịch làm việc.');
       if (!editingKey) await onScheduleSaved?.(formNgayLamViec.trim());
       if (detailGroup?.key === group.key) setDetailGroup(null);
       onScheduleChanged?.(group.ngay_lam_viec, group.ma_may, group.ca_lam_viec, []);
-      await loadAll();
     } catch (err: any) {
       setError(err?.message || 'Không xóa được lịch làm việc.');
     }
