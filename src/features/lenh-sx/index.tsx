@@ -241,7 +241,7 @@ export function ProductionOrdersPanel({
     try {
       const [res, orderRes] = await Promise.all([
         fetch('/api/lenh-sx'),
-        fetch('/api/don-hang')
+        fetch('/api/don-hang?all=1')
       ]);
       const [data, orderData] = await Promise.all([
         res.json().catch(() => ({})),
@@ -252,20 +252,31 @@ export function ProductionOrdersPanel({
         throw new Error(data.error || 'Không thể tải lệnh sản xuất từ Supabase.');
       }
 
-      const orderRows = orderRes.ok ? normalizeOrders(orderData).filter(order => !isRetailCutOrderType(order.orderType)) : [];
+      const allOrderRows = orderRes.ok ? normalizeOrders(orderData) : [];
+      const retailCutOrderCodes = new Set(
+        allOrderRows
+          .filter(order => isRetailCutOrderType(order.orderType))
+          .map(order => order.orderCode.trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const orderRows = allOrderRows.filter(order => !isRetailCutOrderType(order.orderType));
       const customerByOrderCode = new Map(
         orderRows
           .filter(order => order.orderCode && order.orderCode !== '-')
           .map(order => [order.orderCode.trim().toLowerCase(), order.customer] as const)
       );
-      const productionRows = normalizeProductionOrders(data).map(row => {
-        if (row.customer && row.customer !== '-') return row;
-        const customers = String(row.orderRef || '')
+      const productionRows = normalizeProductionOrders(data)
+        .filter(row => !String(row.orderRef || '')
           .split(/[,;|]+/)
-          .map(code => customerByOrderCode.get(code.trim().toLowerCase()))
-          .filter((customer): customer is string => Boolean(customer && customer !== '-'));
-        return { ...row, customer: [...new Set(customers)].join(', ') || '-' };
-      });
+          .some(code => retailCutOrderCodes.has(code.trim().toLowerCase())))
+        .map(row => {
+          if (row.customer && row.customer !== '-') return row;
+          const customers = String(row.orderRef || '')
+            .split(/[,;|]+/)
+            .map(code => customerByOrderCode.get(code.trim().toLowerCase()))
+            .filter((customer): customer is string => Boolean(customer && customer !== '-'));
+          return { ...row, customer: [...new Set(customers)].join(', ') || '-' };
+        });
       setOrders(orderRows);
       setRows(productionRows);
       void loadAcceptanceReportsForOrders(productionRows);

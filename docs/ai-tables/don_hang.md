@@ -61,6 +61,8 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 Trang `/cat-le` có mục **Danh sách đơn cắt lẻ** (`/danh-sach-don-cat-le`) dùng lại danh sách đơn hàng, chỉ hiển thị đơn cắt lẻ Bắc, Nam và nhãn cũ; mặc định không giới hạn ngày, dùng quyền xem/sửa/xóa của đơn hàng. API `GET /api/don-hang?all=1` đọc phân trang toàn bộ danh sách để tránh giới hạn 1.000 dòng.
 
+Trong panel danh sách đơn hàng, tài khoản Quản đốc không thấy đơn cắt lẻ miền Bắc/Nam; tài khoản khác giữ nguyên quyền xem. Nếu mở danh sách cắt lẻ riêng dùng cùng panel, tài khoản Quản đốc cũng không thấy các đơn này.
+
 
 ## Liên kết
 
