@@ -31,7 +31,7 @@ Snapshot sản phẩm chỉ dùng `ten_san_xuat` làm tên hiển thị; parser 
 
 `ke_hoach_san_xuat`, `don_hang`, `san_pham`
 
-**Lệnh SX không nhận Đơn cắt lẻ kho:** chỉ `Đơn cắt lẻ` bị chặn 400 ở cả `POST /api/lenh-sx/from-don-hang/:id` và `POST /api/lenh-sx` (`isRetailCutOrderTypeServer` đối chiếu `loai_don_hang`); dropdown đơn trong form lệnh SX (`lenh-sx`, `ke-hoach-san-xuat`) lọc bỏ bằng `isRetailCutOrderType`. `Đơn theo quy cách của khách đặt` (QC đặt) vẫn vào Lệnh SX. Đơn cắt lẻ đi qua **Lệnh cắt lẻ** phía kho (`lenh_cat_le.md`).
+**Lệnh SX không nhận Đơn cắt lẻ kho:** chỉ `Đơn cắt lẻ` bị chặn 400 ở cả `POST /api/lenh-sx/from-don-hang/:id` và `POST /api/lenh-sx` (`isRetailCutOrderTypeServer` đối chiếu `loai_don_hang`); dropdown đơn trong form lệnh SX (`lenh-sx`, `ke-hoach-san-xuat`) lọc bỏ bằng `isRetailCutOrderType`. Danh sách lệnh SX cũng ẩn các lệnh lịch sử có mã đơn tham chiếu đến đơn cắt lẻ miền Bắc/Nam. `Đơn theo quy cách của khách đặt` (QC đặt) vẫn vào Lệnh SX. Đơn cắt lẻ đi qua **Lệnh cắt lẻ** phía kho (`lenh_cat_le.md`).
 
 ### Phân công nhân sự
 

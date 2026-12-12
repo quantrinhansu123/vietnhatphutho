@@ -1651,6 +1651,7 @@ export function OrdersPanel({
   const { canView, isAdmin } = useAccessControl();
   /** Quản Đốc (hoặc admin) thấy Đơn sản xuất ở cả miền Bắc và Nam. */
   const canSeeProductionOrder = isAdmin || canView('factory-quan-doc');
+  const isProductionManager = !isAdmin && canView('factory-quan-doc');
   const [isPreparingProduct, setIsPreparingProduct] = useState(false);
   const productPreparation = useRef(0);
   const [productCreation, setProductCreation] = useState<{
@@ -1769,8 +1770,12 @@ export function OrdersPanel({
 
   /** Danh sách theo chế độ xem: mặc định ẩn đơn đã xóa mềm; thùng rác chỉ hiện đơn đã xóa. */
   const visibleOrders = useMemo(
-    () => orders.filter(order => (showDeleted ? order.isDeleted : !order.isDeleted) && (!cutOrdersOnly || isRetailCutOrderType(order.orderType))),
-    [orders, showDeleted, cutOrdersOnly]
+    () => orders.filter(order =>
+      (showDeleted ? order.isDeleted : !order.isDeleted) &&
+      (!cutOrdersOnly || isRetailCutOrderType(order.orderType)) &&
+      !(isProductionManager && isRetailCutOrderType(order.orderType))
+    ),
+    [orders, showDeleted, cutOrdersOnly, isProductionManager]
   );
 
   useEffect(() => {
