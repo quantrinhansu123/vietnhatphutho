@@ -2172,7 +2172,11 @@ export function OrdersPanel({
   };
 
   /** Ô Tên sản xuất: hiện 2 dòng chữ, dropdown mở lên, mục đang chọn viền vàng. */
-  const renderProductionNameSelect = (line: OrderProductFormLine) => (
+  const renderProductionNameSelect = (line: OrderProductFormLine) => {
+    const catalogProduct = resolveOrderLineProduct(productOptions, line);
+    const showSouthTag = orderForm.orderType === PRODUCTION_ORDER_TYPE
+      && (catalogProduct?.mien === 'Miền Nam' || line.mien === 'Miền Nam' || line.sourceProduct?.mien === 'Miền Nam');
+    return (
     <SearchableSelect
       value={line.productionName}
       title={formatOrderWaveProductionName(line.productionName) || undefined}
@@ -2187,6 +2191,12 @@ export function OrdersPanel({
       showAllWhenQueryMatchesSelection
       maxResults={ORDER_AMIS_SEARCH_MAX_RESULTS}
       selectedOptionClassName="bg-yellow-50 font-black text-yellow-800 ring-2 ring-inset ring-yellow-400"
+      renderOptionLabel={item => (
+        <span>
+          {String(item)}
+          {showSouthTag ? <strong className="ml-1 font-black text-red-600">MN</strong> : null}
+        </span>
+      )}
       inputClassName={`${orderFieldClass} h-auto min-h-[3.25rem] items-start py-1.5`}
       selectedTextClassName="line-clamp-2 whitespace-normal break-words text-left leading-snug"
       getLabel={item => formatOrderWaveProductionName(String(item))}
@@ -2194,7 +2204,8 @@ export function OrdersPanel({
       getValue={item => String(item)}
       allowEmpty
     />
-  );
+    );
+  };
 
   const handlePrintOrder = async (order: OrderRow) => {
     setPendingPrint(false);
@@ -4226,7 +4237,12 @@ export function OrdersPanel({
                     wrapGuide(
                       'ten-sx',
                       <div className="min-w-0 space-y-1">
-                        <span className={orderLineFieldLabelClass}>Tên sản xuất</span>
+                        <span className={orderLineFieldLabelClass}>
+                          Tên sản xuất
+                          {isFormProductionOrder && (matchedLineProduct?.mien === 'Miền Nam' || line.mien === 'Miền Nam' || line.sourceProduct?.mien === 'Miền Nam')
+                            ? <strong className="ml-1 font-black text-red-600">MN</strong>
+                            : null}
+                        </span>
                         {renderProductionNameSelect(line)}
 
                       </div>
