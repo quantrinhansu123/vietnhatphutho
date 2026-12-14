@@ -133,6 +133,7 @@ export function parseOrderProductsFromRecord(
         if (!productCode && !productName) return null;
         return {
           ...(options?.includeSourceProduct ? { sourceProduct: { ...row } } : {}),
+          mien: pickText(row, ['mien', 'region'], '') || undefined,
           productId,
           customer: pickText(row, ['khach_hang', 'customer'], '') || undefined,
           customerId: pickText(row, ['khach_hang_id', 'customerId'], '') || undefined,

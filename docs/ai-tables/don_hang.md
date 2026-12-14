@@ -115,3 +115,5 @@ Tạo lệnh SX: `POST /api/lenh-sx/from-don-hang/:id`
   - Bổ sung cột **Màng** dạng ô input (mặc định là `SUN PC`, người dùng có thể xóa đi hoặc viết lại tùy ý).
   - Khi người dùng chọn **Tên sản xuất** (hoặc chọn Mã AMIS), hệ thống **tự động fill các cột phía sau nếu có**: Màng (`SUN PC` hoặc trích xuất từ tên/danh mục), ĐVT, Dài (m), Khổ rộng (m), Độ li ĐM, Độ dài tấm tiêu chuẩn (m), Định mức tiêu chuẩn (kg), Tem, Màu tem, Dán tem 2 đầu từ dữ liệu của sản phẩm và bảng quy đổi. Cột KG/1m và Tổng KG tự động tính toán ngay sau khi có thông số.
 
+
+- Form Đơn hàng, loại **Đơn sản xuất**: khi tìm/chọn sản phẩm miền Nam hiển thị nhãn **MN** màu đỏ; các dòng miền Nam có Tem, Màu tem, 2 Đầu theo quy tắc nhóm/ZEM của đơn miền Nam. Các giá trị được lưu cùng dòng san_pham và ghép hậu tố vào tên sản xuất.

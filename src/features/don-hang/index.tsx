@@ -73,7 +73,7 @@ import {
 } from '../_shared/orderHelpers';
 import { useAccessControl } from '../../app/accessControl';
 import { catalogWeightLi, orderDoLiFieldToken, resolveOrderDoLiDmField } from './dacDoLiDm';
-import { detectOrderLineWidthMismatch, doLiDmWeightScale, extractMang, extractProductColor, canonicalProductColor, buildCutAmisCodeFull, buildMaAmisMoi, updateMasterOrderProductionName, buildSouthOrderProductAmis, classifyProductPxGroup, normalizeDoLiToken, replaceMangInName, seedProductionSpecs, hasZemInName, stripDoLiDmLiSegment } from '../../utils/productProductionName';
+import { detectOrderLineWidthMismatch, doLiDmWeightScale, extractMang, extractProductColor, canonicalProductColor, buildCutAmisCodeFull, buildMaAmisMoi, updateMasterOrderProductionName, buildSouthOrderProductAmis, classifyProductPxGroup, normalizeDoLiToken, replaceMangInName, replaceDoLiTokenInProductionName, seedProductionSpecs, hasZemInName, stripDoLiDmLiSegment } from '../../utils/productProductionName';
 import {
   orderDuplicateDecimalText,
   parseSouthDinhMucKg,
@@ -419,6 +419,7 @@ export type OrderProductFormLine = {
   key: string;
   /** JSON sản phẩm gốc của đơn hàng khi mở form sửa. */
   sourceProduct?: Record<string, unknown>;
+  mien?: string;
   /** Chỉ bật sau khi người dùng thay đổi dữ liệu có ảnh hưởng tới quy đổi. */
   shouldRecalculateConversion?: boolean;
   productId: string;
@@ -739,6 +740,7 @@ function OrderProductLineShell({
   onDrop,
   onDragEnd,
   lead,
+  belowRow,
   children
 }: {
   index: number;
@@ -765,6 +767,7 @@ function OrderProductLineShell({
   onDrop: () => void;
   onDragEnd: () => void;
   lead?: React.ReactNode;
+  belowRow?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const sttCell = (
@@ -882,9 +885,15 @@ function OrderProductLineShell({
             </div>
           ) : null}
           {secondRow ? (
-            <div className={`grid items-start gap-2 ${secondRowGridClass || ''}`}>
+            <div className={`grid min-w-0 items-start gap-2 ${secondRowGridClass || ''}`}>
               <div aria-hidden className="min-w-0" />
               {secondRow}
+            </div>
+          ) : null}
+          {belowRow ? (
+            <div className={`grid w-full min-w-0 gap-2 px-2 ${orderProductNameRowGridClass}`}>
+              <div aria-hidden className="min-w-0" />
+              <div className="min-w-0">{belowRow}</div>
             </div>
           ) : null}
         </div>
@@ -1040,8 +1049,10 @@ export function orderProductLinesToPayload(
       const trungVal = readOptionalRegionQty(line.slTrung);
       const namVal = readOptionalRegionQty(line.slNam);
       const isSouthOrder = isSouthOrderType(orderType);
-      const productRegion = String(selectedProduct?.mien || productById?.mien || line.sourceProduct?.mien ||
+      const productRegion = String(selectedProduct?.mien || productById?.mien || line.sourceProduct?.mien || line.mien ||
         (isSouthOrder ? 'Miền Nam' : orderType === PRODUCTION_ORDER_TYPE ? '' : 'Miền Bắc'));
+      const isSouthProductionProduct = isProductionOrder && productRegion === 'Miền Nam';
+      const hasSouthTemOptions = isSouthOrder || isSouthProductionProduct;
       const productGroup = selectedProduct?.group || productById?.group || String(line.sourceProduct?.nhom_vthh || '');
       const isRegionOrder = isProductionOrder || isSaleOrder || isCutLikeOrder;
       const regionTotal = isSouthOrder
@@ -1057,8 +1068,8 @@ export function orderProductLinesToPayload(
       const nameHasZem = hasZemInName(line.productionName, line.productName, line.productCode, selectedProduct?.productionName, selectedProduct?.code);
       const productPxGroup = classifyProductPxGroup(productGroup);
       const blockAllTemOptions = temLiLockedForGroup(productGroup)
-        || (isSouthOrder && nameHasZem && productPxGroup !== 'dac');
-      const blockTemSelection = blockAllTemOptions || (isSouthOrder && nameHasZem && productPxGroup === 'dac');
+        || (hasSouthTemOptions && nameHasZem && productPxGroup !== 'dac');
+      const blockTemSelection = blockAllTemOptions || (hasSouthTemOptions && nameHasZem && productPxGroup === 'dac');
       const temValue = blockTemSelection ? '' : String(line.tem || '').trim();
       const mauTemValue = blockAllTemOptions ? '' : String(line.mauTem || '').trim();
       const danTem2DauValue = !blockAllTemOptions && Boolean(line.danTem2Dau);
@@ -1081,7 +1092,7 @@ export function orderProductLinesToPayload(
       const temLiNumber = temValue.match(/[\d.,]+/)?.[0] || '';
       const currentDoLiDm = doLiFields.doLiDmValue;
       const temChangesDoLi = temMayReplaceDoLi(productGroup);
-      const temReplacesDoLi = Boolean(isCutLikeOrder && temChangesDoLi && !nameHasZem && temLiNumber);
+      const temReplacesDoLi = Boolean((isCutLikeOrder || isSouthProductionProduct) && temChangesDoLi && !nameHasZem && temLiNumber);
       // Dán tem ở đơn miền Nam đổi độ li thực; không thay độ li ĐM và không tính lại trọng lượng.
       const doLiDmValue = currentDoLiDm;
       const lineProductId = selectedProduct?.id || line.productId.trim() || '';
@@ -1109,7 +1120,7 @@ export function orderProductLinesToPayload(
       const isSongGroup = classifyProductPxGroup(productGroup) === 'song';
       const temSuffixOptions = { omitTemLabel: temReplacesDoLi || isSongGroup };
       // Ghi đè stale trong sourceProduct khi user xóa tem/màu/bỏ tick 2 Đầu (undefined bị JSON.stringify loại bỏ).
-      const moTaTem = isCutLikeOrder
+      const moTaTem = (isCutLikeOrder || isSouthProductionProduct)
         ? buildSouthTemSuffix(temValue, mauTemValue, danTem2DauValue, temSuffixOptions).trim()
         : '';
       // Màng: chỉ lưu khi sản phẩm có màng hoặc người dùng nhập (không còn mặc định SUN PC).
@@ -1131,7 +1142,16 @@ export function orderProductLinesToPayload(
                 }
               : trimmedMang ? { mang: trimmedMang } : {})
           }
-        : trimmedMang ? { mang: trimmedMang } : {};
+        : isSouthProductionProduct
+          ? {
+              tem: temValue || undefined,
+              mau_tem: mauTemValue || undefined,
+              dan_tem_2_dau: danTem2DauValue ? 1 : undefined,
+              nhom_vthh: productGroup || undefined,
+              mien: productRegion,
+              mo_ta_tem: moTaTem || undefined
+            }
+          : trimmedMang ? { mang: trimmedMang } : {};
       const standardKgChanged = alignedStandardKg !== null
         && parseSouthDinhMucKg(line.dinhMucTieuChuanKg) !== alignedStandardKg;
       const shouldRecalculateConversion = line.shouldRecalculateConversion !== false || standardKgChanged;
@@ -1208,6 +1228,8 @@ export function orderProductLinesToPayload(
       // Đặc: lưu độ li thực vào `do_li` (cả đơn cắt lẻ) để lần sau load/mirror trọng lượng đọc đúng.
       const doLiStored = isDacLiField
         ? (doLiFields.doLiStored || doLiLine || selectedProduct?.doLi || variantSpecs?.doLi || '')
+        : isSouthProductionProduct && temChangesDoLi
+          ? (doLiLine || temValue || selectedProduct?.doLi || String(line.sourceProduct?.do_li || ''))
         : isCutLikeOrder ? (doLiLine || selectedProduct?.doLi || variantSpecs?.doLi || '') : '';
       const lineMang = isSouthOrder
         ? (line.mang !== undefined ? line.mang.trim() : (variantSpecs?.mang || undefined))
@@ -1287,8 +1309,16 @@ export function orderProductLinesToPayload(
         });
       };
       const withOrderTem = (name: string) =>
-        !name || !isCutLikeOrder ? name : formatOrderWaveProductionName(
-          isCutLikeOrder ? appendSouthTemToProductionName(name, temValue, mauTemValue, danTem2DauValue, temSuffixOptions) : name,
+        !name || !(isCutLikeOrder || isSouthProductionProduct) ? name : formatOrderWaveProductionName(
+          appendSouthTemToProductionName(
+            isSouthProductionProduct && temReplacesDoLi
+              ? replaceDoLiTokenInProductionName(stripSouthTemSuffix(name), doLiLine || temValue)
+              : name,
+            temValue,
+            mauTemValue,
+            danTem2DauValue,
+            temSuffixOptions
+          ),
           productGroup
         );
 
@@ -1552,11 +1582,12 @@ export function orderToForm(order: OrderRow): OrderFormState {
   const multipleCustomers = orderUsesMultipleCustomers(order);
 
   const productLines = getOrderProductLines(order, { inheritCustomer: false }).map((line, lineIndex) => {
-    const fallbackTem = line.tem || line.mauTem || line.danTem2Dau ? null : parseSouthTemFromProductionName(line.productionName);
+    const fallbackTem = parseSouthTemFromProductionName(line.productionName);
     const keepRegionQty = positiveRegionTotal(line.soLuongBac, line.soLuongTrung, line.soLuongNam) !== null;
     return {
     key: `order-product-${line.productCode}-${Math.random().toString(36).slice(2, 7)}`,
     sourceProduct: line.sourceProduct ? { ...line.sourceProduct } : undefined,
+    mien: line.mien || String(line.sourceProduct?.mien || ''),
     savedStt: lineIndex + 1,
     // Đơn miền nam: Tổng KG đã lưu lệch công thức (ĐM tiêu chuẩn × SL / KG/1m × Dài × SL) thì tính lại khi mở để không hiện số cũ.
     shouldRecalculateConversion: (() => {
@@ -2387,12 +2418,20 @@ export function OrdersPanel({
 
   const pickOrderProduct = (key: string, productId: string) => {
     const match = findOrderProductById(productOptions, productId);
+    const parsedTem = match && !match.tem ? parseSouthTemFromProductionName(match.productionName) : null;
+    const isSouthProductionProduct = orderForm.orderType === PRODUCTION_ORDER_TYPE && match?.mien === 'Miền Nam';
     const productCode = match?.code || '';
     updateConversionProductLine(key, {
       productId,
       productCode,
+      mien: match?.mien || '',
       productName: match?.name || '',
       productionName: match?.productionName || '',
+      ...(isSouthProductionProduct ? {
+        tem: match?.tem || parsedTem?.tem || '',
+        mauTem: match?.mauTem || parsedTem?.mauTem || '',
+        danTem2Dau: Boolean(parsedTem?.danTem2Dau)
+      } : {}),
       // Không giữ quy cách của sản phẩm trước khi chọn mã mới trên đơn thường.
       kho: '',
       daiM: '',
@@ -3201,7 +3240,8 @@ export function OrdersPanel({
     secondRowGridClass?: string,
     nameRow?: React.ReactNode,
     mismatched = false,
-    lead?: React.ReactNode
+    lead?: React.ReactNode,
+    belowRow?: React.ReactNode
   ) => (
     <OrderProductLineShell
       key={line.key}
@@ -3231,6 +3271,7 @@ export function OrdersPanel({
       onDrop={() => handleProductDrop(index)}
       onDragEnd={() => setDragProductIndex(null)}
       lead={lead}
+      belowRow={belowRow}
     >
       {children}
     </OrderProductLineShell>
@@ -3985,6 +4026,10 @@ export function OrdersPanel({
                           getSearchText={getOrderAmisSearchText}
                           getLabel={getOrderAmisLabel}
                           getOptionLabel={getOrderAmisOptionLabel}
+                          renderOptionLabel={item => {
+                            const product = item as OrderProductOption;
+                            return <span>{getOrderAmisOptionLabel(item)}{isFormProductionOrder && product.mien === 'Miền Nam' ? <strong className="ml-1 font-black text-red-600">MN</strong> : null}</span>;
+                          }}
                           resolveSelectedItem={resolveOrderAmisSelectedItem}
                         />
                       </OrderLineField>
@@ -4175,6 +4220,7 @@ export function OrdersPanel({
                           />
                         </OrderLineField>
                       )}
+
                     </>,
                     isFormRegionQtyOrder ? orderProductionRow2GridClass : orderProductRow2GridClass,
                     wrapGuide(
@@ -4182,9 +4228,48 @@ export function OrdersPanel({
                       <div className="min-w-0 space-y-1">
                         <span className={orderLineFieldLabelClass}>Tên sản xuất</span>
                         {renderProductionNameSelect(line)}
+
                       </div>
                     ),
-                    mismatched
+                    mismatched,
+                    undefined,
+                    isFormProductionOrder && (matchedLineProduct?.mien === 'Miền Nam' || line.mien === 'Miền Nam' || line.sourceProduct?.mien === 'Miền Nam') ? (() => {
+                          const hasZem = hasZemInName(line.productionName, line.productName, line.productCode, matchedLineProduct?.productionName, matchedLineProduct?.code);
+                          const pxGroup = classifyProductPxGroup(orderLineGroup);
+                          const hideTem = temLiLockedForGroup(orderLineGroup) || (hasZem && pxGroup !== 'dac');
+                          const disableTem = hideTem || (hasZem && pxGroup === 'dac');
+                          return hideTem ? null : <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:grid-cols-3">
+                            <SouthOrderTemCells
+                              tem={line.tem || ''}
+                              mauTem={line.mauTem || ''}
+                              danTem2Dau={Boolean(line.danTem2Dau)}
+                              temDisabled={disableTem}
+                              onPatch={patch => {
+                                const temLi = String(patch.tem || '').match(/[\d.,]+/)?.[0]?.replace(',', '.') || '';
+                                const productLi = String(matchedLineProduct?.doLi || line.sourceProduct?.do_li || '').match(/[\d.,]+/)?.[0]?.replace(',', '.') || '';
+                                const nextTem = Object.prototype.hasOwnProperty.call(patch, 'tem') ? String(patch.tem || '') : String(line.tem || '');
+                                const nextColor = Object.prototype.hasOwnProperty.call(patch, 'mauTem') ? String(patch.mauTem || '') : String(line.mauTem || '');
+                                const nextTwoEnds = Object.prototype.hasOwnProperty.call(patch, 'danTem2Dau') ? Boolean(patch.danTem2Dau) : Boolean(line.danTem2Dau);
+                                const changesDoLi = temMayReplaceDoLi(orderLineGroup) && !hasZem;
+                                const nextDoLi = Object.prototype.hasOwnProperty.call(patch, 'tem') ? (temLi || productLi) : (line.doLi || productLi);
+                                const cleanName = stripSouthTemSuffix(line.productionName);
+                                const nextProductionName = appendSouthTemToProductionName(
+                                  changesDoLi ? replaceDoLiTokenInProductionName(cleanName, nextDoLi) : cleanName,
+                                  nextTem,
+                                  nextColor,
+                                  nextTwoEnds,
+                                  { omitTemLabel: changesDoLi || pxGroup === 'song' }
+                                );
+                                updateConversionProductLine(line.key, {
+                                  ...patch,
+                                  ...(changesDoLi ? { doLi: nextDoLi } : {}),
+                                  productionName: nextProductionName
+                                });
+                              }}
+                              showLabels
+                            />
+                    </div>;
+                    })() : null
                   );
                 })}
               </RepeatableLinesBlock>
