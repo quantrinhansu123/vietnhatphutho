@@ -1490,6 +1490,67 @@ export default function MixingNormMaterialsTab() {
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [currentStock, setCurrentStock] = useState<Array<{
+    ma_npl: string; ten_npl: string; ten_nvl_sx: string; ten_kho: string;
+    ton_dau: number; nhap: number; xuat: number; don_vi: string;
+  }>>([]);
+  const [stockStatus, setStockStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  useEffect(() => {
+    if (!showForm) return;
+    const controller = new AbortController();
+    let busy = false;
+    const refreshStock = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const today = normToday();
+        const response = await fetch(`/api/ton-kho-nvl?from=${today}&to=${today}`, {
+          signal: controller.signal, cache: 'no-store'
+        });
+        const data = await response.json();
+        if (!response.ok || data.source === 'local' || !Array.isArray(data.rows)) {
+          throw new Error('Không tải được tồn kho hiện tại');
+        }
+        setCurrentStock(data.rows);
+        setStockStatus('ready');
+      } catch {
+        if (!controller.signal.aborted) setStockStatus('error');
+      } finally { busy = false; }
+    };
+    setStockStatus('loading');
+    void refreshStock();
+    const timer = window.setInterval(() => void refreshStock(), 30000);
+    const onFocus = () => { void refreshStock(); };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [showForm]);
+
+  const renderCurrentStock = (line: LineForm) => {
+    const material = findMaterialForLine(line, materials);
+    let text = '—';
+    if (material) {
+      if (stockStatus === 'loading') text = 'Đang tải…';
+      else if (stockStatus === 'error') text = 'Lỗi tải tồn';
+      else {
+        const normalize = (value: string) => value.trim().toLocaleLowerCase('vi').replace(/\s+/g, ' ');
+        const matches = currentStock.filter(row => normalize(row.ma_npl) === normalize(material.code)
+          && normalize(row.ten_kho) === normalize(material.warehouse));
+        const exact = matches.filter(row => normalize(row.ten_npl) === normalize(material.name)
+          && normalize(row.ten_nvl_sx) === normalize(material.productionName));
+        const stock = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : undefined;
+        if (stock || matches.length === 0) {
+          const balance = stock ? Number(stock.ton_dau) + Number(stock.nhap) - Number(stock.xuat) : 0;
+          text = `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(balance)} ${stock?.don_vi || material.donViGoc || line.donVi || ''}`.trim();
+        }
+      }
+    }
+    return <output title="Tồn hiện tại của vật tư tại kho đang chọn; tự cập nhật mỗi 30 giây"
+      className="block min-h-10 whitespace-nowrap rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-2.5 text-right text-xs font-bold tabular-nums text-zinc-800">{text}</output>;
+  };
   const [editingId, setEditingId] = useState('');
   const [copySourceTitle, setCopySourceTitle] = useState('');
   const [form, setForm] = useState<NormForm>(emptyForm);
@@ -4249,8 +4310,12 @@ export default function MixingNormMaterialsTab() {
                   const percentChars = Math.max(10, ...numericValues.map(value => value.percent.length + 4), `${roundPercent(lineTotals.percent)}%`.length + 4);
                   const weightChars = Math.max(18, ...numericValues.map(value => value.weight.length + 4),
                     formatKhoiLuongDisplay(productTotal > 0 ? productTotal : lineTotals.kg).length + 4);
-                  const normGridTemplate = `160px minmax(320px, 1fr) ${quantityChars}ch ${percentChars}ch ${percentChars}ch ${weightChars}ch 36px`;
-                  const normGridMinWidth = `calc(616px + ${quantityChars + percentChars * 2 + weightChars}ch)`;
+                  // Pixel tracks stay identical across header/body fonts (ch depends on each element's font).
+                  const quantityWidth = quantityChars * 8;
+                  const percentWidth = percentChars * 8;
+                  const weightWidth = weightChars * 8;
+                  const normGridTemplate = `160px minmax(320px, 1fr) 150px ${quantityWidth}px ${percentWidth}px ${percentWidth}px ${weightWidth}px 36px`;
+                  const normGridMinWidth = `${772 + quantityWidth + percentWidth * 2 + weightWidth}px`;
                   return (
                     <div
                       key={product.key}
@@ -4436,9 +4501,10 @@ export default function MixingNormMaterialsTab() {
                                  Thêm NVL chính
                               </button>
                             </div>
-                            <p className="mb-1.5 grid gap-1.5 px-2 text-[11px] font-bold uppercase tracking-wide text-zinc-500" style={{ gridTemplateColumns: normGridTemplate }}>
+                            <p className="mb-1.5 grid gap-1.5 px-[9px] text-[11px] font-bold uppercase tracking-wide text-zinc-500 [&>span:nth-child(n+3)]:text-right" style={{ gridTemplateColumns: normGridTemplate }}>
                               <span>Mã NVL</span>
                               <span>Tên NVL sản xuất</span>
+                              <span className="text-right">Tồn trong kho</span>
                               <span>Giá trị (kg/cối)</span>
                               <span>% Cối trộn</span>
                               <span>% Tổng SL</span>
@@ -4493,6 +4559,7 @@ export default function MixingNormMaterialsTab() {
                                       showAllWhenQueryMatchesSelection
                                       selectedOptionClassName="bg-yellow-50 font-black text-yellow-800 ring-2 ring-inset ring-yellow-400"
                                     />
+                                    {renderCurrentStock(line)}
                                     <input
                                       value={line.giaTri}
                                       onChange={event =>
@@ -4532,6 +4599,7 @@ export default function MixingNormMaterialsTab() {
                               {lineTotals.hasGia ? (
                                 <div className="grid items-center gap-1.5 rounded-lg border border-[#ef1b2d]/30 bg-red-50 px-2 py-1.5" style={{ gridTemplateColumns: normGridTemplate }}>
                                   <span className="flex items-center text-xs font-black uppercase tracking-wide text-zinc-700">Tổng</span>
+                                  <span />
                                   <span />
                                   <span className="whitespace-nowrap text-right font-mono text-[13px] font-black tabular-nums text-zinc-800">
                                     {new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(lineTotals.gia)}
@@ -4670,7 +4738,7 @@ export default function MixingNormMaterialsTab() {
                             ) : null}
                           </div>
                           {showNvlEditor ? (
-                            <div className="mt-3">
+                            <div className="mt-3 overflow-x-auto">
                               <div className="mb-2 flex items-center justify-between gap-2">
                                 <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                                   NVL phụ {workshopLabel ? `(${workshopLabel})` : ''}
@@ -4684,10 +4752,11 @@ export default function MixingNormMaterialsTab() {
                                   Thêm NVL phụ
                                 </button>
                               </div>
-                              <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_65px_80px_100px_30px] gap-1 px-1 text-[9px] font-black uppercase tracking-wider text-zinc-400 sm:grid">
+                              <div className="hidden min-w-[850px] grid-cols-[minmax(180px,1.2fr)_minmax(220px,1.2fr)_65px_130px_80px_100px_30px] gap-1 px-[7px] text-[9px] font-black uppercase tracking-wider text-zinc-400 sm:grid">
                                 <span>Mã NVL</span>
                                 <span>Tên NVL sản xuất</span>
                                 <span className="text-center">ĐVT</span>
+                                <span className="text-right">Tồn trong kho</span>
                                 <span className="text-right">Giá trị</span>
                                 <span className="text-right">Trọng lượng (kg)</span>
                                 <span />
@@ -4706,7 +4775,7 @@ export default function MixingNormMaterialsTab() {
                                   return (
                                     <div
                                       key={line.key}
-                                      className="grid grid-cols-1 gap-1 rounded-lg border border-amber-100 bg-amber-50/30 p-1.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_65px_80px_100px_30px]"
+                                      className="grid grid-cols-1 gap-1 rounded-lg border border-amber-100 bg-amber-50/30 p-1.5 sm:min-w-[850px] sm:grid-cols-[minmax(180px,1.2fr)_minmax(220px,1.2fr)_65px_130px_80px_100px_30px]"
                                     >
                                       <SearchableSelect
                                         value={materialSelectValue(line, secondaryMaterialOptions)}
@@ -4780,6 +4849,7 @@ export default function MixingNormMaterialsTab() {
                                         className={inputClass + ' bg-zinc-50 text-center text-xs font-bold text-zinc-600'}
                                         title="Đơn vị tính"
                                       />
+                                      {renderCurrentStock(line)}
                                       <input
                                         value={line.giaTri}
                                         onChange={event => updateSecondaryLine(product.key, line.key, {
