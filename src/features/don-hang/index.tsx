@@ -2086,6 +2086,7 @@ export function OrdersPanel({
           const baseUpdated: OrderProductFormLine = {
             ...nextLine,
             productId: match.id,
+            mien: match.mien || '',
             // Lấy mã chuẩn của đúng dòng danh mục (chữa luôn mã cũ đã đổi trên dòng đơn).
             productCode: match.code || nextLine.productCode,
             productName: match.name || nextLine.productName,
@@ -2172,7 +2173,12 @@ export function OrdersPanel({
   };
 
   /** Ô Tên sản xuất: hiện 2 dòng chữ, dropdown mở lên, mục đang chọn viền vàng. */
-  const renderProductionNameSelect = (line: OrderProductFormLine) => (
+  const renderProductionNameSelect = (line: OrderProductFormLine) => {
+    const catalogProduct = resolveOrderLineProduct(productOptions, line);
+    const showSouthTag = orderForm.orderType === PRODUCTION_ORDER_TYPE
+      && (catalogProduct?.mien === 'Miền Nam' || line.mien === 'Miền Nam' || line.sourceProduct?.mien === 'Miền Nam');
+    return (
+    <div className="relative min-w-0">
     <SearchableSelect
       value={line.productionName}
       title={formatOrderWaveProductionName(line.productionName) || undefined}
@@ -2187,14 +2193,38 @@ export function OrdersPanel({
       showAllWhenQueryMatchesSelection
       maxResults={ORDER_AMIS_SEARCH_MAX_RESULTS}
       selectedOptionClassName="bg-yellow-50 font-black text-yellow-800 ring-2 ring-inset ring-yellow-400"
-      inputClassName={`${orderFieldClass} h-auto min-h-[3.25rem] items-start py-1.5`}
+      renderOptionLabel={item => {
+        const optionName = String(item);
+        const optionProducts = productOptions.filter(product =>
+          product.code.trim().toLocaleLowerCase('vi') === line.productCode.trim().toLocaleLowerCase('vi')
+          && catalogMatchesProductionName(product, optionName)
+        );
+        const selectedProduct = findOrderProductById(productOptions, line.productId);
+        const optionProduct = optionProducts.find(product => product.id === selectedProduct?.id)
+          || optionProducts.find(product => product.mien === line.mien)
+          || optionProducts[0];
+        const optionIsSouth = orderForm.orderType === PRODUCTION_ORDER_TYPE
+          && (optionProduct ? optionProduct.mien === 'Miền Nam' : showSouthTag);
+        return (
+        <span>
+          {formatOrderWaveProductionName(optionName)}
+          {optionIsSouth ? <strong className="ml-1 font-black text-red-600">MN</strong> : null}
+        </span>
+        );
+      }}
+      inputClassName={`${orderFieldClass} h-auto min-h-[3.25rem] items-start py-1.5 ${showSouthTag ? 'pr-14' : ''}`}
       selectedTextClassName="line-clamp-2 whitespace-normal break-words text-left leading-snug"
       getLabel={item => formatOrderWaveProductionName(String(item))}
       getSearchText={item => String(item)}
       getValue={item => String(item)}
       allowEmpty
     />
-  );
+      {showSouthTag && line.productionName.trim() ? (
+        <strong className="pointer-events-none absolute right-3 top-2 font-black text-red-600" aria-label="Sản phẩm miền Nam">MN</strong>
+      ) : null}
+    </div>
+    );
+  };
 
   const handlePrintOrder = async (order: OrderRow) => {
     setPendingPrint(false);
@@ -4226,7 +4256,12 @@ export function OrdersPanel({
                     wrapGuide(
                       'ten-sx',
                       <div className="min-w-0 space-y-1">
-                        <span className={orderLineFieldLabelClass}>Tên sản xuất</span>
+                        <span className={orderLineFieldLabelClass}>
+                          Tên sản xuất
+                          {isFormProductionOrder && (matchedLineProduct?.mien === 'Miền Nam' || line.mien === 'Miền Nam' || line.sourceProduct?.mien === 'Miền Nam')
+                            ? <strong className="ml-1 font-black text-red-600">MN</strong>
+                            : null}
+                        </span>
                         {renderProductionNameSelect(line)}
 
                       </div>

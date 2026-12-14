@@ -5345,14 +5345,8 @@ input[type="number"] {
   text-align: center;
 }
 
-.mixing-norm-ratio-print-table .col-code {
-  width: 18%;
-  font-family: "Times New Roman", Times, serif;
-  word-break: break-word;
-}
-
 .mixing-norm-ratio-print-table.is-secondary-only .col-name {
-  width: 32%;
+  width: 27%;
 }
 
 .mixing-norm-ratio-print-table.is-secondary-only .col-val {
@@ -5370,14 +5364,13 @@ input[type="number"] {
 }
 
 .mixing-norm-ratio-print-table .col-name {
-  width: 42%;
+  width: 58%;
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
 .mixing-norm-ratio-round-table .col-stt { width: 5%; }
-.mixing-norm-ratio-round-table .col-code { width: 15%; }
 
 .mixing-norm-ratio-print-total-label {
   text-align: right;
@@ -5388,7 +5381,7 @@ input[type="number"] {
 .mixing-norm-ratio-print-table tfoot .col-kg {
   font-weight: 700;
 }
-.mixing-norm-ratio-round-table .col-name { width: 20%; }
+.mixing-norm-ratio-round-table .col-name { width: 24%; }
 .mixing-norm-ratio-round-table .col-round {
   width: 12%;
   text-align: center;
@@ -5396,9 +5389,8 @@ input[type="number"] {
 }
 
 .mixing-norm-ratio-round-table.is-actual .col-stt { width: 3.5%; }
-.mixing-norm-ratio-round-table.is-actual .col-code { width: 11%; }
-.mixing-norm-ratio-round-table.is-actual .col-name { width: 21.5%; }
-.mixing-norm-ratio-round-table.is-actual .col-round { width: 6.4%; }
+.mixing-norm-ratio-round-table.is-actual .col-name { width: 24%; }
+.mixing-norm-ratio-round-table.is-actual .col-round { width: 6.04%; }
 .mixing-norm-ratio-round-table.is-actual th,
 .mixing-norm-ratio-round-table.is-actual td {
   padding: 1.5px 2px;
