@@ -265,7 +265,6 @@ function NormPrintProductSection({
   const techName = String(product.print_name || product.ten_san_xuat || '').trim();
   const maSp = String(product.ma_sp || '').trim();
   const displayName = workerName || techName || maSp || 'SẢN PHẨM';
-  const pxLabel = resolvePrintPxLabel(product);
   const subParts: string[] = [];
   // Phiếu định mức: ẩn hẳn dòng phụ dưới tên hiển thị cho CN
   // (không Mã SP, không ten_san_xuat). Phiếu thực tế giữ nguyên.
@@ -280,7 +279,6 @@ function NormPrintProductSection({
       <h2 className="mixing-norm-ratio-print-product">
         <span className="mixing-norm-ratio-print-product-title">
           <span className="mixing-norm-ratio-print-ordinal">{index + 1}.</span>
-          {pxLabel ? <span className="mixing-norm-ratio-print-px">{pxLabel}</span> : null}
           <span className="mixing-norm-ratio-print-product-code">{displayName}</span>
         </span>
         {subLine ? <span className="mixing-norm-ratio-print-product-name">{subLine}</span> : null}
@@ -506,7 +504,6 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
               const techName = String(product.print_name || product.ten_san_xuat || '').trim();
               const maSp = String(product.ma_sp || '').trim();
               const displayName = workerName || techName || maSp || 'SẢN PHẨM';
-              const pxLabel = resolvePrintPxLabel(product);
               const subParts: string[] = [];
               if (maSp && maSp !== displayName) subParts.push(`Mã SP: ${maSp}`);
               if (techName && techName !== displayName) subParts.push(techName);
@@ -519,7 +516,6 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                   <h2 className="mixing-norm-ratio-print-product">
                     <span className="mixing-norm-ratio-print-product-title">
                       <span className="mixing-norm-ratio-print-ordinal">{index + 1}.</span>
-                      {pxLabel ? <span className="mixing-norm-ratio-print-px">{pxLabel}</span> : null}
                       <span className="mixing-norm-ratio-print-product-code">
                         {displayName}
                       </span>
