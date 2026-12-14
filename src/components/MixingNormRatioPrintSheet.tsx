@@ -207,7 +207,8 @@ function localTodayIso() {
 export function toPrintDoc(
   row: MixingNormRow,
   resolveProductName?: (code: string) => string,
-  resolvePxLabel?: (product: MixingNormProduct) => string
+  resolvePxLabel?: (product: MixingNormProduct) => string,
+  resolveMaterialCode?: (line: MixingNormLine) => string
 ): MixingNormRatioPrintDoc {
   return {
     tenPhieu: row.ten_phieu || formatMixingNormSlipName(row.may || row.ca, row.ma_lenh_sx),
@@ -221,6 +222,10 @@ export function toPrintDoc(
       .sort(comparePrintProducts)
       .map(product => ({
         ...product,
+        ...(resolveMaterialCode ? {
+          chi_tiet: product.chi_tiet.map(line => ({ ...line, ma_nvl: resolveMaterialCode(line) })),
+          nvl_phu: product.nvl_phu?.map(line => ({ ...line, ma_nvl: resolveMaterialCode(line) }))
+        } : {}),
         print_name: resolveProductPrintName(product, resolveProductName),
         loai_px:
           String(resolvePxLabel?.(product) || '').trim() ||
@@ -260,7 +265,6 @@ function NormPrintProductSection({
   const techName = String(product.print_name || product.ten_san_xuat || '').trim();
   const maSp = String(product.ma_sp || '').trim();
   const displayName = workerName || techName || maSp || 'SẢN PHẨM';
-  const pxLabel = resolvePrintPxLabel(product);
   const subParts: string[] = [];
   // Phiếu định mức: ẩn hẳn dòng phụ dưới tên hiển thị cho CN
   // (không Mã SP, không ten_san_xuat). Phiếu thực tế giữ nguyên.
@@ -275,7 +279,6 @@ function NormPrintProductSection({
       <h2 className="mixing-norm-ratio-print-product">
         <span className="mixing-norm-ratio-print-product-title">
           <span className="mixing-norm-ratio-print-ordinal">{index + 1}.</span>
-          {pxLabel ? <span className="mixing-norm-ratio-print-px">{pxLabel}</span> : null}
           <span className="mixing-norm-ratio-print-product-code">{displayName}</span>
         </span>
         {subLine ? <span className="mixing-norm-ratio-print-product-name">{subLine}</span> : null}
@@ -293,9 +296,17 @@ function NormPrintProductSection({
 
       {mode === 'primary' && primaryLines.length > 0 ? (
         <table className="mixing-norm-ratio-print-table">
+          <colgroup>
+            <col style={{ width: '5%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '45%' }} />
+            <col style={{ width: '18%' }} />
+            <col style={{ width: '18%' }} />
+          </colgroup>
           <thead>
             <tr>
               <th className="col-stt">STT</th>
+              <th className="col-code">Mã NVL</th>
               <th className="col-name">Tên sản xuất</th>
               <th className="col-kg">Giá trị (kg/cối trộn mẫu)</th>
               <th className="col-kg">Tổng trọng lượng</th>
@@ -307,6 +318,7 @@ function NormPrintProductSection({
               return (
                 <tr key={`${product.ma_sp}-primary-${line.ma_nvl}-${lineIndex}`} className="is-primary-material">
                   <td className="col-stt">{lineIndex + 1}</td>
+                  <td className="col-code">{line.ma_nvl || ''}</td>
                   <td className="col-name">{materialPrintName(line)}</td>
                   <td className="col-kg">{kgPerBatch !== null ? `${formatNumberVi(kgPerBatch)} kg` : ''}</td>
                   <td className="col-kg">{tongKg !== null ? `${formatNumberVi2(tongKg)} kg` : ''}</td>
@@ -316,7 +328,7 @@ function NormPrintProductSection({
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={3} className="mixing-norm-ratio-print-total-label">
+              <td colSpan={4} className="mixing-norm-ratio-print-total-label">
                 Tổng trọng lượng NVL chính cần
               </td>
               <td className="col-kg">
@@ -337,9 +349,19 @@ function NormPrintProductSection({
 
       {mode === 'secondary' && secondaryLines.length > 0 ? (
         <table className={`mixing-norm-ratio-print-table is-secondary-only ${isActual ? 'is-actual' : ''}`}>
+          <colgroup>
+            <col style={{ width: '5%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: isActual ? '27%' : '35%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: isActual ? '15%' : '22%' }} />
+            {isActual ? <col style={{ width: '15%' }} /> : null}
+          </colgroup>
           <thead>
             <tr>
               <th className="col-stt">STT</th>
+              <th className="col-code">Mã NVL</th>
               <th className="col-name">Tên sản xuất</th>
               <th className="col-val">Giá trị</th>
               <th className="col-unit">ĐVT</th>
@@ -354,6 +376,7 @@ function NormPrintProductSection({
               return (
                 <tr key={`${product.ma_sp}-secondary-${line.ma_nvl}-${lineIndex}`} className="is-secondary-material">
                   <td className="col-stt">{lineIndex + 1}</td>
+                  <td className="col-code">{line.ma_nvl || ''}</td>
                   <td className="col-name">{materialPrintName(line)}</td>
                   <td className="col-val">{line.gia_tri !== null && line.gia_tri !== undefined ? formatNumberVi(line.gia_tri) : ''}</td>
                   <td className="col-unit">{line.don_vi || 'kg'}</td>
@@ -481,7 +504,6 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
               const techName = String(product.print_name || product.ten_san_xuat || '').trim();
               const maSp = String(product.ma_sp || '').trim();
               const displayName = workerName || techName || maSp || 'SẢN PHẨM';
-              const pxLabel = resolvePrintPxLabel(product);
               const subParts: string[] = [];
               if (maSp && maSp !== displayName) subParts.push(`Mã SP: ${maSp}`);
               if (techName && techName !== displayName) subParts.push(techName);
@@ -494,7 +516,6 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                   <h2 className="mixing-norm-ratio-print-product">
                     <span className="mixing-norm-ratio-print-product-title">
                       <span className="mixing-norm-ratio-print-ordinal">{index + 1}.</span>
-                      {pxLabel ? <span className="mixing-norm-ratio-print-px">{pxLabel}</span> : null}
                       <span className="mixing-norm-ratio-print-product-code">
                         {displayName}
                       </span>
@@ -517,6 +538,7 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                       <table key={tableIndex} className="mixing-norm-ratio-print-table mixing-norm-ratio-round-table is-actual">
                         <colgroup>
                           <col className="col-stt" />
+                          <col className="col-code" />
                           <col className="col-name" />
                           {Array.from({ length: MIXING_ROUNDS_PER_TABLE }, (_, roundIndex) => (
                             <React.Fragment key={roundIndex}>
@@ -526,7 +548,7 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                           ))}
                         </colgroup>
                         <thead><tr>
-                          <th className="col-stt">STT</th><th className="col-name">Tên sản xuất</th>
+                          <th className="col-stt">STT</th><th className="col-code">Mã NVL</th><th className="col-name">Tên sản xuất</th>
                           {Array.from({ length: MIXING_ROUNDS_PER_TABLE }, (_, index) => (
                             <React.Fragment key={index}>
                               <th className="col-round">{index < rounds.length ? `L${tableIndex * MIXING_ROUNDS_PER_TABLE + index + 1}` : ''}</th>
@@ -543,7 +565,7 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                           normRounds.flat().forEach(line => uniqueLines.set(nvlIdentityKey(line.material_id, line.ma_nvl, line.ten_nvl_san_xuat), line));
                           return [...uniqueLines.values()].map((displayLine, lineIndex) => (
                             <tr key={`${displayLine.ma_nvl}-${displayLine.ten_nvl}-${lineIndex}`}>
-                              <td className="col-stt">{lineIndex + 1}</td><td className="col-name">{materialPrintName(displayLine)}</td>
+                              <td className="col-stt">{lineIndex + 1}</td><td className="col-code">{displayLine.ma_nvl}</td><td className="col-name">{materialPrintName(displayLine)}</td>
                               {Array.from({ length: MIXING_ROUNDS_PER_TABLE }, (_, slotIndex) => {
                                 const roundWeight = rounds[slotIndex];
                                 if (roundWeight === undefined) return <React.Fragment key={slotIndex}><td className="col-round" /><td className="col-round col-round-actual" /></React.Fragment>;
@@ -572,6 +594,7 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                     <thead>
                       <tr>
                         <th className="col-stt">STT</th>
+                        <th className="col-code">Mã NVL</th>
                         <th className="col-name">Tên sản xuất</th>
                         <th className="col-pct">Tỷ lệ</th>
                         <th className="col-kg">Khối lượng</th>
@@ -581,7 +604,7 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                     <tbody>
                       {displayLines.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="mixing-norm-ratio-print-empty-cell">
+                          <td colSpan={6} className="mixing-norm-ratio-print-empty-cell">
                             Chưa có dòng NVL
                           </td>
                         </tr>
@@ -591,6 +614,7 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                           return (
                             <tr key={`${product.ma_sp}-${line.ma_nvl}-${lineIndex}`}>
                               <td className="col-stt">{lineIndex + 1}</td>
+                              <td className="col-code">{line.ma_nvl || ''}</td>
                               <td className="col-name">{materialPrintName(line)}</td>
                               <td className="col-pct">{percent}</td>
                               <td className="col-kg">{kg ? `${kg} kg` : ''}</td>

@@ -3766,10 +3766,19 @@ export default function MixingNormMaterialsTab() {
     );
   };
 
+  const resolvePrintMaterialCode = (line: MixingNormLine) => {
+    const material = matchMaterialInPool(materials, {
+      id: line.material_id,
+      code: line.ma_nvl,
+      productionName: line.ten_nvl_san_xuat
+    });
+    return material?.mainCode || '';
+  };
+
   const handlePrintRow = (row: MixingNormRow) => {
     setError('');
     setMessage('');
-    setPrintDocs([toPrintDoc(row, resolvePrintProductName, product => pxLabelsForNormProduct(product, catalogProductsById, catalogProducts).join(' · '))]);
+    setPrintDocs([toPrintDoc(row, resolvePrintProductName, product => pxLabelsForNormProduct(product, catalogProductsById, catalogProducts).join(' · '), resolvePrintMaterialCode)]);
     setPendingPrint(true);
   };
 
@@ -3781,7 +3790,7 @@ export default function MixingNormMaterialsTab() {
     }
     setError('');
     setMessage('');
-    setPrintDocs(filtered.map(row => toPrintDoc(row, resolvePrintProductName, product => pxLabelsForNormProduct(product, catalogProductsById, catalogProducts).join(' · '))));
+    setPrintDocs(filtered.map(row => toPrintDoc(row, resolvePrintProductName, product => pxLabelsForNormProduct(product, catalogProductsById, catalogProducts).join(' · '), resolvePrintMaterialCode)));
     setPendingPrint(true);
   };
 
