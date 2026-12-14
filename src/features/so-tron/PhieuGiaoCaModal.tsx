@@ -907,7 +907,6 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
               <div className="overflow-x-auto">
                 <table className={slipTableClass} style={{ minWidth: 1560 }}>
                   <colgroup>
-                    <col style={{ width: 88 }} />
                     <col style={{ width: 220 }} />
                     <col style={{ width: 48 }} />
                     <col style={{ width: 76 }} />
@@ -922,7 +921,6 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
                   </colgroup>
                   <thead>
                     <tr className="bg-slate-100 text-black">
-                      <th rowSpan={2} className="border border-slate-800" style={{ fontSize: 12 }}>Mã VT</th>
                       <th rowSpan={2} className="border border-slate-800">Tên vật tư</th>
                       <th rowSpan={2} className="border border-slate-800">ĐVT</th>
                       <th rowSpan={2} className="border border-slate-800">Định mức vật tư</th>
@@ -944,7 +942,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
                   <tbody>
                     {vatTuRows.length === 0 && (
                       <tr>
-                        <td colSpan={19} className="border border-slate-800 p-4 text-center text-slate-400 italic">
+                        <td colSpan={18} className="border border-slate-800 p-4 text-center text-slate-400 italic">
                           Chưa có dữ liệu vật tư. Hãy bấm "Thêm dòng vật tư".
                         </td>
                       </tr>
@@ -953,17 +951,9 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
                       <tr key={row.key} className="h-9 hover:bg-slate-50/80" style={{ height: 36 }}>
                         <td className="border border-slate-800 p-0.5">
                           <input
-                            value={row.ma_nvl}
-                            onChange={e => updateVatTuRow(ri, { ma_nvl: e.target.value })}
-                            className={centerInputStyle}
-                            style={{ fontSize: 12 }}
-                          />
-                        </td>
-                        <td className="border border-slate-800 p-0.5">
-                          <input
-                            value={row.ten_nvl_sx || row.ma_nvl}
-                            title={row.ten_nvl_sx || row.ma_nvl}
-                            onMouseEnter={e => showFullName(e, row.ten_nvl_sx || row.ma_nvl)}
+                            value={row.ten_nvl_sx}
+                            title={row.ten_nvl_sx}
+                            onMouseEnter={e => showFullName(e, row.ten_nvl_sx)}
                             onMouseLeave={() => setHoverName(null)}
                             onChange={e =>
                               updateVatTuRow(ri, { ten_nvl_sx: e.target.value })

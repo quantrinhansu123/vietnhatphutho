@@ -2208,7 +2208,7 @@ export function SoTronPanel({
   }, [materials]);
 
   const materialOptionLabel = (m: MaterialRow) =>
-    `${m.code || '—'} — ${m.name || m.productionName || m.code}`;
+    m.name || m.productionName || '—';
 
   const materialOptionSearch = (m: MaterialRow) =>
     `${m.code} ${m.name} ${m.productionName}`;
@@ -4043,7 +4043,6 @@ export function SoTronPanel({
                           <table className="w-full min-w-[480px] text-left text-[12px]">
                             <thead>
                               <tr className="border-y border-slate-100 text-[10.5px] uppercase tracking-wider text-slate-400">
-                                <th className="px-3 py-1.5">Mã NVL</th>
                                 <th className="px-3 py-1.5">Tên sản xuất</th>
                                 <th className="px-3 py-1.5">ĐVT</th>
                                 <th className="px-3 py-1.5 text-right">Giá trị</th>
@@ -4052,16 +4051,15 @@ export function SoTronPanel({
                             <tbody>
                               {block.nvl.length === 0 ? (
                                 <tr>
-                                  <td colSpan={4} className="px-3 py-4 text-center text-[13px] font-semibold text-slate-400">
+                                  <td colSpan={3} className="px-3 py-4 text-center text-[13px] font-semibold text-slate-400">
                                     Không có NVL chính.
                                   </td>
                                 </tr>
                               ) : (
                                 block.nvl.map((line, li) => (
                                   <tr key={li} className="border-b border-slate-50 last:border-0">
-                                    <td className="px-3 py-1.5 font-bold">{line.ma_nvl}</td>
                                     <td className="px-3 py-1.5">
-                                      <div>{line.ten_nvl_sx || line.ma_nvl}</div>
+                                      <div>{line.ten_nvl_sx || '—'}</div>
                                     </td>
                                     <td className="px-3 py-1.5">{line.dvt}</td>
                                     <td className="px-3 py-1.5 text-right tabular-nums">{line.gia_tri ? formatKg3(parseNum(line.gia_tri)) : ''}</td>
@@ -4150,11 +4148,7 @@ export function SoTronPanel({
                   {nvlRows.map((row, ri) => (
                     <tr key={row.key} className="border-b border-slate-100 last:border-0">
                       <td className="px-2 py-1.5">
-                        <div className="text-[12.5px] font-bold text-slate-800">{row.ma_nvl}</div>
-
-                        {row.ten_nvl_sx ? (
-                          <div className="text-[11px] italic text-slate-400">{row.ten_nvl_sx}</div>
-                        ) : null}
+                        <div className="text-[12.5px] font-bold text-slate-800">{row.ten_nvl_sx || '—'}</div>
                       </td>
                       <td className="max-w-[140px] px-2 py-1.5 text-[11.5px] font-semibold text-slate-600">
                         {row.nguon.length > 0 ? row.nguon.join(', ') : '—'}
@@ -4544,11 +4538,7 @@ export function SoTronPanel({
                     return (
                       <tr key={row.key} className="border-b border-slate-100 last:border-0">
                         <td className="px-2 py-1.5">
-                          <div className="text-[12.5px] font-bold text-slate-800">{row.ma_nvl}</div>
-
-                          {row.ten_nvl_sx ? (
-                            <div className="text-[11px] italic text-slate-400">{row.ten_nvl_sx}</div>
-                          ) : null}
+                          <div className="text-[12.5px] font-bold text-slate-800">{row.ten_nvl_sx || '—'}</div>
                         </td>
                         <td className="px-2 py-1.5">
                           <input
@@ -5806,14 +5796,11 @@ export function SoTronPanel({
                         {banGiaoRows.map(row => {
                           const suDung = nvlUsageOf(row.material_id, row.ma_nvl);
                           const tonCuoi = round1(parseNum(row.lay_trong_kho) + parseNum(row.ton_dau_ca) - suDung);
-                          const ten = (row.ten_nvl_sx || row.ma_nvl).trim();
+                          const ten = row.ten_nvl_sx.trim();
                           return (
                             <tr key={row.key}>
                               <td className="border border-slate-700 px-2 py-1 text-left">
                                 <div className="font-semibold leading-snug" style={{ fontSize: 16, color: '#000' }}>{ten || '—'}</div>
-                                {row.ma_nvl ? (
-                                  <div className="font-semibold leading-snug" style={{ fontSize: 14, color: '#000' }}>{row.ma_nvl}</div>
-                                ) : null}
                               </td>
                               <td className={paperTd}>
                                 <input
