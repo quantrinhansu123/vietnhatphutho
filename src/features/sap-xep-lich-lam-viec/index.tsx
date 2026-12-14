@@ -57,7 +57,8 @@ const SCHEDULE_STAFF_DEPARTMENTS = new Set([
   'px song',
   'px pc',
   'px rong',
-  'phan xuong san xuat'
+  'phan xuong san xuat',
+  'san xuat'
 ]);
 
 function isScheduleStaffDepartment(department: string) {

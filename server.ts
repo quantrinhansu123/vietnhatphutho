@@ -8550,6 +8550,7 @@ type OrderProductRecord = {
   ma_sp: string;
   ten_sp: string;
   ten_san_xuat?: string;
+  mien?: string | null;
 
   /** Đơn miền nam: tem + màu tem + 2 Đầu. ten_san_xuat đã gồm suffix " (Dán Tem X) Màu Y MV...". */
   tem?: string | null;
@@ -8824,6 +8825,8 @@ function parseOrderProductsInput(
     }
     // Tên sản xuất do FE ghép; Rỗng và Sóng đã được bỏ hậu tố tem ở trên.
     const lineNhomVthh = pickRowField(row, ['nhom_vthh', 'nhomVthh', 'group']);
+    const isSouthProductionTemLine = String(source.orderType ?? '') === PRODUCTION_ORDER_TYPE_SERVER
+      && pickRowField(row, ['mien', 'region']) === 'Miền Nam';
     const temLiNumber = String(tem || '').match(/[\d.,]+/)?.[0] || '';
     const dmLiNumber = /\bkg\b/iu.test(do_li_dm) ? '' : (String(do_li_dm || '').match(/[\d.,]+/)?.[0] || '');
     const temAlreadyInDoLiDm = Boolean(
@@ -8833,7 +8836,7 @@ function parseOrderProductsInput(
     const isSongLine = orderProductGroup === 'song'
       || /\bSÓNG\b/iu.test(String(ten_san_xuat || production_display_name_raw || ''))
       || /\bkg\b/iu.test(String(do_li_dm || ''));
-    const mo_ta_tem = isCutLikeSpecOrder && !blockTem
+    const mo_ta_tem = (isCutLikeSpecOrder || isSouthProductionTemLine) && !blockTem
       ? buildSouthTemSuffixServer(tem, mau_tem, dan_tem_2_dau, temAlreadyInDoLiDm || isSongLine).trim()
       : '';
     const kg_1_sp = parseOrderQuantity(row.kg_1_sp ?? row.kg1Sp);
@@ -8856,6 +8859,7 @@ function parseOrderProductsInput(
       ...(do_li ? { do_li } : {}),
       ...(do_li_dm ? { do_li_dm } : {}),
       ...(lineNhomVthh ? { nhom_vthh: lineNhomVthh } : {}),
+      ...(pickRowField(row, ['mien', 'region']) ? { mien: pickRowField(row, ['mien', 'region']) } : {}),
       ...(kho !== null && kho > 0 ? { kho } : {}),
       ...(dai_m !== null && dai_m > 0 ? { dai_m } : {}),
       ...(ghi_chu ? { ghi_chu } : {}),

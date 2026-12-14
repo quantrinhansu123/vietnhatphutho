@@ -98,6 +98,7 @@ export function SearchableSelect({
   onSelectOption,
   resolveSelectedItem,
   getOptionLabel,
+  renderOptionLabel,
   getSearchText,
   displaySelectedAsValue = false,
   desktopAutoFlip = false,
@@ -141,6 +142,7 @@ export function SearchableSelect({
   onSelectOption?: (item: unknown | null) => void;
   resolveSelectedItem?: (options: unknown[], value: string) => unknown | null;
   getOptionLabel?: (item: unknown) => string;
+  renderOptionLabel?: (item: unknown) => React.ReactNode;
   getSearchText?: (item: unknown) => string;
   displaySelectedAsValue?: boolean;
   /** Trên desktop, tự mở menu lên trên nếu phía dưới không đủ chỗ. */
@@ -610,7 +612,7 @@ export function SearchableSelect({
                         : 'font-semibold text-zinc-800'
                     }`}
                   >
-                    {optionLabel}
+                    {renderOptionLabel ? renderOptionLabel(item) : optionLabel}
                   </button>
                 );
               })
@@ -654,7 +656,7 @@ export function SearchableSelect({
                     : 'font-semibold text-zinc-800'
                 }`}
               >
-                {optionLabel}
+                {renderOptionLabel ? renderOptionLabel(item) : optionLabel}
               </button>
             );
           })}

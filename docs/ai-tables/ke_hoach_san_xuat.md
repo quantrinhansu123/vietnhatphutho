@@ -10,7 +10,7 @@
 **Helpers:** `src/features/ke-hoach-san-xuat/ptdmPlanHelpers.ts`  
 **Components:** `ProductionPlanNvlPrintSheet.tsx`, `ProductionPlanMatrixPrintSheet.tsx`, `ProductionPlanNotesTab.tsx`, `StaffAssignmentPrintSheet.tsx`, `ControlBoardShiftSummaryTable.tsx`  
 **Utils:** `controlBoardShiftSummary.ts`, `controlBoardShiftSummaryDetails.ts`
-**Nhân sự:** `staffMap` (form + phân công công nhân) chỉ lấy người thuộc **Phân xưởng sản xuất**. Dropdown **Sắp xếp lịch làm việc** lấy người đang làm thuộc một trong các phòng ban: `PX Đặc`, `PX Sóng`, `PX PC`, `PX Rỗng`, `PHÂN XƯỞNG SẢN XUẤT`. Người đã gán từ phòng ban khác vẫn hiện trên dòng đã lưu.
+**Nhân sự:** `staffMap` (form + phân công công nhân) chỉ lấy người thuộc **Phân xưởng sản xuất**. Dropdown **Sắp xếp lịch làm việc** lấy người đang làm thuộc một trong các phòng ban: `PX Đặc`, `PX Sóng`, `PX PC`, `PX Rỗng`, `PHÂN XƯỞNG SẢN XUẤT`, `Sản xuất` (giữ tương thích với tên phòng ban trong file nhân sự). Người đã gán từ phòng ban khác vẫn hiện trên dòng đã lưu.
 
 ## Phân công lịch làm việc
 
