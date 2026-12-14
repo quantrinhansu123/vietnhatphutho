@@ -1904,7 +1904,7 @@ export function MaterialsInventoryPanel({
   };
 
   const handleSaveMaterial = async () => {
-    if (!materialForm.code.trim()) {
+    if (formMode === 'edit' && !materialForm.code.trim()) {
       setFormError('Vui lòng nhập mã NPL.');
       return;
     }
@@ -2239,15 +2239,17 @@ export function MaterialsInventoryPanel({
                   placeholder="VD: SX06-D"
                 />
               </label>
-              <label className="space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã con (NPL) *</span>
-                <input
-                  value={materialForm.code}
-                  onChange={e => setMaterialForm(prev => ({ ...prev, code: e.target.value }))}
-                  className={materialFieldClass}
-                  placeholder="VD: NPL-001"
-                />
-              </label>
+              {formMode === 'edit' && (
+                <label className="space-y-1.5">
+                  <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Mã con (NPL) *</span>
+                  <input
+                    value={materialForm.code}
+                    onChange={e => setMaterialForm(prev => ({ ...prev, code: e.target.value }))}
+                    className={materialFieldClass}
+                    placeholder="VD: NPL-001"
+                  />
+                </label>
+              )}
               <label className="space-y-1.5">
                 <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Đơn vị</span>
                 <input

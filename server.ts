@@ -15324,7 +15324,9 @@ export function createApp() {
     }
 
     try {
-      const parsed = parseMaterialBody(req.body);
+      const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};
+      const code = parseMaterialText(body.code) || `NPL-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      const parsed = parseMaterialBody({ ...body, code });
       if ('error' in parsed) {
         return res.status(400).json({ error: parsed.error });
       }

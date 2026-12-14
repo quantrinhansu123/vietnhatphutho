@@ -158,21 +158,20 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
   const usedLan = Array.from({ length: 10 }, (_, index) => index).filter(index =>
     input.vatTu.some(row => printNum(row?.lan?.[index] ?? '') !== '')
   );
-  const vatTuCells = 8 + usedLan.length;
+  const vatTuCells = 7 + usedLan.length;
   const vatTuColWidths = (() => {
-    const ma = 9.5;
     const dvt = 5;
     const numCols = 5 + usedLan.length;
     const minTen = 12;
     let num = 6.2;
-    let ten = 100 - ma - dvt - num * numCols;
+    let ten = 100 - dvt - num * numCols;
     if (ten < minTen) {
       ten = minTen;
-      num = numCols > 0 ? (100 - ma - dvt - ten) / numCols : num;
+      num = numCols > 0 ? (100 - dvt - ten) / numCols : num;
     }
     num = Math.round(num * 10) / 10;
-    ten = Math.round((100 - ma - dvt - num * numCols) * 10) / 10;
-    return [ma, ten, dvt, num, num, num, ...usedLan.map(() => num), num, num];
+    ten = Math.round((100 - dvt - num * numCols) * 10) / 10;
+    return [ten, dvt, num, num, num, ...usedLan.map(() => num), num, num];
   })();
   const vatTuColsHtml = vatTuColWidths.map(width => `<col style="width:${width}%" />`).join('');
   const headSpan = usedLan.length > 0 ? ' rowspan="2"' : '';
@@ -192,7 +191,6 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
 
       return `
       <tr class="grid-row">
-        <td class="c font-mono">${esc(row?.ma_nvl ?? '') || '&nbsp;'}</td>
         <td class="l ten" title="${esc(row?.ten_nvl_sx || row?.ten_nvl || '')}">${esc(row?.ten_nvl_sx || row?.ten_nvl || '') || '&nbsp;'}</td>
         <td class="c">${esc(row?.dvt ?? (row ? 'Kg' : '')) || '&nbsp;'}</td>
         ${numCell(row?.dinh_muc ?? '', 8)}
@@ -626,7 +624,6 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
       </colgroup>
       <thead>
         <tr>
-          <th${headSpan} class="th-ma">Mã vật tư</th>
           <th${headSpan} class="th-ten">Tên vật tư</th>
           <th${headSpan}>ĐVT</th>
           <th${headSpan}>Định mức<br>vật tư</th>
@@ -641,7 +638,7 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
       <tbody>
         ${vatTuRowsHtml}
         <tr class="grid-row total-row" style="background-color: #f7f7f7;">
-          <td colspan="6" class="l b" style="text-align: right; padding-right: 8px;">Cộng tổng sử dụng:</td>
+          <td colspan="5" class="l b" style="text-align: right; padding-right: 8px;">Cộng tổng sử dụng:</td>
           ${tongLanHtml}
           <td class="num b">${tongCongSuDungVatTu > 0 ? esc(fmt(tongCongSuDungVatTu)) : ''}</td>
           <td></td>
