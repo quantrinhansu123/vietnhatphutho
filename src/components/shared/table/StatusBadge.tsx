@@ -9,9 +9,17 @@ const COLOR_CLASSES: Record<string, string> = {
 export type StatusBadgeColor = keyof typeof COLOR_CLASSES;
 
 /** Badge trạng thái dạng pill dùng chung cho các bảng, vd. "Chờ sx", "Hoàn thành". */
-export function StatusBadge({ label, color = 'amber' }: { label: string; color?: StatusBadgeColor }) {
+export function StatusBadge({
+  label,
+  color = 'amber',
+  truncate = false
+}: {
+  label: string;
+  color?: StatusBadgeColor;
+  truncate?: boolean;
+}) {
   return (
-    <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${COLOR_CLASSES[color]}`}>
+    <span className={`inline-flex max-w-full whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${truncate ? 'truncate overflow-hidden' : ''} ${COLOR_CLASSES[color]}`}>
       {label}
     </span>
   );

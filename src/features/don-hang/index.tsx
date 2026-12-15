@@ -4747,11 +4747,11 @@ export function OrdersPanel({
                   <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-mono text-xs font-semibold text-zinc-600">
                     {formatOrderCreatedAt(order.createdAt)}
                   </td>
-                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top">
-                    <StatusBadge label={order.orderType} color="rose" />
+                  <td rowSpan={rowSpan} className="overflow-hidden whitespace-nowrap px-3 py-2.5 align-top">
+                    <StatusBadge label={order.orderType} color="rose" truncate />
                   </td>
-                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top">
-                    <StatusBadge label={order.status} color="amber" />
+                  <td rowSpan={rowSpan} className="overflow-hidden whitespace-nowrap px-3 py-2.5 align-top">
+                    <StatusBadge label={order.status} color="amber" truncate />
                   </td>
                   <td
                     rowSpan={rowSpan}
