@@ -179,26 +179,24 @@ export async function uploadImage(imageDataUrl: string, folder?: string) {
   };
 }
 
-export async function uploadAttachmentFile(
+export async function uploadHrFileToGoogleDrive(
   fileDataUrl: string,
-  folder?: string,
-  fileName?: string
+  staffCode: string,
+  fileName: string
 ) {
-  const res = await fetch('/api/cloudinary/upload-file', {
+  const res = await fetch('/api/google-drive/hr-files/upload', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fileDataUrl, folder, fileName })
+    body: JSON.stringify({ fileDataUrl, staffCode, fileName })
   });
   const data = await res.json().catch(() => ({}));
-
-  if (!res.ok) {
-    throw new Error(data.error || 'Không thể tải file lên.');
-  }
-
+  if (!res.ok) throw new Error(data.error || 'Không thể tải tệp nhân sự lên Google Drive.');
   return {
     url: String(data.url ?? ''),
-    publicId: String(data.publicId ?? ''),
+    fileId: String(data.fileId ?? ''),
+    folderId: String(data.folderId ?? ''),
+    driveUrl: String(data.driveUrl ?? ''),
     bytes: Number(data.bytes ?? 0) || 0,
-    resourceType: String(data.resourceType ?? '')
+    mimeType: String(data.mimeType ?? '')
   };
 }

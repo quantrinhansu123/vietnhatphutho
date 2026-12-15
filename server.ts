@@ -11,6 +11,7 @@ import {
 import { getProductionShiftOptions, normalizeShiftSettings, shiftNamesMatch } from './src/utils/shiftSettings';
 import express from 'express';
 import http from 'http';
+import { spawn } from 'node:child_process';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -484,6 +485,11 @@ const SUPABASE_STAFF_BRANCH = process.env.SUPABASE_STAFF_BRANCH || 'Phú Thọ';
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME?.trim();
 const CLOUDINARY_API_KEY = process.env.CLOUDINARY_API_KEY?.trim();
 const CLOUDINARY_API_SECRET = process.env.CLOUDINARY_API_SECRET?.trim();
+const GOOGLE_DRIVE_HR_FOLDER_ID =
+  process.env.GOOGLE_DRIVE_HR_FOLDER_ID?.trim() || '1EJF8ibfiqCWtd_L1OZDSZqPr2JEmzNM5';
+const GOOGLE_DRIVE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_DRIVE_API_URL = 'https://www.googleapis.com/drive/v3';
+const GOOGLE_DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3';
 const ADDRESS_ENGINE_URL = (process.env.ADDRESS_ENGINE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 const VIETMAP_SERVICES_KEY = process.env.VIETMAP_SERVICES_KEY?.trim();
 const VIETMAP_TILE_KEY = process.env.VIETMAP_TILE_KEY?.trim();
@@ -1522,40 +1528,246 @@ async function uploadImageToCloudinary(imageDataUrl: string, folder = 'phieu_can
   };
 }
 
-async function uploadFileToCloudinary(fileDataUrl: string, folder = 'nhan_su/tai_lieu') {
-  if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
-    throw new Error('Cloudinary chưa được cấu hình.');
+type GoogleDriveServiceAccount = {
+  client_email: string;
+  private_key: string;
+  token_uri?: string;
+};
+
+let googleDriveServiceAccountCache: GoogleDriveServiceAccount | null = null;
+let googleDriveAccessTokenCache = '';
+let googleDriveAccessTokenExpiresAt = 0;
+const googleDriveStaffFolderCache = new Map<string, string>();
+
+function getGoogleDriveServiceAccount(): GoogleDriveServiceAccount {
+  if (googleDriveServiceAccountCache) return googleDriveServiceAccountCache;
+  const raw = process.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON?.trim();
+  if (!raw) {
+    throw new Error('Chưa cấu hình Google Drive. Hãy cấu hình GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON.');
+  }
+  let parsed: GoogleDriveServiceAccount;
+  try {
+    parsed = JSON.parse(raw) as GoogleDriveServiceAccount;
+  } catch {
+    throw new Error('GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON không phải JSON hợp lệ.');
+  }
+  if (!parsed.client_email || !parsed.private_key) {
+    throw new Error('Thông tin service account Google Drive thiếu client_email hoặc private_key.');
+  }
+  googleDriveServiceAccountCache = parsed;
+  return parsed;
+}
+
+async function getGoogleDriveAccessToken() {
+  const now = Math.floor(Date.now() / 1000);
+  if (googleDriveAccessTokenCache && googleDriveAccessTokenExpiresAt > now + 60) {
+    return googleDriveAccessTokenCache;
   }
 
-  const timestamp = Math.round(Date.now() / 1000).toString();
-  const safeFolder = folder.trim() || 'nhan_su/tai_lieu';
-  const signaturePayload = `folder=${safeFolder}&timestamp=${timestamp}${CLOUDINARY_API_SECRET}`;
-  const signature = crypto.createHash('sha1').update(signaturePayload).digest('hex');
-  const params = new FormData();
-  params.append('file', fileDataUrl);
-  params.append('api_key', CLOUDINARY_API_KEY);
-  params.append('timestamp', timestamp);
-  params.append('folder', safeFolder);
-  params.append('signature', signature);
-
-  const response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`, {
-    method: 'POST',
-    body: params
-  });
-
-  const data = await response.json();
-  if (!response.ok) {
-    if (data?.error?.message?.toLowerCase().includes('invalid signature')) {
-      throw new Error('Cloudinary từ chối chữ ký upload. Vui lòng kiểm tra lại CLOUDINARY_API_SECRET trong .env.');
+  const clientId = process.env.GOOGLE_DRIVE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_DRIVE_CLIENT_SECRET?.trim();
+  let refreshToken = '';
+  if (clientId && clientSecret) {
+    if (!process.env.SUPABASE_SERVICE_KEY?.trim() || !supabase) {
+      throw new Error('Cần cấu hình SUPABASE_SERVICE_KEY ở backend để đọc refresh token từ bảng google_account.');
     }
-    throw new Error(data?.error?.message || 'Không thể tải file lên Cloudinary.');
+    const { data: googleAccount, error: googleAccountError } = await supabase
+      .from('google_account')
+      .select('refresh_token')
+      .eq('provider', 'google')
+      .eq('email', 'itvietnhatpt@gmail.com')
+      .maybeSingle();
+    if (googleAccountError) {
+      throw new Error('Không đọc được OAuth account từ bảng google_account. Hãy kiểm tra migration và quyền service role.');
+    }
+    refreshToken = String(googleAccount?.refresh_token || '').trim();
+    if (!refreshToken) {
+      throw new Error('Chưa kết nối Google Drive. Quản trị viên cần chạy npm run connect:hr-drive để cấp quyền một lần.');
+    }
+    const response = await fetch(GOOGLE_DRIVE_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId, client_secret: clientSecret,
+        refresh_token: refreshToken, grant_type: 'refresh_token'
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) {
+      throw new Error('Không làm mới được kết nối Google Drive. Hãy kiểm tra cấu hình OAuth hoặc kết nối lại nếu quyền đã bị thu hồi.');
+    }
+    googleDriveAccessTokenCache = String(data.access_token);
+    googleDriveAccessTokenExpiresAt = now + Math.max(60, Number(data.expires_in) || 3600);
+    return googleDriveAccessTokenCache;
   }
 
+  const serviceAccount = getGoogleDriveServiceAccount();
+  const encodeJwtPart = (value: Record<string, unknown>) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  const issuedAt = now;
+  const unsignedAssertion = [
+    encodeJwtPart({ alg: 'RS256', typ: 'JWT' }),
+    encodeJwtPart({
+      iss: serviceAccount.client_email,
+      scope: 'https://www.googleapis.com/auth/drive',
+      aud: serviceAccount.token_uri || GOOGLE_DRIVE_TOKEN_URL,
+      iat: issuedAt,
+      exp: issuedAt + 3600
+    })
+  ].join('.');
+  const assertion = `${unsignedAssertion}.${crypto
+    .sign('RSA-SHA256', Buffer.from(unsignedAssertion), serviceAccount.private_key)
+    .toString('base64url')}`;
+  const tokenResponse = await fetch(serviceAccount.token_uri || GOOGLE_DRIVE_TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion
+    })
+  });
+  const tokenData = await tokenResponse.json().catch(() => ({}));
+  if (!tokenResponse.ok || !tokenData.access_token) {
+    throw new Error('Không xác thực được Google Drive. Hãy kiểm tra service account và quyền truy cập thư mục.');
+  }
+  googleDriveAccessTokenCache = String(tokenData.access_token);
+  googleDriveAccessTokenExpiresAt = now + Math.max(60, Number(tokenData.expires_in) || 3600);
+  return googleDriveAccessTokenCache;
+}
+
+async function googleDriveFetch(url: string, init: RequestInit = {}) {
+  const token = await getGoogleDriveAccessToken();
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+  return fetch(url, { ...init, headers });
+}
+
+async function googleDriveJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const response = await googleDriveFetch(url, init);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = String((data as any)?.error?.message || 'Google Drive từ chối yêu cầu.');
+    throw new Error(message);
+  }
+  return data as T;
+}
+
+async function getOrCreateGoogleDriveStaffFolder(staffCodeRaw: unknown) {
+  const staffCode = String(staffCodeRaw ?? '').trim();
+  if (!/^[A-Za-z0-9_-]{2,40}$/.test(staffCode)) {
+    throw new Error('Mã nhân viên không hợp lệ để tạo thư mục Drive.');
+  }
+  const cached = googleDriveStaffFolderCache.get(staffCode);
+  if (cached) return cached;
+
+  const query = new URLSearchParams({
+    q: `'${GOOGLE_DRIVE_HR_FOLDER_ID}' in parents and name = '${staffCode}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+    fields: 'files(id,name)',
+    pageSize: '100',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true'
+  });
+  const listed = await googleDriveJson<{ files?: Array<{ id?: string }> }>(
+    `${GOOGLE_DRIVE_API_URL}/files?${query.toString()}`
+  );
+  const existingId = String(listed.files?.[0]?.id ?? '').trim();
+  if (existingId) {
+    googleDriveStaffFolderCache.set(staffCode, existingId);
+    return existingId;
+  }
+
+  const created = await googleDriveJson<{ id?: string }>(
+    `${GOOGLE_DRIVE_API_URL}/files?supportsAllDrives=true&fields=id`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: staffCode,
+        mimeType: 'application/vnd.google-apps.folder',
+        parents: [GOOGLE_DRIVE_HR_FOLDER_ID]
+      })
+    }
+  );
+  const folderId = String(created.id ?? '').trim();
+  if (!folderId) throw new Error('Google Drive không trả về mã thư mục nhân sự.');
+  googleDriveStaffFolderCache.set(staffCode, folderId);
+  return folderId;
+}
+
+async function uploadHrFileToGoogleDrive(fileDataUrl: string, staffCode: unknown, fileNameRaw: unknown) {
+  const match = /^data:([a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(fileDataUrl);
+  if (!match) throw new Error('Tệp nhân sự tải lên không đúng định dạng.');
+  const fileBytes = Buffer.from(match[2], 'base64');
+  if (fileBytes.length === 0 || fileBytes.length > 25 * 1024 * 1024) {
+    throw new Error('Tệp phải có dung lượng từ 1 byte đến 25 MB.');
+  }
+  const folderId = await getOrCreateGoogleDriveStaffFolder(staffCode);
+  const fileName = path.basename(String(fileNameRaw ?? '').trim()).replace(/[\r\n]/g, '') || 'tai-lieu-nhan-su';
+  const mimeType = match[1].toLowerCase();
+  const boundary = `hrdrive_${crypto.randomBytes(12).toString('hex')}`;
+  const metadata = JSON.stringify({ name: fileName, mimeType, parents: [folderId] });
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`),
+    fileBytes,
+    Buffer.from(`\r\n--${boundary}--`)
+  ]);
+  const uploadUrl = `${GOOGLE_DRIVE_UPLOAD_URL}/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,mimeType,webViewLink,parents`;
+  const uploaded = await googleDriveJson<{
+    id?: string;
+    name?: string;
+    mimeType?: string;
+    webViewLink?: string;
+  }>(uploadUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body
+  });
+  const fileId = String(uploaded.id ?? '').trim();
+  if (!fileId) throw new Error('Google Drive không trả về mã file.');
   return {
-    url: data.secure_url,
-    publicId: data.public_id,
-    bytes: Number(data.bytes || 0) || 0,
-    resourceType: String(data.resource_type || '')
+    fileId,
+    folderId,
+    fileName: String(uploaded.name ?? fileName),
+    mimeType: String(uploaded.mimeType ?? mimeType),
+    bytes: fileBytes.length,
+    driveUrl: String(uploaded.webViewLink ?? '')
+  };
+}
+
+async function readHrFileFromGoogleDrive(fileIdRaw: unknown) {
+  const fileId = String(fileIdRaw ?? '').trim();
+  if (!/^[A-Za-z0-9_-]{10,200}$/.test(fileId)) {
+    throw new Error('Mã tệp Drive không hợp lệ.');
+  }
+  const fileFields = new URLSearchParams({ fields: 'id,name,mimeType,parents', supportsAllDrives: 'true' });
+  const metadata = await googleDriveJson<{
+    id?: string;
+    name?: string;
+    mimeType?: string;
+    parents?: string[];
+  }>(`${GOOGLE_DRIVE_API_URL}/files/${encodeURIComponent(fileId)}?${fileFields.toString()}`);
+  const employeeFolderId = String(metadata.parents?.[0] ?? '').trim();
+  if (!employeeFolderId) throw new Error('Tệp không nằm trong thư mục mã nhân viên.');
+  const folderFields = new URLSearchParams({ fields: 'id,name,parents,mimeType', supportsAllDrives: 'true' });
+  const folder = await googleDriveJson<{ id?: string; name?: string; parents?: string[]; mimeType?: string }>(
+    `${GOOGLE_DRIVE_API_URL}/files/${encodeURIComponent(employeeFolderId)}?${folderFields.toString()}`
+  );
+  if (
+    folder.mimeType !== 'application/vnd.google-apps.folder' ||
+    !(folder.parents ?? []).includes(GOOGLE_DRIVE_HR_FOLDER_ID) ||
+    !/^[A-Za-z0-9_-]{2,40}$/.test(String(folder.name ?? ''))
+  ) {
+    throw new Error('Tệp không thuộc thư mục hồ sơ nhân sự đã cấu hình.');
+  }
+  const contentResponse = await googleDriveFetch(
+    `${GOOGLE_DRIVE_API_URL}/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`
+  );
+  if (!contentResponse.ok) throw new Error('Không thể đọc tệp từ Google Drive.');
+  return {
+    bytes: Buffer.from(await contentResponse.arrayBuffer()),
+    mimeType: String(metadata.mimeType),
+    fileName: String(metadata.name ?? 'anh-nhan-su')
   };
 }
 
@@ -10605,7 +10817,7 @@ async function startServer() {
 
 export function createApp() {
   const app = express();
-  app.use(express.json({ limit: '12mb' }));
+  app.use(express.json({ limit: '36mb' }));
 
   app.use((req, _res, next) => {
     if (!process.env.VERCEL) {
@@ -25892,22 +26104,85 @@ async function loadKiemKhoLiveTongHopForDot(
     }
   });
 
-  app.post('/api/cloudinary/upload-file', async (req, res) => {
+  const uploadHrDriveFileHandler = async (req: any, res: any) => {
     try {
-      const { fileDataUrl, folder } = req.body;
-      if (!fileDataUrl || typeof fileDataUrl !== 'string') {
-        return res.status(400).json({ error: 'Thiếu dữ liệu file.' });
+      const { fileDataUrl, staffCode, fileName } = req.body ?? {};
+      if (typeof fileDataUrl !== 'string' || !fileDataUrl) {
+        return res.status(400).json({ error: 'Thiếu dữ liệu tệp.' });
+      }
+      const uploaded = await uploadHrFileToGoogleDrive(fileDataUrl, staffCode, fileName);
+      return res.status(201).json({
+        url: `/api/google-drive/hr-files/${encodeURIComponent(uploaded.fileId)}/content`,
+        ...uploaded
+      });
+    } catch (err: any) {
+      console.error('Google Drive HR file upload error:', err);
+      return res.status(500).json({ error: err.message || 'Không thể tải tệp nhân sự lên Google Drive.' });
+    }
+  };
+  app.post('/api/google-drive/hr-files/upload', uploadHrDriveFileHandler);
+  // Keep the earlier endpoint working for already-deployed HR screens.
+  app.post('/api/google-drive/hr-images/upload', uploadHrDriveFileHandler);
+
+  app.get('/api/google-drive/oauth/connect', async (req, res) => {
+    const remoteAddress = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+    if (!['127.0.0.1', '::1'].includes(remoteAddress)) {
+      return res.status(403).send('Chỉ có thể khởi tạo đăng nhập Google Drive trên máy chủ local.');
+    }
+    if (process.env.VERCEL) {
+      return res.status(503).send('Luồng kết nối Google Drive local không khả dụng trên hosting.');
+    }
+
+    const helperUrl = 'http://127.0.0.1:43123/';
+    const isHelperReady = async () => {
+      try {
+        const response = await fetch(helperUrl, { signal: AbortSignal.timeout(500) });
+        return response.ok;
+      } catch {
+        return false;
+      }
+    };
+
+    try {
+      if (!(await isHelperReady())) {
+        const helperScript = path.resolve(process.cwd(), 'scripts/connect-hr-drive.mjs');
+        const helper = spawn(process.execPath, [helperScript], {
+          cwd: process.cwd(), detached: true, stdio: 'ignore', windowsHide: true
+        });
+        helper.unref();
+
+        let ready = false;
+        for (let attempt = 0; attempt < 30; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          if (await isHelperReady()) { ready = true; break; }
+        }
+        if (!ready) return res.status(503).send('Không khởi động được trang đăng nhập Google. Hãy kiểm tra cấu hình OAuth và thử lại.');
       }
 
-      const uploadFolder =
-        typeof folder === 'string' && folder.trim() ? folder.trim() : 'nhan_su/tai_lieu';
-      const result = await uploadFileToCloudinary(fileDataUrl, uploadFolder);
-      return res.status(201).json(result);
+      return res.redirect(303, helperUrl);
     } catch (err: any) {
-      console.error('Cloudinary file upload error:', err);
-      res.status(500).json({ error: err.message || 'Không thể tải file lên.' });
+      console.error('Google Drive OAuth helper could not start:', err?.message || 'unknown error');
+      return res.status(500).send('Không mở được trang đăng nhập Google Drive.');
     }
   });
+
+  const readHrDriveFileHandler = async (req: any, res: any) => {
+    try {
+      const file = await readHrFileFromGoogleDrive(req.params.fileId);
+      const mimeType = file.mimeType || 'application/octet-stream';
+      const inline = mimeType.startsWith('image/') || mimeType === 'application/pdf';
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+      res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`);
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      return res.status(200).send(file.bytes);
+    } catch (err: any) {
+      return res.status(404).json({ error: err.message || 'Không tìm thấy tệp trên Google Drive.' });
+    }
+  };
+  app.get('/api/google-drive/hr-files/:fileId/content', readHrDriveFileHandler);
+  app.get('/api/google-drive/hr-images/:fileId/content', readHrDriveFileHandler);
 
   app.get('/api/bao-cao-nghiem-thu', async (req, res) => {
     if (!supabase) {

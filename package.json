@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "connect:hr-drive": "node scripts/connect-hr-drive.mjs",
+    "migrate:google-account": "node scripts/migrate-google-account.mjs",
+    "migrate:hr-files-drive": "node scripts/migrate-hr-files-drive.mjs",
     "dev": "tsx server.ts",
     "build": "vite build && npm run build:server && npm run build:vercel-api",
     "build:server": "esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",

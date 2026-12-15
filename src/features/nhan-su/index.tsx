@@ -9,8 +9,7 @@ import {
   cloudinaryPreviewUrl,
   fileToDataUrl,
   fileToOptimizedImageDataUrl,
-  uploadAttachmentFile,
-  uploadImage
+  uploadHrFileToGoogleDrive
 } from '../_shared/recordHelpers';
 import type { HrAttachment, HrBranch, HrFamilyContact, HrMember } from '../_shared/hr';
 import {
@@ -19,6 +18,16 @@ import {
   isPhongBanSanXuat,
   PHONG_BAN_SAN_XUAT
 } from './phongBanSanXuat';
+
+function isGoogleDriveHrFileUrl(raw: string) {
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (url.origin === window.location.origin && url.pathname.startsWith('/api/google-drive/hr-files/')) return true;
+    return url.hostname === 'drive.google.com' || url.hostname === 'docs.google.com';
+  } catch {
+    return false;
+  }
+}
 import {
   formatHrDateVN,
   HR_ATTACHMENT_CATEGORIES,
@@ -709,6 +718,16 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
               </p>
             </div>
             <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+              {import.meta.env.DEV ? (
+                <a
+                  href="/api/google-drive/oauth/connect"
+                  className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-extrabold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100"
+                  title="Kết nối lại Google Drive bằng tài khoản itvietnhatpt@gmail.com"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Đăng nhập Google Drive
+                </a>
+              ) : null}
               <button
                 type="button"
                 onClick={handleDownloadStaffTemplate}
@@ -1820,11 +1839,11 @@ export function AddStaffModal({
     setFormError('');
     try {
       const dataUrl = await fileToOptimizedImageDataUrl(file, { maxEdge: 1200, quality: 0.82 });
-      const uploaded = await uploadImage(dataUrl, 'nhan_su/chu_ky');
-      if (!uploaded.imageUrl) throw new Error('Cloudinary không trả về URL ảnh.');
-      setForm(prev => ({ ...prev, signatureUrl: uploaded.imageUrl }));
+      const uploaded = await uploadHrFileToGoogleDrive(dataUrl, form.code || '', file.name);
+      if (!uploaded.url) throw new Error('Google Drive không trả về URL chữ ký.');
+      setForm(prev => ({ ...prev, signatureUrl: uploaded.url }));
     } catch (error: any) {
-      setFormError(error.message || 'Không thể upload chữ ký lên Cloudinary.');
+      setFormError(error.message || 'Không thể upload chữ ký lên Google Drive.');
     } finally {
       setIsUploadingSignature(false);
     }
@@ -1833,10 +1852,10 @@ export function AddStaffModal({
   const handleAttachmentFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     const files = Array.from(fileList);
-    const maxBytes = 8 * 1024 * 1024;
+    const maxBytes = 25 * 1024 * 1024;
     for (const file of files) {
       if (file.size > maxBytes) {
-        setFormError(`File "${file.name}" vượt quá giới hạn 8 MB.`);
+        setFormError(`File "${file.name}" vượt quá giới hạn 25 MB.`);
         return;
       }
     }
@@ -1851,14 +1870,19 @@ export function AddStaffModal({
         const dataUrl = isImg
           ? await fileToOptimizedImageDataUrl(file, { maxEdge: 1600, quality: 0.84 })
           : await fileToDataUrl(file);
-        const uploaded = await uploadAttachmentFile(dataUrl, 'nhan_su/tai_lieu', file.name);
+        const uploaded = await uploadHrFileToGoogleDrive(dataUrl, form.code || '', file.name);
         if (!uploaded.url) throw new Error(`Không nhận được URL tải lên cho "${file.name}".`);
         uploadedItems.push({
           id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           ten_file: file.name,
           loai_tai_lieu: attachmentCategory || 'Khác',
           url: uploaded.url,
-          public_id: uploaded.publicId || undefined,
+          ...('publicId' in uploaded ? { public_id: uploaded.publicId || undefined } : {}),
+          ...('fileId' in uploaded ? {
+            google_drive_file_id: uploaded.fileId || undefined,
+            google_drive_folder_id: uploaded.folderId || undefined,
+            google_drive_url: uploaded.driveUrl || undefined
+          } : {}),
           mime_type: file.type || undefined,
           kich_thuoc: uploaded.bytes || file.size,
           ngay_tai_len: todayIso
@@ -1883,6 +1907,10 @@ export function AddStaffModal({
     }
     if (!/^https?:\/\//i.test(url)) {
       setFormError('Đường dẫn file đính kèm phải bắt đầu bằng http:// hoặc https://.');
+      return;
+    }
+    if (!isGoogleDriveHrFileUrl(url)) {
+      setFormError('Tệp nhân sự phải được lưu trên Google Drive. Hãy tải file lên Drive hoặc dán link Google Drive.');
       return;
     }
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -2331,15 +2359,23 @@ export function AddStaffModal({
               <div className="space-y-2 sm:col-span-2 lg:col-span-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Link chữ ký</span>
-                  <span className="text-[10px] font-semibold text-zinc-400">Lưu ảnh trên Cloudinary</span>
+                  <span className="text-[10px] font-semibold text-zinc-400">Lưu tệp trên Google Drive</span>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                   <input
                     type="url"
                     value={form.signatureUrl}
-                    onChange={event => setForm(prev => ({ ...prev, signatureUrl: event.target.value }))}
+                    onChange={event => {
+                      const value = event.target.value;
+                      if (value && /^https?:\/\//i.test(value) && !isGoogleDriveHrFileUrl(value)) {
+                        setFormError('Chữ ký nhân sự phải dùng Google Drive. Hãy tải ảnh lên hoặc dán link Google Drive.');
+                        return;
+                      }
+                      setFormError('');
+                      setForm(prev => ({ ...prev, signatureUrl: value }));
+                    }}
                     className="h-10 min-w-0 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-                    placeholder="https://res.cloudinary.com/..."
+                    placeholder="Link Google Drive (hoặc tải ảnh lên)"
                   />
                   <label className={`inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-extrabold text-sky-700 transition hover:bg-sky-100 ${isUploadingSignature ? 'pointer-events-none opacity-60' : ''}`}>
                     {isUploadingSignature ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageUp className="h-4 w-4" />}
@@ -2531,7 +2567,7 @@ export function AddStaffModal({
                   </label>
                 </div>
                 <p className="text-[11px] font-semibold text-zinc-500">
-                  Hỗ trợ ảnh (JPG, PNG, WEBP) và tài liệu (PDF, Word, Excel), tối đa 8 MB/file.
+                  Hỗ trợ ảnh (JPG, PNG, WEBP) và tài liệu (PDF, Word, Excel), tối đa 25 MB/file.
                 </p>
 
                 <div className="border-t border-zinc-200/80 pt-2.5">

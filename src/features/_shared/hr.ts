@@ -27,6 +27,9 @@ export interface HrAttachment {
   loai_tai_lieu: string;
   url: string;
   public_id?: string;
+  google_drive_file_id?: string;
+  google_drive_folder_id?: string;
+  google_drive_url?: string;
   mime_type?: string;
   kich_thuoc?: number;
   ngay_tai_len?: string;
@@ -182,6 +185,9 @@ export function normalizeHrAttachments(value: unknown): HrAttachment[] {
       const ten_file = String(item.ten_file ?? item.tenFile ?? item.name ?? '').trim() || `Tài liệu ${index + 1}`;
       const loai_tai_lieu = String(item.loai_tai_lieu ?? item.loaiTaiLieu ?? item.category ?? 'Khác').trim() || 'Khác';
       const public_id = String(item.public_id ?? item.publicId ?? '').trim();
+      const google_drive_file_id = String(item.google_drive_file_id ?? '').trim();
+      const google_drive_folder_id = String(item.google_drive_folder_id ?? '').trim();
+      const google_drive_url = String(item.google_drive_url ?? '').trim();
       const mime_type = String(item.mime_type ?? item.mimeType ?? '').trim();
       const rawSize = Number(item.kich_thuoc ?? item.size ?? 0);
       const ngay_tai_len = normalizeHrIsoDate(item.ngay_tai_len ?? item.uploadedAt ?? '');
@@ -193,6 +199,9 @@ export function normalizeHrAttachments(value: unknown): HrAttachment[] {
         url
       };
       if (public_id) attachment.public_id = public_id;
+      if (google_drive_file_id) attachment.google_drive_file_id = google_drive_file_id;
+      if (google_drive_folder_id) attachment.google_drive_folder_id = google_drive_folder_id;
+      if (google_drive_url) attachment.google_drive_url = google_drive_url;
       if (mime_type) attachment.mime_type = mime_type;
       if (Number.isFinite(rawSize) && rawSize > 0) attachment.kich_thuoc = Math.round(rawSize);
       if (ngay_tai_len) attachment.ngay_tai_len = ngay_tai_len;

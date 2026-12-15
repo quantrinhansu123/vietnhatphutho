@@ -40,6 +40,7 @@ Khi tách feature mới: cập nhật manifest (`appLines` → `src/features/...
 | `ke_hoach_san_xuat` | `/ke-hoach-san-xuat` | [ke_hoach_san_xuat.md](./ke_hoach_san_xuat.md) |
 | `dot_san_xuat` | `/dot-san-xuat` | [dot_san_xuat.md](./dot_san_xuat.md) |
 | `nhan_su` | `/nhan-su` | [nhan_su.md](./nhan_su.md) |
+| `google_account` | *(OAuth account credentials; backend only)* | [google_account.md](./google_account.md) |
 | `chi_phi_nhan_cong` | `/chi-phi-nhan-cong` | [chi_phi_nhan_cong.md](./chi_phi_nhan_cong.md) |
 | `chi_phi_dien` | `/chi-phi-dien` (card **Chi phí điện** trong `/hcns`) | [chi_phi_dien.md](./chi_phi_dien.md) |
 | `chi_phi_bao_duong` | `/chi-phi-bao-duong` (card **Chi phí bảo dưỡng** trong QC `/nha-may/qc`) | [chi_phi_bao_duong.md](./chi_phi_bao_duong.md) |

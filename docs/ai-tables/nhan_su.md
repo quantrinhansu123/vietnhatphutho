@@ -1,10 +1,21 @@
 # nhan_su
 
+### Kết nối Drive của tôi qua Google Identity Services SDK
+
+- Server dùng `GOOGLE_DRIVE_CLIENT_ID` + `GOOGLE_DRIVE_CLIENT_SECRET` và đọc refresh token server-side từ `public.google_account`; service account chỉ dùng nếu không cấu hình OAuth (Shared Drive).
+- Cấu hình callback Web OAuth Client: `http://127.0.0.1:43123/api/google-drive/oauth/callback`.
+- Chạy `npm run connect:hr-drive`: trang local bind loopback, thời hạn 15 phút; nút dùng Google Identity Services Code Client SDK với `login_hint` và `select_account` cho `itvietnhatpt@gmail.com`.
+- `login_hint` chỉ gợi ý tài khoản. Callback đổi authorization code rồi xác minh email đã xác thực qua Google UserInfo; chỉ khớp chính xác `itvietnhatpt@gmail.com` mới được kiểm tra folder và lưu refresh token vào `public.google_account`. Tài khoản khác bị từ chối và token không được lưu.
+- Nếu đang có token cũ trong `.env`, chạy `npm run migrate:google-account` sau khi tạo bảng; script upsert token cho tài khoản đã xác minh và gỡ biến refresh token khỏi `.env`.
+- Chạy migration `supabase-google-account.sql` một lần. Bảng bật RLS và chỉ backend dùng `SUPABASE_SERVICE_KEY` được truy cập. Công cụ kiểm tra folder và quyền thêm file trước khi upsert token. Không trả token cho browser, không in token ra log.
+- Với Vercel, cấu hình `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_HR_FOLDER_ID`, `SUPABASE_URL` và `SUPABASE_SERVICE_KEY` trong môi trường server rồi redeploy. Refresh token nằm trong bảng Supabase, không nằm trong `.env` hoặc source.
+- OAuth hiện xin scope Drive để dùng thư mục HSNS có sẵn; không giả định scope chỉ giới hạn một thư mục. Mã upload chỉ đặt file vào thư mục nhân sự dưới HSNS. Google Auth Platform ở chế độ Testing có thể làm refresh token hết hạn sau 7 ngày; cần cấu hình xuất bản phù hợp khi dùng lâu dài.
+
 | **Bảng** | `nhan_su` |
 | **Tab** | `hr` → `/nhan-su` |
 | **SQL** | `supabase-nhan-su.sql`, `supabase-nhan-su-dang-nhap.sql`, `supabase-nhan-su-vi-tri.sql`, `supabase-nhan-su-vi-tri-gan.sql`, `supabase-nhan-su-quyen-xem.sql`, `supabase-nhan-su-soft-delete.sql`, `supabase-nhan-su-khu-vuc.sql`, `supabase-nhan-su-may-phan-cong.sql` (cột `may_phan_cong` jsonb: mảng `ma_may`, trống = không giới hạn máy), `supabase-nhan-su-ho-so-chi-tiet.sql` (`so_so_bao_hiem`, `so_cccd`, `hop_dong`, `mtcv`, `che_do_luong`, `ngay_vao_cong_ty`, `nguoi_lien_he` jsonb, `file_dinh_kem` jsonb; chạy `node scripts/migrate-nhan-su-ho-so-chi-tiet.mjs`), `supabase-nhan-su-qc-le-manh-hung.sql` (cấp quyền toàn bộ mục QC cho Lê Mạnh Hùng) |
 
-**API:** `server.ts` — `/api/nhan-su`, `POST /api/nhan-su/sync-vi-tri`, `POST /api/nhan-su/bulk-delete`, `POST /api/nhan-su/bulk-restore`, `POST /api/nhan-su/:code/restore`, `PATCH /api/nhan-su/:code/vi-tri-gan`, `POST /api/cloudinary/upload-file` (upload ảnh & tài liệu đính kèm qua Cloudinary `/auto/upload`)  
+**API:** `server.ts` — `/api/nhan-su`, `POST /api/nhan-su/sync-vi-tri`, `POST /api/nhan-su/bulk-delete`, `POST /api/nhan-su/bulk-restore`, `POST /api/nhan-su/:code/restore`, `PATCH /api/nhan-su/:code/vi-tri-gan`, `POST /api/google-drive/hr-files/upload`, `GET /api/google-drive/hr-files/:fileId/content` (mọi tệp hồ sơ nhân sự qua Google Drive)
 **UI:** `src/features/nhan-su/index.tsx` — `HumanResourcesPanel`, `StaffDetailModal` (3 tab: Thông tin / Người liên hệ / File đính kèm), `AddStaffModal` (3 tab tương ứng, ngày vào công ty dùng `VnCalendarPicker`)  
 **Gán vị trí (Cài đặt):** `src/features/cai-dat-thoi-gian/StaffRoleAssignmentPanel.tsx`  
 **Utils:** `src/features/_shared/hr.ts`, `src/utils/shiftSettings.ts` — ca làm việc; `src/utils/staffExcel.ts` — mẫu/xuất/nhập Excel  
@@ -47,3 +58,13 @@ Dùng trong: `ShiftInfoForm`, bảng điều khiển, phân quyền (Vị trí =
 - Giá trị: `[{ department, position, permissionKey }]`
 - Khóa theo **`ma_nhan_su`** (tên chỉ hiển thị)
 - Chạy `supabase-nhan-su-vi-tri-gan.sql` nếu chưa có cột
+
+### Tệp hồ sơ nhân sự trên Google Drive
+
+- Ảnh, chữ ký, PDF và mọi tệp tải lên ở tab **File đính kèm** được đưa vào thư mục con `<mã nhân viên>` trong folder Drive HSNS `1EJF8ibfiqCWtd_L1OZDSZqPr2JEmzNM5`. Link đính kèm thủ công chỉ nhận link Google Drive/Docs.
+- Chạy `npm run migrate:hr-files-drive` để chuyển tham chiếu hồ sơ cũ từ Cloudinary sang Google Drive sau khi đã kết nối Google Drive. Script cập nhật `file_dinh_kem` và `link_chu_ky`; file cũ trên Cloudinary được giữ nguyên làm bản nguồn.
+- OAuth dùng các biến `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_HR_FOLDER_ID`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`; refresh token được lưu trong `public.google_account`. Chạy migration `supabase-google-account.sql` trước khi kết nối.
+- Khi chạy local, nút **Đăng nhập Google Drive** trên toolbar mở trang kết nối tại `127.0.0.1:43123`. Nếu app OAuth ở chế độ Testing, tài khoản phải được thêm trong **Google Auth Platform → Audience → Test users**. Callback URI: `http://127.0.0.1:43123/api/google-drive/oauth/callback`.
+- Tệp hồ sơ nhân sự tải lên Google Drive giới hạn 25 MB/file; API JSON cho phép 36 MB để đủ dung lượng cho tệp mã hóa Base64.
+- Script `npm run connect:hr-drive` nhận consent, chỉ chấp nhận email `itvietnhatpt@gmail.com`, kiểm tra quyền ghi vào folder HSNS, rồi lưu refresh token vào `google_account`; sau khi kết nối thành công, trình duyệt tự quay về `/nhan-su`. Trên hosting, lưu các biến OAuth và Supabase trong cấu hình môi trường của hosting; không commit token hoặc `.env`.
+- OAuth hiện yêu cầu quyền Drive rộng để ghi được vào folder có sẵn. Không bật chia sẻ công khai cho ảnh; ảnh được phục vụ qua API của ứng dụng.
