@@ -4,9 +4,9 @@
 
 - Server dùng `GOOGLE_DRIVE_CLIENT_ID` + `GOOGLE_DRIVE_CLIENT_SECRET` và đọc refresh token server-side từ `public.google_account`; service account chỉ dùng nếu không cấu hình OAuth (Shared Drive).
 - Cấu hình callback Web OAuth Client: `http://127.0.0.1:43123/api/google-drive/oauth/callback`.
-- Chạy `npm run connect:hr-drive`: trang local bind loopback, thời hạn 15 phút; nút dùng Google Identity Services Code Client SDK với `login_hint` và `select_account` cho `itvietnhatpt@gmail.com`.
+- Chạy `npm run connect:hr-drive`: trang local bind loopback, thời hạn 15 phút; nút dùng Google Identity Services Code Client SDK với `select_account` để luôn hiện bước chọn tài khoản. Backend chỉ lưu kết nối nếu xác minh đúng `itvietnhatpt@gmail.com`.
 - Trên Vercel, nút **Đăng nhập Google Drive** mở luồng GIS popup và lưu refresh token qua backend. Với OAuth client, thêm `https://vietnhatphutho.vercel.app` vào **Authorized JavaScript origins** và **Authorized redirect URIs** (hoặc dùng hostname production của dự án). Backend chỉ nhận code từ cùng origin, xác minh email chính xác và quyền ghi folder trước khi lưu.
-- `login_hint` chỉ gợi ý tài khoản. Callback đổi authorization code rồi xác minh email đã xác thực qua Google UserInfo; chỉ khớp chính xác `itvietnhatpt@gmail.com` mới được kiểm tra folder và lưu refresh token vào `public.google_account`. Tài khoản khác bị từ chối và token không được lưu.
+- Callback đổi authorization code rồi xác minh email đã xác thực qua Google UserInfo; chỉ khớp chính xác `itvietnhatpt@gmail.com` mới được kiểm tra folder và lưu refresh token vào `public.google_account`. Tài khoản khác bị từ chối và token không được lưu.
 - Nếu đang có token cũ trong `.env`, chạy `npm run migrate:google-account` sau khi tạo bảng; script upsert token cho tài khoản đã xác minh và gỡ biến refresh token khỏi `.env`.
 - Chạy migration `supabase-google-account.sql` một lần. Bảng bật RLS và chỉ backend dùng `SUPABASE_SERVICE_KEY` được truy cập. Công cụ kiểm tra folder và quyền thêm file trước khi upsert token. Không trả token cho browser, không in token ra log.
 - Với Vercel, cấu hình `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_HR_FOLDER_ID`, `SUPABASE_URL` và `SUPABASE_SERVICE_KEY` trong môi trường server rồi redeploy. Refresh token nằm trong bảng Supabase, không nằm trong `.env` hoặc source.

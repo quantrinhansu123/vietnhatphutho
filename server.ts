@@ -26166,7 +26166,7 @@ async function loadKiemKhoLiveTongHopForDot(
             const client=google.accounts.oauth2.initCodeClient({
               client_id:${JSON.stringify(clientId)},
               scope:'openid email https://www.googleapis.com/auth/drive',
-              ux_mode:'popup',select_account:true,login_hint:${JSON.stringify(allowedEmail)},include_granted_scopes:false,
+              ux_mode:'popup',select_account:true,include_granted_scopes:false,
               callback:async(response)=>{
                 if(response.error||!response.code){button.disabled=false;setStatus('Google chưa cấp quyền. Hãy thử lại và chọn đúng tài khoản.',true);return;}
                 setStatus('Đang xác minh tài khoản và lưu kết nối...');
