@@ -718,16 +718,14 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
               </p>
             </div>
             <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
-              {import.meta.env.DEV ? (
-                <a
-                  href="/api/google-drive/oauth/connect"
-                  className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-extrabold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100"
-                  title="Kết nối lại Google Drive bằng tài khoản itvietnhatpt@gmail.com"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Đăng nhập Google Drive
-                </a>
-              ) : null}
+              <a
+                href="/api/google-drive/oauth/connect"
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-extrabold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100"
+                title="Kết nối lại Google Drive bằng tài khoản itvietnhatpt@gmail.com"
+              >
+                <ExternalLink className="h-4 w-4" />
+                Đăng nhập Google Drive
+              </a>
               <button
                 type="button"
                 onClick={handleDownloadStaffTemplate}

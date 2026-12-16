@@ -26124,15 +26124,74 @@ async function loadKiemKhoLiveTongHopForDot(
   // Keep the earlier endpoint working for already-deployed HR screens.
   app.post('/api/google-drive/hr-images/upload', uploadHrDriveFileHandler);
 
+  const getGoogleDriveOAuthOrigin = (req: any) => {
+    const host = String(req.headers.host || '').split(':')[0].trim().toLowerCase();
+    const configuredHost = String(process.env.VERCEL_PROJECT_PRODUCTION_URL || '')
+      .trim().replace(/^https?:\/\//i, '').split('/')[0].toLowerCase();
+    const allowedHosts = new Set(['vietnhatphutho.vercel.app', configuredHost].filter(Boolean));
+    if (!allowedHosts.has(host)) throw new Error('Tên miền OAuth Google chưa được cho phép.');
+    return `https://${host}`;
+  };
+
   app.get('/api/google-drive/oauth/connect', async (req, res) => {
+    if (process.env.VERCEL) {
+      try {
+        const origin = getGoogleDriveOAuthOrigin(req);
+        const clientId = process.env.GOOGLE_DRIVE_CLIENT_ID?.trim();
+        const clientSecret = process.env.GOOGLE_DRIVE_CLIENT_SECRET?.trim();
+        if (!clientId || !clientSecret) {
+          return res.status(503).send('Thiếu GOOGLE_DRIVE_CLIENT_ID hoặc GOOGLE_DRIVE_CLIENT_SECRET trong Environment Variables của Vercel.');
+        }
+
+        const nonce = crypto.randomBytes(18).toString('base64');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}' https://accounts.google.com; connect-src 'self'; style-src 'unsafe-inline'; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+        const allowedEmail = 'itvietnhatpt@gmail.com';
+        return res.type('html').send(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kết nối Google Drive</title></head><body style="font:16px Arial,sans-serif;background:#f4f7fb;color:#172033;min-height:100vh;display:grid;place-items:center;margin:0"><main style="background:white;border:1px solid #dbe3ef;border-radius:16px;padding:32px;max-width:560px;margin:20px;box-shadow:0 12px 30px #17203318"><h1 style="font-size:24px;margin:0 0 12px">Kết nối Google Drive</h1><p style="line-height:1.6;color:#52627a">Chỉ tài khoản <strong>${allowedEmail}</strong> được kết nối. Ứng dụng sẽ xác minh tài khoản và quyền ghi vào thư mục hồ sơ nhân sự trước khi lưu kết nối.</p><button id="google-login" type="button" disabled style="border:0;border-radius:10px;background:#ef1b2d;color:#fff;padding:12px 18px;font-size:15px;font-weight:700;cursor:pointer;opacity:.65">Đang tải Google...</button><p id="login-status" role="status" style="color:#52627a;line-height:1.5"></p></main><script nonce="${nonce}">
+          const button=document.getElementById('google-login');
+          const status=document.getElementById('login-status');
+          const setStatus=(message,isError=false)=>{status.textContent=message;status.style.color=isError?'#b42318':'#52627a';};
+          const sdk=document.createElement('script');
+          sdk.src='https://accounts.google.com/gsi/client';
+          sdk.async=true;
+          sdk.onload=()=>{button.disabled=false;button.textContent='Đăng nhập OAuth Google';button.style.opacity='1';};
+          sdk.onerror=()=>setStatus('Không tải được Google Identity Services. Hãy kiểm tra mạng và tải lại trang.',true);
+          document.head.appendChild(sdk);
+          button.addEventListener('click',()=>{
+            if(!window.google?.accounts?.oauth2){setStatus('Google Identity Services chưa sẵn sàng. Hãy tải lại trang.',true);return;}
+            button.disabled=true;setStatus('Đang mở cửa sổ xác nhận Google...');
+            const client=google.accounts.oauth2.initCodeClient({
+              client_id:${JSON.stringify(clientId)},
+              scope:'openid email https://www.googleapis.com/auth/drive',
+              ux_mode:'popup',select_account:true,login_hint:${JSON.stringify(allowedEmail)},include_granted_scopes:false,
+              callback:async(response)=>{
+                if(response.error||!response.code){button.disabled=false;setStatus('Google chưa cấp quyền. Hãy thử lại và chọn đúng tài khoản.',true);return;}
+                setStatus('Đang xác minh tài khoản và lưu kết nối...');
+                try{
+                  const result=await fetch('/api/google-drive/oauth/callback',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Requested-With':'XmlHttpRequest'},body:JSON.stringify({code:response.code})});
+                  const data=await result.json().catch(()=>({}));
+                  if(!result.ok)throw new Error(data.error||'Không thể lưu kết nối Google Drive.');
+                  setStatus('Đã kết nối Google Drive. Đang quay lại hồ sơ nhân sự...');
+                  window.setTimeout(()=>window.location.replace('/nhan-su?googleDrive=connected'),500);
+                }catch(error){button.disabled=false;setStatus(error instanceof Error?error.message:'Không thể kết nối Google Drive.',true);}
+              },
+              error_callback:(error)=>{button.disabled=false;setStatus(error?.type==='popup_closed'?'Bạn đã đóng cửa sổ Google. Nhấn đăng nhập để thử lại.':'Không mở được cửa sổ đăng nhập Google.',true);}
+            });
+            client.requestCode();
+          });
+        </script></body></html>`);
+      } catch (error) {
+        return res.status(403).send(error instanceof Error ? error.message : 'Không thể mở đăng nhập Google.');
+      }
+    }
+
     const remoteAddress = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
     if (!['127.0.0.1', '::1'].includes(remoteAddress)) {
       return res.status(403).send('Chỉ có thể khởi tạo đăng nhập Google Drive trên máy chủ local.');
     }
-    if (process.env.VERCEL) {
-      return res.status(503).send('Luồng kết nối Google Drive local không khả dụng trên hosting.');
-    }
-
     const helperUrl = 'http://127.0.0.1:43123/';
     const isHelperReady = async () => {
       try {
@@ -26163,6 +26222,72 @@ async function loadKiemKhoLiveTongHopForDot(
     } catch (err: any) {
       console.error('Google Drive OAuth helper could not start:', err?.message || 'unknown error');
       return res.status(500).send('Không mở được trang đăng nhập Google Drive.');
+    }
+  });
+
+  app.post('/api/google-drive/oauth/callback', async (req, res) => {
+    if (!process.env.VERCEL) return res.status(404).json({ error: 'API OAuth production không khả dụng.' });
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const origin = getGoogleDriveOAuthOrigin(req);
+      if (String(req.get('origin') || '') !== origin || String(req.get('x-requested-with') || '') !== 'XmlHttpRequest') {
+        return res.status(403).json({ error: 'Yêu cầu OAuth không hợp lệ.' });
+      }
+
+      const clientId = process.env.GOOGLE_DRIVE_CLIENT_ID?.trim();
+      const clientSecret = process.env.GOOGLE_DRIVE_CLIENT_SECRET?.trim();
+      if (!clientId || !clientSecret) throw new Error('Thiếu cấu hình OAuth Google trên máy chủ.');
+      if (!process.env.SUPABASE_SERVICE_KEY?.trim() || !supabase) {
+        throw new Error('Thiếu SUPABASE_SERVICE_KEY để lưu kết nối Google Drive.');
+      }
+      const code = String(req.body?.code || '').trim();
+      if (!code || code.length > 4096) return res.status(400).json({ error: 'Mã xác thực Google không hợp lệ.' });
+
+      const tokenResponse = await fetch(GOOGLE_DRIVE_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, code, grant_type: 'authorization_code', redirect_uri: origin }),
+        signal: AbortSignal.timeout(20000)
+      });
+      const token = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !token.access_token) throw new Error('Không nhận được mã truy cập từ Google. Hãy thử đăng nhập lại.');
+
+      const identityResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+        headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(20000)
+      });
+      const identity = await identityResponse.json().catch(() => ({}));
+      const allowedEmail = 'itvietnhatpt@gmail.com';
+      if (!identityResponse.ok || identity.email_verified !== true || String(identity.email || '').toLowerCase() !== allowedEmail) {
+        throw new Error(`Chỉ tài khoản ${allowedEmail} được phép kết nối Google Drive.`);
+      }
+
+      const { data: existingAccount, error: existingAccountError } = await supabase
+        .from('google_account').select('refresh_token').eq('provider', 'google').eq('email', allowedEmail).maybeSingle();
+      if (existingAccountError) throw new Error('Không kiểm tra được kết nối Google Drive hiện tại. Kiểm tra migration và quyền service role.');
+      const refreshToken = String(token.refresh_token || existingAccount?.refresh_token || '').trim();
+      if (!refreshToken) throw new Error('Google chưa trả refresh token. Hãy thu hồi quyền ứng dụng trong Tài khoản Google rồi đăng nhập lại.');
+
+      const folderResponse = await fetch(`${GOOGLE_DRIVE_API_URL}/files/${encodeURIComponent(GOOGLE_DRIVE_HR_FOLDER_ID)}?fields=id,name,mimeType,capabilities(canAddChildren)&supportsAllDrives=true`, {
+        headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(20000)
+      });
+      const folder = await folderResponse.json().catch(() => ({}));
+      if (!folderResponse.ok || folder.mimeType !== 'application/vnd.google-apps.folder' || !folder.capabilities?.canAddChildren) {
+        throw new Error('Tài khoản Google không có quyền ghi vào thư mục hồ sơ nhân sự hoặc Google Drive API chưa bật.');
+      }
+
+      const { error: saveError } = await supabase.from('google_account').upsert({
+        provider: 'google', email: allowedEmail, refresh_token: refreshToken,
+        scope: String(token.scope || ''), token_type: String(token.token_type || 'Bearer'),
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'provider,email' });
+      if (saveError) throw new Error('Không lưu được kết nối Google Drive vào bảng google_account. Kiểm tra migration và quyền service role.');
+      googleDriveAccessTokenCache = String(token.access_token);
+      googleDriveAccessTokenExpiresAt = Math.floor(Date.now() / 1000) + Math.max(60, Number(token.expires_in) || 3600);
+      return res.json({ success: true, email: allowedEmail });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Không thể hoàn tất kết nối Google Drive.';
+      console.error('Google Drive OAuth callback failed:', message);
+      return res.status(400).json({ error: message });
     }
   });
 
