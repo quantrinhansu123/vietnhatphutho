@@ -79,19 +79,21 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
 
           <table className="order-print-cut-table">
             <colgroup>
-              <col style={{ width: '6%' }} />
-              <col style={{ width: '30%' }} />
+              <col style={{ width: '5%' }} />
+              <col style={{ width: '26%' }} />
+              <col style={{ width: '15%' }} />
+              <col style={{ width: '7%' }} />
               <col style={{ width: '8%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '16%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '15%' }} />
             </colgroup>
             <thead>
               <tr>
                 <th rowSpan={2}>STT</th>
                 <th rowSpan={2}>Tên hàng</th>
+                <th rowSpan={2}>KH</th>
                 <th rowSpan={2}>ĐVT</th>
                 <th colSpan={3}>Kích thước</th>
                 <th rowSpan={2}>Số lượng</th>
@@ -106,7 +108,7 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
             <tbody>
               {productLines.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="order-print-empty-row">Chưa có dòng sản phẩm</td>
+                  <td colSpan={9} className="order-print-empty-row">Chưa có dòng sản phẩm</td>
                 </tr>
               ) : (
                 productLines.map((line, idx) => {
@@ -115,10 +117,13 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                   return (
                     <tr key={`${line.productCode}-${idx}`}>
                       <td className="order-print-center">{line.stt || idx + 1}</td>
-                      <td className="order-print-cut-name">
-                        {cutOrderPrintTenHang(line)}
-                        <div>Khách hàng: {displayCell(line.customer) || '—'}</div>
+                      <td>
+                        <div className="order-print-cut-name">{cutOrderPrintTenHang(line) || '—'}</div>
+                        <div className="cat-le-slip-print-subcode">
+                          {displayCell(formatOrderWaveProductionName(line.productionName || '')) || '—'}
+                        </div>
                       </td>
+                      <td>{displayCell(line.customer) || displayCell(order.customer) || '—'}</td>
                       <td className="order-print-center">{displayCell(line.unit)}</td>
                       <td className="order-print-center">{size.doLi}</td>
                       <td className="order-print-center">{size.kho}</td>
