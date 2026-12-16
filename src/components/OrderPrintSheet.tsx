@@ -9,7 +9,6 @@ import {
   CUT_ORDER_COMPANY_HOTLINE,
   CUT_ORDER_COMPANY_NAME,
   cutOrderPrintSize,
-  cutOrderPrintTenHang,
   formatPhuThoDateLower
 } from './cutOrderPrint';
 
@@ -118,7 +117,6 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                     <tr key={`${line.productCode}-${idx}`}>
                       <td className="order-print-center">{line.stt || idx + 1}</td>
                       <td>
-                        <div className="order-print-cut-name">{cutOrderPrintTenHang(line) || '—'}</div>
                         <div className="order-print-cut-production-name">
                           {displayCell(formatOrderWaveProductionName(line.productionName || '')) || '—'}
                         </div>
