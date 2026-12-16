@@ -78,7 +78,7 @@ resilient khi DB chưa migrate) — xem [nhap_kho.md](./nhap_kho.md).
 | `tests/unit/sheetPacking.test.ts` | Gộp nhiều mã lên 1 tấm, miếng không chồng/ngoài tấm, khác mã gốc, khổ trống, ưu tiên cắt dài, không quá tồn |
 | `src/features/lenh-cat-le/SourceStockLookupPanel.tsx` | View tìm sản phẩm nguồn và tồn cuối kỳ; chế độ picker có thẻ **Gợi ý tấm nguồn tự động** (prop `suggestion`, nút Dùng phương án gợi ý điền SL xuất từng nguồn) (lọc ngày VN, kho, từ khóa, làm mới sau khi ghi kho) |
 | `src/features/lenh-cat-le/catLeSlipPrint.ts` | Pure: `buildCatLeSlipPrintModel` dựng dữ liệu mẫu ĐƠN ĐẶT CẮT LẺ & dòng tổng hợp xuất cắt lẻ (Dự kiến vs Thực tế) |
-| `src/features/lenh-cat-le/CatLeSlipPrintModal.tsx` | Modal xem trước từng phiếu & in A4 mẫu ĐƠN ĐẶT CẮT LẺ (riêng biệt với `WarehouseSlipPrintModal`) |
+| `src/features/lenh-cat-le/CatLeSlipPrintModal.tsx` | Modal xem trước từng phiếu & in A4 mẫu ĐƠN ĐẶT CẮT LẺ, tách cột KH khỏi Tên hàng |
 | `tests/unit/lenhCatLeMeterSummary.test.ts` | Unit test tổng hợp mét cắt, cắt dư, nhiều cuộn, thập phân, vượt nguồn, xẻ khổ/hai chiều, thiếu chiều dài |
 | `tests/unit/lenhCatLeSourceStock.test.ts` | Unit test tra cứu SP nguồn & tồn cuối (khớp định danh đa kho/hệ số, tìm không dấu, lỗi API) |
 | `tests/unit/lenhCatLeSlipPrint.test.ts` | Unit test dựng mẫu phiếu cắt lẻ dự kiến vs thực tế ledger |

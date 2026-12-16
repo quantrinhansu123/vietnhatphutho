@@ -190,6 +190,8 @@ export interface CatLeSanPhamNguon extends CatLePiece {
  * Không nhân bản các trường này ra cột nguồn/cắt của bảng.
  */
 export interface CatLeSanPhamLine {
+  /** Khách hàng của dòng đơn đặt cắt lẻ, lưu để in riêng khỏi tên sản phẩm. */
+  khach_hang?: string;
   san_pham_nguon: CatLeSanPhamNguon;
   san_pham_cat_1: CatLePiece;
   san_pham_cat_2: CatLePiece | null;
@@ -895,6 +897,7 @@ export function normalizeCatLeSanPhamLine(raw: unknown): CatLeSanPhamLine | null
     );
     const savedConQty = Number(row.so_luong_cat_1 ?? (row as Record<string, unknown>).soLuongCat1);
     return {
+      khach_hang: catLeText(row.khach_hang),
       san_pham_nguon: {
         ...piece,
         id_san_pham_trong_kho: catLeText(nguon.id_san_pham_trong_kho),
@@ -930,6 +933,7 @@ export function normalizeCatLeSanPhamLine(raw: unknown): CatLeSanPhamLine | null
   const piecesFlat = parsePiecesValue(row.so_con_mot_me ?? row.pieces);
   const savedFlatCon = Number(row.so_luong_cat_1);
   return {
+    khach_hang: catLeText(row.khach_hang),
     san_pham_nguon: {
       id_san_pham_trong_kho: catLeText(row.id_san_pham_trong_kho),
       ma_sp: maSp,

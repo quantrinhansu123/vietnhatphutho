@@ -126,6 +126,8 @@ interface CutLine {
   conCanText: string;
   kgCanText: string;
   ghiChu: string;
+  /** Khách hàng của dòng đơn được tự điền. */
+  khachHang: string;
   /** Mã SP của đơn đích. Không phải mã tấm nguồn. */
   targetCode: string;
   targetProductId: string;
@@ -432,6 +434,7 @@ function cutLineFromSaved(item: CatLeSanPhamLine): CutLine {
     conCanText: ordered > 0 ? String(Math.round(ordered * 1000) / 1000) : '',
     kgCanText: '',
     ghiChu: item.ghi_chu || '',
+    khachHang: String(item.khach_hang || '').trim(),
     targetCode: changedAmisCode(nguon.ma_amis || nguon.ma_sp || '', cat1.ma_amis || '') || cat1.ma_amis || '',
     targetProductId: '',
     m2Text: Number(cat1.m2) > 0 && ordered > 0 ? String(Math.round(Number(cat1.m2) * ordered * 1000) / 1000) : ''
@@ -512,6 +515,7 @@ const newCutLine = (): CutLine => {
     conCanText: '',
     kgCanText: '',
     ghiChu: '',
+    khachHang: '',
     targetCode: '',
     targetProductId: '',
     m2Text: '',
@@ -662,7 +666,8 @@ function cutLineFromOrder(order: OrderRow, prodLine: OrderProductLine): CutLine 
     khoRongText: String(prodLine.kho || '').replace(/\s*m\s*$/iu, '').trim(),
     mDaiText: cutM.replace(/\s*m\s*$/iu, '').trim(),
     conCanText: finished > 0 ? String(Math.round(finished * 1000) / 1000) : '',
-    ghiChu: String(prodLine.note || '').trim()
+    ghiChu: String(prodLine.note || '').trim(),
+    khachHang: String(prodLine.customer || order.customer || '').trim()
   }, [newCutSource()]);
 };
 
@@ -1826,25 +1831,28 @@ export function LenCatLePanel({ onBack, currentUser }: { onBack: () => void; cur
     const source = chosen ? line.sources.find(item => item.key === chosen.sourceKey) : undefined;
     const view = source ? lineForSource(line, source) : line;
     const mother = (chosen?.mother || preview.mother) as CatLeMother;
-    return buildCatLeSanPhamLine({
-      idSanPhamTrongKho: view.productId,
-      khoNguon: source?.tenKho,
-      mother,
-      nhomVthh: chosen?.nhomVthh || preview.nhomVthh,
-      qty: chosen?.qty || preview.qty,
-      w2: (chosen?.w2 || preview.w2) as number,
-      l2: (chosen?.l2 || preview.l2) as number,
-      doLiMoi: doLiHaForLine(view, mother.doLi),
-      kgCanThucTe: null,
-      pieces: chosen?.pieces || preview.pieces,
-      ghiChu: line.ghiChu.trim(),
-      doLiDm: line.doLiDmText,
-      originMaCu: originCuForLine(view, mother),
-      allowIdentical: Boolean(line.orderCode.trim()),
-      tenSanXuat: line.productionName.trim(),
-      ngayCat,
-      ...temArgsFromCutLine(line)
-    });
+    return {
+      ...buildCatLeSanPhamLine({
+        idSanPhamTrongKho: view.productId,
+        khoNguon: source?.tenKho,
+        mother,
+        nhomVthh: chosen?.nhomVthh || preview.nhomVthh,
+        qty: chosen?.qty || preview.qty,
+        w2: (chosen?.w2 || preview.w2) as number,
+        l2: (chosen?.l2 || preview.l2) as number,
+        doLiMoi: doLiHaForLine(view, mother.doLi),
+        kgCanThucTe: null,
+        pieces: chosen?.pieces || preview.pieces,
+        ghiChu: line.ghiChu.trim(),
+        doLiDm: line.doLiDmText,
+        originMaCu: originCuForLine(view, mother),
+        allowIdentical: Boolean(line.orderCode.trim()),
+        tenSanXuat: line.productionName.trim(),
+        ngayCat,
+        ...temArgsFromCutLine(line)
+      }),
+      khach_hang: line.khachHang.trim()
+    };
   };
 
   const linesFromForm = (): CatLeSanPhamLine[] =>

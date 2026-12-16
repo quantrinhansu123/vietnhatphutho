@@ -72,19 +72,21 @@ export function CatLeSlipPrintSheet({ model }: { model: CatLeSlipPrintModel }) {
 
         <table className="order-print-cut-table">
           <colgroup>
-            <col style={{ width: '6%' }} />
-            <col style={{ width: '30%' }} />
-            <col style={{ width: '8%' }} />
+            <col style={{ width: '5%' }} />
+            <col style={{ width: '25%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '7%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '9%' }} />
             <col style={{ width: '10%' }} />
-            <col style={{ width: '10%' }} />
-            <col style={{ width: '10%' }} />
-            <col style={{ width: '10%' }} />
-            <col style={{ width: '16%' }} />
+            <col style={{ width: '12%' }} />
           </colgroup>
           <thead>
             <tr>
               <th rowSpan={2}>STT</th>
               <th rowSpan={2}>Tên hàng</th>
+              <th rowSpan={2}>KH</th>
               <th rowSpan={2}>ĐVT</th>
               <th colSpan={3}>Kích thước</th>
               <th rowSpan={2}>Số lượng</th>
@@ -99,7 +101,7 @@ export function CatLeSlipPrintSheet({ model }: { model: CatLeSlipPrintModel }) {
           <tbody>
             {model.orderRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="order-print-empty-row">
+                <td colSpan={9} className="order-print-empty-row">
                   Chưa có dòng sản phẩm cắt lẻ
                 </td>
               </tr>
@@ -108,14 +110,13 @@ export function CatLeSlipPrintSheet({ model }: { model: CatLeSlipPrintModel }) {
                 <tr key={row.stt}>
                   <td className="order-print-center">{row.stt}</td>
                   <td>
-                    <div className="order-print-cut-name">{row.tenHang || row.maMoi || '—'}</div>
-                    {row.maMoi ? (
-                      <div className="cat-le-slip-print-subcode">
-                        Mã: {row.maMoi}
-                        {row.maGoc && row.maGoc !== row.maMoi ? ` (gốc: ${row.maGoc})` : ''}
-                      </div>
-                    ) : null}
+                    <div className="order-print-cut-name">{row.maMoi || row.maGoc || '—'}</div>
+                    <div className="cat-le-slip-print-subcode">
+                      {row.tenHang || '—'}
+                      {row.maGoc && row.maGoc !== row.maMoi ? ` · Mã gốc: ${row.maGoc}` : ''}
+                    </div>
                   </td>
+                  <td>{row.khachHang || '—'}</td>
                   <td className="order-print-center">{row.dvt}</td>
                   <td className="order-print-center">{row.doLi}</td>
                   <td className="order-print-center">{row.kho}</td>

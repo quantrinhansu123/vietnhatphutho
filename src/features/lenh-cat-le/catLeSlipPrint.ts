@@ -30,6 +30,7 @@ export interface CatLeSlipPrintSourceInput {
 export interface CatLeSlipPrintOrderRow {
   stt: number;
   tenHang: string;
+  khachHang: string;
   maMoi: string;
   maGoc: string;
   dvt: string;
@@ -143,6 +144,7 @@ export function buildCatLeSlipPrintModel(
     return {
       stt: index + 1,
       tenHang,
+      khachHang: String(line.khach_hang || '').trim(),
       maMoi,
       maGoc,
       dvt,

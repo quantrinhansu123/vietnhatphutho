@@ -20910,6 +20910,7 @@ async function loadKiemKhoLiveTongHopForDot(
         );
         const saved = lines[lines.length - 1];
         const formText = (value: unknown) => String(value ?? '').trim();
+        const khachHang = formText(item.khachHang ?? item.khach_hang);
         const slCan = Number(String(item.slCan ?? item.sl_can ?? '').replace(',', '.'));
         if (Number.isFinite(slCan) && slCan > 0) saved.sl_can = slCan;
         const slBac = formText(item.slBac ?? item.sl_bac);
@@ -20931,6 +20932,7 @@ async function loadKiemKhoLiveTongHopForDot(
         if (tem) saved.tem = tem;
         if (mauTem) saved.mau_tem = mauTem;
         if (danTem) saved.dan_tem_2_dau = true;
+        if (khachHang) saved.khach_hang = khachHang;
       } catch (err: any) {
         return { error: `Dòng ${index + 1} (${mother.maSp}): ${err?.message || 'Thông số cắt không hợp lệ.'}` };
       }
