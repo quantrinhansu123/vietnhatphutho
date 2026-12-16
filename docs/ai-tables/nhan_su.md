@@ -1,5 +1,7 @@
 # nhan_su
 
+- `DELETE /api/nhan-su/:code/attachments` nhận `{ url }`: nút Xóa gọi ngay, chuyển file Drive trong đúng folder nhân viên vào thùng rác và cập nhật riêng `file_dinh_kem` trong Supabase, không cần bấm Cập nhật. Link ngoài chỉ gỡ khỏi danh sách đã lưu. Dùng so sánh JSON ban đầu khi ghi để tránh ghi đè thay đổi đồng thời.
+
 ### Kết nối Drive của tôi qua Google Identity Services SDK
 
 - Server dùng `GOOGLE_DRIVE_CLIENT_ID` + `GOOGLE_DRIVE_CLIENT_SECRET` và đọc refresh token server-side từ `public.google_account`; service account chỉ dùng nếu không cấu hình OAuth (Shared Drive).

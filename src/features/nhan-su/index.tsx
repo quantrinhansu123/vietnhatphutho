@@ -1722,7 +1722,7 @@ const FAMILY_RELATION_SUGGESTIONS = ['Bố', 'Mẹ', 'Vợ', 'Chồng', 'Con', '
 
 export function AddStaffModal({
   open,
-  onClose,
+  onClose: onRequestClose,
   onCreated,
   branches,
   departmentOptions,
@@ -1745,6 +1745,35 @@ export function AddStaffModal({
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingSignature, setIsUploadingSignature] = useState(false);
   const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
+  const [deletingAttachmentUrl, setDeletingAttachmentUrl] = useState('');
+  const attachmentsChanged = useRef(false);
+  const onClose = () => {
+    if (deletingAttachmentUrl) return;
+    onRequestClose();
+    if (attachmentsChanged.current) {
+      attachmentsChanged.current = false;
+      void onCreated();
+    }
+  };
+  const handleDeleteAttachment = async (attachment: HrAttachment) => {
+    if (isSaving || isUploadingAttachment || deletingAttachmentUrl) return;
+    setDeletingAttachmentUrl(attachment.url);
+    setFormError('');
+    try {
+      const response = await fetch(`/api/nhan-su/${encodeURIComponent(form.code.trim())}/attachments`, {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: attachment.url })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Không thể xóa file.');
+      setForm(prev => ({ ...prev, attachments: prev.attachments.filter(item => item.url !== attachment.url) }));
+      attachmentsChanged.current = true;
+    } catch (error: any) {
+      setFormError(error.message || 'Không thể xóa file.');
+    } finally {
+      setDeletingAttachmentUrl('');
+    }
+  };
   const [attachmentCategory, setAttachmentCategory] = useState<string>(HR_ATTACHMENT_CATEGORIES[0]);
   const [manualLinkName, setManualLinkName] = useState('');
   const [manualLinkUrl, setManualLinkUrl] = useState('');
@@ -2027,6 +2056,7 @@ export function AddStaffModal({
         throw new Error(data.error || (isEditing ? 'Không thể cập nhật nhân sự.' : 'Không thể thêm nhân sự.'));
       }
 
+      attachmentsChanged.current = false;
       await onCreated();
       onClose();
     } catch (error: any) {
@@ -2045,7 +2075,7 @@ export function AddStaffModal({
     { id: 'permissions', label: 'Quyền xem', count: permissionsCount, icon: <ShieldCheck className="h-4 w-4" /> }
   ];
 
-  const isBusy = isSaving || isUploadingSignature || isUploadingAttachment;
+  const isBusy = isSaving || isUploadingSignature || isUploadingAttachment || Boolean(deletingAttachmentUrl);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4">
@@ -2687,15 +2717,11 @@ export function AddStaffModal({
                           </a>
                           <button
                             type="button"
-                            onClick={() =>
-                              setForm(prev => ({
-                                ...prev,
-                                attachments: prev.attachments.filter((_, i) => i !== idx)
-                              }))
-                            }
+                            onClick={() => void handleDeleteAttachment(att)}
+                            disabled={isBusy}
                             className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-extrabold text-rose-700 hover:bg-rose-100"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            {deletingAttachmentUrl === att.url ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                             Xóa
                           </button>
                         </div>

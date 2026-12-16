@@ -1735,7 +1735,7 @@ async function uploadHrFileToGoogleDrive(fileDataUrl: string, staffCode: unknown
   };
 }
 
-async function readHrFileFromGoogleDrive(fileIdRaw: unknown) {
+async function validateHrDriveFile(fileIdRaw: unknown, staffCode?: string) {
   const fileId = String(fileIdRaw ?? '').trim();
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(fileId)) {
     throw new Error('Mã tệp Drive không hợp lệ.');
@@ -1755,11 +1755,17 @@ async function readHrFileFromGoogleDrive(fileIdRaw: unknown) {
   );
   if (
     folder.mimeType !== 'application/vnd.google-apps.folder' ||
+    (staffCode !== undefined && folder.name !== staffCode) ||
     !(folder.parents ?? []).includes(GOOGLE_DRIVE_HR_FOLDER_ID) ||
     !/^[A-Za-z0-9_-]{2,40}$/.test(String(folder.name ?? ''))
   ) {
     throw new Error('Tệp không thuộc thư mục hồ sơ nhân sự đã cấu hình.');
   }
+  return { fileId, metadata };
+}
+
+async function readHrFileFromGoogleDrive(fileIdRaw: unknown) {
+  const { fileId, metadata } = await validateHrDriveFile(fileIdRaw);
   const contentResponse = await googleDriveFetch(
     `${GOOGLE_DRIVE_API_URL}/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`
   );
@@ -26120,6 +26126,41 @@ async function loadKiemKhoLiveTongHopForDot(
       return res.status(500).json({ error: err.message || 'Không thể tải tệp nhân sự lên Google Drive.' });
     }
   };
+  app.delete('/api/nhan-su/:code/attachments', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    try {
+      const code = String(req.params.code || '').trim();
+      const url = String(req.body?.url || '').trim();
+      if (!/^[A-Za-z0-9_-]{2,40}$/.test(code) || !url) return res.status(400).json({ error: 'Thiếu mã nhân sự hoặc đường dẫn file.' });
+      const { data: staff, error } = await supabase.from(SUPABASE_STAFF_TABLE)
+        .select('file_dinh_kem').eq('ma_nhan_su', code).maybeSingle();
+      if (error) throw new Error('Không đọc được file đính kèm của nhân sự.');
+      const attachments = normalizeHrAttachments(staff?.file_dinh_kem);
+      const attachment = attachments.find(item => item.url === url);
+      const managedId = /^\/api\/google-drive\/hr-(?:files|images)\/([A-Za-z0-9_-]{10,200})\/content$/.exec(url)?.[1];
+      const fileId = managedId || attachment?.google_drive_file_id;
+      if (!attachment && !managedId) return res.status(404).json({ error: 'Không tìm thấy file đính kèm.' });
+      if (fileId) {
+        await validateHrDriveFile(fileId, code);
+        const response = await googleDriveFetch(`${GOOGLE_DRIVE_API_URL}/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true })
+        });
+        if (!response.ok) throw new Error('Không thể xóa file trên Google Drive.');
+      }
+      if (attachment && staff) {
+        // Compare the original JSON so a concurrent upload/edit cannot be overwritten.
+        const { data: updated, error: updateError } = await supabase.from(SUPABASE_STAFF_TABLE)
+          .update({ file_dinh_kem: attachments.filter(item => item.url !== url) })
+          .eq('ma_nhan_su', code).eq('file_dinh_kem', JSON.stringify(staff.file_dinh_kem))
+          .select('ma_nhan_su');
+        if (updateError || !updated?.length) throw new Error('Danh sách file đã thay đổi hoặc chưa lưu được. Hãy thử xóa lại.');
+      }
+      return res.json({ success: true });
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Không thể xóa file.' });
+    }
+  });
+
   app.post('/api/google-drive/hr-files/upload', uploadHrDriveFileHandler);
   // Keep the earlier endpoint working for already-deployed HR screens.
   app.post('/api/google-drive/hr-images/upload', uploadHrDriveFileHandler);
