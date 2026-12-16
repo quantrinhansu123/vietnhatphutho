@@ -1065,6 +1065,13 @@ input[type="number"] {
   font-weight: 700;
 }
 
+.order-print-cut-production-name {
+  margin-top: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 700;
+}
+
 .order-print-cut-confirm {
   margin-top: 5mm;
 }

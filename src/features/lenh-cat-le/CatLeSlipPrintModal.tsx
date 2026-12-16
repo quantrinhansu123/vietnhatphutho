@@ -111,7 +111,7 @@ export function CatLeSlipPrintSheet({ model }: { model: CatLeSlipPrintModel }) {
                   <td className="order-print-center">{row.stt}</td>
                   <td>
                     <div className="order-print-cut-name">{row.maMoi || row.maGoc || '—'}</div>
-                    <div className="cat-le-slip-print-subcode">
+                    <div className="order-print-cut-production-name">
                       {row.tenHang || '—'}
                       {row.maGoc && row.maGoc !== row.maMoi ? ` · Mã gốc: ${row.maGoc}` : ''}
                     </div>

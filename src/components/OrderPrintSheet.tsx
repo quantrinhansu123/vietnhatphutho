@@ -119,7 +119,7 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                       <td className="order-print-center">{line.stt || idx + 1}</td>
                       <td>
                         <div className="order-print-cut-name">{cutOrderPrintTenHang(line) || '—'}</div>
-                        <div className="cat-le-slip-print-subcode">
+                        <div className="order-print-cut-production-name">
                           {displayCell(formatOrderWaveProductionName(line.productionName || '')) || '—'}
                         </div>
                       </td>
