@@ -316,6 +316,12 @@ export function hasFullMenuAccess(
   ].includes(normalizedRole);
 }
 
+/** Tài khoản có chức danh Quản đốc (không nhầm với kế toán/nhân sự khác được cấp quyền xem menu Quản đốc). */
+export function isProductionManagerRole(role: string | null | undefined): boolean {
+  const normalizedRole = normalizeAccessIdentity(role);
+  return normalizedRole === 'quan doc' || normalizedRole.startsWith('quan doc ');
+}
+
 export function summarizeStaffViewPermissions(permissions: StaffViewPermissions): string {
   if (permissions.length === 0) return 'Chưa cấu hình';
   return permissions

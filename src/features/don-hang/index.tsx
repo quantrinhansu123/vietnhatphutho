@@ -1679,10 +1679,9 @@ export function OrdersPanel({
 }) {
   const { canCreate, canEdit, canDelete } = useTabAccess('orders');
   const { canCreate: canCreateProduct } = useTabAccess('products');
-  const { canView, isAdmin } = useAccessControl();
+  const { canView, isAdmin, isProductionManager } = useAccessControl();
   /** Quản Đốc (hoặc admin) thấy Đơn sản xuất ở cả miền Bắc và Nam. */
   const canSeeProductionOrder = isAdmin || canView('factory-quan-doc');
-  const isProductionManager = !isAdmin && canView('factory-quan-doc');
   const [isPreparingProduct, setIsPreparingProduct] = useState(false);
   const productPreparation = useRef(0);
   const [productCreation, setProductCreation] = useState<{

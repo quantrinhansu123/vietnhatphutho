@@ -1,11 +1,16 @@
 import type { AuthUser } from './authUser';
-import { buildAllowedTabSet, hasFullMenuAccess } from '../features/nhan-su/menuViews';
+import {
+  buildAllowedTabSet,
+  hasFullMenuAccess,
+  isProductionManagerRole
+} from '../features/nhan-su/menuViews';
 import { expandImpliedHubTabs, resolveAccessTab } from './tabAccess';
 import type { AppTab } from '../routes';
 import React, { createContext, useContext, useMemo } from 'react';
 
 export type AppAccessControl = {
   isAdmin: boolean;
+  isProductionManager: boolean;
   canView: (tab: AppTab | string) => boolean;
   canCreate: (tab: AppTab | string) => boolean;
   canEdit: (tab: AppTab | string) => boolean;
@@ -15,6 +20,7 @@ export type AppAccessControl = {
 const allowNothing = () => false;
 const AccessControlContext = createContext<AppAccessControl>({
   isAdmin: false,
+  isProductionManager: false,
   canView: allowNothing,
   canCreate: allowNothing,
   canEdit: allowNothing,
@@ -30,6 +36,7 @@ export function AccessControlProvider({
 }) {
   const value = useMemo<AppAccessControl>(() => {
     const isAdmin = Boolean(user.fullAccess) || hasFullMenuAccess(user.role, user.username);
+    const isProductionManager = !isAdmin && isProductionManagerRole(user.role);
     const viewTabs = expandImpliedHubTabs(buildAllowedTabSet(user.viewPermissions ?? []));
     const editTabs = expandImpliedHubTabs(buildAllowedTabSet(user.editPermissions ?? []));
     const deleteTabs = expandImpliedHubTabs(buildAllowedTabSet(user.deletePermissions ?? []));
@@ -48,6 +55,7 @@ export function AccessControlProvider({
 
     return {
       isAdmin,
+      isProductionManager,
       canView,
       // Cấu hình hiện chưa có cột Thêm riêng; quyền Sửa đồng thời cho phép tạo mới.
       canCreate: canEdit,
