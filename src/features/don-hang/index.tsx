@@ -1804,9 +1804,9 @@ export function OrdersPanel({
     () => orders.filter(order =>
       (showDeleted ? order.isDeleted : !order.isDeleted) &&
       (!cutOrdersOnly || isRetailCutOrderType(order.orderType)) &&
-      !(isProductionManager && isRetailCutOrderType(order.orderType))
+      !(isProductionManager && isRetailCutOrderType(order.orderType) && !canView('retail-cut-orders'))
     ),
-    [orders, showDeleted, cutOrdersOnly, isProductionManager]
+    [orders, showDeleted, cutOrdersOnly, isProductionManager, canView]
   );
 
   useEffect(() => {
