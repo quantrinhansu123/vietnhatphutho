@@ -31,7 +31,8 @@ function displayCell(value: string | null | undefined) {
 }
 
 export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: OrderRow; allocatedQtyMap?: Map<string, number> }) {
-  const productLines = getOrderProductLines(order);
+  const isRetailCutOrder = isRetailCutOrderType(order.orderType);
+  const productLines = getOrderProductLines(order, { inheritCustomer: !isRetailCutOrder });
   const multipleCustomers = orderUsesMultipleCustomers(order);
   const totalQuantity = productLines.reduce((sum, item) => sum + parsePercentInput(item.quantity), 0);
   const allocatedOf = (line: ReturnType<typeof getOrderProductLines>[number], index: number) =>
@@ -46,7 +47,6 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
       : 0;
   const totalAllocated = productLines.reduce((sum, line, index) => sum + allocatedOf(line, index), 0);
   const orderNote = displayCell(order.note);
-  const isRetailCutOrder = isRetailCutOrderType(order.orderType);
   const isSouthOrder = isSouthOrderType(order.orderType);
 
   if (isRetailCutOrder) {
