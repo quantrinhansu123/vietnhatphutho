@@ -113,6 +113,7 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                 productLines.map((line, idx) => {
                   const size = cutOrderPrintSize(line);
                   const qty = parsePercentInput(line.quantity);
+                  const cutLineCustomer = String(line.sourceProduct?.khach_hang ?? line.sourceProduct?.customer ?? '').trim();
                   return (
                     <tr key={`${line.productCode}-${idx}`}>
                       <td className="order-print-center">{line.stt || idx + 1}</td>
