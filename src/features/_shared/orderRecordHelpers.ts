@@ -220,7 +220,7 @@ export function summarizeOrderProducts(products: OrderProductLine[]) {
 }
 
 export function orderUsesMultipleCustomers(order: OrderRow): boolean {
-  return order.products.some(line => line.multipleCustomers || Boolean(line.customer?.trim()));
+  return order.products.some(line => line.multipleCustomers);
 }
 
 export function getOrderProductLines(
