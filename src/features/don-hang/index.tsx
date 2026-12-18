@@ -324,18 +324,20 @@ export {
   formatOrderProductsSummary
 };
 
-export function generateNextOrderCode(existingCodes: Iterable<string>) {
+export function generateNextOrderCode(existingCodes: Iterable<string>, prefix = 'DH') {
   let max = 0;
+  const normalizedPrefix = String(prefix || 'DH').trim().toUpperCase();
+  const codePattern = new RegExp(`^${normalizedPrefix}(\\d+)$`);
   for (const raw of existingCodes) {
     const code = String(raw || '').trim().toUpperCase();
-    const match = code.match(/^DH(\d+)$/);
+    const match = code.match(codePattern);
     if (!match) continue;
     const num = Number(match[1]);
     if (Number.isFinite(num) && num > max) max = num;
   }
   const next = max + 1;
   const width = Math.max(3, String(next).length);
-  return `DH${String(next).padStart(width, '0')}`;
+  return `${normalizedPrefix}${String(next).padStart(width, '0')}`;
 }
 
 function formatOrderCreatedAt(value: string): string {
@@ -2330,6 +2332,9 @@ export function OrdersPanel({
       const changed = prev.orderType !== orderType || resolveOrderRegion(prev.orderType, prev.khu_vuc) !== region;
       return {
         ...prev,
+        ...(formMode === 'add' && prev.orderType !== orderType
+          ? { orderCode: generateNextOrderCode(orders.map(order => order.orderCode), isRetailCutOrderType(orderType) ? 'DHCL' : 'DH') }
+          : {}),
         khu_vuc: region,
         orderType,
         productLines: changed
@@ -2773,6 +2778,10 @@ export function OrdersPanel({
     if (scopeError) { setFormError(scopeError); return; }
     if (!orderForm.orderCode.trim()) {
       setFormError('Vui lòng nhập mã đơn hàng.');
+      return;
+    }
+    if (formMode === 'add' && isRetailCutOrderType(orderForm.orderType) && !/^DHCL\d+$/i.test(orderForm.orderCode.trim())) {
+      setFormError('Đơn cắt lẻ mới cần mã bắt đầu bằng DHCL, ví dụ DHCL001.');
       return;
     }
     if (!orderForm.createdAt.trim()) {
@@ -3368,8 +3377,12 @@ export function OrdersPanel({
                     onChange={e => setOrderForm(prev => ({ ...prev, orderCode: e.target.value }))}
                     readOnly={formMode === 'add'}
                     className={`${orderFieldClass} h-9 px-2.5`}
-                    placeholder="DH001"
-                    title={formMode === 'add' ? 'Mã tự tăng theo thứ tự DH001, DH002…' : undefined}
+                    placeholder={isRetailCutOrderType(orderForm.orderType) ? 'DHCL001' : 'DH001'}
+                    title={formMode === 'add'
+                      ? isRetailCutOrderType(orderForm.orderType)
+                        ? 'Mã đơn cắt lẻ tự tăng theo thứ tự DHCL001, DHCL002…'
+                        : 'Mã đơn hàng tự tăng theo thứ tự DH001, DH002…'
+                      : undefined}
                   />
                 </label>
               )}

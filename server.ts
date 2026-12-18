@@ -9703,6 +9703,7 @@ async function insertOrderWithAutoCodeRetry(
     return { error: { message: 'Supabase chưa được cấu hình.' } };
   }
 
+  const orderType = String(record.loai_don_hang ?? '').trim();
   const originalOrderCode = String(requestedOrderCode || '').trim();
   let currentRecord: Record<string, string | number | null | OrderProductRecord[]> = {
     ...record,
@@ -9730,7 +9731,7 @@ async function insertOrderWithAutoCodeRetry(
       return { error };
     }
 
-    const nextOrderCode = await generateNextOrderCodeFromDb();
+    const nextOrderCode = await generateNextOrderCodeFromDb(orderType);
     console.warn(
       `Supabase ${SUPABASE_ORDERS_TABLE} duplicate ma_don_hang ${String(currentRecord.ma_don_hang || '').trim()} -> retry ${nextOrderCode}`
     );
@@ -9801,28 +9802,37 @@ async function generateNextStaffCodeFromDb() {
   return generateNextStaffCode((data || []).map(row => String((row as { ma_nhan_su?: string }).ma_nhan_su || '')));
 }
 
-function generateNextOrderCode(existingCodes: Iterable<string>) {
+function generateNextOrderCode(existingCodes: Iterable<string>, prefix = 'DH') {
   let max = 0;
+  const normalizedPrefix = String(prefix || 'DH').trim().toUpperCase();
+  const codePattern = new RegExp(`^${normalizedPrefix}(\\d+)$`);
   for (const raw of existingCodes) {
     const code = String(raw || '').trim().toUpperCase();
-    const match = code.match(/^DH(\d+)$/);
+    const match = code.match(codePattern);
     if (!match) continue;
     const num = Number(match[1]);
     if (Number.isFinite(num) && num > max) max = num;
   }
   const next = max + 1;
   const width = Math.max(3, String(next).length);
-  return `DH${String(next).padStart(width, '0')}`;
+  return `${normalizedPrefix}${String(next).padStart(width, '0')}`;
 }
 
-async function generateNextOrderCodeFromDb() {
-  if (!supabase) return 'DH001';
-  const { data, error } = await supabase.from(SUPABASE_ORDERS_TABLE).select('ma_don_hang');
+async function generateNextOrderCodeFromDb(orderType = '') {
+  const prefix = isRetailCutOrderTypeServer(orderType) ? 'DHCL' : 'DH';
+  if (!supabase) return `${prefix}001`;
+  const { data, error } = await supabase
+    .from(SUPABASE_ORDERS_TABLE)
+    .select('ma_don_hang')
+    .like('ma_don_hang', `${prefix}%`);
   if (error) {
     console.error('Supabase don_hang next code query error:', error);
-    return 'DH001';
+    return `${prefix}001`;
   }
-  return generateNextOrderCode((data || []).map(row => String((row as { ma_don_hang?: string }).ma_don_hang || '')));
+  return generateNextOrderCode(
+    (data || []).map(row => String((row as { ma_don_hang?: string }).ma_don_hang || '')),
+    prefix
+  );
 }
 
 function todayDateString() {
@@ -12511,8 +12521,17 @@ export function createApp() {
 
     try {
       const source = req.body && typeof req.body === 'object' ? { ...(req.body as Record<string, unknown>) } : {};
-      if (!String(source.orderCode ?? '').trim()) {
-        source.orderCode = await generateNextOrderCodeFromDb();
+      const orderType = String(source.orderType ?? '').trim();
+      const isRetailCutOrder = isRetailCutOrderTypeServer(orderType);
+      const submittedOrderCode = String(source.orderCode ?? '').trim();
+      if (isRetailCutOrder && submittedOrderCode && !/^DHCL\d+$/i.test(submittedOrderCode)) {
+        return res.status(400).json({ error: 'Đơn cắt lẻ mới cần mã bắt đầu bằng DHCL, ví dụ DHCL001.' });
+      }
+      if (!isRetailCutOrder && /^DHCL\d+$/i.test(submittedOrderCode)) {
+        return res.status(400).json({ error: 'Mã DHCL chỉ dùng cho đơn cắt lẻ miền Bắc/Nam.' });
+      }
+      if (!submittedOrderCode) {
+        source.orderCode = await generateNextOrderCodeFromDb(orderType);
       }
 
       const productsInput = parseOrderProductsInput(source);
