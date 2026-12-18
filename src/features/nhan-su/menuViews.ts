@@ -45,6 +45,7 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
     children: [
       { tab: 'customers', label: 'Khách hàng' },
       { tab: 'orders', label: 'Đơn đặt hàng' },
+      { tab: 'retail-cut-orders', label: 'Đơn cắt lẻ Bắc/Nam' },
       { tab: 'shipping-orders', label: 'Lệnh xuất hàng' },
       { tab: 'products', label: 'Sản phẩm' },
       { tab: 'inventory-limits', label: 'Tồn kho tối thiểu - Tồn kho tối đa' },
