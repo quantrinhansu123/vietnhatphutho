@@ -122,7 +122,7 @@ export default function OrderPrintSheet({ order, allocatedQtyMap }: { order: Ord
                           {displayCell(formatOrderWaveProductionName(line.productionName || '')) || '—'}
                         </div>
                       </td>
-                      <td>{displayCell(line.customer) || displayCell(order.customer) || '—'}</td>
+                      <td>{displayCell(cutLineCustomer) || '—'}</td>
                       <td className="order-print-center">{displayCell(line.unit)}</td>
                       <td className="order-print-center">{size.doLi}</td>
                       <td className="order-print-center">{size.kho}</td>
