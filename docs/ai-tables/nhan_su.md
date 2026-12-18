@@ -27,7 +27,8 @@
 ### Excel
 
 - **Tải mẫu Excel** / **Xuất Excel** / **Tải Excel lên** trên toolbar `/nhan-su`
-- Cột: Mã nhân sự, Họ tên, Chi nhánh, Phòng ban, Chức vụ, Ca làm, Trạng thái, Tên đăng nhập, Mật khẩu, Máy phân công, Số sổ Bảo hiểm, Số CCCD, Hợp đồng, MTCV, Chế độ lương, Thời gian vào cty
+- Cột: Mã NV, Họ tên, Phòng ban, Mã chức vụ, Địa điểm làm việc, Ngày vào làm, Giới tính, Ngày sinh, CCCD, Ngày cấp, Số BHXH, Số HĐLĐ, Địa chỉ, Trạng thái, NVKD miền (không có cột ca làm hoặc thông tin đăng nhập).
+- Cần chạy `supabase-nhan-su-excel-fields.sql` để thêm giới tính, ngày sinh, ngày cấp CCCD, số HĐLĐ và địa chỉ vào bảng `nhan_su`.
 - Mã nhân viên mới theo dạng `NV` + 4 chữ số (ví dụ `NV0001`); nhập thiếu mã thì tự sinh theo dạng này. Nhập: upsert theo `ma_nhan_su`; mật khẩu trống khi cập nhật thì giữ mật khẩu cũ
 
 ### Xóa hàng loạt (xóa mềm)

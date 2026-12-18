@@ -28,6 +28,15 @@ function isGoogleDriveHrFileUrl(raw: string) {
     return false;
   }
 }
+
+function normalizeStaffImportName(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
 import {
   formatHrDateVN,
   HR_ATTACHMENT_CATEGORIES,
@@ -300,16 +309,15 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
           branch: branch.name || '',
           department: department.name || '',
           role: member.role || '',
-          shift: member.shift || '',
           status: member.status || '',
-          username: member.username || '',
           region: member.region || '',
-          machines: (member.machineCodes ?? []).join(', '),
           insuranceBookNumber: member.insuranceBookNumber || '',
           idCardNumber: member.idCardNumber || '',
-          contract: member.contract || '',
-          mtcv: member.mtcv || '',
-          salaryRegime: member.salaryRegime || '',
+          gender: member.gender || '',
+          birthDate: member.birthDate || '',
+          idCardIssueDate: member.idCardIssueDate || '',
+          contractNumber: member.contractNumber || '',
+          address: member.address || '',
           joinDate: member.joinDate || ''
         }))
       )
@@ -336,6 +344,19 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
       const existingCodes = new Set(
         collectStaffCodes(branches).map(code => code.trim().toUpperCase()).filter(Boolean)
       );
+      const existingStaffByCode = new Map(
+        branches.flatMap(branch => branch.departments.flatMap(department => department.members))
+          .filter(member => member.code)
+          .map(member => [member.code.trim().toUpperCase(), member] as const)
+      );
+      const existingStaffByName = new Map<string, HrMember[]>();
+      for (const member of branches.flatMap(branch => branch.departments.flatMap(department => department.members))) {
+        const key = normalizeStaffImportName(member.name);
+        if (!key) continue;
+        const matches = existingStaffByName.get(key) ?? [];
+        matches.push(member);
+        existingStaffByName.set(key, matches);
+      }
       const generatedCodes = [...existingCodes];
       let created = 0;
       let updated = 0;
@@ -354,6 +375,14 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
         }
 
         let code = row.code.trim();
+        let existingStaff = code ? existingStaffByCode.get(code.toUpperCase()) : undefined;
+        if (!existingStaff) {
+          const sameName = existingStaffByName.get(normalizeStaffImportName(name)) ?? [];
+          if (sameName.length === 1) {
+            existingStaff = sameName[0];
+            code = existingStaff.code?.trim() || code;
+          }
+        }
         if (!code) {
           code = generateNextStaffCode(generatedCodes);
           generatedCodes.push(code);
@@ -363,14 +392,14 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
         const payload: Record<string, unknown> = {
           nhan_su: name,
           ma_nhan_su: code,
-          chi_nhanh: row.branch.trim(),
+          chi_nhanh: row.branch.trim() || existingStaff?.branch || undefined,
           phong_ban: department,
-          cong_viec: role,
-          vi_tri: buildStaffViTri(department, role),
-          ca_lam: row.shift.trim() || 'Ca 1',
-          trang_thai: row.status.trim() || 'Đang làm',
-          ten_dang_nhap: row.username.trim(),
-          khu_vuc: row.region?.trim() || ''
+          cong_viec: role || existingStaff?.role || 'Nhân sự',
+          vi_tri: buildStaffViTri(department, role || existingStaff?.role || 'Nhân sự'),
+          ca_lam: existingStaff?.shift || 'Theo phân công',
+          trang_thai: row.status.trim() || existingStaff?.status || 'Đang làm',
+          ten_dang_nhap: row.username.trim() || existingStaff?.username || undefined,
+          khu_vuc: row.region?.trim() || existingStaff?.region || ''
         };
         if (row.password.trim()) {
           payload.mat_khau = row.password.trim();
@@ -378,6 +407,8 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
         // Chỉ gửi máy khi Excel có dữ liệu — tránh file mẫu cũ xóa máy đã gán.
         if (row.machines.trim()) {
           payload.may_phan_cong = row.machines.trim();
+        } else if (existingStaff?.machineCodes?.length) {
+          payload.may_phan_cong = existingStaff.machineCodes;
         }
         if (row.presentFields.insuranceBookNumber) {
           payload.so_so_bao_hiem = row.insuranceBookNumber.trim();
@@ -394,12 +425,17 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
         if (row.presentFields.salaryRegime) {
           payload.che_do_luong = row.salaryRegime.trim();
         }
+        if (row.presentFields.gender) payload.gioi_tinh = row.gender.trim();
+        if (row.presentFields.birthDate) payload.ngay_sinh = row.birthDate.trim();
+        if (row.presentFields.idCardIssueDate) payload.ngay_cap_cccd = row.idCardIssueDate.trim();
+        if (row.presentFields.contractNumber) payload.so_hop_dong = row.contractNumber.trim();
+        if (row.presentFields.address) payload.dia_chi = row.address.trim();
         if (row.presentFields.joinDate) {
           payload.ngay_vao_cong_ty = row.joinDate.trim();
         }
 
         const codeKey = code.toUpperCase();
-        const isExisting = existingCodes.has(codeKey);
+        const isExisting = Boolean(existingStaff) || existingCodes.has(codeKey);
         const res = await fetch(
           isExisting ? `/api/nhan-su/${encodeURIComponent(code)}` : '/api/nhan-su',
           {
@@ -1681,6 +1717,8 @@ export type StaffFormState = {
   region: string;
   /** Mã máy được phân công. Rỗng = tất cả máy. */
   machineCodes: string[];
+  gender: string;
+  birthDate: string;
   insuranceBookNumber: string;
   idCardNumber: string;
   contract: string;
@@ -1706,6 +1744,8 @@ export function emptyStaffForm(defaults?: { branch?: string; department?: string
     signatureUrl: '',
     region: '',
     machineCodes: [],
+    gender: '',
+    birthDate: '',
     insuranceBookNumber: '',
     idCardNumber: '',
     contract: '',
@@ -1824,6 +1864,8 @@ export function AddStaffModal({
         signatureUrl: member.signatureUrl || '',
         region: member.region || '',
         machineCodes: [...(member.machineCodes ?? [])],
+        gender: member.gender || '',
+        birthDate: member.birthDate || '',
         insuranceBookNumber: member.insuranceBookNumber || '',
         idCardNumber: member.idCardNumber || '',
         contract: member.contract || '',
@@ -2010,6 +2052,11 @@ export function AddStaffModal({
       setFormError('Thời gian vào công ty không hợp lệ.');
       return;
     }
+    if (form.birthDate.trim() && !normalizeHrIsoDate(form.birthDate)) {
+      setActiveTab('info');
+      setFormError('Ngày sinh không hợp lệ.');
+      return;
+    }
 
     setIsSaving(true);
     setFormError('');
@@ -2029,6 +2076,8 @@ export function AddStaffModal({
         link_chu_ky: form.signatureUrl.trim(),
         khu_vuc: form.region.trim(),
         may_phan_cong: normalizeHrMachineCodes(form.machineCodes),
+        gioi_tinh: form.gender.trim(),
+        ngay_sinh: normalizeHrIsoDate(form.birthDate) || null,
         so_so_bao_hiem: form.insuranceBookNumber.trim(),
         so_cccd: form.idCardNumber.trim(),
         hop_dong: form.contract.trim(),
@@ -2221,6 +2270,42 @@ export function AddStaffModal({
                   />
                 )}
               </label>
+
+              <label className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Giới tính</span>
+                <select
+                  value={form.gender}
+                  onChange={event => setForm(prev => ({ ...prev, gender: event.target.value }))}
+                  className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                >
+                  <option value="">Chọn giới tính</option>
+                  <option value="Nam">Nam</option>
+                  <option value="Nữ">Nữ</option>
+                  <option value="Khác">Khác</option>
+                </select>
+              </label>
+              <div className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ngày sinh</span>
+                <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <VnCalendarPicker
+                      value={form.birthDate}
+                      onChange={birthDate => setForm(prev => ({ ...prev, birthDate }))}
+                      portal
+                    />
+                  </div>
+                  {form.birthDate ? (
+                    <button
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, birthDate: '' }))}
+                      className="inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-zinc-50"
+                      aria-label="Xóa ngày sinh"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
 
               {/* Hồ sơ nhân sự chi tiết */}
               <div className="space-y-1.5">

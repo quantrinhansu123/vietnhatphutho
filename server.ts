@@ -1852,6 +1852,11 @@ function mapStaffRecord(row: Record<string, unknown>) {
   );
   const insuranceBookNumber = pickStaffField(row, ['so_so_bao_hiem', 'insuranceBookNumber'], '');
   const idCardNumber = pickStaffField(row, ['so_cccd', 'cccd', 'idCardNumber'], '');
+  const gender = pickStaffField(row, ['gioi_tinh', 'gender'], '');
+  const birthDate = normalizeHrIsoDate(row.ngay_sinh ?? row.birthDate ?? '');
+  const idCardIssueDate = normalizeHrIsoDate(row.ngay_cap_cccd ?? row.idCardIssueDate ?? '');
+  const contractNumber = pickStaffField(row, ['so_hop_dong', 'contractNumber'], '');
+  const address = pickStaffField(row, ['dia_chi', 'address'], '');
   const contract = pickStaffField(row, ['hop_dong', 'contract'], '');
   const mtcv = pickStaffField(row, ['mtcv'], '');
   const salaryRegime = pickStaffField(row, ['che_do_luong', 'salaryRegime'], '');
@@ -1879,6 +1884,16 @@ function mapStaffRecord(row: Record<string, unknown>) {
     so_so_bao_hiem: insuranceBookNumber,
     idCardNumber,
     so_cccd: idCardNumber,
+    gender,
+    gioi_tinh: gender,
+    birthDate,
+    ngay_sinh: birthDate || null,
+    idCardIssueDate,
+    ngay_cap_cccd: idCardIssueDate || null,
+    contractNumber,
+    so_hop_dong: contractNumber,
+    address,
+    dia_chi: address,
     contract,
     hop_dong: contract,
     mtcv,
@@ -2033,6 +2048,11 @@ function isMissingStaffMachineColumn(error: { code?: string; message?: string } 
 const STAFF_PROFILE_DETAIL_COLUMNS = [
   'so_so_bao_hiem',
   'so_cccd',
+  'gioi_tinh',
+  'ngay_sinh',
+  'ngay_cap_cccd',
+  'so_hop_dong',
+  'dia_chi',
   'hop_dong',
   'mtcv',
   'che_do_luong',
@@ -2143,6 +2163,51 @@ function parseStaffBody(body: unknown): { error: string } | { record: Record<str
     Object.prototype.hasOwnProperty.call(source, 'idCardNumber')
   ) {
     record.so_cccd = pickRowField(source, ['so_cccd', 'cccd', 'idCardNumber'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'gioi_tinh') ||
+    Object.prototype.hasOwnProperty.call(source, 'gender')
+  ) {
+    record.gioi_tinh = pickRowField(source, ['gioi_tinh', 'gender'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'ngay_sinh') ||
+    Object.prototype.hasOwnProperty.call(source, 'birthDate')
+  ) {
+    const rawBirth = pickRowField(source, ['ngay_sinh', 'birthDate'], '');
+    const normalizedBirth = rawBirth ? normalizeHrIsoDate(rawBirth) : '';
+    if (rawBirth && !normalizedBirth) {
+      return { error: 'Ngày sinh không hợp lệ (định dạng YYYY-MM-DD hoặc DD/MM/YYYY).' };
+    }
+    record.ngay_sinh = normalizedBirth || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'ngay_cap_cccd') ||
+    Object.prototype.hasOwnProperty.call(source, 'idCardIssueDate')
+  ) {
+    const rawIssueDate = pickRowField(source, ['ngay_cap_cccd', 'idCardIssueDate'], '');
+    const normalizedIssueDate = rawIssueDate ? normalizeHrIsoDate(rawIssueDate) : '';
+    if (rawIssueDate && !normalizedIssueDate) {
+      return { error: 'Ngày cấp CCCD không hợp lệ (định dạng YYYY-MM-DD hoặc DD/MM/YYYY).' };
+    }
+    record.ngay_cap_cccd = normalizedIssueDate || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'so_hop_dong') ||
+    Object.prototype.hasOwnProperty.call(source, 'contractNumber')
+  ) {
+    record.so_hop_dong = pickRowField(source, ['so_hop_dong', 'contractNumber'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'dia_chi') ||
+    Object.prototype.hasOwnProperty.call(source, 'address')
+  ) {
+    record.dia_chi = pickRowField(source, ['dia_chi', 'address'], '') || null;
   }
 
   if (

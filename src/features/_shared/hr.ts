@@ -53,6 +53,11 @@ export interface HrMember {
   insuranceBookNumber?: string;
   idCardNumber?: string;
   contract?: string;
+  gender?: string;
+  birthDate?: string;
+  idCardIssueDate?: string;
+  contractNumber?: string;
+  address?: string;
   mtcv?: string;
   salaryRegime?: string;
   /** Ngày vào công ty (chuẩn ISO YYYY-MM-DD). */
@@ -290,6 +295,14 @@ export function normalizeHrBranches(data: unknown): HrBranch[] {
                     String(memberRecord.idCardNumber ?? memberRecord.so_cccd ?? '').trim() || undefined,
                   contract:
                     String(memberRecord.contract ?? memberRecord.hop_dong ?? '').trim() || undefined,
+                  gender: String(memberRecord.gender ?? memberRecord.gioi_tinh ?? '').trim() || undefined,
+                  birthDate:
+                    normalizeHrIsoDate(memberRecord.birthDate ?? memberRecord.ngay_sinh) || undefined,
+                  idCardIssueDate:
+                    normalizeHrIsoDate(memberRecord.idCardIssueDate ?? memberRecord.ngay_cap_cccd) || undefined,
+                  contractNumber:
+                    String(memberRecord.contractNumber ?? memberRecord.so_hop_dong ?? '').trim() || undefined,
+                  address: String(memberRecord.address ?? memberRecord.dia_chi ?? '').trim() || undefined,
                   mtcv:
                     String(memberRecord.mtcv ?? '').trim() || undefined,
                   salaryRegime:
