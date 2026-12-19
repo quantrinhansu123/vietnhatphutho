@@ -147,7 +147,8 @@ function isActiveStaffStatus(status: unknown): boolean {
     .trim();
   // Trống (dữ liệu cũ thiếu trạng thái) coi như đang làm để tương thích ngược.
   if (!text) return true;
-  return text === 'dang lam';
+  // Một số hồ sơ đang lưu trạng thái dạng bật/tắt ON/OFF thay cho nhãn tiếng Việt.
+  return text === 'dang lam' || text === 'on';
 }
 
 /**
