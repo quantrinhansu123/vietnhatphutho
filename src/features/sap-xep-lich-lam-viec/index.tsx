@@ -1247,7 +1247,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
           ...next,
           people: block.people.map(p => ({
             ...p,
-            congViec: p.congViec.trim() ? p.congViec : next.congViec || p.congViec,
+            // Ghi chú máy/ca và ghi chú từng nhân sự là hai trường riêng; không tự sao chép.
             thoiGianBatDau: p.thoiGianBatDau || next.thoiGianBatDau || '',
             thoiGianKetThuc: p.thoiGianKetThuc || next.thoiGianKetThuc || ''
           }))
