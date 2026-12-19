@@ -1833,7 +1833,18 @@ function mapStaffRecord(row: Record<string, unknown>) {
   const role = pickStaffField(row, ['Cong_Viec', 'cong_viec', 'chuc_vu', 'role'], 'Nhân sự');
   const position = pickStaffField(row, ['vi_tri', 'ma_vi_tri'], '');
   const shift = pickStaffField(row, ['ca_lam', 'ca', 'shift'], 'Theo phân công');
-  const status = pickStaffField(row, ['trang_thai', 'status'], 'Đang làm');
+  const rawStatus = pickStaffField(row, ['trang_thai', 'status'], 'Đang làm');
+  const normalizedStatus = rawStatus
+    .toLocaleLowerCase('vi')
+    .replace(/[\u0111\u0110]/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  const status = normalizedStatus === 'on' || normalizedStatus === 'true' || normalizedStatus === '1'
+    ? '\u0110ang l\u00e0m'
+    : normalizedStatus === 'off' || normalizedStatus === 'false' || normalizedStatus === '0'
+      ? 'Ngh\u1ec9 vi\u1ec7c'
+      : rawStatus;
   const code = pickStaffField(row, ['ma_nhan_su', 'ma_nv', 'id'], name);
   const username = pickStaffField(row, ['ten_dang_nhap', 'username', 'login'], '');
   const password = pickStaffField(row, ['mat_khau', 'password'], '');
