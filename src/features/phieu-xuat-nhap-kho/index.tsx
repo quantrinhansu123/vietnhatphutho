@@ -532,7 +532,7 @@ export function buildWarehouseSlipDraftFromHistoryRows(
             : '',
         areaM2:
           row.areaM2 != null && Number.isFinite(row.areaM2) && row.areaM2 > 0
-            ? formatNumberVN(row.areaM2, 12)
+            ? formatTpAreaM2(row.areaM2)
             : '',
         lengthM:
           row.lengthM != null && Number.isFinite(row.lengthM) && row.lengthM > 0
@@ -588,7 +588,7 @@ const warehouseNhapLineGridClass =
 
 /** Nhập TP: Mã SP + Tên sản xuất (tên ghép) + quy đổi kg / m² / m dài. */
 const warehouseNhapTpLineGridClass =
-  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-2 border-b border-zinc-200/80 py-1.5 md:min-w-[116rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(8rem,0.95fr)_minmax(8rem,0.95fr)_3.5rem_6rem_6rem_5.5rem_5.5rem_5.5rem_5rem_6rem_2.25rem]';
+  'grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-2 border-b border-zinc-200/80 py-1.5 md:min-w-[132rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(24rem,2fr)_minmax(8rem,0.95fr)_minmax(8rem,0.95fr)_3.5rem_6rem_6rem_5.5rem_5.5rem_5.5rem_5rem_6rem_2.25rem]';
 
 /** Xuất TP: + SL CT / SL thực + quy đổi kg / m² / m dài + Giá / Thành tiền. */
 const warehouseXuatTpLineGridClass =
@@ -612,7 +612,7 @@ const warehouseNhapHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.72fr)_minmax(0,0.88fr)] items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[50rem] md:grid-cols-[2.25rem_minmax(7rem,0.95fr)_minmax(7rem,1.15fr)_3.25rem_5.5rem_5.5rem_4.5rem_5.75rem_2rem]';
 
 const warehouseNhapTpHeaderGridClass =
-  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-2 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[116rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.25fr)_minmax(8rem,0.95fr)_minmax(8rem,0.95fr)_3.5rem_6rem_6rem_5.5rem_5.5rem_5.5rem_5rem_6rem_2.25rem]';
+  'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-2 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[132rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(24rem,2fr)_minmax(8rem,0.95fr)_minmax(8rem,0.95fr)_3.5rem_6rem_6rem_5.5rem_5.5rem_5.5rem_5rem_6rem_2.25rem]';
 
 const warehouseXuatTpHeaderGridClass =
   'mb-1 grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,0.88fr)_minmax(0,0.72fr)] items-center gap-2 rounded-lg bg-[#ef1b2d] px-2 py-2 md:min-w-[92rem] md:grid-cols-[2.25rem_minmax(7rem,0.9fr)_minmax(8rem,1.2fr)_3.5rem_5rem_6rem_5rem_5rem_5rem_5rem_6rem_2.25rem]';
@@ -725,6 +725,9 @@ import {
   mergeProductsFromLenhSx,
   splitOrderRefs,
   tpLineMetricsFromQuantity,
+  formatTpAreaM2,
+  formatTpNumber,
+  parseTpNumber,
   type OrderSalesEmployeeIndex,
   type SoTronOptionForTp
 } from './thanhPhamInbound';
@@ -3430,7 +3433,9 @@ export function WarehouseSlipPanel({
           ? catalogNameMatches[0]
           : catalogCodeMatches.length === 1 ? catalogCodeMatches[0] : undefined;
       const qty = parseLocalizedNumberVN(line.so_luong || 0) || 0;
-      const weight = parseLocalizedNumberVN(line.trong_luong || 0) || 0;
+      // Sổ trộn lưu kg với dấu chấm thập phân (307.944); dùng parser chuẩn,
+      // vì parser VN sẽ hiểu nhầm thành 307944.
+      const weight = parseTpNumber(line.trong_luong || 0) || 0;
       const kg = line.kg_1_sp || (qty > 0 ? weight / qty : 0);
       const area = line.m2_1_sp || 0;
       const length = line.m_dai_1_sp || 0;
@@ -3441,8 +3446,8 @@ export function WarehouseSlipPanel({
         code: line.ma_sp || '', name: standardName, productionName: standardProductionName,
         unit: line.dvt || line.don_vi || original?.unit || catalog?.unit || '',
         quantity: String(qty), documentQuantity: String(qty), unitPrice: '',
-        weightKg: weight > 0 ? String(weight) : kg > 0 ? String(qty * kg) : '',
-        areaM2: area > 0 ? String(qty * area) : '', lengthM: length > 0 ? String(qty * length) : '',
+        weightKg: weight > 0 ? formatTpNumber(weight) : kg > 0 ? formatTpNumber(qty * kg) : '',
+        areaM2: area > 0 ? formatTpAreaM2(qty * area) : '', lengthM: length > 0 ? formatTpNumber(qty * length) : '',
         kgPerUnit: kg, m2PerUnit: area, mDaiPerUnit: length,
         salesEmployee: original?.salesEmployee || '', customer: original?.customer || '',
         salesEmployeeRegion: salesEmployeeRegionByName.get(normalizeWarehouseStaffKey(original?.salesEmployee)) || ''
@@ -4621,7 +4626,7 @@ export function WarehouseSlipPanel({
       }
     }
     if (isTpProductionInbound && !editSlipCode && (
-      !tpSoTronFilterDate || selectedShifts.length !== 1 || !machine.trim() ||
+      !tpSoTronFilterDate || selectedShifts.length === 0 || !machine.trim() ||
       selectedSoTronIds.length === 0 || isLoadingSoTron ||
       selectedSoTronIds.some(id => !filteredSoTronOptions.some(report => report.id === id))
     )) {
@@ -5404,9 +5409,12 @@ export function WarehouseSlipPanel({
                   <SoTronDatePicker value={tpSoTronFilterDate} onChange={value => { resetTpSoTronSelection(); setTpSoTronFilterDate(value); }} placeholder="Chọn ngày Sổ trộn" />
                 </label>
                 <label className="space-y-1"><span className="text-xs font-bold">Ca</span>
-                  <SearchableSelect value={selectedShifts[0] || ''} options={shiftOptions} placeholder="Chọn ca"
-                    getValue={item => (item as { value: string }).value} getLabel={item => (item as { label: string }).label}
-                    onChange={value => { resetTpSoTronSelection(); setSelectedShifts(value ? [value] : []); }} />
+                  <SearchableMultiSelect<{ value: string; label: string }>
+                    values={shiftOptions.filter(option => selectedShifts.includes(option.value))}
+                    options={shiftOptions} placeholder="Chọn một hoặc nhiều ca"
+                    getValue={item => item.value} getLabel={item => item.label}
+                    onChange={options => { resetTpSoTronSelection(); setSelectedShifts(options.map(option => option.value)); }}
+                    allowCustomValues={false} hideSelectedFromList />
                 </label>
                 <label className="space-y-1"><span className="text-xs font-bold">Máy (chọn 1)</span>
                   <SearchableSelect value={machine} options={machineSelectOptions} placeholder="Chọn một máy" isLoading={isLoadingMachines}
@@ -5912,7 +5920,8 @@ export function WarehouseSlipPanel({
                   </div>
                   {isNvlInbound ? null : (
                   <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
-                    <input
+                    <textarea
+                      rows={showTpProductionName ? 3 : 1}
                       value={showTpProductionName ? line.productionName || '' : line.name}
                       onChange={event =>
                         updateLine(
@@ -5922,8 +5931,8 @@ export function WarehouseSlipPanel({
                             : { name: event.target.value }
                         )
                       }
-                      className={warehouseLineFieldClass}
-                      title={showTpProductionName ? 'Tên sản xuất' : undefined}
+                      className={`${warehouseLineFieldClass} ${showTpProductionName ? 'min-h-[4.5rem] resize-y whitespace-normal break-words py-2' : 'resize-none'}`}
+                      title={showTpProductionName ? line.productionName || 'Tên sản xuất' : undefined}
                       placeholder={showTpProductionName ? 'Tên sản xuất' : undefined}
                     />
                     {!showTpProductionName && warehouseKind === 'san_pham' && String(line.productionName || '').trim() ? (
@@ -6316,7 +6325,7 @@ export function WarehouseSlipPanel({
                           onChange={event => {
                             const weightKg = event.target.value;
                             const qty = parsePercentInputVN(line.quantity);
-                            const total = parsePercentInputVN(weightKg);
+                            const total = parseTpNumber(weightKg);
                             updateLine(line.key, {
                               weightKg,
                               kgPerUnit:
@@ -6327,8 +6336,8 @@ export function WarehouseSlipPanel({
                           }}
                           onBlur={event => {
                             if (!event.target.value.trim()) return;
-                            const formatted = formatNumberInputVN(event.target.value);
-                            if (formatted) updateLine(line.key, { weightKg: formatted });
+                            const parsed = parseTpNumber(event.target.value);
+                            if (Number.isFinite(parsed)) updateLine(line.key, { weightKg: formatTpNumber(parsed) });
                           }}
                           className={`${warehouseLineFieldClass} min-w-0 font-mono`}
                           placeholder="kg"
@@ -6341,7 +6350,7 @@ export function WarehouseSlipPanel({
                           onChange={event => {
                             const areaM2 = event.target.value;
                             const qty = parsePercentInputVN(line.quantity);
-                            const total = parsePercentInputVN(areaM2);
+                            const total = parseTpNumber(areaM2);
                             updateLine(line.key, {
                               areaM2,
                               m2PerUnit:
@@ -6352,8 +6361,8 @@ export function WarehouseSlipPanel({
                           }}
                           onBlur={event => {
                             if (!event.target.value.trim()) return;
-                            const formatted = formatNumberInputVN(event.target.value);
-                            if (formatted) updateLine(line.key, { areaM2: formatted });
+                            const parsed = parseTpNumber(event.target.value);
+                            if (Number.isFinite(parsed)) updateLine(line.key, { areaM2: formatTpAreaM2(parsed) });
                           }}
                           className={`${warehouseLineFieldClass} hidden min-w-0 font-mono md:block`}
                           placeholder="m²"
@@ -6366,7 +6375,7 @@ export function WarehouseSlipPanel({
                           onChange={event => {
                             const lengthM = event.target.value;
                             const qty = parsePercentInputVN(line.quantity);
-                            const total = parsePercentInputVN(lengthM);
+                            const total = parseTpNumber(lengthM);
                             updateLine(line.key, {
                               lengthM,
                               mDaiPerUnit:
@@ -6377,8 +6386,8 @@ export function WarehouseSlipPanel({
                           }}
                           onBlur={event => {
                             if (!event.target.value.trim()) return;
-                            const formatted = formatNumberInputVN(event.target.value);
-                            if (formatted) updateLine(line.key, { lengthM: formatted });
+                            const parsed = parseTpNumber(event.target.value);
+                            if (Number.isFinite(parsed)) updateLine(line.key, { lengthM: formatTpNumber(parsed) });
                           }}
                           className={`${warehouseLineFieldClass} hidden min-w-0 font-mono md:block`}
                           placeholder="m dài"

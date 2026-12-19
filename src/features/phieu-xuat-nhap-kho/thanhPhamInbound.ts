@@ -1,10 +1,27 @@
 import {
   mergeSoTronProductsByMaTen,
-  recalcThanhPhamLineMetrics,
   type ProductConversionHint,
   type SoTronProductLineInput
 } from './thanhPham';
 import { parseLocalizedNumber } from '../../utils';
+
+export function formatTpAreaM2(value: number): string {
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4
+  }).format(value);
+}
+
+export function formatTpNumber(value: number, fractionDigits = 12): string {
+  return new Intl.NumberFormat('en-US', {
+    useGrouping: false,
+    maximumFractionDigits: fractionDigits
+  }).format(value);
+}
+
+export function parseTpNumber(value: unknown): number {
+  return parseLocalizedNumber(value);
+}
 
 export type SoTronOptionForTp = {
   id: string;
@@ -113,17 +130,18 @@ export function tpLineMetricsFromQuantity(
 ) {
   const quantity = parseLocalizedNumber(quantityText || '');
   const qty = Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
-  const metrics = recalcThanhPhamLineMetrics({
-    quantity: qty,
-    kgPerUnit,
-    m2PerUnit,
-    mDaiPerUnit
-  });
+  // Keep the same precision as the source Sổ trộn; the shared inventory helper
+  // rounds to 3 decimals, which would truncate values such as 269.0688 kg.
+  const metrics = {
+    weightKg: qty * Math.max(0, kgPerUnit || 0),
+    m2: qty * Math.max(0, m2PerUnit || 0),
+    mDai: qty * Math.max(0, mDaiPerUnit || 0)
+  };
   return {
     quantity: qty > 0 ? String(qty) : quantityText,
-    weightKg: metrics.weightKg > 0 ? String(metrics.weightKg) : '',
-    areaM2: metrics.m2 > 0 ? String(metrics.m2) : '',
-    lengthM: metrics.mDai > 0 ? String(metrics.mDai) : ''
+    weightKg: metrics.weightKg > 0 ? formatTpNumber(metrics.weightKg) : '',
+    areaM2: metrics.m2 > 0 ? formatTpAreaM2(metrics.m2) : '',
+    lengthM: metrics.mDai > 0 ? formatTpNumber(metrics.mDai) : ''
   };
 }
 

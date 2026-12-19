@@ -21,7 +21,7 @@
 
 ## Frontend
 
-**Nhập TP từ Sổ trộn:** bỏ khối lọc/chọn Lệnh SX. Chọn ngày Sổ trộn, một ca và đúng một máy (select đơn), rồi chọn sổ khớp để nạp các dòng thành phẩm có SL thực tế > 0. Giữ riêng từng dòng, tên SX/ID/quy đổi từ snapshot sổ; tra lệnh gốc để bổ sung ĐVT, khách hàng, NV kinh doanh. Lưu `so_tron_ids`, máy, ca và các mã lệnh nguồn; Ngày phiếu độc lập với Ngày Sổ trộn. Đổi bộ lọc thì bỏ lựa chọn sổ và các dòng đã nạp để chọn lại. Phiếu mới loại Nhập từ sản xuất chặn lưu nếu chưa chọn sổ hợp lệ. Phiếu cũ đang sửa giữ snapshot, không ép nạp lại.
+**Nhập TP từ Sổ trộn:** bỏ khối lọc/chọn Lệnh SX. Chọn ngày Sổ trộn, một hoặc nhiều ca và đúng một máy (select đơn), rồi chọn sổ khớp để nạp các dòng thành phẩm có SL thực tế > 0. Giữ riêng từng dòng, tên SX/ID/quy đổi từ snapshot sổ; tra lệnh gốc để bổ sung ĐVT, khách hàng, NV kinh doanh. Lưu `so_tron_ids`, máy, ca và các mã lệnh nguồn; Ngày phiếu độc lập với Ngày Sổ trộn. Đổi bộ lọc thì bỏ lựa chọn sổ và các dòng đã nạp để chọn lại. Phiếu mới loại Nhập từ sản xuất chặn lưu nếu chưa chọn sổ hợp lệ. Phiếu cũ đang sửa giữ snapshot, không ép nạp lại.
 
 `src/features/phieu-nhap-kho/api.ts` (client) — panel vẫn dùng `src/features/phieu-xuat-nhap-kho/index.tsx` qua facade `/api/phieu-xuat-nhap-kho` cho tới khi tách UI.
 
