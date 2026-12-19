@@ -663,7 +663,9 @@ export function aggregateNhapKhoProducts(
     const key = nhapKhoProductKey(ma_sp, ten_sp, kg, m2, mDai, ten_san_xuat);
     const existing = map.get(key);
     if (existing) {
-      if (!existing.don_vi && row.don_vi) existing.don_vi = String(row.don_vi).trim();
+      // Rows are ordered oldest → newest; keep the latest saved unit so an
+      // outdated catalog row cannot overwrite the unit saved on a newer slip.
+      if (row.don_vi) existing.don_vi = String(row.don_vi).trim();
       if (!existing.ten_kho && row.ten_kho) existing.ten_kho = String(row.ten_kho).trim();
       if (!existing.loai_kho && row.loai_kho) existing.loai_kho = String(row.loai_kho).trim();
       // Cắt lẻ: giữ thông số ghép tên đầu tiên gặp (dòng cũ nhất sau sort).
