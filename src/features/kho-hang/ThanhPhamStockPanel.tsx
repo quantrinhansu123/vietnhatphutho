@@ -166,6 +166,12 @@ const STAT_OUT_QTY_LABELS = ['Sản xuất', 'Mua trả lại', 'Bán hàng', 'K
 const STAT_OUT_VALUE_LABELS = ['Sản xuất', 'Mua trả lại, giảm giá', 'Bán hàng', 'Khuyến mại', 'Điều chuyển', 'Điều chỉnh', 'Xuất khác'];
 const DATA_UNIT_OPTIONS = ['Tấm', 'Cuộn', 'kg', 'm dài', 'm²'] as const;
 type DataUnitOption = typeof DATA_UNIT_OPTIONS[number];
+function defaultDataUnitsForWarehouse(warehouseName: string): DataUnitOption[] {
+  const warehouse = normalizeUnitLabel(warehouseName);
+  if (warehouse.includes('rong')) return ['Tấm', 'Cuộn', 'kg'];
+  if (warehouse.includes('song')) return ['Tấm', 'Cuộn', 'kg', 'm dài'];
+  return [...DATA_UNIT_OPTIONS];
+}
 const DATA_DETAIL_COLUMN_OPTIONS = {
   inboundQty: [...STAT_IN_QTY_LABELS, 'Tổng SL nhập'],
   inboundValue: [...STAT_IN_VALUE_LABELS, 'Tổng GT nhập'],
@@ -328,8 +334,8 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
   const [dataView, setDataView] = useState<'summary' | 'detail'>('summary');
   const [draftDataView, setDraftDataView] = useState<'summary' | 'detail'>('summary');
   const [showDataCriteria, setShowDataCriteria] = useState(false);
-  const [selectedDataUnits, setSelectedDataUnits] = useState<DataUnitOption[]>([...DATA_UNIT_OPTIONS]);
-  const [draftDataUnits, setDraftDataUnits] = useState<DataUnitOption[]>([...DATA_UNIT_OPTIONS]);
+  const [selectedDataUnits, setSelectedDataUnits] = useState<DataUnitOption[]>(() => defaultDataUnitsForWarehouse(warehouseName));
+  const [draftDataUnits, setDraftDataUnits] = useState<DataUnitOption[]>(() => defaultDataUnitsForWarehouse(warehouseName));
   const [selectedDataDetailColumns, setSelectedDataDetailColumns] = useState<DataDetailColumnSelection>(allDataDetailColumns);
   const [draftDataDetailColumns, setDraftDataDetailColumns] = useState<DataDetailColumnSelection>(allDataDetailColumns);
   const [fromDate, setFromDate] = useState(() => defaultCurrentMonthPeriod().from);
@@ -348,6 +354,12 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
   const [detail, setDetail] = useState<{ row: ThanhPhamStockRow; type: 'nhap' | 'xuat' } | null>(null);
   const [viewMode, setViewMode] = useState<SlipViewMode>('sp');
   const [expandedUnits, setExpandedUnits] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    const defaults = defaultDataUnitsForWarehouse(warehouseName);
+    setSelectedDataUnits(defaults);
+    setDraftDataUnits(defaults);
+  }, [warehouseName]);
 
   useEffect(() => {
     let cancelled = false;
@@ -738,6 +750,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
         })}
       </div>
       <div className="flex gap-2">
+        <button type="button" onClick={() => setDraftDataUnits(defaultDataUnitsForWarehouse(warehouseName))} className="rounded-lg border px-3 py-2 text-xs font-bold text-zinc-700">Tự chọn theo kho</button>
         <button type="button" onClick={() => setDraftDataUnits([...DATA_UNIT_OPTIONS])} className="rounded-lg border px-3 py-2 text-xs font-bold text-zinc-700">Chọn tất cả</button>
         <button type="button" onClick={() => setDraftDataUnits([])} className="rounded-lg border px-3 py-2 text-xs font-bold text-zinc-700">Bỏ chọn</button>
       </div>
