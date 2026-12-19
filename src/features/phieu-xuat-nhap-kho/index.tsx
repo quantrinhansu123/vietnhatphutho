@@ -2171,6 +2171,18 @@ export function WarehouseSlipPanel({
     () => tpStockOptions.filter(row => row.ton_cuoi_sl > 0 || row.ton_cuoi_kg > 0),
     [tpStockOptions]
   );
+  const getLineUnitOptions = (line: WarehouseSlipLineDraft): string[] => {
+    const codeKey = normalizeMaterialCodeKey(line.code);
+    const lineUnits = itemOptions
+      .filter(option => !codeKey || normalizeMaterialCodeKey(option.code) === codeKey)
+      .map(option => String(option.unit || '').trim())
+      .filter(Boolean);
+    const availableUnits = warehouseKind === 'san_pham'
+      ? ['Tấm', 'Cuộn', 'kg', 'm dài', 'm²', ...lineUnits]
+      : [...(lineUnits.length ? lineUnits : itemOptions.map(option => String(option.unit || '').trim()))];
+    const uniqueUnits = [...new Set([...availableUnits, String(line.unit || '').trim()].filter(Boolean))];
+    return uniqueUnits;
+  };
   /** Thành phẩm không dùng ca — chỉ NVL/tái chế hiện chọn ca. */
   const showShiftPicker = showNvlShiftAndMachine;
   const productionReportLoai: 'thanh_pham' | 'gia_cong' | 'sp_loi' | 'sp_rac' | null = !selectedWarehouseName
@@ -6062,11 +6074,15 @@ export function WarehouseSlipPanel({
                     </div>
                   ) : null}
                   <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
-                    <input
+                    <select
                       value={line.unit}
                       onChange={event => updateLine(line.key, { unit: event.target.value })}
                       className={warehouseLineFieldClass}
-                    />
+                      aria-label={`Đơn vị tính dòng ${index + 1}`}
+                    >
+                      {!line.unit ? <option value="">Chọn ĐVT</option> : null}
+                      {getLineUnitOptions(line).map(unit => <option key={unit} value={unit}>{unit}</option>)}
+                    </select>
                   </div>
                   {isNvlExport ? (
                     <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
