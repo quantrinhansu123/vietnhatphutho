@@ -45,9 +45,7 @@
 - Mọi API đọc (`format=groups`, list, `by-code`) mặc định ẩn bản ghi đã xóa;
   thêm `?includeDeleted=1` để lấy cả bản ghi đã xóa.
 - Khôi phục: `POST /api/nhan-su/:code/restore`, `POST /api/nhan-su/bulk-restore` body `{ codes }`.
-- UI `/nhan-su`: nút **Hiện đã xóa (n)** để xem dòng đã xóa (mờ + nhãn "Đã xóa"),
-  nút **Khôi phục** từng dòng / hàng loạt. Sửa (PUT) hoặc thêm trùng mã + trùng tên
-  sẽ tự khôi phục bản ghi đã xóa.
+- UI `/nhan-su`: bản ghi đã xóa luôn bị ẩn khỏi danh sách; không còn nút xem hoặc khôi phục đã xóa. API khôi phục vẫn có thể được gọi riêng khi cần. Sửa (PUT) hoặc thêm trùng mã + trùng tên sẽ tự khôi phục bản ghi đã xóa.
 
 Dùng trong: `ShiftInfoForm`, bảng điều khiển, phân quyền (Vị trí = `cong_viec` / cột `vi_tri`).
 

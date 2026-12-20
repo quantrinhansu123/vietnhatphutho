@@ -87,7 +87,6 @@ import {
   Pencil,
   Phone,
   Plus,
-  RotateCcw,
   Save,
   ShieldCheck,
   Trash2,
@@ -145,7 +144,6 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
   >(null);
   const [deletingCode, setDeletingCode] = useState('');
   const [restoringCode, setRestoringCode] = useState('');
-  const [showDeleted, setShowDeleted] = useState(false);
   const [isLoadingStaff, setIsLoadingStaff] = useState(true);
   const [staffError, setStaffError] = useState('');
   const [showAddStaffForm, setShowAddStaffForm] = useState(false);
@@ -154,7 +152,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
   const [isImportingExcel, setIsImportingExcel] = useState(false);
   const [selectedStaffCodes, setSelectedStaffCodes] = useState<Set<string>>(new Set());
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-  const [isBulkRestoring, setIsBulkRestoring] = useState(false);
+  const isBulkRestoring = false;
   const excelInputRef = useRef<HTMLInputElement>(null);
   const [machineCatalog, setMachineCatalog] = useState<MachineRow[]>([]);
   const machineNameByCode = useMemo(() => {
@@ -175,13 +173,13 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
     branchId: '',
     department: ''
   });
-  const loadStaffGroups = async (includeDeleted = showDeleted) => {
+  const loadStaffGroups = async () => {
     setIsLoadingStaff(true);
     setStaffError('');
 
     try {
       const res = await fetch(
-        `/api/nhan-su?format=groups&scope=all${includeDeleted ? '&includeDeleted=1' : ''}`
+        '/api/nhan-su?format=groups&scope=all'
       );
       const data = await res.json().catch(() => ({}));
 
@@ -216,13 +214,6 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
     };
   }, []);
 
-  const toggleShowDeleted = () => {
-    const next = !showDeleted;
-    setShowDeleted(next);
-    setSelectedStaffCodes(new Set());
-    void loadStaffGroups(next);
-  };
-
   useEffect(() => {
     setDepartmentFilter('');
   }, [selectedBranchId]);
@@ -232,7 +223,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
       window.alert('Nhân sự này chưa có mã (ma_nhan_su) nên không thể xóa tự động.');
       return;
     }
-    if (!window.confirm(`Xóa nhân sự "${member.name}" (${member.code})?\n\nDữ liệu được giữ lại (xóa mềm) và có thể khôi phục từ mục "Hiện đã xóa".`)) return;
+    if (!window.confirm(`Xóa nhân sự "${member.name}" (${member.code})?\n\nHồ sơ sẽ được ẩn khỏi danh sách nhân sự.`)) return;
 
     setDeletingCode(member.code);
     try {
@@ -585,31 +576,6 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
 
   const allStaffCodes = useMemo(() => collectStaffCodes(branches).map(code => code.trim()).filter(Boolean), [branches]);
 
-  const deletedCount = useMemo(
-    () =>
-      branches.reduce(
-        (sum, branch) =>
-          sum +
-          branch.departments.reduce(
-            (deptSum, department) => deptSum + department.members.filter(member => member.isDeleted).length,
-            0
-          ),
-        0
-      ),
-    [branches]
-  );
-
-  const selectedDeletedCount = useMemo(() => {
-    const deletedCodes = new Set(
-      branches.flatMap(branch =>
-        branch.departments.flatMap(department =>
-          department.members.filter(member => member.isDeleted).map(member => String(member.code || '').trim())
-        )
-      )
-    );
-    return [...selectedStaffCodes].filter(code => deletedCodes.has(code)).length;
-  }, [branches, selectedStaffCodes]);
-
   const allVisibleSelected =
     visibleStaffCodes.length > 0 && visibleStaffCodes.every(code => selectedStaffCodes.has(code));
 
@@ -650,7 +616,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
       !window.confirm(
         deletingAll
           ? `Bạn sắp XÓA ${codes.length} nhân sự trong hệ thống (xóa mềm — dữ liệu được giữ lại và khôi phục được).\n\nTiếp tục?`
-          : `Xóa ${label}?\n\nXóa mềm: dữ liệu được giữ lại, có thể khôi phục từ mục "Hiện đã xóa".`
+          : `Xóa ${label}?\n\nHồ sơ sẽ được ẩn khỏi danh sách nhân sự.`
       )
     ) {
       return;
@@ -688,38 +654,6 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
       showAppToast(message, 'error');
     } finally {
       setIsBulkDeleting(false);
-    }
-  };
-
-  const handleBulkRestoreSelected = async () => {
-    const codes = [...selectedStaffCodes].map(code => code.trim()).filter(Boolean);
-    if (codes.length === 0) return;
-
-    setIsBulkRestoring(true);
-    setSyncViTriMessage('');
-    try {
-      const res = await fetch('/api/nhan-su/bulk-restore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ codes })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Không thể khôi phục nhân sự đã chọn.');
-      }
-
-      const restored = Number(data.restored) || codes.length;
-      setSelectedStaffCodes(new Set());
-      await loadStaffGroups();
-      const message = `Đã khôi phục ${restored} nhân sự.`;
-      setSyncViTriMessage(message);
-      showAppToast(message);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Không thể khôi phục nhân sự đã chọn.';
-      setSyncViTriMessage(message);
-      showAppToast(message, 'error');
-    } finally {
-      setIsBulkRestoring(false);
     }
   };
 
@@ -910,29 +844,14 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
           <div className="min-w-0">
             <p className="text-sm font-black text-zinc-950">Xóa mềm theo lựa chọn</p>
             <p className="mt-0.5 text-xs font-semibold text-zinc-500">
-              Đã tick {selectedCount} dòng{selectedDeletedCount > 0 ? ` (${selectedDeletedCount} đã xóa)` : ''}.
-              Xóa mềm giữ lại dữ liệu — bật "Hiện đã xóa" để xem và khôi phục.
+              Đã tick {selectedCount} dòng. Hồ sơ bị xóa sẽ được ẩn khỏi danh sách.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 lg:justify-end">
             <button
               type="button"
-              onClick={toggleShowDeleted}
-              disabled={isLoadingStaff || isBulkDeleting || isBulkRestoring}
-              className={`flex h-11 items-center gap-1.5 rounded-xl border px-4 text-xs font-black transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                showDeleted
-                  ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-700'
-                  : 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100'
-              }`}
-              title="Hiện các nhân sự đã xóa mềm để khôi phục"
-            >
-              <Eye className="h-4 w-4" />
-              {showDeleted ? `Đang hiện đã xóa (${deletedCount})` : `Hiện đã xóa${deletedCount > 0 ? ` (${deletedCount})` : ''}`}
-            </button>
-            <button
-              type="button"
               onClick={toggleSelectAllVisible}
-              disabled={isLoadingStaff || visibleStaffCodes.length === 0 || isBulkDeleting || isBulkRestoring}
+              disabled={isLoadingStaff || visibleStaffCodes.length === 0 || isBulkDeleting}
               className="flex h-11 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 text-xs font-black text-zinc-700 transition hover:border-zinc-950 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {allVisibleSelected ? 'Bỏ chọn đang xem' : 'Chọn đang xem'}
@@ -940,7 +859,7 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
             <button
               type="button"
               onClick={selectAllStaff}
-              disabled={isLoadingStaff || allStaffCodes.length === 0 || isBulkDeleting || isBulkRestoring}
+              disabled={isLoadingStaff || allStaffCodes.length === 0 || isBulkDeleting}
               className="flex h-11 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-4 text-xs font-black text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Chọn hết ({allStaffCodes.length})
@@ -948,25 +867,15 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
             <button
               type="button"
               onClick={clearStaffSelection}
-              disabled={selectedCount === 0 || isBulkDeleting || isBulkRestoring}
+              disabled={selectedCount === 0 || isBulkDeleting}
               className="flex h-11 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 text-xs font-black text-zinc-700 transition hover:border-zinc-950 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Bỏ chọn
             </button>
             <button
               type="button"
-              onClick={() => void handleBulkRestoreSelected()}
-              disabled={selectedDeletedCount === 0 || isBulkRestoring || isBulkDeleting}
-              className="flex h-11 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-xs font-black text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-              title="Khôi phục các dòng đã xóa mềm trong lựa chọn"
-            >
-              {isBulkRestoring ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-              {isBulkRestoring ? 'Đang khôi phục...' : `Khôi phục${selectedDeletedCount > 0 ? ` (${selectedDeletedCount})` : ''}`}
-            </button>
-            <button
-              type="button"
               onClick={() => void handleBulkDeleteSelected()}
-              disabled={selectedCount === 0 || isBulkDeleting || isBulkRestoring}
+              disabled={selectedCount === 0 || isBulkDeleting}
               className="flex h-11 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-black text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isBulkDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
@@ -1088,21 +997,6 @@ export function HumanResourcesPanel({ onBack }: { onBack: () => void }) {
                               className="text-amber-700"
                             >
                               <Pencil className="h-4 w-4" />
-                            </button>
-                          ) : null}
-                          {canDelete && isDeleted ? (
-                            <button
-                              type="button"
-                              onClick={() => void handleRestoreMember(member)}
-                              disabled={restoringCode === member.code || isBulkRestoring}
-                              title="Khôi phục"
-                              className="text-emerald-700"
-                            >
-                              {restoringCode === member.code ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <RotateCcw className="h-4 w-4" />
-                              )}
                             </button>
                           ) : null}
                           {canDelete && !isDeleted ? (

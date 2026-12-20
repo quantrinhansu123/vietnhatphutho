@@ -1,13 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
 import { formatQty as formatQtyUs, formatMoney } from '../../utils';
-import {
-  SLIP_DETAIL_HEADERS,
-  SlipDetailRows,
-  SlipRouteCells,
-  SlipViewModeToggle,
-  type SlipViewMode
-} from './SlipDetailRows';
 import { resolveSlipRoute } from './slipRoute';
 
 export type ThanhPhamStockMetric = {
@@ -351,8 +344,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
   const [exportError, setExportError] = useState('');
   const [error, setError] = useState('');
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [detail, setDetail] = useState<{ row: ThanhPhamStockRow; type: 'nhap' | 'xuat' } | null>(null);
-  const [viewMode, setViewMode] = useState<SlipViewMode>('sp');
+  const [detail, setDetail] = useState<{ row: ThanhPhamStockRow; type: 'all' | 'nhap' | 'xuat' } | null>(null);
   const [expandedUnits, setExpandedUnits] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
@@ -492,9 +484,15 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
     setShowDataCriteria(true);
   };
   const validDraftDateRange = Boolean(draftFromDate && draftToDate && draftFromDate <= draftToDate);
-  const dataMetricCells = (metric: ThanhPhamStockMetric | undefined, row: ThanhPhamStockRow, key: string) => [
-    ...selectedDataUnits.map(unit => <td key={`${key}-${unit}`} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{formatQty(dataUnitMetric(metric, row, unit))}</td>),
-    <td key={`${key}-value`} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{formatTien(metric?.tien)}</td>
+  const openProductMovements = (row: ThanhPhamStockRow, type: 'all' | 'nhap' | 'xuat' = 'all') => {
+    setDetail({ row, type });
+  };
+  const dataMetricCells = (metric: ThanhPhamStockMetric | undefined, row: ThanhPhamStockRow, key: string, type?: 'nhap' | 'xuat') => [
+    ...selectedDataUnits.map(unit => {
+      const value = dataUnitMetric(metric, row, unit);
+      return <td key={`${key}-${unit}`} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{type ? <button type="button" onClick={() => openProductMovements(row, type)} className="rounded px-1 font-semibold text-sky-700 underline decoration-sky-300 underline-offset-2 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600" aria-label={`Xem phiếu ${type === 'nhap' ? 'nhập' : 'xuất'} của ${row.ma_sp}`}>{formatQty(value)}</button> : formatQty(value)}</td>;
+    }),
+    <td key={`${key}-value`} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{type ? <button type="button" onClick={() => openProductMovements(row, type)} className="rounded px-1 font-semibold text-sky-700 underline decoration-sky-300 underline-offset-2 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600" aria-label={`Xem phiếu ${type === 'nhap' ? 'nhập' : 'xuất'} của ${row.ma_sp}`}>{formatTien(metric?.tien)}</button> : formatTien(metric?.tien)}</td>
   ];
   const draftDetailColumnCount = Object.values(draftDataDetailColumns).reduce((total, indexes) => total + indexes.length, 0);
   const dataDetailColumnCount = 8 + selectedDataUnits.length * 2
@@ -859,10 +857,10 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                     <tr><td colSpan={3 + 4 * (selectedDataUnits.length + 1)} className="px-3 py-8 text-center font-semibold text-zinc-400">Không có sản phẩm trong kỳ (hoặc không khớp tìm kiếm).</td></tr>
                   ) : statisticsRows.map((row, index) => (
                     <tr key={`summary-${row.ma_sp_full || row.ma_sp}||${row.ten_san_xuat || row.ten_sp}||${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
-                      <td className="sticky left-0 z-10 min-w-[180px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900">{row.ma_sp || '—'}</td>
+                      <td className="sticky left-0 z-10 min-w-[180px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-[10px] font-semibold text-zinc-500">Xem phát sinh dòng này</span></button></td>
                       <td className="sticky left-[180px] z-10 min-w-[300px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-semibold text-zinc-800">{row.ten_san_xuat || '—'}</td>
                       <td className="border-r border-zinc-100 px-2 py-2 text-center font-semibold">{row.don_vi || '—'}</td>
-                      {[row.ton_dau, row.nhap, row.xuat, row.ton_cuoi].flatMap((metric, metricIndex) => dataMetricCells(metric, row, `statistics-summary-${metricIndex}`))}
+                      {[row.ton_dau, row.nhap, row.xuat, row.ton_cuoi].flatMap((metric, metricIndex) => dataMetricCells(metric, row, `statistics-summary-${metricIndex}`, metricIndex === 1 ? 'nhap' : metricIndex === 2 ? 'xuat' : undefined))}
                     </tr>
                   ))}
                 </tbody>
@@ -915,7 +913,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 const valueCell = (value: number, key?: string) => <td key={key} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{formatTien(value)}</td>;
                 return (
                   <tr key={`${row.ma_sp_full || row.ma_sp}||${row.ten_san_xuat || row.ten_sp}||${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
-                    <td className="sticky left-0 z-10 min-w-[180px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900">{row.ma_sp || '—'}</td>
+                    <td className="sticky left-0 z-10 min-w-[180px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-[10px] font-semibold text-zinc-500">Xem phát sinh dòng này</span></button></td>
                     <td className="sticky left-[180px] z-10 min-w-[300px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-semibold text-zinc-800">{row.ten_san_xuat || '—'}</td>
                     <td className="border-r border-zinc-100 px-2 py-2 text-center font-bold">kg</td>
                     {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_dau, row, unit), false, `stats-opening-${unit}`))}
@@ -964,13 +962,13 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 ) : filtered.map((row, index) => {
                   const { date, staff, customer } = getDataIdentity(row);
                   return <tr key={`data-summary-${row.ma_sp_full || row.ma_sp}-${row.ten_sp}-${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
-                    <td className="sticky left-0 z-10 min-w-[160px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900">{row.ma_sp || '—'}</td>
+                    <td className="sticky left-0 z-10 min-w-[160px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-[10px] font-semibold text-zinc-500">Xem phát sinh dòng này</span></button></td>
                     <td className="sticky left-[160px] z-10 min-w-[260px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-semibold">{row.ten_san_xuat || '—'}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5 text-center">{date}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5">{staff}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5">{customer}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5 text-center font-semibold">{row.don_vi || '—'}</td>
-                    {[row.ton_dau, row.nhap, row.xuat, row.ton_cuoi].flatMap((metric, metricIndex) => dataMetricCells(metric, row, `data-${metricIndex}`))}
+                    {[row.ton_dau, row.nhap, row.xuat, row.ton_cuoi].flatMap((metric, metricIndex) => dataMetricCells(metric, row, `data-${metricIndex}`, metricIndex === 1 ? 'nhap' : metricIndex === 2 ? 'xuat' : undefined))}
                   </tr>;
                 })}
               </tbody>
@@ -1015,7 +1013,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 const qtyCell = (value: number | undefined, bold = false, key?: string) => <td key={key} className={`border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums ${bold ? 'font-black' : ''}`}>{formatQty(value)}</td>;
                 const valueCell = (value: number, key?: string) => <td key={key} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{formatTien(value)}</td>;
                 return <tr key={`data-detail-${row.ma_sp_full || row.ma_sp}-${row.ten_sp}-${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
-                  <td className="sticky left-0 z-10 min-w-[170px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900">{row.ma_sp || '—'}</td>
+                  <td className="sticky left-0 z-10 min-w-[170px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-[10px] font-semibold text-zinc-500">Xem phát sinh dòng này</span></button></td>
                   <td className="sticky left-[170px] z-10 min-w-[280px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-semibold">{row.ten_san_xuat || '—'}</td>
                   <td className="border-r border-zinc-100 px-2 py-2.5 text-center">{date}</td>
                   <td className="border-r border-zinc-100 px-2 py-2.5">{staff}</td>
@@ -1056,63 +1054,98 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
         </div>
       ) : null}
       {detail && (() => {
-        const detailRows = (detail.row.movement_details || []).filter(
-          item => (String(item.loai_phieu || '').toLowerCase() === 'xuat' ? 'xuat' : 'nhap') === detail.type
+        const getMovementType = (item: NonNullable<ThanhPhamStockRow['movement_details']>[number]) =>
+          String(item.loai_phieu || '').toLowerCase() === 'xuat' ? 'xuat' : 'nhap';
+        const allDetailRows = [...(detail.row.movement_details || [])].sort((a, b) =>
+          String(b.ngay_phieu || '').localeCompare(String(a.ngay_phieu || ''))
         );
+        const detailRows = detail.type === 'all' ? allDetailRows : allDetailRows.filter(item => getMovementType(item) === detail.type);
+        const inboundCount = allDetailRows.filter(item => getMovementType(item) === 'nhap').length;
+        const outboundCount = allDetailRows.filter(item => getMovementType(item) === 'xuat').length;
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDetail(null)}>
-            <section role="dialog" aria-modal="true" aria-label="Chi tiết phiếu kho" className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
-              <header className="flex justify-between gap-4 border-b p-5">
-                <div>
-                  <h2 className="text-lg font-black">Chi tiết {detail.type === 'nhap' ? 'nhập kho' : 'xuất kho'}</h2>
-                  <p className="text-sm text-zinc-600">{detail.row.ma_sp || '—'} · {detail.row.ten_san_xuat || '—'}</p>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/55 p-2 backdrop-blur-[2px] sm:p-4" onClick={() => setDetail(null)}>
+            <section role="dialog" aria-modal="true" aria-label="Phát sinh nhập xuất theo dòng sản phẩm" className="flex max-h-[94vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
+              <header className="border-b border-zinc-200 bg-gradient-to-r from-white via-white to-rose-50/70 px-4 py-4 sm:px-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-sm font-black text-rose-700">N/X</span>
+                      <div>
+                        <h2 className="text-lg font-black tracking-tight text-zinc-900 sm:text-xl">Phát sinh nhập, xuất của dòng sản phẩm</h2>
+                        <p className="mt-0.5 text-xs font-medium text-zinc-500">Kho {detail.row.ten_kho || warehouseName} · Kỳ {fromDate.split('-').reverse().join('/')} – {toDate.split('-').reverse().join('/')}</p>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-xs text-zinc-500">Các phiếu dưới đây là phát sinh của đúng dòng sản phẩm được chọn trong bảng.</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                      <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-1 font-mono font-black text-sky-800">{detail.row.ma_sp || '—'}</span>
+                      <span className="font-semibold text-zinc-700">{detail.row.ten_san_xuat || detail.row.ten_sp || '—'}</span>
+                      <span className="text-xs text-zinc-500">ĐVT: {detail.row.don_vi || '—'}</span>
+                    </div>
+                    {hasAmount([detail.row.trong_luong_kg_mot_sp, detail.row.so_m2_mot_sp, detail.row.so_m_dai_mot_sp]) ? (
+                      <p className="mt-1 text-[11px] font-medium text-zinc-500">Quy đổi một SP: {detail.row.trong_luong_kg_mot_sp ? `${formatQty(detail.row.trong_luong_kg_mot_sp)} kg` : null}{detail.row.so_m2_mot_sp ? ` · ${formatQty(detail.row.so_m2_mot_sp)} m²` : null}{detail.row.so_m_dai_mot_sp ? ` · ${formatQty(detail.row.so_m_dai_mot_sp)} m dài` : null}</p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => setDetail(null)} className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-bold text-zinc-700 transition hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-600">Đóng</button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <SlipViewModeToggle value={viewMode} onChange={setViewMode} />
-                  <button type="button" onClick={() => setDetail(null)} className="rounded-lg border px-3 py-2 font-bold">Đóng</button>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <div role="group" aria-label="Lọc loại phiếu" className="inline-flex rounded-xl border border-zinc-200 bg-zinc-100 p-1">
+                    {([
+                      { id: 'all', label: `Tất cả (${allDetailRows.length})` },
+                      { id: 'nhap', label: `Nhập (${inboundCount})` },
+                      { id: 'xuat', label: `Xuất (${outboundCount})` }
+                    ] as const).map(option => (
+                      <button key={option.id} type="button" aria-pressed={detail.type === option.id} onClick={() => setDetail(current => current ? { ...current, type: option.id } : current)} className={`rounded-lg px-3 py-2 text-xs font-black transition ${detail.type === option.id ? 'bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200' : 'text-zinc-500 hover:text-zinc-800'}`}>
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs font-semibold text-zinc-500">Đang hiển thị {detailRows.length} dòng phiếu</span>
                 </div>
               </header>
-              <div className="overflow-auto">
-                <table className="w-full min-w-[860px] text-sm">
-                  <thead className="bg-zinc-100 text-left">
-                    <tr>
-                      {viewMode === 'phieu' ? <th className="w-8" /> : null}
-                      {SLIP_DETAIL_HEADERS.map(label => (
-                        <th key={label} className="px-4 py-3">{label}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detailRows.length ? detailRows.map((item, i) => {
-                      const route = resolveSlipRoute(item);
-                      return (
-                        <SlipDetailRows
-                          key={`${item.id || i}-${i}`}
-                          maPhieu={item.ma_phieu || ''}
-                          productCode={detail.row.ma_sp}
-                          columnCount={8}
-                          expandable={viewMode === 'phieu'}
-                          productionNameOnly
-                          routeSummary={route.summary}
-                        >
-                          <td className="px-4 py-3 font-bold whitespace-nowrap">{detail.row.ma_sp || '—'}</td>
-                          <td className="px-4 py-3 whitespace-nowrap">{item.ngay_phieu?.slice(0, 10).split('-').reverse().join('/') || '—'}</td>
-                          <td className="px-4 py-3 font-bold whitespace-nowrap">{item.ma_phieu || '—'}</td>
-                          <SlipRouteCells route={route} />
-                          <td className="px-4 py-3 font-mono font-semibold tabular-nums">{formatQty(item.so_luong)}</td>
-                          <td className="px-4 py-3">{item.don_vi || '—'}</td>
-                          <td className="px-4 py-3 font-mono font-semibold tabular-nums">{formatTien(item.thanh_tien)}</td>
-                        </SlipDetailRows>
-                      );
-                    }) : (
-                      <tr>
-                        <td colSpan={viewMode === 'phieu' ? 9 : 8} className="p-8 text-center text-zinc-500">
-                          Không có dòng phiếu trong kỳ.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+              <div className="min-h-0 flex-1 overflow-auto bg-zinc-50/60 p-3 sm:p-4">
+                {detailRows.length ? (
+                  <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+                    <div className="overflow-auto">
+                      <table className="w-full min-w-[1220px] text-left text-xs sm:text-[13px]">
+                        <thead className="sticky top-0 z-10 bg-zinc-100 text-[10px] font-black uppercase tracking-wide text-zinc-600 shadow-[0_1px_0_#e4e4e7]">
+                          <tr>{['Loại', 'Ngày', 'Khách hàng', 'Mã phiếu', 'Kho đi', 'Kho tới / diễn giải', 'Số lượng', 'ĐVT', 'Thành tiền', 'Kg', 'm²', 'm dài'].map(label => <th key={label} className="whitespace-nowrap px-3 py-3">{label}</th>)}</tr>
+                        </thead>
+                        <tbody>
+                          {detailRows.map((item, i) => {
+                            const type = getMovementType(item);
+                            const route = resolveSlipRoute(item);
+                            const customer = String(item.khach_hang || route.khachHangPhu || '').trim();
+                            const destination = route.khoToiHoacKhachHang === customer ? '—' : route.khoToiHoacKhachHang;
+                            return (
+                              <tr key={`${item.id || i}-${i}`} className={`border-t border-zinc-100 transition-colors hover:bg-zinc-50 ${type === 'nhap' ? 'border-l-2 border-l-emerald-500' : 'border-l-2 border-l-rose-500'}`}>
+                                <td className="px-3 py-3"><span className={`inline-flex min-w-14 justify-center rounded-full px-2 py-1 text-[10px] font-black ${type === 'nhap' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'}`}>{type === 'nhap' ? 'Nhập' : 'Xuất'}</span></td>
+                                <td className="whitespace-nowrap px-3 py-3 text-zinc-600">{item.ngay_phieu?.slice(0, 10).split('-').reverse().join('/') || '—'}</td>
+                                <td className="max-w-48 truncate px-3 py-3 font-semibold text-zinc-800" title={customer || undefined}>{customer || '—'}</td>
+                                <td className="whitespace-nowrap px-3 py-3 font-bold text-sky-800">{item.ma_phieu || '—'}</td>
+                                <td className="whitespace-nowrap px-3 py-3 text-zinc-700">{route.khoDi}</td>
+                                <td className="whitespace-nowrap px-3 py-3 text-zinc-700">{destination || '—'}{route.badge ? <span className="ml-1.5 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-600">{route.badge}</span> : null}<span className="block max-w-64 truncate text-[10px] text-zinc-500" title={route.summary}>{route.summary}</span></td>
+                                <td className="px-3 py-3 text-right font-mono font-bold tabular-nums">{formatQty(item.so_luong)}</td>
+                                <td className="px-3 py-3 text-zinc-600">{item.don_vi || '—'}</td>
+                                <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums">{formatTien(item.thanh_tien)}</td>
+                                <td className="px-3 py-3 text-right font-mono tabular-nums">{formatQty(item.trong_luong_kg)}</td>
+                                <td className="px-3 py-3 text-right font-mono tabular-nums">{formatQty(item.so_m2)}</td>
+                                <td className="px-3 py-3 text-right font-mono tabular-nums">{formatQty(item.so_m_dai)}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-white px-5 text-center">
+                    <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 text-lg font-black text-zinc-500">—</span>
+                    <p className="font-bold text-zinc-700">{allDetailRows.length ? 'Không có phiếu theo loại đang chọn.' : 'Chưa có phiếu nhập hoặc xuất trong kỳ này.'}</p>
+                    <p className="mt-1 text-xs text-zinc-500">Thử chọn kỳ ngày khác trong tiêu chí Kho hàng.</p>
+                  </div>
+                )}
               </div>
             </section>
           </div>
