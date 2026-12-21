@@ -1,3 +1,4 @@
+import { StockMovementTable, type StockLedgerColumn } from './StockMovementTable';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
 import { formatQty as formatQtyUs, formatMoney } from '../../utils';
@@ -511,6 +512,31 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
     setFromDate(draftFromDate);
     setToDate(draftToDate);
     setShowDataCriteria(false);
+  };
+  const ledgerDetailColumns = (row: ThanhPhamStockRow): StockLedgerColumn[] | undefined => {
+    if ((displayMode === 'statistics' ? statisticsView : dataView) !== 'detail') return undefined;
+    const cache = new Map<NonNullable<ThanhPhamStockRow['movement_details']>[number], Map<DataUnitOption, StockStatistics>>();
+    const statsFor = (item: NonNullable<ThanhPhamStockRow['movement_details']>[number], unit: DataUnitOption) => {
+      let byUnit = cache.get(item);
+      if (!byUnit) { byUnit = new Map(); cache.set(item, byUnit); }
+      const cached = byUnit.get(unit);
+      if (cached) return cached;
+      const zero = { sl: 0, kg: 0, m_dai: 0, m2: 0, tien: 0 };
+      const metric = { sl: Number(item.so_luong) || 0, kg: movementQuantityForUnit(item, row, 'kg'), m_dai: movementQuantityForUnit(item, row, 'm dài'), m2: movementQuantityForUnit(item, row, 'm²'), tien: Number(item.thanh_tien) || (Number(item.so_luong) || 0) * (Number(item.don_gia) || 0) };
+      const out = String(item.loai_phieu || '').trim().toLowerCase() === 'xuat';
+      const stats = stockStatistics({ ...row, don_vi: item.don_vi || row.don_vi, movement_details: [item], nhap: out ? zero : metric, xuat: out ? metric : zero }, unit);
+      byUnit.set(unit, stats);
+      return stats;
+    };
+    return DATA_DETAIL_COLUMN_GROUPS.flatMap(group => {
+      const money = group.key.endsWith('Value');
+      return (money ? [selectedDataUnits[0] || 'kg'] : selectedDataUnits).flatMap(unit => selectedDataDetailColumns[group.key].map(index => ({
+        side: group.key.startsWith('inbound') ? 'nhap' as const : 'xuat' as const,
+        label: DATA_DETAIL_COLUMN_OPTIONS[group.key][index] + (money ? ' · Giá trị' : ' · ' + unit),
+        money,
+        value: (item: NonNullable<ThanhPhamStockRow['movement_details']>[number]) => statsFor(item, unit)[group.key][index] || 0
+      })));
+    });
   };
   const exportExcel = async () => {
     if (exportProgress !== null || loading || !hasLoaded || filtered.length === 0) return;
@@ -1053,104 +1079,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           </section>
         </div>
       ) : null}
-      {detail && (() => {
-        const getMovementType = (item: NonNullable<ThanhPhamStockRow['movement_details']>[number]) =>
-          String(item.loai_phieu || '').toLowerCase() === 'xuat' ? 'xuat' : 'nhap';
-        const allDetailRows = [...(detail.row.movement_details || [])].sort((a, b) =>
-          String(b.ngay_phieu || '').localeCompare(String(a.ngay_phieu || ''))
-        );
-        const detailRows = detail.type === 'all' ? allDetailRows : allDetailRows.filter(item => getMovementType(item) === detail.type);
-        const inboundCount = allDetailRows.filter(item => getMovementType(item) === 'nhap').length;
-        const outboundCount = allDetailRows.filter(item => getMovementType(item) === 'xuat').length;
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/55 p-2 backdrop-blur-[2px] sm:p-4" onClick={() => setDetail(null)}>
-            <section role="dialog" aria-modal="true" aria-label="Phát sinh nhập xuất theo dòng sản phẩm" className="flex max-h-[94vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl" onClick={event => event.stopPropagation()}>
-              <header className="border-b border-zinc-200 bg-gradient-to-r from-white via-white to-rose-50/70 px-4 py-4 sm:px-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-sm font-black text-rose-700">N/X</span>
-                      <div>
-                        <h2 className="text-lg font-black tracking-tight text-zinc-900 sm:text-xl">Phát sinh nhập, xuất của dòng sản phẩm</h2>
-                        <p className="mt-0.5 text-xs font-medium text-zinc-500">Kho {detail.row.ten_kho || warehouseName} · Kỳ {fromDate.split('-').reverse().join('/')} – {toDate.split('-').reverse().join('/')}</p>
-                      </div>
-                    </div>
-                    <p className="mt-2 text-xs text-zinc-500">Các phiếu dưới đây là phát sinh của đúng dòng sản phẩm được chọn trong bảng.</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                      <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-1 font-mono font-black text-sky-800">{detail.row.ma_sp || '—'}</span>
-                      <span className="font-semibold text-zinc-700">{detail.row.ten_san_xuat || detail.row.ten_sp || '—'}</span>
-                      <span className="text-xs text-zinc-500">ĐVT: {detail.row.don_vi || '—'}</span>
-                    </div>
-                    {hasAmount([detail.row.trong_luong_kg_mot_sp, detail.row.so_m2_mot_sp, detail.row.so_m_dai_mot_sp]) ? (
-                      <p className="mt-1 text-[11px] font-medium text-zinc-500">Quy đổi một SP: {detail.row.trong_luong_kg_mot_sp ? `${formatQty(detail.row.trong_luong_kg_mot_sp)} kg` : null}{detail.row.so_m2_mot_sp ? ` · ${formatQty(detail.row.so_m2_mot_sp)} m²` : null}{detail.row.so_m_dai_mot_sp ? ` · ${formatQty(detail.row.so_m_dai_mot_sp)} m dài` : null}</p>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={() => setDetail(null)} className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-bold text-zinc-700 transition hover:bg-zinc-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-600">Đóng</button>
-                  </div>
-                </div>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <div role="group" aria-label="Lọc loại phiếu" className="inline-flex rounded-xl border border-zinc-200 bg-zinc-100 p-1">
-                    {([
-                      { id: 'all', label: `Tất cả (${allDetailRows.length})` },
-                      { id: 'nhap', label: `Nhập (${inboundCount})` },
-                      { id: 'xuat', label: `Xuất (${outboundCount})` }
-                    ] as const).map(option => (
-                      <button key={option.id} type="button" aria-pressed={detail.type === option.id} onClick={() => setDetail(current => current ? { ...current, type: option.id } : current)} className={`rounded-lg px-3 py-2 text-xs font-black transition ${detail.type === option.id ? 'bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200' : 'text-zinc-500 hover:text-zinc-800'}`}>
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                  <span className="text-xs font-semibold text-zinc-500">Đang hiển thị {detailRows.length} dòng phiếu</span>
-                </div>
-              </header>
-              <div className="min-h-0 flex-1 overflow-auto bg-zinc-50/60 p-3 sm:p-4">
-                {detailRows.length ? (
-                  <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
-                    <div className="overflow-auto">
-                      <table className="w-full min-w-[1220px] text-left text-xs sm:text-[13px]">
-                        <thead className="sticky top-0 z-10 bg-zinc-100 text-[10px] font-black uppercase tracking-wide text-zinc-600 shadow-[0_1px_0_#e4e4e7]">
-                          <tr>{['Loại', 'Ngày', 'Khách hàng', 'Mã phiếu', 'Kho đi', 'Kho tới / diễn giải', 'Số lượng', 'ĐVT', 'Thành tiền', 'Kg', 'm²', 'm dài'].map(label => <th key={label} className="whitespace-nowrap px-3 py-3">{label}</th>)}</tr>
-                        </thead>
-                        <tbody>
-                          {detailRows.map((item, i) => {
-                            const type = getMovementType(item);
-                            const route = resolveSlipRoute(item);
-                            const customer = String(item.khach_hang || route.khachHangPhu || '').trim();
-                            const destination = route.khoToiHoacKhachHang === customer ? '—' : route.khoToiHoacKhachHang;
-                            return (
-                              <tr key={`${item.id || i}-${i}`} className={`border-t border-zinc-100 transition-colors hover:bg-zinc-50 ${type === 'nhap' ? 'border-l-2 border-l-emerald-500' : 'border-l-2 border-l-rose-500'}`}>
-                                <td className="px-3 py-3"><span className={`inline-flex min-w-14 justify-center rounded-full px-2 py-1 text-[10px] font-black ${type === 'nhap' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'}`}>{type === 'nhap' ? 'Nhập' : 'Xuất'}</span></td>
-                                <td className="whitespace-nowrap px-3 py-3 text-zinc-600">{item.ngay_phieu?.slice(0, 10).split('-').reverse().join('/') || '—'}</td>
-                                <td className="max-w-48 truncate px-3 py-3 font-semibold text-zinc-800" title={customer || undefined}>{customer || '—'}</td>
-                                <td className="whitespace-nowrap px-3 py-3 font-bold text-sky-800">{item.ma_phieu || '—'}</td>
-                                <td className="whitespace-nowrap px-3 py-3 text-zinc-700">{route.khoDi}</td>
-                                <td className="whitespace-nowrap px-3 py-3 text-zinc-700">{destination || '—'}{route.badge ? <span className="ml-1.5 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-600">{route.badge}</span> : null}<span className="block max-w-64 truncate text-[10px] text-zinc-500" title={route.summary}>{route.summary}</span></td>
-                                <td className="px-3 py-3 text-right font-mono font-bold tabular-nums">{formatQty(item.so_luong)}</td>
-                                <td className="px-3 py-3 text-zinc-600">{item.don_vi || '—'}</td>
-                                <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums">{formatTien(item.thanh_tien)}</td>
-                                <td className="px-3 py-3 text-right font-mono tabular-nums">{formatQty(item.trong_luong_kg)}</td>
-                                <td className="px-3 py-3 text-right font-mono tabular-nums">{formatQty(item.so_m2)}</td>
-                                <td className="px-3 py-3 text-right font-mono tabular-nums">{formatQty(item.so_m_dai)}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-white px-5 text-center">
-                    <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 text-lg font-black text-zinc-500">—</span>
-                    <p className="font-bold text-zinc-700">{allDetailRows.length ? 'Không có phiếu theo loại đang chọn.' : 'Chưa có phiếu nhập hoặc xuất trong kỳ này.'}</p>
-                    <p className="mt-1 text-xs text-zinc-500">Thử chọn kỳ ngày khác trong tiêu chí Kho hàng.</p>
-                  </div>
-                )}
-              </div>
-            </section>
-          </div>
-        );
-      })()}
+      {detail && <StockMovementTable row={detail.row} from={fromDate} to={toDate} units={selectedDataUnits} detailColumns={ledgerDetailColumns(detail.row)} movementQuantity={(item, unit) => movementQuantityForUnit(item, detail.row, unit)} metricQuantity={(metric, unit) => dataUnitMetric(metric, detail.row, unit)} onClose={() => setDetail(null)} />}
       {exportProgress !== null ? (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/55 p-4" aria-live="polite">
           <section role="dialog" aria-modal="true" aria-label="Đang xuất dữ liệu Excel" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
