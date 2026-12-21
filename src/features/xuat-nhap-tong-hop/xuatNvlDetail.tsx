@@ -91,8 +91,8 @@ export type XuatNvlLine = {
 };
 
 const gridCols =
-  'grid-cols-[1.75rem_4.5rem_8.5rem_7.5rem_9.5rem_2.75rem_4.5rem_4.25rem_5.5rem_6rem_6rem_2.75rem]';
-const detailMinW = 'min-w-[72rem]';
+  'grid-cols-[1.75rem_4.5rem_8.5rem_7.5rem_9.5rem_2.75rem_4.5rem_4.25rem_5.5rem_6rem_10rem_5rem]';
+const detailMinW = 'min-w-[79rem]';
 const headerGrid = `mb-1 grid ${detailMinW} ${gridCols} items-end gap-1.5 rounded-lg bg-[#ef1b2d] px-1.5 py-1.5`;
 const lineGrid = `grid ${detailMinW} ${gridCols} items-center gap-1.5 border-b border-zinc-200/80 px-1.5 py-0.5`;
 const head = 'min-w-0 text-[9px] font-black uppercase leading-tight tracking-wide text-white';
@@ -663,7 +663,7 @@ export function XuatNvlDetail({
                   {classLabel(line.warehouseClass)}
                 </div>
               ) : null}
-              <div className={`${lineGrid} ${overStock ? 'relative z-10 rounded-md !border-2 !border-rose-600 !bg-rose-100 py-1 ring-2 ring-rose-300 shadow-[inset_0_0_0_9999px_rgba(254,226,226,0.22)]' : ''}`}>
+              <div className={`${lineGrid} ${overStock ? 'relative z-10 rounded-md !bg-rose-100 ring-2 ring-inset ring-rose-600' : ''}`}>
                 <div className="flex items-center justify-center text-xs font-bold text-zinc-500">{index + 1}</div>
                 <select
                   value={sourceKind}
@@ -779,8 +779,6 @@ export function XuatNvlDetail({
                 >
                   {line.donGia.trim() ? line.donGia : '—'}
                 </div>}
-                {needsWarehousePick ? <div className="col-span-full px-1 pb-1 text-[10px] font-bold text-rose-700">NVL không có trong kho đã chọn. Đang giữ mã và tên để đối chiếu; chọn kho có NVL này hoặc chọn NVL khác trong kho.</div> : null}
-                {overStock ? <div className="col-span-full px-1 pb-1 text-[10px] font-black text-rose-700">{line.tenSanXuat.trim() || line.tenHang.trim() || 'NVL'}: SL thực xuất {formatNumber(requestedQty, 3)} vượt tồn khả dụng {formatNumber(availableStock, 3)}. Không thể tạo phiếu.</div> : null}
                 <div className="min-w-0 truncate text-right font-mono text-[11px] font-bold tabular-nums">{amountText}</div>
                 <div className="flex flex-col items-center justify-center gap-1">
                   <button
@@ -797,6 +795,8 @@ export function XuatNvlDetail({
                     </button>
                   ) : null}
                 </div>
+                {needsWarehousePick ? <div className="col-span-full px-1 pb-1 text-[10px] font-bold text-rose-700">NVL không có trong kho đã chọn. Đang giữ mã và tên để đối chiếu; chọn kho có NVL này hoặc chọn NVL khác trong kho.</div> : null}
+                {overStock ? <div role="alert" className="col-span-full px-1 pb-1 text-[10px] font-black text-rose-700">{line.tenSanXuat.trim() || line.tenHang.trim() || 'NVL'}: SL thực xuất {formatNumber(requestedQty, 3)} vượt tồn khả dụng {formatNumber(availableStock, 3)}. Không thể tạo phiếu.</div> : null}
               </div>
               {SHOW_NVL_ACTUAL_WEIGHT_IMAGE && !line.isScanned ? (
                 <div className="mb-2 rounded-lg border border-red-100 bg-red-50/40 p-2">
