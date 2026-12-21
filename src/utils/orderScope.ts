@@ -67,6 +67,7 @@ export function resolveOrderRegion(orderType?: string | null, region?: string | 
   const type = normalizeOrderType(orderType);
   if (type === PRODUCTION_ORDER_TYPE) return 'Tất cả';
   if (isSouthOrderType(type)) return 'Miền Nam';
+  if (type === CUT_ORDER_TYPE) return normalizeOrderRegion(region) || 'Miền Bắc';
   if (type) return 'Miền Bắc';
   return normalizeOrderRegion(region) || 'Miền Bắc';
 }
@@ -74,8 +75,8 @@ export function resolveOrderRegion(orderType?: string | null, region?: string | 
 export function orderTypeOptionsForRegion(region: OrderRegion | '', canSeeProduction: boolean): string[] {
   const productionOrderOption = canSeeProduction ? [PRODUCTION_ORDER_TYPE] : [];
   if (!region) return ORDER_TYPE_OPTIONS.filter(type => type !== PRODUCTION_ORDER_TYPE || canSeeProduction);
-  if (region === 'Tất cả') return canSeeProduction ? [PRODUCTION_ORDER_TYPE] : [];
-  if (region === 'Miền Nam') return [...productionOrderOption, SOUTH_ORDER_TYPE, SOUTH_RETAIL_CUT_ORDER_TYPE];
+  if (region === 'Tất cả') return [...productionOrderOption, CUT_ORDER_TYPE];
+  if (region === 'Miền Nam') return [...productionOrderOption, CUT_ORDER_TYPE, SOUTH_ORDER_TYPE, SOUTH_RETAIL_CUT_ORDER_TYPE];
   return [...productionOrderOption, SALE_ORDER_TYPE, CUT_ORDER_TYPE, CUT_ORDER_TYPE_NEW];
 }
 

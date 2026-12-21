@@ -26,6 +26,7 @@ import {
   ORDER_TYPE_OPTIONS,
   normalizeOrderType,
   isSouthOrderType,
+  isCustomSpecOrderType,
   orderScopeValidationError,
   orderProductLookupUrl,
   ORDER_STATUS_OPTIONS,
@@ -2037,7 +2038,11 @@ export function OrdersPanel({
 
   /** Mọi tên sản xuất của đúng mã AMIS (không lọc thêm theo Tên SP để không sót variant). */
   const getProductionNameOptions = (productCode: string, productionName = '') => {
-    const list = listProductionNamesByCode(productOptions, productCode, productionName);
+    const scopedOptions = filterOrderProductsByRegion(
+      productOptions,
+      resolveOrderRegion(orderForm.orderType, orderForm.khu_vuc)
+    );
+    const list = listProductionNamesByCode(scopedOptions, productCode, productionName);
     const trimmed = productionName.trim();
     if (trimmed && !list.includes(trimmed)) {
       return [trimmed, ...list];
@@ -2046,6 +2051,10 @@ export function OrdersPanel({
   };
 
   const pickProductionName = (key: string, productionName: string) => {
+    const scopedOptions = filterOrderProductsByRegion(
+      productOptions,
+      resolveOrderRegion(orderForm.orderType, orderForm.khu_vuc)
+    );
     setOrderForm(prev => {
       const isSouthOrder = isSouthOrderType(prev.orderType);
       return {
@@ -2057,7 +2066,7 @@ export function OrdersPanel({
           if (!picked) {
             // Re-resolve from the visible identity. Do not fall back to the old ID:
             // clearing/changing the production name must also clear stale conversion data.
-            const match = resolveOrderLineProduct(productOptions, { ...nextLine, productId: '' });
+            const match = resolveOrderLineProduct(scopedOptions, { ...nextLine, productId: '' });
             return match
               ? {
                   ...nextLine,
@@ -2073,7 +2082,7 @@ export function OrdersPanel({
           // Tìm đúng dòng danh mục theo (mã + tên sản xuất) để lưu đúng sản phẩm,
           // kể cả khi tên SX thuộc variant Tên SP khác với dòng đang hiển thị.
           const match: OrderProductOption | null = matchOrderProductByCodeAndProductionName(
-            productOptions,
+            scopedOptions,
             line.productCode,
             productionName,
             line.productId,
@@ -2175,8 +2184,10 @@ export function OrdersPanel({
   /** Ô Tên sản xuất: hiện 2 dòng chữ, dropdown mở lên, mục đang chọn viền vàng. */
   const renderProductionNameSelect = (line: OrderProductFormLine) => {
     const catalogProduct = resolveOrderLineProduct(productOptions, line);
-    const showSouthTag = orderForm.orderType === PRODUCTION_ORDER_TYPE
-      && (catalogProduct?.mien === 'Miền Nam' || line.mien === 'Miền Nam' || line.sourceProduct?.mien === 'Miền Nam');
+    const selectedRegion = catalogProduct?.mien || line.mien || line.sourceProduct?.mien || '';
+    const showRegionTag = (orderForm.orderType === PRODUCTION_ORDER_TYPE || isCustomSpecOrderType(orderForm.orderType))
+      && (selectedRegion === 'Miền Nam' || selectedRegion === 'Miền Bắc');
+    const regionTag = selectedRegion === 'Miền Nam' ? 'MN' : selectedRegion === 'Miền Bắc' ? 'MB' : '';
     return (
     <div className="relative min-w-0">
     <SearchableSelect
@@ -2203,24 +2214,26 @@ export function OrdersPanel({
         const optionProduct = optionProducts.find(product => product.id === selectedProduct?.id)
           || optionProducts.find(product => product.mien === line.mien)
           || optionProducts[0];
-        const optionIsSouth = orderForm.orderType === PRODUCTION_ORDER_TYPE
-          && (optionProduct ? optionProduct.mien === 'Miền Nam' : showSouthTag);
+        const optionRegion = optionProduct?.mien || selectedRegion;
+        const optionTag = (orderForm.orderType === PRODUCTION_ORDER_TYPE || isCustomSpecOrderType(orderForm.orderType))
+          ? optionRegion === 'Miền Nam' ? 'MN' : optionRegion === 'Miền Bắc' ? 'MB' : ''
+          : '';
         return (
         <span>
           {formatOrderWaveProductionName(optionName)}
-          {optionIsSouth ? <strong className="ml-1 font-black text-red-600">MN</strong> : null}
+          {optionTag ? <strong className="ml-1 font-black text-red-600">{optionTag}</strong> : null}
         </span>
         );
       }}
-      inputClassName={`${orderFieldClass} h-auto min-h-[3.25rem] items-start py-1.5 ${showSouthTag ? 'pr-14' : ''}`}
+      inputClassName={`${orderFieldClass} h-auto min-h-[3.25rem] items-start py-1.5 ${showRegionTag ? 'pr-14' : ''}`}
       selectedTextClassName="line-clamp-2 whitespace-normal break-words text-left leading-snug"
       getLabel={item => formatOrderWaveProductionName(String(item))}
       getSearchText={item => String(item)}
       getValue={item => String(item)}
       allowEmpty
     />
-      {showSouthTag && line.productionName.trim() ? (
-        <strong className="pointer-events-none absolute right-3 top-2 font-black text-red-600" aria-label="Sản phẩm miền Nam">MN</strong>
+      {showRegionTag && line.productionName.trim() ? (
+        <strong className="pointer-events-none absolute right-3 top-2 font-black text-red-600" aria-label={`Sản phẩm ${regionTag === 'MN' ? 'miền Nam' : 'miền Bắc'}`}>{regionTag}</strong>
       ) : null}
     </div>
     );
@@ -4058,7 +4071,10 @@ export function OrdersPanel({
                           getOptionLabel={getOrderAmisOptionLabel}
                           renderOptionLabel={item => {
                             const product = item as OrderProductOption;
-                            return <span>{getOrderAmisOptionLabel(item)}{isFormProductionOrder && product.mien === 'Miền Nam' ? <strong className="ml-1 font-black text-red-600">MN</strong> : null}</span>;
+                            const regionTag = (isFormProductionOrder || isCustomSpecOrderType(orderForm.orderType))
+                              ? product.mien === 'Miền Nam' ? 'MN' : product.mien === 'Miền Bắc' ? 'MB' : ''
+                              : '';
+                            return <span>{getOrderAmisOptionLabel(item)}{regionTag ? <strong className="ml-1 font-black text-red-600">{regionTag}</strong> : null}</span>;
                           }}
                           resolveSelectedItem={resolveOrderAmisSelectedItem}
                         />
@@ -4258,9 +4274,11 @@ export function OrdersPanel({
                       <div className="min-w-0 space-y-1">
                         <span className={orderLineFieldLabelClass}>
                           Tên sản xuất
-                          {isFormProductionOrder && (matchedLineProduct?.mien === 'Miền Nam' || line.mien === 'Miền Nam' || line.sourceProduct?.mien === 'Miền Nam')
-                            ? <strong className="ml-1 font-black text-red-600">MN</strong>
-                            : null}
+                          {(isFormProductionOrder || isCustomSpecOrderType(orderForm.orderType)) && (() => {
+                            const region = matchedLineProduct?.mien || line.mien || line.sourceProduct?.mien || '';
+                            const tag = region === 'Miền Nam' ? 'MN' : region === 'Miền Bắc' ? 'MB' : '';
+                            return tag ? <strong className="ml-1 font-black text-red-600">{tag}</strong> : null;
+                          })()}
                         </span>
                         {renderProductionNameSelect(line)}
 
