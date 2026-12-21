@@ -1,5 +1,7 @@
 # phieu_chuyen_kho
 
+**Mã phiếu:** migration `supabase-chuyen-kho-slip-number.sql` cấp tự động `CK-YYYYMM-NNN`, tăng riêng theo tháng của ngày chuyển.
+
 | | |
 |---|---|
 | **Bảng** | `phieu_chuyen_kho` |

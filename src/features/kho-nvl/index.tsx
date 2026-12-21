@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { downloadNvlExcel } from '../../utils/nvlExcel';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTabAccess } from '../../app/useTabAccess';
 import {
@@ -2173,6 +2174,16 @@ export function MaterialsInventoryPanel({
             Tải lại
           </button>
 
+          <button type="button" disabled={!periodReady || isLoadingMaterials || isLoadingPeriod || Boolean(periodError) || !visibleMaterials.length}
+            onClick={() => downloadNvlExcel(`kho-nvl-${fromDate}-${toDate}.xlsx`, [{
+              name: 'Nhap xuat ton', title: 'NHẬP XUẤT TỒN KHO NVL',
+              context: `${fromDate.split('-').reverse().join('/')} – ${toDate.split('-').reverse().join('/')} · ${warehouseFilter || 'Tất cả kho'} · ${searchText || 'Tất cả NVL'}`,
+              headers: ['Kho', 'Mã NVL', 'Tên NVL sản xuất', 'ĐVT', 'Tồn đầu kỳ', 'Nhập trong kỳ', 'Xuất trong kỳ', 'Tồn cuối kỳ'],
+              rows: visibleMaterials.map(row => [row.warehouse, row.groupCode || row.code, row.productionName, row.unit,
+                parseInventoryNumber(row.openingStock), parseInventoryNumber(row.inbound), parseInventoryNumber(row.outbound),
+                parseInventoryNumber(computeClosingStock(row.openingStock, row.inbound, row.outbound))])
+            }])}
+            className="h-10 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-700 disabled:opacity-50">Xuất Excel</button>
           <FilterCombobox
             label="Đơn vị"
             options={unitFilterOptions}

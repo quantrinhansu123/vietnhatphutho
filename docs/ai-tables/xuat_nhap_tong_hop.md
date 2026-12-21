@@ -1,5 +1,7 @@
 # phieu_nhap_xuat_tong_hop
 
+**Mã phiếu NVL:** migration `supabase-nvl-slip-number.sql` cấp `NKVT-YYYYMM-NNN` / `XKVT-YYYYMM-NNN` theo tháng ngày phiếu, số tăng riêng theo loại; dùng chung cho phiếu tổng hợp và các dòng nhập/xuất kho NVL. Thành phẩm giữ bộ mã PNTP/PXTP riêng.
+
 **Tên NVL:** chứng từ chỉ lưu mã + tên sản xuất; JSON giữ `material_id`/`loai_danh_muc`, bỏ `ten_hang` với NVL. Lưới phiếu nhập chỉ có cột **Tên sản xuất** (không cột Tên), thêm **Diễn giải** theo dòng dạng textarea 3 dòng; với nhập NCC có thể thêm NVL vào danh mục ngay trong form. Migration/khôi phục: `docs/nvl-document-production-name.md`.
 
 | | |

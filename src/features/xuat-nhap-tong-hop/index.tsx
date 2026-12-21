@@ -815,7 +815,7 @@ export function TongHopPanel({
           // API sẽ kiểm tra tồn gồm tồn đầu kỳ và các phiếu nhập/xuất trước khi ghi.
           if (line.sourceInboundLineId && line.lotTonCon !== null && qty > line.lotTonCon + 1e-9) {
             setError(
-              `Dòng ${line.maHang}: SL ${formatQty(qty)} vượt tồn khả dụng ${formatQty(line.lotTonCon)}.`
+              `${line.tenSanXuat || line.tenHang || 'NVL'}: SL ${formatQty(qty)} vượt tồn khả dụng ${formatQty(line.lotTonCon)}.`
             );
             return;
           }
@@ -828,7 +828,7 @@ export function TongHopPanel({
       for (const line of lines) {
         const qty = parseLocalizedNumber(line.soLuong);
         if (line.ton !== null && qty > line.ton + 1e-9) {
-          setError(`${line.maHang || 'Dòng'}: số lượng ${formatQty(qty)} vượt tồn ${line.ton === null ? '—' : formatQty(line.ton)}.`);
+          setError(`${line.tenSanXuat || line.tenHang || 'NVL'}: số lượng ${formatQty(qty)} vượt tồn ${line.ton === null ? '—' : formatQty(line.ton)}.`);
           return;
         }
       }

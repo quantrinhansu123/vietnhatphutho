@@ -7520,6 +7520,33 @@ async function allocateThanhPhamSlipCode(loaiPhieu: 'nhap' | 'xuat', ngayPhieu: 
   return data;
 }
 
+/** Cấp mã phiếu nhập/xuất NVL theo tháng của ngày phiếu, an toàn khi ghi đồng thời. */
+async function allocateNvlSlipCode(loaiPhieu: 'nhap' | 'xuat', ngayPhieu: string) {
+  if (!supabase) throw new Error('Chưa kết nối cơ sở dữ liệu.');
+  const { data, error } = await supabase.rpc('next_nvl_slip_code', {
+    p_loai_phieu: loaiPhieu,
+    p_ngay: ngayPhieu
+  });
+  if (error) throw new Error(`Không cấp được mã phiếu NVL. Kiểm tra migration supabase-nvl-slip-number.sql. ${error.message}`);
+  const prefix = `${loaiPhieu === 'nhap' ? 'NKVT' : 'XKVT'}-${ngayPhieu.slice(0, 7).replace('-', '')}-`;
+  if (typeof data !== 'string' || !data.startsWith(prefix) || !/^\d{3,}$/.test(data.slice(prefix.length))) {
+    throw new Error('Cơ sở dữ liệu trả mã phiếu NVL không hợp lệ.');
+  }
+  return data;
+}
+
+/** Cấp số phiếu chuyển kho theo tháng của ngày chuyển, an toàn khi ghi đồng thời. */
+async function allocateChuyenKhoSlipCode(ngayPhieu: string) {
+  if (!supabase) throw new Error('Chưa kết nối cơ sở dữ liệu.');
+  const { data, error } = await supabase.rpc('next_chuyen_kho_slip_code', { p_ngay: ngayPhieu });
+  if (error) throw new Error(`Không cấp được mã phiếu chuyển kho. Kiểm tra migration supabase-chuyen-kho-slip-number.sql. ${error.message}`);
+  const prefix = `CK-${ngayPhieu.slice(0, 7).replace('-', '')}-`;
+  if (typeof data !== 'string' || !data.startsWith(prefix) || !/^\d{3,}$/.test(data.slice(prefix.length))) {
+    throw new Error('Cơ sở dữ liệu trả mã phiếu chuyển kho không hợp lệ.');
+  }
+  return data;
+}
+
 /** Xóa các liên kết phiếu trộn định mức của 1 phiếu xuất kho NVL. */
 async function deleteWarehouseLenhSxLinks(maPhieu: string) {
   if (!supabase || !maPhieu) return;
@@ -16368,7 +16395,7 @@ export function createApp() {
 
       const maPhieu = parsed.loaiKho === 'san_pham'
         ? await allocateThanhPhamSlipCode(parsed.loaiPhieu, parsed.ngayPhieu)
-        : generateWarehouseSlipCode(parsed.loaiPhieu);
+        : await allocateNvlSlipCode(parsed.loaiPhieu, parsed.ngayPhieu);
       let records = buildWarehouseSlipInsertRecords(parsed, maPhieu);
       let khoNvlResult: { ensured: number; skipped: number; error?: string } | undefined;
       if (parsed.loaiKho === 'nvl' && String(parsed.tenKho || '').trim()) {
@@ -22546,12 +22573,6 @@ async function loadKiemKhoLiveTongHopForDot(
   const CHUYEN_KHO_SELECT =
     'id, ma_phieu, ngay, trang_thai, kho_nguon, kho_dich, chi_tiet, ma_phieu_xuat, ma_phieu_nhap, ma_phieu_xuat_huy, ma_phieu_nhap_huy, nguoi_thuc_hien, nguoi_lap, ghi_chu, created_at, updated_at';
 
-  function generateMaPhieuChuyenKho(): string {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `CK-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  }
-
   function parseChuyenKhoLines(raw: unknown): { error: string } | { lines: Array<Record<string, unknown>> } {
     if (!Array.isArray(raw) || raw.length === 0) return { error: 'Phiếu chuyển kho phải có ít nhất 1 dòng sản phẩm.' };
     const lines: Array<Record<string, unknown>> = [];
@@ -22701,7 +22722,7 @@ async function loadKiemKhoLiveTongHopForDot(
       }
       const parsedLines = parseChuyenKhoLines(source.lines ?? source.chi_tiet);
       if ('error' in parsedLines) return res.status(400).json({ error: parsedLines.error });
-      const maPhieu = String(source.maPhieu ?? source.ma_phieu ?? '').trim() || generateMaPhieuChuyenKho();
+      const maPhieu = String(source.maPhieu ?? source.ma_phieu ?? '').trim() || await allocateChuyenKhoSlipCode(ngay);
       const { data: dup } = await supabase
         .from(SUPABASE_CHUYEN_KHO_TABLE)
         .select('id')
@@ -22822,8 +22843,8 @@ async function loadKiemKhoLiveTongHopForDot(
       if (loaiKhoCk === 'nvl') await attachChuyenKhoPhanLoai(lines, String(phieu.kho_nguon || ''));
       const nguoiLap = String((req.body as any)?.nguoiLap ?? phieu.nguoi_lap ?? '').trim() || null;
       const ngayPhieu = String(phieu.ngay || '').slice(0, 10);
-      const maXuat = generateWarehouseSlipCode('xuat');
-      const maNhap = generateWarehouseSlipCode('nhap');
+      const maXuat = loaiKhoCk === 'nvl' ? await allocateNvlSlipCode('xuat', ngayPhieu) : generateWarehouseSlipCode('xuat');
+      const maNhap = loaiKhoCk === 'nvl' ? await allocateNvlSlipCode('nhap', ngayPhieu) : generateWarehouseSlipCode('nhap');
       const lyDo = `Chuyển kho ${String(phieu.ma_phieu || '')}`.trim();
       const maKhoNguonCk = await resolveMaKho(phieu.kho_nguon);
       const maKhoDichCk = await resolveMaKho(phieu.kho_dich);
@@ -23002,8 +23023,8 @@ async function loadKiemKhoLiveTongHopForDot(
       if (loaiKhoCkHuy === 'nvl') await attachChuyenKhoPhanLoai(lines, String(phieu.kho_dich || ''));
       const nguoiLap = String((req.body as any)?.nguoiLap ?? phieu.nguoi_lap ?? '').trim() || null;
       const ngayPhieu = new Date().toISOString().slice(0, 10);
-      const maXuatHuy = generateWarehouseSlipCode('xuat');
-      const maNhapHuy = generateWarehouseSlipCode('nhap');
+      const maXuatHuy = loaiKhoCkHuy === 'nvl' ? await allocateNvlSlipCode('xuat', ngayPhieu) : generateWarehouseSlipCode('xuat');
+      const maNhapHuy = loaiKhoCkHuy === 'nvl' ? await allocateNvlSlipCode('nhap', ngayPhieu) : generateWarehouseSlipCode('nhap');
       const lyDo = `Hủy chuyển kho ${String(phieu.ma_phieu || '')}`.trim();
       // Đảo chiều: xuất kho đích, nhập kho nguồn.
       const maKhoDichHuy = await resolveMaKho(phieu.kho_dich);
@@ -23158,7 +23179,10 @@ async function loadKiemKhoLiveTongHopForDot(
     slipsHaveCatalogStamp: warehouseSlipsHaveCatalogStamp,
     isMissingTable: isMissingTableError,
     isMissingColumn: isMissingColumnError,
-    newSlipCode: generateWarehouseSlipCode,
+    newSlipCode: async (loaiPhieu, ngayPhieu, catalog) =>
+      catalog === 'nvl' && ngayPhieu
+        ? await allocateNvlSlipCode(loaiPhieu, ngayPhieu)
+        : generateWarehouseSlipCode(loaiPhieu),
     normalizeKho: normalizeKhoLabel
   });
 

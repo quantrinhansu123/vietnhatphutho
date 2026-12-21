@@ -1,5 +1,7 @@
 # kho_nvl
 
+Xuất Excel tồn kho: `MaterialsInventoryPanel` có nút Xuất Excel tại bộ lọc ngày, dùng `visibleMaterials` đang hiển thị và kỳ đang chọn; file `.xlsx` gồm Kho / Mã NVL / Tên NVL sản xuất / ĐVT / Tồn đầu / Nhập / Xuất / Tồn cuối. Helper `src/utils/nvlExcel.ts`.
+
 | | |
 |---|---|
 | **Bảng** | `kho_nvl` |

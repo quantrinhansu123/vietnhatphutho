@@ -1,17 +1,18 @@
 import { isIsoDate } from '../../utils/isoDate';
+import { downloadNvlExcel } from '../../utils/nvlExcel';
 import { movementOf, scopeBalance, type UsageReport } from './stockModel';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Boxes, FileDown, LayoutDashboard, Loader2, Search } from 'lucide-react';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { VnCalendarPicker } from '../so-che-do-may';
-import { queueTongHopEdit, queueTongHopMachineReturn, type MachineReturnDraft, type TongHopHeader } from '../xuat-nhap-tong-hop/model';
+import { queueTongHopMachineReturn, type MachineReturnDraft } from '../xuat-nhap-tong-hop/model';
 import { sumKemStored } from '../xuat-nhap-tong-hop/chiPhiKemTheo';
 import { formatMoney, formatNumber, formatQty } from '../../utils';
 import { normalizeWarehouseName } from '../kho-hang';
 import { getProductionShiftOptions, normalizeShiftSettings, type ShiftOption } from '../../utils/shiftSettings';
 import { MachineStockTab } from './MachineStockTab';
 
-type PickOption = { id: string; label: string };
+type PickOption = { id: string; label: string; name?: string };
 
 type SlipLine = Record<string, unknown>;
 
@@ -59,6 +60,7 @@ type ReportRow = {
   dot: string;
   loaiSx: string;
   unit: string;
+  kg?: number;
   slNhap: number;
   donGiaNhap: number;
   giaNhapKho: number;
@@ -257,6 +259,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
   const [usage, setUsage] = useState<UsageReport[]>([]);
   const [applied, setApplied] = useState({ from, to, machines, warehouses, dot, loaiSx });
   const [records, setRecords] = useState<SlipRecord[]>([]);
+  const [detailSlip, setDetailSlip] = useState<SlipRecord | null>(null);
   const [priceStock, setPriceStock] = useState<{ key: string; rows: WarehousePriceBalance[] } | null>(null);
   const [priceLoading, setPriceLoading] = useState(false);
   const [priceError, setPriceError] = useState('');
@@ -282,7 +285,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             .map(row => {
               const id = text(row.ma_may);
               const ten = text(row.ten_may);
-              return id ? { id, label: ten ? `${id} — ${ten}` : id } : null;
+              return id ? { id, label: ten ? `${id} — ${ten}` : id, name: ten } : null;
             })
             .filter(Boolean) as PickOption[]
         );
@@ -417,9 +420,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
 
   function openSlip(slipId: string) {
     const slip = records.find(item => text(item.id) === slipId);
-    if (!slip) return;
-    queueTongHopEdit(slip as unknown as TongHopHeader);
-    onEdit();
+    if (slip) setDetailSlip(slip);
   }
 
   const priceStockKey = JSON.stringify([applied.from, applied.to, applied.warehouses.map(item => item.id).sort()]);
@@ -544,6 +545,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             kho,
             may,
             source, dot: dotLabel, loaiSx: loaiSxLabel, unit,
+            kg: line.quy_doi_kg == null ? undefined : num(line.quy_doi_kg),
             slNhap: qty,
             donGiaNhap: price,
             giaNhapKho: importPrice,
@@ -566,6 +568,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             kho,
             may,
             source, dot: dotLabel, loaiSx: loaiSxLabel, unit,
+            kg: line.quy_doi_kg == null ? undefined : num(line.quy_doi_kg),
             slNhap: 0,
             donGiaNhap: 0,
             giaNhapKho: 0,
@@ -644,75 +647,52 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
       })
     : [];
 
-  function exportCsv() {
-    const header = [
-      'Ngày',
-      'Phieu',
-      'Loai phieu',
-      'Ten NVL',
-      'Ten NVL san xuat',
-      'Kho',
-      'Máy', 'Đợt', 'Loại SX', 'Nguồn', 'Đơn vị',
-      'SL Nhap',
-      'Don gia nhap',
-      'Gia nhap kho',
-      'Thanh tien nhap',
-      'Thanh tien nhap (gia nhap kho)',
-      'SL xuat',
-      'Don gia xuat',
-      'Thanh tien xuat'
-    ];
-    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-    const lines = rows.map(item =>
-      [
-        formatDateVN(item.ngay),
-        item.maPhieu,
-        item.kind === 'nhap' ? 'Phieu nhap' : 'Phieu xuat',
-        esc(item.tenHang),
-        esc(item.tenSx),
-        esc(item.kho),
-        esc(item.may), esc(item.dot), esc(item.loaiSx), esc(item.source), esc(item.unit),
-        String(Math.round(item.slNhap * 1000) / 1000),
-        String(Math.round(item.donGiaNhap * 1000) / 1000),
-        String(Math.round(item.giaNhapKho * 1000) / 1000),
-        String(Math.round(item.thanhTienNhap * 1000) / 1000),
-        String(Math.round(item.thanhTienNhapKho * 1000) / 1000),
-        String(Math.round(item.slXuat * 1000) / 1000),
-        String(Math.round(item.donGiaXuat * 1000) / 1000),
-        String(Math.round(item.thanhTienXuat * 1000) / 1000)
-      ].join(',')
-    );
-    const stockLines = balances.rows.map(row =>
-      [esc(row.code), esc(row.name), esc(row.unit), row.opening, row.inbound, row.outbound,
-        balances.usageExcluded ? 'Chưa trừ (lọc đợt/loại SX)' : (row.used ?? 'Chưa có dữ liệu'),
-        row.closing ?? 'Chưa xác định'].join(','));
-    const warnings = [
-      ...(balances.duplicateShifts > 0
-        ? [esc('Cảnh báo: có sổ trùng máy, ngày, ca — báo cáo dùng bản cập nhật mới nhất.')]
-        : []),
-      ...(balances.usageExcluded
-        ? [esc('Tồn theo đợt/loại SX chỉ tính chứng từ gắn đúng đợt/loại SX; sổ trộn không gắn đợt/loại SX nên chưa trừ sử dụng.')]
-        : [])
-    ];
-    const priceLines = pricedWarehouseRows.map(({ material, price }) =>
-      [esc(material.ma_npl), esc(material.ten_nvl_sx), esc(material.ten_kho), esc(material.don_vi),
-        price.chua_ro_gia ? 'Chưa rõ giá' : price.don_gia, price.so_luong,
-        price.chua_ro_gia ? 'Chưa tính' : price.thanh_tien, esc(price.ly_do || '')].join(','));
-    const csv = ['﻿' + esc(formatDateVN(applied.from) + ' – ' + formatDateVN(applied.to) + ' · ' + filterLabel),
-      ...warnings,
-      header.join(','), ...lines, '', 'Mã NVL,Tên SX,Đơn vị,Tồn đầu,Nhập phạm vi,Xuất phạm vi,Sử dụng,Tồn cuối theo chứng từ',
-      ...stockLines,
-      ...(priceStock?.key === priceStockKey ? ['', 'Tồn kho vật lý theo đơn giá (không bao gồm máy; không phân bổ theo đợt/loại SX)',
-        'Mã NVL,Tên SX,Kho,Đơn vị,Đơn giá,Tồn cuối,Thành tiền,Ghi chú', ...priceLines] : [])].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `thong-ke-nvl-${applied.from}-${applied.to}.csv`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    URL.revokeObjectURL(url);
+  function machineNameForExcel(value: string) {
+    const key = foldPartyKey(value);
+    const machine = machineOptions.find(item =>
+      [item.id, item.label, item.name || ''].some(alias => foldPartyKey(alias) === key));
+    return machine?.name || value;
+  }
+
+  function exportSingleSlip() {
+    if (!detailSlip) return;
+    downloadNvlExcel(`${detailSlip.ma_phieu_chung.replace(/[\\/:*?"<>|]/g, '-')}.xlsx`, [{
+      name: 'Chi tiet phieu', title: `CHI TIẾT PHIẾU ${detailSlip.ma_phieu_chung}`,
+      context: `${formatDateVN(detailSlip.ngay)} · ${detailSlip.loai === 'nhap' ? 'Phiếu nhập' : 'Phiếu xuất'}`,
+      headers: ['Mã NVL', 'Tên NVL sản xuất', 'Kho', 'Máy', 'ĐVT', 'Số lượng', 'Quy đổi kg', 'Đơn giá', 'Thành tiền'],
+      rows: detailSlip.chi_tiet.map(line => {
+        const movement = movementOf(detailSlip, line);
+        const warehouse = (movement.to.kind === 'kho' ? movement.to.id : movement.from.kind === 'kho' ? movement.from.id : '') || text(line.kho_dong_ten) || text(line.kho_dong_id);
+        const machine = movement.to.kind === 'may' ? movement.to.id : movement.from.kind === 'may' ? movement.from.id : '';
+        return [text(line.ma_hang), text(line.ten_nvl_sx), warehouse, machineNameForExcel(machine), text(line.don_vi), num(line.so_luong),
+          line.quy_doi_kg == null ? null : num(line.quy_doi_kg), num(line.don_gia), num(line.thanh_tien)];
+      })
+    }]);
+  }
+
+  function exportExcel() {
+    const selected = viewMode === 'movements' ? rows.filter(row => row.kind === movementSide) : rows;
+    const groups = new Map<string, ReportRow[]>();
+    selected.forEach(row => {
+      const key = `${row.slipId}|${row.kind}`;
+      groups.set(key, [...(groups.get(key) || []), row]);
+    });
+    const context = `${formatDateVN(applied.from)} – ${formatDateVN(applied.to)} · ${filterLabel}`;
+    downloadNvlExcel(`phieu-nhap-xuat-nvl-${applied.from}-${applied.to}.xlsx`, [{
+      name: 'Danh sach phieu', title: 'DANH SÁCH PHIẾU NHẬP XUẤT NVL', context,
+      headers: ['Ngày', 'Mã phiếu', 'Loại nhập/xuất', 'Kho', 'Máy', 'Loại SX', 'Đợt', 'Số dòng NVL', 'Tổng tiền'],
+      rows: [...groups.values()].map(items => {
+        const row = items[0];
+        return [formatDateVN(row.ngay), row.maPhieu, row.kind === 'nhap' ? 'Nhập' : 'Xuất',
+          [...new Set(items.map(item => item.kho).filter(Boolean))].join(', '), [...new Set(items.map(item => machineNameForExcel(item.may)).filter(Boolean))].join(', '),
+          row.loaiSx, row.dot, items.length, items.reduce((sum, item) => sum + (item.kind === 'nhap' ? item.thanhTienNhap : item.thanhTienXuat), 0)];
+      })
+    }, {
+      name: 'Chi tiet NVL', title: 'CHI TIẾT NVL THEO PHIẾU', context,
+      headers: ['Ngày', 'Mã phiếu', 'Loại phiếu', 'Mã NVL', 'Tên NVL sản xuất', 'Kho', 'Máy', 'ĐVT', 'Số lượng', 'Quy đổi kg', 'Đơn giá', 'Thành tiền'],
+      rows: selected.map(row => [formatDateVN(row.ngay), row.maPhieu, row.kind === 'nhap' ? 'Nhập' : 'Xuất', row.maHang, row.tenSx, row.kho, machineNameForExcel(row.may), row.unit,
+        row.kind === 'nhap' ? row.slNhap : row.slXuat, row.kg ?? null, row.kind === 'nhap' ? row.donGiaNhap : row.donGiaXuat, row.kind === 'nhap' ? row.thanhTienNhap : row.thanhTienXuat])
+    }]);
   }
 
   const stockSection = (
@@ -888,7 +868,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             </button>
             <button
               type="button"
-              onClick={exportCsv}
+              onClick={exportExcel}
               disabled={!loaded || loading}
               className="flex min-h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-bold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
             >
@@ -944,27 +924,40 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
           {viewMode === 'movements' && <>
             <div className="flex flex-wrap items-end justify-between gap-2">
               <h3 className="text-base font-black text-zinc-900">Chi tiết chứng từ {movementSide === 'xuat' ? 'xuất' : 'nhập'}</h3>
-              <span className="text-xs text-zinc-600">{formatNumber(rows.filter(row => row.kind === movementSide).length, 0)} dòng</span>
+              <span className="text-xs text-zinc-600">{new Set(rows.filter(row => row.kind === movementSide).map(row => row.slipId)).size} phiếu</span>
             </div>
           <div role="tabpanel" id={`nvl-movement-panel-${movementSide}`} aria-labelledby={`nvl-movement-tab-${movementSide}`} className="min-w-0">
             {([movementSide] as const).map(side => {
               const nhapTable = side === 'nhap';
-              const sideRows = rows.filter(row => row.kind === side);
-              const columnCount = nhapTable ? 11 : 10;
+              const groups = new Map<string, ReportRow[]>();
+              rows.filter(row => row.kind === side).forEach(row => {
+                const group = groups.get(row.slipId) || [];
+                group.push(row);
+                groups.set(row.slipId, group);
+              });
+              const sideRows = [...groups.values()].map(items => {
+                const quantities = new Map<string, number>();
+                items.forEach(row => quantities.set(row.unit || 'Không rõ ĐVT', (quantities.get(row.unit || 'Không rõ ĐVT') || 0) + (nhapTable ? row.slNhap : row.slXuat)));
+                return { ...items[0], lineCount: items.length, quantities: [...quantities],
+                  kho: [...new Set(items.map(row => row.kho).filter(Boolean))].join(', '),
+                  may: [...new Set(items.map(row => row.may).filter(Boolean))].join(', '),
+                  amount: items.reduce((sum, row) => sum + (nhapTable ? row.thanhTienNhap : row.thanhTienXuat), 0) };
+              }).sort((a, b) => b.ngay.localeCompare(a.ngay) || a.maPhieu.localeCompare(b.maPhieu, 'vi'));
+              const columnCount = 8;
               return <section key={side} aria-label={`Chứng từ ${nhapTable ? 'nhập' : 'xuất'}`} className="min-w-0 overflow-hidden rounded-lg border border-zinc-200 bg-white">
               <div className="max-h-[min(70vh,52rem)] overflow-auto">
               <table className="w-max min-w-full border-collapse text-xs text-zinc-900">
               <thead className="sticky top-0 z-20 shadow-[0_1px_0_0_rgb(212_212_216)]">
                 <tr>
-                  {['Ngày', 'Phiếu', 'Loại phiếu', 'Tên NVL', 'Tên NVL sản xuất', 'Kho', 'Máy'].map(label => (
+                  {['Ngày', 'Phiếu', 'Loại phiếu', 'Số dòng NVL', 'Kho', 'Máy'].map(label => (
                     <th key={label} scope="col" className="whitespace-nowrap border-b border-zinc-200 bg-zinc-50 px-2.5 py-2 text-left text-[11px] font-bold">{label}</th>
                   ))}
-                  {nhapTable && ['SL nhập', 'Đơn giá', 'Giá nhập kho', 'Thành tiền'].map(label => (
+                  {nhapTable && ['SL nhập theo ĐVT', 'Thành tiền'].map(label => (
                     <th key={label} className="whitespace-nowrap border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 text-right text-[11px] font-bold text-zinc-700">
                       {label}
                     </th>
                   ))}
-                  {!nhapTable && ['SL xuất', 'Đơn giá', 'Thành tiền'].map(label => (
+                  {!nhapTable && ['SL xuất theo ĐVT', 'Thành tiền'].map(label => (
                     <th key={`xuat-${label}`} className="whitespace-nowrap border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 text-right text-[11px] font-bold text-zinc-700">
                       {label}
                     </th>
@@ -988,7 +981,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                         <td className={`${cell} whitespace-nowrap`}>
                           <button
                             type="button"
-                            title="Sửa phiếu"
+                            title="Xem các NVL trong phiếu"
                             onClick={() => openSlip(row.slipId)}
                             className="cursor-pointer font-semibold text-[#ef1b2d] hover:underline"
                           >
@@ -998,20 +991,11 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                         <td className={`${cell} whitespace-nowrap text-center font-semibold ${nhapTable ? 'text-emerald-800' : 'text-rose-800'}`}>
                           {row.source || (nhapTable ? 'Phiếu nhập' : 'Phiếu xuất')}{row.loaiSx ? ' · ' + row.loaiSx : ''}{row.dot ? ' · Đợt ' + row.dot : ''}
                         </td>
-                        <td className={`${cell} max-w-[16rem] truncate`} title={row.tenHang}>{row.tenHang}</td>
-                        <td className={`${cell} max-w-[16rem] truncate`} title={row.tenSx}>{row.tenSx}</td>
+                        <td className={`${cell} text-right tabular-nums`}>{row.lineCount}</td>
                         <td className={`${cell} whitespace-nowrap`}>{row.kho || '—'}</td>
                         <td className={`${cell} whitespace-nowrap`}>{row.may || '—'}</td>
-                        {nhapTable ? <>
-                          <td className={numberCell}>{formatQty(row.slNhap)}</td>
-                          <td className={numberCell}>{formatMoney(row.donGiaNhap, 0)}</td>
-                          <td className={numberCell}>{formatMoney(row.giaNhapKho, 0)}</td>
-                          <td className={numberCell}>{formatMoney(row.thanhTienNhap, 0)}</td>
-                        </> : <>
-                          <td className={numberCell}>{formatQty(row.slXuat)}</td>
-                          <td className={numberCell}>{formatMoney(row.donGiaXuat, 0)}</td>
-                          <td className={numberCell}>{formatMoney(row.thanhTienXuat, 0)}</td>
-                        </>}
+                        <td className={numberCell}>{row.quantities.map(([unit, qty]) => <div key={unit}>{formatQty(qty)} {unit}</div>)}</td>
+                        <td className={numberCell}>{formatMoney(row.amount, 0)}</td>
                       </tr>
                     );
                   })
@@ -1031,6 +1015,31 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
         </div>
       )}
       </div> : <div role="tabpanel" id="nvl-panel-machine-stock" aria-labelledby="nvl-tab-machine-stock"><MachineStockTab machines={machineOptions} shifts={shiftOptions} onCreateReturn={(draft: MachineReturnDraft) => { queueTongHopMachineReturn(draft); onEdit(); }} /></div>}
+      {detailSlip ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-950/50 p-3" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setDetailSlip(null); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="nvl-slip-detail-title" className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl">
+          <header className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-3">
+            <div><h3 id="nvl-slip-detail-title" className="text-lg font-black text-zinc-950">Chi tiết phiếu {detailSlip.ma_phieu_chung}</h3>
+              <p className="mt-1 text-xs text-zinc-600">{formatDateVN(detailSlip.ngay)} · {detailSlip.loai === 'nhap' ? 'Phiếu nhập' : 'Phiếu xuất'} · {detailSlip.chi_tiet.length} dòng NVL</p></div>
+            <div className="flex gap-2"><button type="button" onClick={exportSingleSlip} className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-bold text-zinc-700 hover:bg-zinc-50">Xuất Excel</button><button type="button" onClick={() => setDetailSlip(null)} className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-bold text-zinc-700 hover:bg-zinc-50">Đóng</button></div>
+          </header>
+          <div className="overflow-auto">
+            <table className="w-full min-w-[680px] text-xs">
+              <thead className="sticky top-0 bg-zinc-50 text-left text-zinc-700"><tr>
+                {['Mã NVL', 'Tên NVL sản xuất', 'Kho', 'ĐVT', 'Số lượng', 'Đơn giá', 'Thành tiền'].map((label, index) => <th key={label} className={`border-b border-zinc-200 px-3 py-2 ${index > 3 ? 'text-right' : ''}`}>{label}</th>)}
+              </tr></thead>
+              <tbody>{detailSlip.chi_tiet.map((line, index) => {
+                const movement = movementOf(detailSlip, line);
+                const warehouse = detailSlip.loai === 'nhap' || (movement.from.kind === 'may' && movement.to.kind === 'kho')
+                  ? (movement.to.kind === 'kho' ? movement.to.id : '') || text(line.kho_dong_ten) || text(line.kho_dong_id) || text(detailSlip.kho_dich)
+                  : (movement.from.kind === 'kho' ? movement.from.id : '') || text(line.kho_dong_ten) || text(line.kho_dong_id);
+                return <tr key={`${text(line.ma_hang)}-${index}`} className="border-b border-zinc-100">
+                <td className="px-3 py-2 font-mono font-bold">{text(line.ma_hang) || '—'}</td><td className="px-3 py-2">{text(line.ten_nvl_sx) || '—'}</td><td className="px-3 py-2">{warehouse || '—'}</td><td className="px-3 py-2">{text(line.don_vi) || '—'}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{formatQty(num(line.so_luong))}</td><td className="px-3 py-2 text-right tabular-nums">{formatMoney(num(line.don_gia), 0)}</td><td className="px-3 py-2 text-right tabular-nums">{formatMoney(num(line.thanh_tien), 0)}</td>
+              </tr>; })}</tbody>
+            </table>
+          </div>
+        </section>
+      </div> : null}
     </div>
   );
 }

@@ -209,7 +209,7 @@ export type TongHopRouteDeps = {
   slipsHaveCatalogStamp: () => Promise<boolean>;
   isMissingTable: (error: { message?: string; code?: string } | null) => boolean;
   isMissingColumn: (error: { message?: string; code?: string } | null) => boolean;
-  newSlipCode: (loai: 'nhap' | 'xuat') => string;
+  newSlipCode: (loai: 'nhap' | 'xuat', ngay?: string, catalog?: 'nvl' | 'san_pham') => Promise<string>;
   normalizeKho: (name: unknown) => string;
 };
 
@@ -1352,7 +1352,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const nhapCodes: string[] = [];
       if (nhapLegs.length) {
         for (const leg of nhapLegs) {
-          const code = deps.newSlipCode('nhap');
+          const code = await deps.newSlipCode('nhap', header.ngay, header.catalog);
           const rows = await writeOne(leg, code);
           nhapCodes.push(code);
           for (const row of rows) {
@@ -1378,7 +1378,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const xuatCodes: string[] = [];
       if (xuatLegs.length) {
         for (let index = 0; index < xuatLegs.length; index += 1) {
-          const code = deps.newSlipCode('xuat');
+          const code = await deps.newSlipCode('xuat', header.ngay, header.catalog);
           const linkId = insertedNhapIds[0];
           await writeOne(xuatLegs[index], code, linkId ? { id: linkId, code: maNhap } : undefined);
           xuatCodes.push(code);
@@ -1691,8 +1691,11 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const parsed = await parseBody(req.body);
       if ('error' in parsed) return res.status(400).json({ error: parsed.error });
       if (!deps.supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
-      const maChung = text((req.body as any)?.ma_phieu_chung) || `TH-${deps.newSlipCode(parsed.header.loai)}`;
       const row = await saveHeader(parsed.header);
+      const linkedCodes = parsed.header.loai === 'nhap' ? row.ma_phieu_nhap : row.ma_phieu_xuat;
+      const maChung = text((req.body as any)?.ma_phieu_chung) ||
+        text(linkedCodes).split(',').map(code => code.trim()).find(Boolean) ||
+        await deps.newSlipCode(parsed.header.loai, parsed.header.ngay, parsed.header.catalog);
       let insertPayload: Record<string, unknown> = { ...row, ma_phieu_chung: maChung };
       let { data, error } = await deps.supabase
         .from(deps.tables.header)

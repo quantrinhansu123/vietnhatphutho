@@ -649,9 +649,12 @@ export function XuatNvlDetail({
           const lineLots = sourceKind === 'kho' ? lotsFor(line) : [];
           const selectedLot = line.preferredLotId
             ? lineLots.find(lot => lot.id === line.preferredLotId)
-            : line.sourceInboundLineId
-              ? lineLots.find(lot => lot.id === line.sourceInboundLineId)
-              : undefined;
+            : undefined;
+          const requestedQty = parseLocalizedNumber(line.soLuong);
+          const availableStock = line.lotTonCon !== null && (line.sourceInboundLineId || line.lotAllocs?.length)
+            ? line.lotTonCon
+            : line.ton;
+          const overStock = sourceKind === 'kho' && availableStock !== null && Number.isFinite(requestedQty) && requestedQty > availableStock + 1e-9;
           const inputId = `tong-hop-can-${line.key}`;
           return (
             <React.Fragment key={line.key}>
@@ -660,7 +663,7 @@ export function XuatNvlDetail({
                   {classLabel(line.warehouseClass)}
                 </div>
               ) : null}
-              <div className={lineGrid}>
+              <div className={`${lineGrid} ${overStock ? 'relative z-10 rounded-md !border-2 !border-rose-600 !bg-rose-100 py-1 ring-2 ring-rose-300 shadow-[inset_0_0_0_9999px_rgba(254,226,226,0.22)]' : ''}`}>
                 <div className="flex items-center justify-center text-xs font-bold text-zinc-500">{index + 1}</div>
                 <select
                   value={sourceKind}
@@ -754,16 +757,16 @@ export function XuatNvlDetail({
                   if (!event.target.value.trim()) return;
                   const parsed = parseLocalizedNumber(event.target.value);
                   if (Number.isFinite(parsed)) patchAt(index, { soLuong: formatNumber(parsed, 3) });
-                }} disabled={viewOnly} className={`${field} border-emerald-200 bg-emerald-50/50`} />
+                }} disabled={viewOnly} aria-invalid={overStock} className={`${field} ${overStock ? 'border-rose-500 bg-rose-100 text-rose-900 focus:border-rose-600' : 'border-emerald-200 bg-emerald-50/50'}`} />
                 <div className={`${field} flex items-center bg-emerald-50/60 font-mono font-bold text-emerald-800`}>{formatNumber(kg || 0, 3)}</div>
                 <div className={`${field} flex items-center justify-end bg-sky-50 font-mono text-[11px] font-bold tabular-nums ${needsWarehousePick ? 'text-rose-700' : 'text-sky-800'}`}
-                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : selectedLot ? 'Số lượng còn của lô nhập đã chọn' : 'Tồn đầu kỳ (không có lô giá)'}>
-                  {needsWarehousePick ? 'Sai kho' : selectedLot ? formatNumber(selectedLot.so_luong_con, 3) : line.ton !== null ? formatNumber(line.ton, 3) : '—'}
+                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : selectedLot ? 'Số lượng còn của lô nhập đã chọn' : 'Chọn lô để xem tồn lô'}>
+                  {needsWarehousePick ? 'Sai kho' : selectedLot ? formatNumber(selectedLot.so_luong_con, 3) : '—'}
                 </div>
                 {sourceKind === 'kho' && !viewOnly && lotsFor(line).length > 0 ? (
                   <select aria-label={'Lô nhập ' + line.maHang} className={field}
                     value={line.preferredLotId || ''} onChange={event => patchAt(index, { preferredLotId: event.target.value })}>
-                    <option value="">FIFO · {line.donGia || '—'}</option>
+                    <option value="">Chọn lô</option>
                     {lotsFor(line).map(lot => <option key={lot.id} value={lot.id}>
                       {lot.ngay_phieu.slice(0, 10).split('-').reverse().join('/')} · còn {formatNumber(lot.so_luong_con, 3)} · {formatNvlPriceTyped(String(lot.don_gia))}
                     </option>)}
@@ -777,6 +780,7 @@ export function XuatNvlDetail({
                   {line.donGia.trim() ? line.donGia : '—'}
                 </div>}
                 {needsWarehousePick ? <div className="col-span-full px-1 pb-1 text-[10px] font-bold text-rose-700">NVL không có trong kho đã chọn. Đang giữ mã và tên để đối chiếu; chọn kho có NVL này hoặc chọn NVL khác trong kho.</div> : null}
+                {overStock ? <div className="col-span-full px-1 pb-1 text-[10px] font-black text-rose-700">{line.tenSanXuat.trim() || line.tenHang.trim() || 'NVL'}: SL thực xuất {formatNumber(requestedQty, 3)} vượt tồn khả dụng {formatNumber(availableStock, 3)}. Không thể tạo phiếu.</div> : null}
                 <div className="min-w-0 truncate text-right font-mono text-[11px] font-bold tabular-nums">{amountText}</div>
                 <div className="flex flex-col items-center justify-center gap-1">
                   <button

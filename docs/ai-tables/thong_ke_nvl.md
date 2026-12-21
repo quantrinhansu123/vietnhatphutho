@@ -1,5 +1,11 @@
 # thong_ke_nvl (Thống kê NVL)
 
+Excel `.xlsx`: nút Excel xuất hai sheet Danh sách phiếu / Chi tiết NVL theo snapshot bộ lọc, tab chứng từ chỉ xuất chiều Nhập/Xuất đang chọn. Modal phiếu có nút xuất riêng toàn bộ dòng. Helper `src/utils/nvlExcel.ts` giữ số dạng numeric, mã dạng text; không xuất Tên NVL cũ.
+
+Kiểm tra máy: sử dụng trong ca lấy `bang_ban_giao[].tong_su_dung`; tồn sau sử dụng lấy `ton_cuoi_ca` (đã trừ sử dụng), trừ thêm lượng nhập lại liên kết Sổ trộn. Không suy lượng sử dụng từ chênh chứng từ cấp.
+
+Chứng từ nhập–xuất: mỗi phiếu một dòng (gom theo id phiếu sau bộ lọc), số dòng NVL, tổng SL riêng theo ĐVT và thành tiền; click mã phiếu xem toàn bộ NVL trong phiếu.
+
 | | |
 |---|---|
 | **Bảng** | `phieu_nhap_xuat_tong_hop` (header + `chi_tiet` từng dòng) — không bảng mới |

@@ -17,6 +17,7 @@ type SoTronHandoverLine = {
   don_vi?: unknown;
   dvt?: unknown;
   ton_cuoi_ca?: unknown;
+  tong_su_dung?: unknown;
 };
 type SoTronReport = {
   id: string;
@@ -58,6 +59,7 @@ type MachineStockRow = {
   productionName: string;
   unit: string;
   quantity: number;
+  usedQuantity: number;
   sourceGroups: SourcePriceGroup[];
 };
 const RETURN_KIND = 'Nhập lại từ máy vào kho';
@@ -278,6 +280,7 @@ export function MachineStockTab({
         productionName: text(line.ten_nvl_sx) || text(material?.ten_nvl_sx),
         unit: text(line.don_vi || line.dvt) || text(material?.don_vi),
         quantity: numberOf(line.ton_cuoi_ca),
+        usedQuantity: numberOf(line.tong_su_dung),
         sourceGroups: [...(sourceHistory.get(code)?.values() || [])]
       };
     }).filter(line => Boolean(line.code)));
@@ -344,6 +347,7 @@ export function MachineStockTab({
         productionName: text(line.ten_nvl_sx) || text(material?.ten_nvl_sx),
         unit: text(line.don_vi || line.dvt) || text(material?.don_vi),
         quantity: numberOf(line.ton_cuoi_ca),
+        usedQuantity: numberOf(line.tong_su_dung),
         sourceGroups: [...(sourceGroupsByCode.get(code)?.values() || [])]
       };
     }).filter(line => Boolean(line.code));
@@ -368,7 +372,7 @@ export function MachineStockTab({
       }];
     });
   }, [selectedReport, multiMachineMode, stockRows]);
-  const displayedTotalQuantity = displayedRows.reduce((sum, row) => sum + row.quantity, 0);
+  const displayedTotalQuantity = displayedRows.reduce((sum, row) => sum + row.quantity - row.sourceGroups.reduce((returned, group) => returned + group.returnedQty, 0), 0);
   const rowReconKey = (row: MachineStockRow, index: number) =>
     `${row.reportId || ''}|${row.machine || ''}|${row.code}|${index}`;
   const reconcileByRow = useMemo(() => {
@@ -385,9 +389,6 @@ export function MachineStockTab({
     });
     return map;
   }, [displayedRows]);
-  const mismatchCount = [...reconcileByRow.values()].filter(
-    row => Math.abs(row.delta) > 1e-6 && row.issued + row.returned > 0
-  ).length;
   return (
     <div className="space-y-3">
       <section className="rounded-lg border border-zinc-200 bg-white p-3">
@@ -446,16 +447,7 @@ export function MachineStockTab({
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-zinc-600">
             <span className="text-zinc-600">{formatDateVN(date)} · {shift}</span>
             <span className="text-zinc-600">{allMachinesMode ? `Tất cả máy · ${reports.length} phiếu Sổ trộn` : multiMachineMode ? `${selectedMachineIds.length} máy · ${reports.length} phiếu Sổ trộn` : selectedMachine?.label || selectedReport?.ten_may || selectedReport?.ma_may}</span>
-            <span className="font-semibold tabular-nums text-zinc-900">Tổng tồn cuối ca: {formatQty(displayedTotalQuantity)}</span>
-            {mismatchCount > 0 ? (
-              <span className="rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-900">
-                {mismatchCount} mã lệch tồn sổ ↔ chứng từ cấp
-              </span>
-            ) : displayedRows.some(row => row.sourceGroups.length > 0) ? (
-              <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
-                Tồn sổ khớp phần còn theo chứng từ cấp
-              </span>
-            ) : null}
+            <span className="font-semibold tabular-nums text-zinc-900">Tổng tồn máy sau sử dụng và nhập lại: {formatQty(displayedTotalQuantity)}</span>
             {!multiMachineMode && selectedReport ? (
               <button
                 type="button"
@@ -478,36 +470,33 @@ export function MachineStockTab({
             <p className="text-[11px] font-semibold text-amber-700">Không có NVL còn tồn để nhập lại theo Sổ trộn này.</p>
           ) : null}
           <p className="text-[11px] text-zinc-500">
-            Đối chiếu: Tồn sổ trộn so với (Đã cấp − Đã nhập lại). Chênh lệch âm ≈ đã sử dụng; lệch bất thường khi thiếu chứng từ cấp/nhập lại.
+            Đã sử dụng trong ca và tồn máy sau sử dụng lấy từ Sổ trộn của ngày, ca đã chọn. Lượng đã nhập lại kho được trừ khỏi tồn cuối ca để ra tồn còn tại máy.
           </p>
           <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
             <table className="min-w-[880px] w-full text-xs">
               <thead><tr className="border-b border-zinc-200 bg-zinc-50 text-left text-zinc-700">
                 {multiMachineMode ? <th className="px-3 py-2">Máy</th> : null}<th className="px-3 py-2">Mã NVL</th><th className="px-3 py-2">Tên NVL</th><th className="px-3 py-2">ĐVT</th>
-                <th className="px-3 py-2 text-right">Tồn sổ</th>
-                <th className="px-3 py-2 text-right">Còn theo cấp</th>
-                <th className="px-3 py-2 text-right">Chênh</th>
+                <th className="px-3 py-2 text-right">Xuất cho máy</th>
+                <th className="px-3 py-2 text-right">Đã sử dụng trong ca</th>
+                <th className="px-3 py-2 text-right">Đã nhập lại</th>
+                <th className="px-3 py-2 text-right">Tồn máy sau sử dụng</th>
                 <th className="px-3 py-2">Kho đã cấp · giá</th>
               </tr></thead>
               <tbody>
                 {displayedRows.map((row, index) => {
                   const recon = reconcileByRow.get(rowReconKey(row, index));
                   const hasDocs = (recon?.issued || 0) + (recon?.returned || 0) > 0;
-                  const delta = recon?.delta ?? 0;
-                  const mismatch = hasDocs && Math.abs(delta) > 1e-6;
+                  const remaining = row.quantity - (recon?.returned ?? 0);
                   return (
                     <tr key={`${row.reportId || selectedReport?.id || 'machine'}-${row.code}-${index}`} className="border-b border-zinc-100 align-top hover:bg-zinc-50">
                       {multiMachineMode ? <td className="px-3 py-2 font-semibold">{row.machine || '—'}</td> : null}
                       <td className="px-3 py-2 font-mono font-bold text-zinc-900">{row.code}</td>
                       <td className="px-3 py-2"><div className="font-semibold">{row.name || '—'}</div>{row.productionName && row.productionName !== row.name ? <div className="mt-0.5 text-[11px] text-zinc-500">{row.productionName}</div> : null}</td>
                       <td className="px-3 py-2">{row.unit || '—'}</td>
-                      <td className="px-3 py-2 text-right font-black tabular-nums">{formatQty(row.quantity)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-zinc-700">
-                        {hasDocs ? formatQty(recon?.remainingByDocs ?? 0) : '—'}
-                      </td>
-                      <td className={`px-3 py-2 text-right font-semibold tabular-nums ${mismatch ? 'text-amber-800' : 'text-zinc-600'}`}>
-                        {hasDocs ? formatQty(delta) : '—'}
-                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{hasDocs ? formatQty(recon?.issued ?? 0) : '—'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatQty(row.usedQuantity)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{hasDocs ? formatQty(recon?.returned ?? 0) : '—'}</td>
+                      <td className={`px-3 py-2 text-right font-black tabular-nums ${remaining < 0 ? 'text-rose-700' : 'text-emerald-800'}`}>{formatQty(remaining)}</td>
                       <td className="px-3 py-2">
                         {row.sourceGroups.length ? <div className="space-y-1">{row.sourceGroups.map(group => (
                           <div key={group.key} className="tabular-nums">
@@ -518,7 +507,7 @@ export function MachineStockTab({
                     </tr>
                   );
                 })}
-                {!displayedRows.length ? <tr><td colSpan={multiMachineMode ? 8 : 7} className="px-3 py-8 text-center font-semibold text-zinc-500">Phiếu Sổ trộn chưa có dòng bàn giao NVL.</td></tr> : null}
+                {!displayedRows.length ? <tr><td colSpan={multiMachineMode ? 9 : 8} className="px-3 py-8 text-center font-semibold text-zinc-500">Phiếu Sổ trộn chưa có dòng bàn giao NVL.</td></tr> : null}
               </tbody>
             </table>
           </div>
