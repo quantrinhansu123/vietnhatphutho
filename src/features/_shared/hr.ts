@@ -18,8 +18,25 @@ export const HR_ATTACHMENT_CATEGORIES = [
   'MTCV',
   'CCCD',
   'Sổ BHXH',
+  'Đánh giá thử việc',
+  'Phiếu yêu cầu đào tạo',
   'Khác'
 ] as const;
+
+export const HR_PAPERWORK_ITEMS = [
+  { key: 'don_xin_viec', label: 'Đơn xin việc' },
+  { key: 'cam_ket_bao_mat', label: 'Cam kết bảo mật' },
+  { key: 'xac_nhan_bao_lanh_gia_dinh', label: 'Xác nhận bảo lãnh gia đình' },
+  { key: 'xac_nhan_hoc_noi_quy_so_tay', label: 'Xác nhận đã học nội quy và sổ tay' }
+] as const;
+
+export type HrPaperworkKey = (typeof HR_PAPERWORK_ITEMS)[number]['key'];
+export type HrPaperworkChecklist = Record<HrPaperworkKey, boolean>;
+
+export function normalizeHrPaperworkChecklist(value: unknown): HrPaperworkChecklist {
+  const source = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  return Object.fromEntries(HR_PAPERWORK_ITEMS.map(item => [item.key, source[item.key] === true])) as HrPaperworkChecklist;
+}
 
 export interface HrAttachment {
   id: string;
@@ -66,6 +83,8 @@ export interface HrMember {
   familyContacts?: HrFamilyContact[];
   /** Danh sách file đính kèm (Hợp đồng, MTCV, CCCD, Sổ BHXH...). */
   attachments?: HrAttachment[];
+  /** Trạng thái đã nhận các hồ sơ giấy. */
+  paperworkChecklist?: HrPaperworkChecklist;
   /** Soft delete: true = đã xóa mềm (ẩn khỏi danh sách mặc định). */
   isDeleted?: boolean;
   deletedAt?: string | null;
@@ -314,6 +333,9 @@ export function normalizeHrBranches(data: unknown): HrBranch[] {
                   ),
                   attachments: normalizeHrAttachments(
                     memberRecord.attachments ?? memberRecord.file_dinh_kem
+                  ),
+                  paperworkChecklist: normalizeHrPaperworkChecklist(
+                    memberRecord.paperworkChecklist ?? memberRecord.ho_so_giay
                   ),
                   isDeleted: Boolean(
                     memberRecord.isDeleted ??

@@ -24,7 +24,8 @@ import { hasFullMenuAccess, normalizeStaffViewPermissions, PRIMARY_ADMIN_USERNAM
 import {
   normalizeHrAttachments,
   normalizeHrFamilyContacts,
-  normalizeHrIsoDate
+  normalizeHrIsoDate,
+  normalizeHrPaperworkChecklist
 } from './src/features/_shared/hr';
 import {
   applySoTronScopes,
@@ -1874,6 +1875,7 @@ function mapStaffRecord(row: Record<string, unknown>) {
   const joinDate = normalizeHrIsoDate(row.ngay_vao_cong_ty ?? row.joinDate ?? '');
   const familyContacts = normalizeHrFamilyContacts(row.nguoi_lien_he ?? row.familyContacts ?? []);
   const attachments = normalizeHrAttachments(row.file_dinh_kem ?? row.attachments ?? []);
+  const paperworkChecklist = normalizeHrPaperworkChecklist(row.ho_so_giay ?? row.paperworkChecklist ?? {});
 
   return {
     id: code || name,
@@ -1916,6 +1918,8 @@ function mapStaffRecord(row: Record<string, unknown>) {
     nguoi_lien_he: familyContacts,
     attachments,
     file_dinh_kem: attachments,
+    paperworkChecklist,
+    ho_so_giay: paperworkChecklist,
     deletedAt,
     deleted_at: deletedAt,
     isDeleted: isStaffDeletedRow(row),
@@ -2069,7 +2073,8 @@ const STAFF_PROFILE_DETAIL_COLUMNS = [
   'che_do_luong',
   'ngay_vao_cong_ty',
   'nguoi_lien_he',
-  'file_dinh_kem'
+  'file_dinh_kem',
+  'ho_so_giay'
 ] as const;
 
 function stripStaffProfileDetailColumns(record: Record<string, unknown>): Record<string, unknown> {
@@ -2267,6 +2272,13 @@ function parseStaffBody(body: unknown): { error: string } | { record: Record<str
     Object.prototype.hasOwnProperty.call(source, 'attachments')
   ) {
     record.file_dinh_kem = normalizeHrAttachments(source.file_dinh_kem ?? source.attachments);
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'ho_so_giay') ||
+    Object.prototype.hasOwnProperty.call(source, 'paperworkChecklist')
+  ) {
+    record.ho_so_giay = normalizeHrPaperworkChecklist(source.ho_so_giay ?? source.paperworkChecklist);
   }
 
   return { record };

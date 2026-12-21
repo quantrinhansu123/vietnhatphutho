@@ -11,7 +11,7 @@ import {
   fileToOptimizedImageDataUrl,
   uploadHrFileToGoogleDrive
 } from '../_shared/recordHelpers';
-import type { HrAttachment, HrBranch, HrFamilyContact, HrMember } from '../_shared/hr';
+import type { HrAttachment, HrBranch, HrFamilyContact, HrMember, HrPaperworkChecklist } from '../_shared/hr';
 import {
   CHUC_VU_PHAN_XUONG_SAN_XUAT,
   isChucVuPhanXuong,
@@ -40,11 +40,13 @@ function normalizeStaffImportName(value: string) {
 import {
   formatHrDateVN,
   HR_ATTACHMENT_CATEGORIES,
+  HR_PAPERWORK_ITEMS,
   normalizeHrAttachments,
   normalizeHrBranches,
   normalizeHrFamilyContacts,
   normalizeHrIsoDate,
-  normalizeHrMachineCodes
+  normalizeHrMachineCodes,
+  normalizeHrPaperworkChecklist
 } from '../_shared/hr';
 import { VnCalendarPicker } from '../so-che-do-may';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
@@ -109,6 +111,43 @@ function formatFileSize(bytes?: number): string {
 function isImageAttachment(att: HrAttachment): boolean {
   if (att.mime_type && att.mime_type.toLowerCase().startsWith('image/')) return true;
   return /\.(png|jpe?g|webp|gif|bmp|svg)(\?.*)?$/i.test(att.url || att.ten_file || '');
+}
+
+function PaperworkChecklistPanel({
+  value,
+  onChange
+}: {
+  value: HrPaperworkChecklist;
+  onChange?: (key: keyof HrPaperworkChecklist, checked: boolean) => void;
+}) {
+  const completed = HR_PAPERWORK_ITEMS.filter(item => value[item.key]).length;
+  return (
+    <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="text-xs font-black uppercase tracking-wider text-zinc-800">Checklist hồ sơ giấy</h4>
+          <p className="mt-0.5 text-[11px] font-semibold text-zinc-500">Tích khi đã nhận đủ giấy tờ bản giấy.</p>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-[11px] font-black ${completed === HR_PAPERWORK_ITEMS.length ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-zinc-600'}`}>
+          {completed}/{HR_PAPERWORK_ITEMS.length} hoàn tất
+        </span>
+      </div>
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        {HR_PAPERWORK_ITEMS.map(item => (
+          <label key={item.key} className={`flex min-h-10 items-center gap-2.5 rounded-lg border px-3 py-2 text-sm font-semibold ${value[item.key] ? 'border-emerald-200 bg-white text-emerald-800' : 'border-amber-100 bg-white/70 text-zinc-700'} ${onChange ? 'cursor-pointer' : ''}`}>
+            <input
+              type="checkbox"
+              checked={value[item.key]}
+              disabled={!onChange}
+              onChange={event => onChange?.(item.key, event.target.checked)}
+              className="h-4 w-4 shrink-0 accent-emerald-600"
+            />
+            <span>{item.label}</span>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function formatTenureFromJoinDate(iso?: string): string {
@@ -1312,10 +1351,11 @@ function StaffDetailModal({
 
           {activeTab === 'attachments' ? (
             <div className="space-y-2.5">
+              <PaperworkChecklistPanel value={normalizeHrPaperworkChecklist(member.paperworkChecklist)} />
               {attachments.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-10 text-center">
                   <Paperclip className="mx-auto h-7 w-7 text-zinc-300" />
-                  <p className="mt-2 text-sm font-bold text-zinc-600">Chưa có file đính kèm (Hợp đồng, MTCV, CCCD, Sổ BHXH...).</p>
+                  <p className="mt-2 text-sm font-bold text-zinc-600">Chưa có file đính kèm. Có thể tải MTCV, CCCD, đánh giá thử việc hoặc phiếu yêu cầu đào tạo.</p>
                   {canEdit ? (
                     <button
                       type="button"
@@ -1621,6 +1661,7 @@ export type StaffFormState = {
   joinDate: string;
   familyContacts: HrFamilyContact[];
   attachments: HrAttachment[];
+  paperworkChecklist: HrPaperworkChecklist;
   viewPermissions: StaffViewPermissions;
 };
 
@@ -1648,6 +1689,7 @@ export function emptyStaffForm(defaults?: { branch?: string; department?: string
     joinDate: '',
     familyContacts: [],
     attachments: [],
+    paperworkChecklist: normalizeHrPaperworkChecklist(null),
     viewPermissions: []
   };
 }
@@ -1768,6 +1810,7 @@ export function AddStaffModal({
         joinDate: member.joinDate || '',
         familyContacts: (member.familyContacts ?? []).map(contact => ({ ...contact })),
         attachments: (member.attachments ?? []).map(att => ({ ...att })),
+        paperworkChecklist: normalizeHrPaperworkChecklist(member.paperworkChecklist),
         viewPermissions: member.viewPermissions || []
       });
       setActiveTab(initialTab || 'info');
@@ -1980,6 +2023,7 @@ export function AddStaffModal({
         ngay_vao_cong_ty: normalizeHrIsoDate(form.joinDate) || null,
         nguoi_lien_he: normalizeHrFamilyContacts(form.familyContacts),
         file_dinh_kem: normalizeHrAttachments(form.attachments),
+        ho_so_giay: normalizeHrPaperworkChecklist(form.paperworkChecklist),
         quyen_xem: form.viewPermissions
       };
 
@@ -2523,6 +2567,13 @@ export function AddStaffModal({
 
           {activeTab === 'attachments' ? (
             <div className="space-y-3">
+              <PaperworkChecklistPanel
+                value={form.paperworkChecklist}
+                onChange={(key, checked) => setForm(prev => ({
+                  ...prev,
+                  paperworkChecklist: { ...prev.paperworkChecklist, [key]: checked }
+                }))}
+              />
               <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 space-y-2.5">
                 <div className="flex flex-wrap items-end gap-2">
                   <label className="min-w-[160px] flex-1 space-y-1">
@@ -2597,7 +2648,7 @@ export function AddStaffModal({
                 <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-8 text-center">
                   <Paperclip className="mx-auto h-7 w-7 text-zinc-300" />
                   <p className="mt-2 text-sm font-bold text-zinc-500">
-                    Chưa có file đính kèm (Hợp đồng, MTCV, CCCD, Sổ BHXH...).
+                    Chưa có file đính kèm. Chọn loại tài liệu để tải MTCV, CCCD, đánh giá thử việc hoặc phiếu yêu cầu đào tạo.
                   </p>
                 </div>
               ) : (
