@@ -9758,7 +9758,7 @@ function parseOrderBody(
     khach_hang: products.some(product => product.nhieu_khach_hang || product.khach_hang) ? lineCustomerSummary : defaultCustomer,
     san_pham: products,
     ghi_chu: typeof source.note === 'string' ? source.note.trim() : '',
-    khu_vuc: resolveOrderRegion(orderType),
+    khu_vuc: resolveOrderRegion(orderType, String(source.khu_vuc || '')),
     updated_at: new Date().toISOString()
   };
   if (typeof source.deliveryDate === 'string') {
