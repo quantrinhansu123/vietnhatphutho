@@ -2,6 +2,7 @@ import { parsePercentInput } from '../utils';
 import { shiftNamesMatch } from './shiftSettings';
 import { isWarehouseKgUnit } from './warehouseWeight';
 import { buildOrderProductionName } from './productProductionName';
+import { parseWastePercent } from './orderProductWaste';
 import type { MixingPhoiTron, MixingReportLine, MixingRoundItem } from '../components/MixingReportForm';
 
 export type MixingBomItem = {
@@ -51,6 +52,8 @@ export type MixingProductionOrderProductLine = {
   stt?: number;
   /** Mã lệnh SX chứa dòng (cần khi một phiếu chọn nhiều lệnh). */
   orderCode?: string;
+  /** Hao hụt (%) đã lưu trên dòng lệnh; lệnh cũ chưa lưu thì undefined. */
+  wastePercent?: number;
 };
 
 export type MixingProductionOrder = {
@@ -329,6 +332,7 @@ function parseOrderProductLines(record: Record<string, unknown>) {
           const productName = pickText(row, ['ten_sp', 'ten_hang', 'product_name', 'name'], '');
           const productionName = pickText(row, ['ten_san_xuat', 'productionName'], '');
           if (!productCode && !productName) return null;
+          const wastePercent = parseWastePercent(row.ty_le_hao_hut);
           const quyCachMDai =
             parsePercentInput(String(row.quy_cach_m_dai ?? row.quyCachMDai ?? row.dai_m ?? row.daiM ?? '')) || null;
           const productionDisplayNameStored = pickText(row, ["ten_san_xuat", "productionName"], '');
@@ -362,7 +366,8 @@ function parseOrderProductLines(record: Record<string, unknown>) {
               convertedWeightFromList?.value ??
               ''
             )),
-            ...(quyCachMDai != null && quyCachMDai > 0 ? { quyCachMDai } : {})
+            ...(quyCachMDai != null && quyCachMDai > 0 ? { quyCachMDai } : {}),
+            ...(wastePercent !== null ? { wastePercent } : {})
           };
         })
         .filter((line): line is MixingProductionOrderProductLine => Boolean(line))

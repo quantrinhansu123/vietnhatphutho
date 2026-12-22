@@ -3,6 +3,8 @@ import { serializeNvlDocument } from '../utils/nvlDocument';
 import { isIsoDate } from '../utils/isoDate';
 import { VnCalendarPicker } from '../features/so-che-do-may';
 import { compareNormCoverage, orderQuantity } from '../utils/mixingNormCoverage';
+import { findReplacedNormProducts, type ReplacedNormProduct } from '../utils/mixingNormReplacedProducts';
+import { orderProductLookupUrl } from '../utils/orderScope';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Layers3, Loader2, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react';
 import { useTabAccess } from '../app/useTabAccess';
@@ -2050,7 +2052,8 @@ export default function MixingNormMaterialsTab() {
       const [materialRes, orderRes, productRes, settingRes, conversionRes, machineRes] = await Promise.all([
         fetch('/api/kho-nvl'),
         fetch('/api/lenh-sx'),
-        fetch('/api/san-pham?format=table'),
+        // Danh mục thật nằm ở san_pham_mb + san_pham_mn; thiếu `mien` sẽ đọc bảng san_pham (rỗng) → hao hụt 0%.
+        fetch(orderProductLookupUrl('Tất cả')),
         fetch('/api/cai-dat'),
         fetch(`/api/bang-quy-doi-san-pham?page=1&pageSize=${MIXING_CONVERSION_PAGE_SIZE}`),
         fetch('/api/danh-sach-may')
@@ -2363,6 +2366,12 @@ export default function MixingNormMaterialsTab() {
     return Number.isFinite(num) && num > 0 ? num : null;
   };
 
+  /** Hao hụt (%) của SP: ưu tiên tỷ lệ đã lưu trên lệnh SX, lệnh cũ chưa lưu thì tra danh mục. */
+  const resolveWastePercent = (
+    lines: MixingProductionOrder['productLines'],
+    catalog?: ProductOption
+  ): number | undefined => lines.find(line => line.wastePercent !== undefined)?.wastePercent ?? catalog?.wastePercent;
+
   type OrderLineGroup = {
     key: string;
     /** Khóa chọn (id hoặc id§biến thể) — dùng tra lựa chọn/chip. */
@@ -2387,7 +2396,7 @@ export default function MixingNormMaterialsTab() {
       .forEach((code, codeIndex) => {
         const id = (ids[codeIndex] || '').trim();
         const catalog =
-          (id ? catalogProductsById.get(id) : undefined) || findCatalogProductByAnyCode(catalogProducts, code);
+          (id ? catalogProductsById.get(baseProductId(id)) : undefined) || findCatalogProductByAnyCode(catalogProducts, code);
         const lines = findOrderProductLines(selectedOrder, code, id).filter(line => {
           if (consumed.has(line)) return false;
           consumed.add(line);
@@ -2454,7 +2463,8 @@ export default function MixingNormMaterialsTab() {
         // Keep this identical to the selected chip label (ten_san_xuat first).
         tenSanXuat: productionDisplayName,
         linePrefix: selectedOption?.linePrefix || '',
-        waste: group.catalog?.wastePercent ?? 0,
+        waste: resolveWastePercent(group.lines, group.catalog) ?? 0,
+        hasWaste: resolveWastePercent(group.lines, group.catalog) !== undefined,
         kg
       };
     });
@@ -2542,14 +2552,14 @@ export default function MixingNormMaterialsTab() {
     sourceLines?: MixingProductionOrder['productLines']
   ): ProductForm => {
     const catalog = productId
-      ? catalogProductsById.get(productId) || findCatalogProductByAnyCode(catalogProducts, code)
+      ? catalogProductsById.get(baseProductId(productId)) || findCatalogProductByAnyCode(catalogProducts, code)
       : findCatalogProductByAnyCode(catalogProducts, code);
     const orderLines = sourceLines ?? findOrderProductLines(order, code, productId);
     const orderLine = orderLines[0];
     const resolvedId = productId.trim() || catalog?.id?.trim() || (orderLine ? resolveOrderLineProductId(orderLine) : '');
     const { sourceKg, allConverted } = sumOrderProductWeight(orderLines, catalog);
     // Không quy đổi được ra kg → mặc định 0 (null làm sai công thức); vẫn cho nhập tay để chỉnh.
-    const waste = catalog?.wastePercent ?? 0;
+    const waste = resolveWastePercent(orderLines, catalog) ?? 0;
     return {
       ...emptyProduct(),
       maSpCodes: [code],
@@ -2588,14 +2598,14 @@ export default function MixingNormMaterialsTab() {
       const productWeight = sumOrderProductWeight(group.lines, group.catalog);
       if (!productWeight.allConverted) allConverted = false;
       const kg = productWeight.sourceKg;
-      const wastePercent = group.catalog?.wastePercent ?? 0;
+      const wastePercent = resolveWastePercent(group.lines, group.catalog) ?? 0;
       sumKg += kg;
       sumAfterWaste += kg * (1 + wastePercent / 100);
     }
 
     const waste = sumKg > 0
       ? roundMixing((sumAfterWaste / sumKg - 1) * 100)
-      : groups[0]?.catalog?.wastePercent ?? 0;
+      : (groups[0] && resolveWastePercent(groups[0].lines, groups[0].catalog)) ?? 0;
 
     return {
       ...emptyProduct(),
@@ -2733,6 +2743,107 @@ export default function MixingNormMaterialsTab() {
           lines: nextLines,
           nvlFilled: nextLines.some(line => line.maNvl.trim() || line.tenNvl.trim())
         };
+      })
+    }));
+  };
+
+  /** SP trên phiếu mà lệnh SX đã đổi sang SP khác cùng mã. */
+  const replacedProductsOf = (
+    block: Pick<ProductForm, 'maSpCodes' | 'maSpIds'>,
+    section: Pick<ProductForm, 'maSpIds'>[]
+  ): ReplacedNormProduct[] =>
+    findReplacedNormProducts(
+      block.maSpCodes,
+      block.maSpIds.map(baseProductId),
+      selectedOrder?.productLines ?? [],
+      section.flatMap(item => item.maSpIds.map(baseProductId))
+    );
+
+  /** Mọi dòng của SP mới trên lệnh (SP có nhiều dòng thì mỗi dòng một lựa chọn). */
+  const orderOptionsOfProduct = (productId: string) =>
+    productOptions.filter(option => option.linePrefix && option.id === productId);
+
+  /** Thay SP cũ bằng SP mới trên lệnh ở cả SP chính và NVL phụ; giữ nguyên NVL đã nhập. */
+  const replaceNormProduct = (oldId: string, newId: string) => {
+    const replacements = orderOptionsOfProduct(newId);
+    if (replacements.length === 0) return;
+    const swap = (block: Pick<ProductForm, 'maSpCodes' | 'maSpIds'>) =>
+      resolveProductOptionsForCodes(block.maSpCodes, block.maSpIds).flatMap((option, index) =>
+        baseProductId(block.maSpIds[index] || '') === oldId ? replacements : [option]
+      );
+    const needsSwap = (block: Pick<ProductForm, 'maSpIds'>, section: Pick<ProductForm, 'maSpIds'>[]) =>
+      block.maSpIds.some(id => baseProductId(id) === oldId) &&
+      !section.some(item => item.maSpIds.some(id => baseProductId(id) === newId));
+    form.products
+      .filter(block => needsSwap(block, form.products))
+      .forEach(block => updateProductCodes(block.key, swap(block)));
+    form.secondaryProducts
+      .filter(block => needsSwap(block, form.secondaryProducts))
+      .forEach(block => updateSecondaryProductCodes(block.key, swap(block)));
+  };
+
+  const renderReplacedProducts = (
+    block: Pick<ProductForm, 'maSpCodes' | 'maSpIds'>,
+    section: Pick<ProductForm, 'maSpIds'>[]
+  ) =>
+    replacedProductsOf(block, section).map(item => {
+      const oldName = catalogProductsById.get(item.productId)?.productionName || item.code;
+      return (
+        <div
+          key={`${item.index}-${item.productId}`}
+          role="alert"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900"
+        >
+          <span>
+            Lệnh SX không còn <strong>{oldName}</strong>.
+            {item.candidateIds.length === 0 ? ' Hãy bỏ sản phẩm này khỏi phiếu.' : ' Lệnh đang dùng sản phẩm khác cùng mã:'}
+          </span>
+          {item.candidateIds.map(id => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => replaceNormProduct(item.productId, id)}
+              className="inline-flex min-h-8 items-center rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-left font-extrabold text-amber-900 hover:bg-amber-100"
+            >
+              Thay bằng {[...new Set(orderOptionsOfProduct(id).map(productLabel))].join(', ')}
+            </button>
+          ))}
+        </div>
+      );
+    });
+
+  /**
+   * Block đã lưu có tổng sau hao hụt khác mức tính theo lệnh SX hiện tại.
+   * Chỉ xét block khớp đủ dòng lệnh và mọi SP có hao hụt, để không ghi đè bằng số thiếu.
+   */
+  const outdatedWasteBlocks = !selectedOrder
+    ? []
+    : form.products.flatMap(product => {
+        if (product.maSpCodes.length === 0 || replacedProductsOf(product, form.products).length > 0) return [];
+        if (!resolveWasteBreakdown(product.maSpCodes, product.maSpIds).every(row => row.hasWaste)) return [];
+        const next = buildMergedProductFromCodes(product.maSpCodes, product.maSpIds);
+        const nextTotal = parseNumberOrNull(next.tongTrongLuong);
+        if (!next.soLuongTuDong || nextTotal === null) return [];
+        const currentTotal = parseNumberOrNull(product.tongTrongLuong) ?? 0;
+        // Tổng đã lưu làm tròn 3 số lẻ nên bỏ qua chênh lệch rất nhỏ.
+        return Math.abs(nextTotal - currentTotal) < 0.01 ? [] : [{ key: product.key, currentTotal, nextTotal, next }];
+      });
+
+  const recalculateWaste = () => {
+    const byKey = new Map(outdatedWasteBlocks.map(item => [item.key, item.next]));
+    setForm(prev => ({
+      ...prev,
+      products: prev.products.map(product => {
+        const next = byKey.get(product.key);
+        return next
+          ? {
+              ...product,
+              soLuongGoc: next.soLuongGoc,
+              soLuongTuDong: next.soLuongTuDong,
+              haoHut: next.haoHut,
+              tongTrongLuong: next.tongTrongLuong
+            }
+          : product;
       })
     }));
   };
@@ -4252,6 +4363,25 @@ export default function MixingNormMaterialsTab() {
                 {coverageIssues.length ? coverageIssues.map(item => item.label + (item.ambiguous ? ' chưa gán rõ hoặc trùng' :
                   item.delta > 0 ? ' thiếu ' + item.delta : ' thừa ' + Math.abs(item.delta))).join(' · ') : 'Đủ số lượng theo lệnh sản xuất.'}
               </p>}
+              {outdatedWasteBlocks.length > 0 ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
+                >
+                  <span>
+                    {outdatedWasteBlocks.length} sản phẩm có tổng sau hao hụt chưa khớp lệnh SX: đang là{' '}
+                    {formatKhoiLuongDisplay(roundMixing(outdatedWasteBlocks.reduce((sum, item) => sum + item.currentTotal, 0)))}, tính lại là{' '}
+                    <strong>{formatKhoiLuongDisplay(roundMixing(outdatedWasteBlocks.reduce((sum, item) => sum + item.nextTotal, 0)))}</strong>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={recalculateWaste}
+                    className="inline-flex h-8 shrink-0 items-center rounded-lg border border-amber-400 bg-white px-2.5 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100"
+                  >
+                    Tính lại hao hụt
+                  </button>
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-black uppercase tracking-wider text-zinc-500">
                   Sản phẩm ({form.products.length})
@@ -4394,6 +4524,7 @@ export default function MixingNormMaterialsTab() {
                               })}
                             </ul>
                           )}
+                          {renderReplacedProducts(product, form.products)}
                         </div>
                         <label className="space-y-1 sm:col-span-2">
                           <span className="text-[11px] font-bold text-zinc-500">
@@ -4414,7 +4545,11 @@ export default function MixingNormMaterialsTab() {
                                 wasteRows.map((row, rowIndex) => (
                                   <p key={`${row.code}-${rowIndex}`} className="flex flex-wrap items-center gap-1">
                                     <span>{row.linePrefix ? `${row.linePrefix} · ` : ''}{row.tenSanXuat}:</span>
-                                    <strong className="text-rose-600">{row.waste}%</strong>
+                                    {row.hasWaste ? (
+                                      <strong className="text-rose-600">{row.waste}%</strong>
+                                    ) : (
+                                      <strong className="text-amber-700">chưa có hao hụt trên lệnh và danh mục, đang tính 0%</strong>
+                                    )}
                                     {row.kg !== null ? (
                                       <span className="text-zinc-400">· SL quy đổi {formatKhoiLuongDisplay(row.kg)}</span>
                                     ) : null}
@@ -4724,6 +4859,7 @@ export default function MixingNormMaterialsTab() {
                               }
                               inputClassName={inputClass}
                             />
+                            {renderReplacedProducts(product, form.secondaryProducts)}
                             {productSelected ? (
                               <p className="pt-0.5 text-[11px] font-bold text-zinc-600">
                                 Tổng:{' '}

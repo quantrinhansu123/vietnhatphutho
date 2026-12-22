@@ -65,6 +65,7 @@ import {
   orderScopeValidationError,
   resolveOrderRegion
 } from './src/utils/orderScope';
+import { attachOrderProductWaste } from './src/utils/orderProductWaste';
 import { readProductActor, type ProductActor } from './src/utils/productActor';
 import {
   aggregateNhapKhoProducts,
@@ -8927,6 +8928,8 @@ type OrderProductRecord = {
   kg_1_sp?: number | null;
   tong_kg?: number | null;
   dinh_muc_kg?: number | null;
+  /** Hao hụt (%) chốt từ danh mục khi lưu đơn/lệnh — phiếu trộn định mức đọc trực tiếp. */
+  ty_le_hao_hut?: number;
   /** Đơn miền nam: độ dài tấm tiêu chuẩn (m). */
   do_dai_tam_tieu_chuan?: number | null;
   /** Đơn miền nam: định mức tiêu chuẩn (kg). */
@@ -10378,6 +10381,26 @@ function parseProductionOrderBody(
 
 function normalizeProductionProductKey(value: unknown) {
   return String(value ?? '').trim().toLocaleLowerCase('vi').replace(/\s+/g, '');
+}
+
+/**
+ * Lưu hao hụt (%) lên từng dòng SP của đơn hàng / lệnh SX, tra theo san_pham_id ở danh mục hai miền.
+ * Lỗi tra danh mục không chặn lưu đơn: dòng giữ tỷ lệ cũ (nếu có), phiếu trộn vẫn tự tra danh mục khi thiếu.
+ */
+async function withOrderProductWaste(products: OrderProductRecord[], previousProducts?: unknown): Promise<OrderProductRecord[]> {
+  const ids = [...new Set(products.map(product => String(product.san_pham_id ?? '').trim()))]
+    .filter(id => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id));
+  const catalogRows: Array<{ id?: unknown; ty_le_hao_hut?: unknown }> = [];
+  if (supabase && ids.length > 0) {
+    const results = await Promise.all(orderProductTablesForRegion('Tất cả').map(table =>
+      supabase!.from(table).select('id, ty_le_hao_hut').in('id', ids)
+    ));
+    for (const { data, error } of results) {
+      if (error) console.warn('[hao_hut] không đọc được danh mục sản phẩm:', error.message);
+      else catalogRows.push(...(data || []));
+    }
+  }
+  return attachOrderProductWaste(products, catalogRows, previousProducts);
 }
 
 /** Giữ nguyên san_pham_id từ dòng đơn hàng/payload; tuyệt đối không dò lại theo mã hoặc tên. */
@@ -12710,6 +12733,7 @@ export function createApp() {
         return res.status(400).json({ error: parsed.error });
       }
 
+      parsed.record.san_pham = await withOrderProductWaste(parsed.record.san_pham as OrderProductRecord[]);
       const requestedOrderCode = String(parsed.record.ma_don_hang ?? source.orderCode ?? '').trim();
       const insertResult = await insertOrderWithAutoCodeRetry(parsed.record, requestedOrderCode);
 
@@ -12774,6 +12798,13 @@ export function createApp() {
       if ('error' in parsed) {
         return res.status(400).json({ error: parsed.error });
       }
+
+      const { data: savedOrder } = await supabase
+        .from(SUPABASE_ORDERS_TABLE)
+        .select('san_pham')
+        .eq('id', id)
+        .maybeSingle();
+      parsed.record.san_pham = await withOrderProductWaste(parsed.record.san_pham as OrderProductRecord[], savedOrder?.san_pham);
 
       const { data, error } = await supabase
         .from(SUPABASE_ORDERS_TABLE)
@@ -13758,6 +13789,7 @@ export function createApp() {
 
       const [resolvedFirstProduct] = preserveProductionOrderProductIds([firstProduct]);
       const record = buildProductionOrderRecordFromOrder(orderRow, code, resolvedFirstProduct);
+      record.san_pham = await withOrderProductWaste(record.san_pham as OrderProductRecord[], orderRow.san_pham);
       const { data: created, error: insertError } = await supabase
         .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
         .insert(record)
@@ -13861,6 +13893,7 @@ export function createApp() {
         }
       }
 
+      record.san_pham = await withOrderProductWaste(record.san_pham as OrderProductRecord[]);
       const { data: created, error: insertError } = await supabase
         .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
         .insert(record)
@@ -14547,6 +14580,13 @@ export function createApp() {
 
       const record = { ...parsed.record };
       record.san_pham = preserveProductionOrderProductIds(record.san_pham as OrderProductRecord[]);
+
+      const { data: savedProductionOrder } = await supabase
+        .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
+        .select('san_pham')
+        .eq('id', id)
+        .maybeSingle();
+      record.san_pham = await withOrderProductWaste(record.san_pham as OrderProductRecord[], savedProductionOrder?.san_pham);
 
       const { data: updated, error: updateError } = await supabase
         .from(SUPABASE_PRODUCTION_ORDERS_TABLE)

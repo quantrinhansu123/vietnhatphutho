@@ -33,6 +33,8 @@ Snapshot sản phẩm chỉ dùng `ten_san_xuat` làm tên hiển thị; parser 
 
 **Lệnh SX không nhận Đơn cắt lẻ kho:** chỉ `Đơn cắt lẻ` bị chặn 400 ở cả `POST /api/lenh-sx/from-don-hang/:id` và `POST /api/lenh-sx` (`isRetailCutOrderTypeServer` đối chiếu `loai_don_hang`); dropdown đơn trong form lệnh SX (`lenh-sx`, `ke-hoach-san-xuat`) lọc bỏ bằng `isRetailCutOrderType`. Danh sách lệnh SX cũng ẩn các lệnh lịch sử có mã đơn tham chiếu đến đơn cắt lẻ miền Bắc/Nam. `Đơn theo quy cách của khách đặt` (QC đặt) vẫn vào Lệnh SX. Đơn cắt lẻ đi qua **Lệnh cắt lẻ** phía kho (`lenh_cat_le.md`).
 
+**Hao hụt trên dòng SP:** khi tạo/sửa, server ghi `ty_le_hao_hut` vào từng dòng JSON `san_pham` (`src/utils/orderProductWaste.ts`, tra `san_pham_mb` + `san_pham_mn` theo ID; không tra được thì giữ mức đã lưu, không có thì để trống). Phiếu trộn định mức đọc trực tiếp mức này.
+
 ### Phân công nhân sự
 
 Form **Thêm / Sửa lệnh SX** không ghi `phan_cong_nhan_su` (JSON trên `lenh_sx`) và không ghi bảng `phan_cong_nhan_su_chi_tiet`.

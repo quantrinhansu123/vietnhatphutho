@@ -13,6 +13,8 @@
 | GET/POST/PATCH/DELETE | `/api/don-hang` | 7475–7645 |
 | POST | `/api/don-hang/:id/restore` | khôi phục xóa mềm |
 
+**Hao hụt trên dòng SP:** khi tạo/sửa, server ghi `ty_le_hao_hut` vào từng dòng JSON `san_pham` (`src/utils/orderProductWaste.ts`, tra `san_pham_mb` + `san_pham_mn` theo ID; không tra được thì giữ mức đã lưu, không có thì để trống). Phiếu trộn định mức đọc trực tiếp mức này.
+
 ### Xóa mềm (soft delete)
 
 - Cột `deleted_at` (+ `deleted_by`, migration `supabase-don-hang-soft-delete.sql`).
