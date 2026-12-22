@@ -81,11 +81,24 @@ function cellToText(value: unknown) {
   return String(value).trim();
 }
 
+const NUMERIC_COLUMNS = new Set(['totalWeight', 'plasticWeight', 'bagWeight', 'coreWeight', 'rollWidth', 'unitLength', 'openingStock', 'inbound', 'outbound']);
+
+/** Import NVL: dấu phẩy hàng nghìn, dấu chấm thập phân; không tự đoán locale. */
+export function normalizeMaterialImportNumber(value: unknown, column: string, rowNumber: number): string {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  const text = String(value ?? '').trim();
+  if (!text || text === '-' || text === '—') return '';
+  if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text) || !Number.isFinite(Number(text.replace(/,/g, '')))) {
+    throw new Error(`Dòng ${rowNumber}, cột ${column}: số "${text}" không hợp lệ. Dùng dấu , cho hàng nghìn và dấu . cho thập phân (ví dụ 1,234.56).`);
+  }
+  return text.replace(/,/g, '');
+}
+
 function findColumn(headers: string[], aliases: string[]) {
   const exact = headers.findIndex(header => aliases.some(alias => header === alias));
   if (exact >= 0) return exact;
   return headers.findIndex(header =>
-    aliases.some(alias => alias.length >= 3 && (header.includes(alias) || alias.includes(header)))
+    aliases.some(alias => alias.length >= 3 && header.includes(alias))
   );
 }
 
@@ -132,6 +145,12 @@ export async function parseMaterialCatalogExcel(file: File): Promise<MaterialCat
     .map((row, index) => {
       const get = (key: keyof typeof indices) => {
         const col = indices[key];
+        if (col >= 0 && NUMERIC_COLUMNS.has(key)) {
+          // Lấy số gốc, bỏ qua chuỗi hiển thị theo định dạng Excel.
+          const range = XLSX.utils.decode_range(sheet['!ref'] || 'A1');
+          const cell = sheet[XLSX.utils.encode_cell({ r: range.s.r + index + 1, c: range.s.c + col })];
+          return normalizeMaterialImportNumber(cell?.v ?? row[col], matrix[0][col] as string, index + 2);
+        }
         return col >= 0 ? cellToText(row[col]) : '';
       };
       return {

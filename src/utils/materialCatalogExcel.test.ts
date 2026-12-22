@@ -5,8 +5,18 @@ import {
   MATERIAL_CATALOG_EXCEL_HEADERS,
   materialCatalogRowToPayload,
   parseMaterialCatalogExcel,
+  normalizeMaterialImportNumber,
   type MaterialCatalogExcelRow
 } from './materialCatalogExcel.ts';
+
+test('import NVL dùng phẩy hàng nghìn, chấm thập phân và từ chối số sai locale', () => {
+  assert.equal(normalizeMaterialImportNumber('1,850.50', 'Tồn đầu', 2), '1850.50');
+  assert.equal(normalizeMaterialImportNumber('1,234', 'Tồn đầu', 2), '1234');
+  assert.equal(normalizeMaterialImportNumber('1.234', 'Tổng kg', 2), '1.234');
+  assert.equal(normalizeMaterialImportNumber(1850.5, 'Tồn đầu', 2), '1850.5');
+  assert.throws(() => normalizeMaterialImportNumber('1.850,50', 'Tồn đầu', 2), /Dòng 2, cột Tồn đầu/);
+  assert.throws(() => normalizeMaterialImportNumber('21,00', 'Tồn đầu', 3), /Dòng 3/);
+});
 
 test('mẫu Excel kho NVL có cột Nhóm vật tư phụ và không có cột Trọng lượng kg/1 sản phẩm', () => {
   assert.ok(MATERIAL_CATALOG_EXCEL_HEADERS.includes('Nhóm vật tư phụ'));

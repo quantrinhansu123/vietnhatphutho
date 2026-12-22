@@ -17,7 +17,7 @@ import {
   Upload,
   X
 } from 'lucide-react';
-import { formatNumberVN, formatMoneyVN, formatPercentVN, formatQtyVN, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
+import { formatNumber as formatNumberVN, formatMoney as formatMoneyVN, formatPercentVN, formatQty as formatQtyVN, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
 import { BackButton } from '../../components/layout/NavButtons';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import { pickText, formatCell, filterDuplicateZeroWarehouseRows, parsePeriodQuantityValue } from '../_shared/recordHelpers';
@@ -78,7 +78,7 @@ function formatPeriodQty(value: number) {
   return formatQtyVN(value);
 }
 
-/** Ô số lượng: trống → '—', có số → nghìn `.`, thập phân `,`, luôn 2 số (VD: 1.234,50). */
+/** Ô số lượng: nghìn `,`, thập phân `.`, luôn 2 số (VD: 1,234.50). */
 function formatQtyCell(value: unknown) {
   if (value === null || value === undefined || String(value).trim() === '') return '—';
   return formatQtyVN(parsePeriodQuantityValue(value) ?? NaN);

@@ -1,5 +1,7 @@
 # kho_nvl
 
+Import danh mục NVL (`src/utils/materialCatalogExcel.ts`): ô số Excel lấy giá trị gốc; ô text số bắt buộc dấu `,` ngăn hàng nghìn và `.` thập phân (ví dụ `1,234.56`). Chuỗi sai định dạng báo dòng/cột, dừng trước khi ghi. Giá trị gửi API bỏ dấu hàng nghìn. Bảng kho NVL hiển thị cùng quy ước.
+
 Xuất Excel tồn kho: `MaterialsInventoryPanel` có nút Xuất Excel tại bộ lọc ngày, dùng `visibleMaterials` đang hiển thị và kỳ đang chọn; file `.xlsx` gồm Kho / Mã NVL / Tên NVL sản xuất / ĐVT / Tồn đầu / Nhập / Xuất / Tồn cuối. Helper `src/utils/nvlExcel.ts`.
 
 | | |
