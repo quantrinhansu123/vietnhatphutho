@@ -10,6 +10,8 @@ export type SearchableMultiSelectProps<T> = {
   disabled?: boolean;
   inputClassName?: string;
   chipsBelowInput?: boolean;
+  /** Không vẽ chip — màn hình cha tự hiện danh sách đã chọn. */
+  hideSelectedChips?: boolean;
   /** Khoá nhận diện duy nhất cho mỗi item — mặc định coi T là string (identity). */
   getValue?: (item: T) => string;
   /** Nhãn hiển thị — mặc định giống getValue. */
@@ -39,6 +41,7 @@ export default function SearchableMultiSelect<T = string>({
   disabled,
   inputClassName,
   chipsBelowInput = false,
+  hideSelectedChips = false,
   getValue = defaultGetValue,
   getLabel,
   getSearchText,
@@ -230,7 +233,7 @@ export default function SearchableMultiSelect<T = string>({
     );
   };
 
-  const selectedChips = values.length > 0 ? (
+  const selectedChips = values.length > 0 && !hideSelectedChips ? (
     <div
       className="flex flex-wrap gap-1.5"
       onClick={event => {

@@ -242,6 +242,16 @@ function resolvePrintPxLabel(product: MixingNormProduct & { print_name?: string;
   );
 }
 
+/** Ghi chú nhiều dòng: in đúng các dòng người dùng đã xuống dòng trên form. */
+function PrintNote({ text }: { text: string }) {
+  return (
+    <p className="mixing-norm-ratio-print-note">
+      <span>Ghi chú:</span>
+      <span className="mixing-norm-ratio-print-note-text">{text}</span>
+    </p>
+  );
+}
+
 function NormPrintProductSection({
   product,
   index,
@@ -424,7 +434,7 @@ function NormPrintProductSection({
       ) : null}
 
       {noteText ? (
-        <p className="mixing-norm-ratio-print-note">Ghi chú: {noteText}</p>
+        <PrintNote text={noteText} />
       ) : null}
     </section>
   );
@@ -633,7 +643,7 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                   )}
 
                   {noteText ? (
-                    <p className="mixing-norm-ratio-print-note">Ghi chú: {noteText}</p>
+                    <PrintNote text={noteText} />
                   ) : null}
                 </section>
               );

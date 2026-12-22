@@ -1,4 +1,5 @@
 import { parseLocalizedNumber } from '../utils';
+import { truncateTo4Decimals } from './weightTruncate';
 export type WorkshopType = 'rong' | 'dac' | 'song' | 'unknown';
 
 export function normalizeNhomVatTuPhuKey(group: string): string {
@@ -275,6 +276,7 @@ type MixingNormHistoryLine = {
 
 type MixingNormHistoryProduct = {
   loai?: unknown;
+  dinh_luong_coi?: unknown;
   san_pham_id?: unknown;
   san_pham_ids?: unknown;
   ma_sp?: unknown;
@@ -289,66 +291,70 @@ function normalizeHistoryNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? Math.round(parsed * 1_000_000) / 1_000_000 : null;
 }
 
-function mixingNormMaterialWeightSnapshot(products: MixingNormHistoryProduct[]): string[] {
-  const snapshots: string[] = [];
-  for (const product of Array.isArray(products) ? products : []) {
-    const productIds = Array.isArray(product.san_pham_ids)
-      ? product.san_pham_ids.map(value => String(value ?? '').trim()).filter(Boolean)
-      : String(product.san_pham_id ?? '').trim()
-        ? [String(product.san_pham_id).trim()]
-        : [];
-    const productKey = String(product.ma_sp ?? '').trim().toLocaleLowerCase('vi') || productIds.sort().join(',');
-    const isSecondaryBlock = String(product.loai ?? '').trim() === 'nvl_phu';
-    const groups: Array<{ kind: 'chinh' | 'phu'; lines: MixingNormHistoryLine[] }> = isSecondaryBlock
-      ? [{ kind: 'phu', lines: Array.isArray(product.nvl_phu) ? product.nvl_phu : [] }]
-      : [
-          {
-            kind: 'chinh',
-            lines: Array.isArray(product.nvl)
-              ? product.nvl
-              : Array.isArray(product.chi_tiet)
-                ? product.chi_tiet
-                : []
-          },
-          { kind: 'phu', lines: Array.isArray(product.nvl_phu) ? product.nvl_phu : [] }
-        ];
+type MixingNormFormula = { kind: 'chinh' | 'phu'; lines: MixingNormHistoryLine[] };
 
-    for (const group of groups) {
-      for (const line of group.lines) {
-        const materialKey = [
-          line.ma_nvl,
-          line.ten_nvl,
-          line.ten_nvl_san_xuat,
-          line.nhom_vthh
-        ].map(value => String(value ?? '').trim().toLocaleLowerCase('vi')).join('|') ||
-          String(line.material_id ?? '').trim();
-        snapshots.push(JSON.stringify({
-          kind: group.kind,
-          product: productKey,
-          material: materialKey,
-          giaTri: normalizeHistoryNumber(line.gia_tri),
-          donVi: String(line.don_vi ?? '').trim().toLocaleLowerCase('vi'),
-          khoiLuong: normalizeHistoryNumber(line.khoi_luong),
-          tongKhoiLuong: normalizeHistoryNumber(line.tong_khoi_luong)
-        }));
-      }
-    }
-  }
-  return snapshots.sort();
+/** Các danh sách NVL trên phiếu; không gắn với SP vì đổi SP không phải là đổi tỷ lệ. */
+function mixingNormFormulas(products: MixingNormHistoryProduct[]): MixingNormFormula[] {
+  return (Array.isArray(products) ? products : []).flatMap(product => {
+    const batch = normalizeHistoryNumber(product.dinh_luong_coi);
+    const main = Array.isArray(product.nvl) ? product.nvl : Array.isArray(product.chi_tiet) ? product.chi_tiet : [];
+    const formulas: MixingNormFormula[] = [
+      {
+        kind: 'chinh',
+        // Phiếu cũ nhập theo % được form đổi sang kg/cối khi mở, nên quy về kg trước khi so.
+        lines: String(product.loai ?? '').trim() === 'nvl_phu' ? [] : main.map(line => {
+          const percent = normalizeHistoryNumber(line.gia_tri);
+          return String(line.don_vi ?? '').trim() === '%' && percent !== null && batch
+            ? { ...line, gia_tri: truncateTo4Decimals((percent / 100) * batch) }
+            : line;
+        })
+      },
+      { kind: 'phu', lines: Array.isArray(product.nvl_phu) ? product.nvl_phu : [] }
+    ];
+    return formulas.filter(formula => formula.lines.length > 0);
+  });
+}
+
+function isSameHistoryLine(a: MixingNormHistoryLine, b: MixingNormHistoryLine): boolean {
+  const text = (value: unknown) => String(value ?? '').trim().toLocaleLowerCase('vi');
+  const sameId = Boolean(text(a.material_id)) && text(a.material_id) === text(b.material_id);
+  const nameOf = (line: MixingNormHistoryLine) => text(line.ten_nvl_san_xuat) || text(line.ten_nvl);
+  const sameName = text(a.ma_nvl) === text(b.ma_nvl) && nameOf(a) === nameOf(b) &&
+    Boolean(text(a.ma_nvl) || nameOf(a));
+  if (!sameId && !sameName) return false;
+  // Băng dính / tem chọn theo nhóm VTHH; phiếu cũ chưa lưu nhóm thì không coi là đổi.
+  if (text(a.nhom_vthh) && text(b.nhom_vthh) && text(a.nhom_vthh) !== text(b.nhom_vthh)) return false;
+  const left = normalizeHistoryNumber(a.gia_tri);
+  const right = normalizeHistoryNumber(b.gia_tri);
+  return left === null || right === null ? left === right : Math.abs(left - right) < 0.00001;
+}
+
+/** Hai danh sách khớp từng phần tử, không xét thứ tự. */
+function matchesInAnyOrder<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): boolean {
+  if (a.length !== b.length) return false;
+  const rest = [...b];
+  return a.every(item => {
+    const index = rest.findIndex(other => same(item, other));
+    if (index < 0) return false;
+    rest.splice(index, 1);
+    return true;
+  });
 }
 
 /**
- * FE dùng hàm này để quyết định có yêu cầu API tạo bản ghi lịch sử hay không.
- * Chỉ snapshot trọng lượng các dòng NVL chính/phụ được so sánh; metadata phiếu không tham gia.
+ * FE dùng hàm này để quyết định có tạo tỷ lệ mới hay lưu đè phiếu đang sửa.
+ * Chỉ tính là đổi khi thêm / bớt / thay NVL chính, NVL phụ hoặc sửa giá trị của chúng.
+ * Đổi SP, hao hụt, số lượng (kéo theo tổng KG tính lại), tên, ghi chú, ngày, máy: giữ nguyên tỷ lệ.
  */
 export function hasMixingNormMaterialWeightChanges(
   before: MixingNormHistoryProduct[],
   after: MixingNormHistoryProduct[]
 ): boolean {
-  const beforeSnapshot = mixingNormMaterialWeightSnapshot(before);
-  const afterSnapshot = mixingNormMaterialWeightSnapshot(after);
-  return beforeSnapshot.length !== afterSnapshot.length ||
-    beforeSnapshot.some((value, index) => value !== afterSnapshot[index]);
+  return !matchesInAnyOrder(
+    mixingNormFormulas(before),
+    mixingNormFormulas(after),
+    (a, b) => a.kind === b.kind && matchesInAnyOrder(a.lines, b.lines, isSameHistoryLine)
+  );
 }
 
 /** Ẩn nhãn chuẩn kiểu STD01/STD02 trên phiếu in. */

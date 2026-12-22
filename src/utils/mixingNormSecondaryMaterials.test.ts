@@ -136,6 +136,39 @@ test('thay doi trong luong NVL phu bat co tao lich su', () => {
   assert.equal(hasMixingNormMaterialWeightChanges(before, after), true);
 });
 
+test('doi SP, hao hut, so luong, ghi chu thi giu nguyen ty le; doi NVL moi tao ty le moi', () => {
+  const nvl = [
+    { material_id: 'a', ma_nvl: 'A', ten_nvl_san_xuat: 'Hạt A', gia_tri: 75, don_vi: 'kg', khoi_luong: 75, tong_khoi_luong: 750 },
+    { material_id: 'b', ma_nvl: 'B', ten_nvl_san_xuat: 'Hạt B', gia_tri: 25, don_vi: 'kg', khoi_luong: 25, tong_khoi_luong: 250 }
+  ];
+  const phu = [{ material_id: 'p', ma_nvl: 'BDT', gia_tri: 10, don_vi: 'Cuộn', nhom_vthh: 'TP; PX Đặc', khoi_luong: 4, tong_khoi_luong: 4 }];
+  const before = [
+    { ma_sp: 'SP1', san_pham_id: 'std', dinh_luong_coi: 100, chi_tiet: nvl },
+    { loai: 'nvl_phu', ma_sp: 'SP1', san_pham_id: 'std', nvl_phu: phu }
+  ];
+  const changed = (main: object[], secondary: object[] = phu) => hasMixingNormMaterialWeightChanges(before, [
+    { ma_sp: 'SP1, SP2', san_pham_ids: ['eco', 'x'], dinh_luong_coi: 100, nvl: main },
+    { loai: 'nvl_phu', ma_sp: 'SP1, SP2', san_pham_ids: ['eco', 'x'], nvl_phu: secondary }
+  ] as never);
+  // Tổng KG và KL tính lại, đổi thứ tự dòng, tên NVL trong danh mục đổi: vẫn cùng tỷ lệ.
+  assert.equal(changed([...nvl].reverse().map(line => ({ ...line, tong_khoi_luong: line.tong_khoi_luong * 1.13 }))), false);
+  assert.equal(changed(nvl.map(line => ({ ...line, ten_nvl_san_xuat: `${line.ten_nvl_san_xuat} mới` }))), false);
+  assert.equal(changed(nvl, [{ ...phu[0], khoi_luong: 5, tong_khoi_luong: 5 }]), false);
+  // Sửa giá trị, thay NVL, thêm / bớt NVL chính hoặc phụ.
+  assert.equal(changed([{ ...nvl[0], gia_tri: 74 }, nvl[1]]), true);
+  assert.equal(changed([{ ...nvl[0], material_id: 'c', ma_nvl: 'C', ten_nvl_san_xuat: 'Hạt C' }, nvl[1]]), true);
+  assert.equal(changed([nvl[0]]), true);
+  assert.equal(changed(nvl, [{ ...phu[0], gia_tri: 12 }]), true);
+  assert.equal(changed(nvl, [...phu, { material_id: 'q', ma_nvl: 'TEM', gia_tri: 1 }]), true);
+  assert.equal(changed(nvl, []), true);
+});
+
+test('phieu cu nhap NVL theo % mo ra doi sang kg thi khong tao ty le moi', () => {
+  const before = [{ ma_sp: 'SP1', dinh_luong_coi: 110.125, chi_tiet: [{ material_id: 'a', gia_tri: 59.02, don_vi: '%' }] }];
+  const after = [{ ma_sp: 'SP1', dinh_luong_coi: 110.125, nvl: [{ material_id: 'a', gia_tri: 64.9957, don_vi: 'kg' }] }];
+  assert.equal(hasMixingNormMaterialWeightChanges(before, after), false);
+});
+
 test('mergeNormMaterialLines: Bang Dinh va Tem cung VTHH thi gop, khac VTHH thi tach rieng; NVL phu khac luon gop', async () => {
   const { mergeNormMaterialLines } = await import('./warehouseNormMerge.ts');
   const catalog = [
