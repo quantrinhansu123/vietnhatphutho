@@ -1370,6 +1370,11 @@ function stripDacTenGocTailNoise(
   return text;
 }
 
+/** Chuẩn hóa tên đã lưu theo quy tắc độ li + định mức li cùng một cụm. */
+export function normalizeThicknessNormSeparator(name: string): string {
+  return name.replace(/(\d+(?:[.,]\d+)?\s*li)\s*[-–—]\s*(\(\s*đm\s*[\d.,]+\s*li\s*\))/giu, '$1 $2');
+}
+
 function joinSegments(parts: Array<string | null | undefined>): string {
   return parts
     .map(p => String(p || '').trim())

@@ -50,6 +50,7 @@ import {
   calculateDoLiDm,
   classifyProductPxGroup,
   composeProductionDisplayName,
+  normalizeThicknessNormSeparator,
   doLiDmWeightScale,
   extractDoLiDm,
   extractDoLiDmLi,
@@ -2575,7 +2576,7 @@ export function normalizeProducts(data: unknown): ProductRow[] {
       const code = String(record.ma_sp ?? record.ma_san_pham ?? record.productCode ?? record.code ?? '').trim();
       const name = String(record.ten_sp ?? record.ten_san_pham ?? record.productName ?? record.name ?? '').trim();
       if (!code && !name) return null;
-      const productionName = String(record.ten_san_xuat ?? record.productionName ?? '').trim();
+      const productionName = normalizeThicknessNormSeparator(String(record.ten_san_xuat ?? record.productionName ?? '').trim());
       const storedHangPhe = String(record.hang_phe ?? '').trim();
       const hangPhe = resolveDacHangPhe(productionName, storedHangPhe) || storedHangPhe;
 
