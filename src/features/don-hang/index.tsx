@@ -72,6 +72,7 @@ import {
   type StaffOption,
   type CustomerOption
 } from '../_shared/orderHelpers';
+import { soTronAuthHeaders } from '../so-tron/soTronSession';
 import { useAccessControl } from '../../app/accessControl';
 import { catalogWeightLi, orderDoLiFieldToken, resolveOrderDoLiDmField } from './dacDoLiDm';
 import { detectOrderLineWidthMismatch, doLiDmWeightScale, extractMang, extractProductColor, canonicalProductColor, buildCutAmisCodeFull, buildMaAmisMoi, updateMasterOrderProductionName, buildSouthOrderProductAmis, classifyProductPxGroup, normalizeDoLiToken, replaceMangInName, replaceDoLiTokenInProductionName, seedProductionSpecs, hasZemInName, stripDoLiDmLiSegment } from '../../utils/productProductionName';
@@ -3098,7 +3099,7 @@ export function OrdersPanel({
     setActionMessage('');
 
     try {
-      const res = await fetch(`/api/don-hang/${order.id}${hard ? '?hard=1' : ''}`, { method: 'DELETE' });
+      const res = await fetch(`/api/don-hang/${order.id}${hard ? '?hard=1' : ''}`, { method: 'DELETE', headers: soTronAuthHeaders() });
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -3126,7 +3127,7 @@ export function OrdersPanel({
     setActionMessage('');
 
     try {
-      const res = await fetch(`/api/don-hang/${order.id}/restore`, { method: 'POST' });
+      const res = await fetch(`/api/don-hang/${order.id}/restore`, { method: 'POST', headers: soTronAuthHeaders() });
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -4579,21 +4580,23 @@ export function OrdersPanel({
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-5 py-3">
-              <button
-                type="button"
-                onClick={() => handlePrintOrder(viewingOrder)}
-                className="flex h-10 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
-              >
-                <Printer className="h-4 w-4" />
-                In phiếu
-              </button>
+              {!viewingOrder.isDeleted || isAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => handlePrintOrder(viewingOrder)}
+                  className="flex h-10 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+                >
+                  <Printer className="h-4 w-4" />
+                  In phiếu
+                </button>
+              ) : null}
               {canEdit && !viewingOrder.isDeleted ? (
                 <button type="button" onClick={() => openEditForm(viewingOrder)} className="flex h-10 items-center gap-1.5 rounded-lg border border-[#ef1b2d]/20 bg-red-50 px-4 text-xs font-extrabold text-[#ef1b2d] transition hover:bg-red-100">
                   <Pencil className="h-4 w-4" />
                   Sửa
                 </button>
               ) : null}
-              {canEdit && viewingOrder.isDeleted ? (
+              {isAdmin && viewingOrder.isDeleted ? (
                 <button
                   type="button"
                   onClick={() => handleRestoreOrder(viewingOrder)}
@@ -4872,6 +4875,8 @@ export function OrdersPanel({
                   </td>
                   {index === 0 ? (
                   <td rowSpan={rowSpan} className="px-3 py-2.5 align-top">
+                    {/* Thùng rác: chỉ Quản trị viên được thao tác (API khôi phục / xóa vĩnh viễn cũng chặn). */}
+                    {!showDeleted || isAdmin ? (
                     <RowActionsMenu label={`Thao tác ${order.orderCode || 'đơn hàng'}`}>
                     <div className="flex items-center justify-center gap-1">
                       <button
@@ -4915,7 +4920,7 @@ export function OrdersPanel({
                           )}
                         </button>
                       ) : null}
-                      {showDeleted && canEdit ? (
+                      {showDeleted ? (
                         <button
                           type="button"
                           onClick={() => handleRestoreOrder(order)}
@@ -4930,7 +4935,7 @@ export function OrdersPanel({
                           )}
                         </button>
                       ) : null}
-                      {showDeleted && canDelete ? (
+                      {showDeleted ? (
                         <button
                           type="button"
                           onClick={() => handleDeleteOrder(order, true)}
@@ -4947,6 +4952,7 @@ export function OrdersPanel({
                       ) : null}
                     </div>
                     </RowActionsMenu>
+                    ) : null}
                   </td>
                   ) : null}
                 </TableRow>

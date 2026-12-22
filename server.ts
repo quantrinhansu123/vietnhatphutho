@@ -12563,6 +12563,33 @@ export function createApp() {
     return '';
   }
 
+  /**
+   * Chỉ Quản trị viên được khôi phục / xóa vĩnh viễn đơn hàng. Trả null nếu hợp lệ.
+   * Không dùng vai ADMIN trong token sổ trộn vì vai đó gồm cả Quản đốc và IT;
+   * danh tính lấy từ token, chức danh tra lại hồ sơ nhân sự theo hasFullMenuAccess như giao diện.
+   */
+  async function denyUnlessOrderAdmin(req: express.Request): Promise<{ status: number; error: string } | null> {
+    const actor = readSoTronActorReq(req);
+    if (!actor) {
+      return { status: 401, error: 'Phiên đăng nhập đã hết hạn. Hãy đăng xuất rồi đăng nhập lại.' };
+    }
+    if (hasFullMenuAccess(undefined, actor.username)) return null;
+
+    const username = actor.username.trim().toLowerCase();
+    if (username && supabase) {
+      const { data, error } = await supabase.from('nhan_su').select('*').ilike('ten_dang_nhap', username).limit(20);
+      if (error) return { status: 500, error: 'Không kiểm tra được quyền tài khoản. Vui lòng thử lại.' };
+      // ilike coi % và _ là ký tự đại diện nên phải so khớp chính xác lại cả tên đăng nhập lẫn ID.
+      const row = ((data || []) as Record<string, unknown>[]).find(item =>
+        !isStaffDeletedRow(item) &&
+        String(item.ten_dang_nhap ?? '').trim().toLowerCase() === username &&
+        String(item.id || item.ma_nhan_su || username) === actor.id
+      );
+      if (row && hasFullMenuAccess(pickStaffField(row, ['Cong_Viec', 'cong_viec', 'chuc_vu', 'role'], ''))) return null;
+    }
+    return { status: 403, error: 'Chỉ Quản trị viên được thao tác với đơn hàng đã xóa.' };
+  }
+
   app.get('/api/don-hang', async (req, res) => {
     if (!supabase) {
       return res.json({ orders: [], total: 0, source: 'local' });
@@ -12771,6 +12798,9 @@ export function createApp() {
       const hard = ['1', 'true', 'yes'].includes(hardQuery) || hardBody === true || String(hardBody ?? '').trim() === '1';
 
       if (hard) {
+        const denied = await denyUnlessOrderAdmin(req);
+        if (denied) return res.status(denied.status).json({ error: denied.error });
+
         const { data, error } = await supabase
           .from(SUPABASE_ORDERS_TABLE)
           .delete()
@@ -12832,6 +12862,9 @@ export function createApp() {
       if (!id) {
         return res.status(400).json({ error: 'Thiếu ID đơn hàng.' });
       }
+
+      const denied = await denyUnlessOrderAdmin(req);
+      if (denied) return res.status(denied.status).json({ error: denied.error });
 
       const { data, error: restoreError } = await supabase
         .from(SUPABASE_ORDERS_TABLE)
