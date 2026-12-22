@@ -1297,6 +1297,18 @@ export function SoTronPanel({
     };
   };
 
+  // Mã tổng (kho_nvl.ma_nhom) để hiển thị; ma_nvl là mã con, chỉ dùng làm khóa.
+  // NVL chưa có mã tổng, hoặc phiếu cũ đã lưu sẵn mã tổng / mã ngoài danh mục: hiện mã đang lưu.
+  const nvlGroupCodeOf = (materialId: string, ma: string, sx: string) => {
+    const exact = str(materialById.get(resolveNvlDisplay(materialId, ma, '', sx).material_id)?.groupCode);
+    if (exact) return exact;
+    const code = str(ma).toLowerCase();
+    const groups = new Set(
+      materials.filter(m => str(m.code).toLowerCase() === code).map(m => str(m.groupCode)).filter(Boolean)
+    );
+    return groups.size === 1 ? [...groups][0] : str(ma);
+  };
+
   const nvlRowKey = (materialId: string, ma: string) => {
     const disp = resolveNvlDisplay(materialId, ma, '', '');
     return (disp.material_id || disp.ma_nvl).toLowerCase();
@@ -5091,30 +5103,16 @@ export function SoTronPanel({
                       )}
                       {section.lines.map(({ row, dinhMuc }) => {
                         const sx = row.ten_nvl_sx.trim();
-                        const ten = ''; // Commercial names are not document labels.
-                        const ma = row.ma_nvl.trim();
-                        const showSx = Boolean(sx && sx !== ten);
+                        const maTong = nvlGroupCodeOf(row.material_id, row.ma_nvl, row.ten_nvl_sx);
                         return (
                         <tr key={row.key}>
                           <td className="border border-slate-700 px-2 py-1 text-left w-[320px] min-w-[320px]">
-                            {showSx ? (
-                              <div className="truncate font-semibold leading-snug" style={{ fontSize: 16, color: '#000' }} title={sx}>
-                                {sx}
-                              </div>
-                            ) : null}
-                            {ten ? (
-                              <div className="truncate font-semibold leading-snug" style={{ fontSize: 16, color: '#000' }} title={ten}>
-                                {ten}
-                              </div>
-                            ) : null}
-                            <div className="whitespace-nowrap font-semibold leading-snug" style={{ fontSize: 14, color: '#000' }} title={ma}>
-                              {ma || '—'}
+                            <div className="truncate font-semibold leading-snug" style={{ fontSize: 16, color: '#000' }} title={sx}>
+                              {sx || '—'}
                             </div>
-                            {row.nguon.length > 0 ? (
-                              <div className="whitespace-nowrap font-semibold leading-snug" style={{ fontSize: 14, color: '#000' }} title={row.nguon.join(', ')}>
-                                {row.nguon.join(', ')}
-                              </div>
-                            ) : null}
+                            <div className="whitespace-nowrap font-semibold leading-snug" style={{ fontSize: 14, color: '#000' }} title={maTong}>
+                              {maTong || '—'}
+                            </div>
                           </td>
                           <td className={`${paperTd} w-[56px] min-w-[56px]`}>
                             <input
