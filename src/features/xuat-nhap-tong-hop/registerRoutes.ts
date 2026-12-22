@@ -1118,7 +1118,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       return legs;
     }
     if (header.loai === 'nhap') {
-      if (header.nguon?.loai === 'kho') {
+      if (header.nguon?.loai === 'kho' && header.catalog !== 'nvl') {
         push({
           loai: 'xuat',
           tenKho: header.nguon.ten,
@@ -1553,7 +1553,8 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
           text(left).replace(/\s+/g, ' ').toLocaleLowerCase('vi') === text(right).replace(/\s+/g, ' ').toLocaleLowerCase('vi');
         const sameWarehouse = (left: unknown, right: unknown) =>
           deps.normalizeKho(text(left)) === deps.normalizeKho(text(right));
-        const lineWarehouse = line.kho_dong_ten || line.src_id;
+        // Nhập chọn danh mục ở bất kỳ kho nào; attachLiveKhoNvlIds gắn lại ID kho nhận.
+        const lineWarehouse = header.loai === 'nhap' ? '' : line.kho_dong_ten || line.src_id;
         const idCandidate = line.material_id
           ? rows.find(row => text(row.id) === line.material_id)
           : undefined;
