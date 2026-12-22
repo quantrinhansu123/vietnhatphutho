@@ -17,3 +17,7 @@ test('Giao ca = tổng tồn cuối các dòng', () => {
   assert.equal(formatGiaoCaKg(kg), '100.1 kg');
   assert.equal(formatGiaoCaKg(0), '');
 });
+
+test('số có dấu phẩy phần nghìn: 3,600 là 3600, không phải 3.6', () => {
+  assert.equal(tongGiaoCaKg([{ tonDau: '1,675', layKho: '3,600', tongSd: 1950 }]), 3325);
+});

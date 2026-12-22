@@ -1,18 +1,9 @@
+import { parseSlipNumber as num } from './parseSlipNumber';
+
 /**
  * Giao ca = tổng tồn cuối ca.
  * Tồn cuối từng dòng = Tồn đầu ca + Lấy kho − Tổng sử dụng, làm tròn 1 số.
  */
-
-function num(value: unknown): number {
-  const text = String(value ?? '').trim().replace(/\s/g, '');
-  if (!text) return 0;
-  const lastComma = text.lastIndexOf(',');
-  const lastDot = text.lastIndexOf('.');
-  const normalized =
-    lastComma >= 0 && lastComma > lastDot ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '');
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
 
 function round1(value: number): number {
   return Math.round((value + Number.EPSILON) * 10) / 10;

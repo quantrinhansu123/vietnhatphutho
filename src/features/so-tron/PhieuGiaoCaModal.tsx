@@ -36,6 +36,9 @@ import {
   lookupAuxiliaryNormWeight
 } from './dinhMucVatTu';
 import { SuCoTimeInput } from './SuCoTimeInput';
+import { kgXuatKho, type XuatKhoDong } from './layKho';
+import { docTongTay } from './tongSuDung';
+import { lanTayLongIndexes } from './lanTayLong';
 import { formatGiaoCaKg, tongGiaoCaKg } from './giaoCa';
 
 interface Props {
@@ -44,6 +47,8 @@ interface Props {
   onClose: () => void;
   onSaved?: (updated: SoTronSavedReport) => void;
   actor?: SoTronActor | null;
+  /** Có thì dòng Lấy kho còn trống tự lấy từ phiếu xuất (sổ lưu trước khi kho lập phiếu). */
+  loadXuatKho?: (ngay: string, maMay: string, tenMay: string, ca: string) => Promise<XuatKhoDong[]>;
 }
 
 function uid() {
@@ -85,7 +90,7 @@ function trongLuongTheoSoLuong(row: ThanhPhamEditRow, soLuong: string) {
   return String(row.trong_luong ?? '');
 }
 
-export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Props) {
+export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXuatKho }: Props) {
   const sessionActor = actor !== undefined ? actor : readSoTronActor();
   const [activeTab, setActiveTab] = useState<'all' | 'p1' | 'p2'>('all');
   const [isSaving, setIsSaving] = useState(false);
@@ -163,7 +168,10 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
 
       const tonDau = bg?.ton_dau_ca !== undefined && num(bg.ton_dau_ca) !== 0 ? formatSlipNumber(bg.ton_dau_ca) : '';
       const layKho = bg?.lay_trong_kho !== undefined && num(bg.lay_trong_kho) !== 0 ? formatSlipNumber(bg.lay_trong_kho) : '';
-      const tongSd = round2(lanArr.reduce((s, v) => s + num(v), 0));
+      // Tổng sử dụng sửa tay trên sổ trộn thì lấy số đã lưu, không cộng lại các lần.
+      const tongSd = docTongTay((nvl as { tong_tay?: unknown }).tong_tay)
+        ? round2(num(nvl.tong))
+        : round2(lanArr.reduce((s, v) => s + num(v), 0));
       const tonCuoi = round1(num(tonDau) + num(layKho) - tongSd);
 
       return {
@@ -275,6 +283,35 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
     setErrorMessage('');
   }, [report, open]);
 
+  // Lấy kho còn trống → lấy từ phiếu xuất đúng ngày + máy + ca. Ca đã chốt giữ nguyên số đã lưu.
+  useEffect(() => {
+    if (!open || !report || !loadXuatKho || report.khoa_ca) return;
+    if (!report.ngay || !(report.ma_may || report.ten_may)) return;
+    let alive = true;
+    loadXuatKho(report.ngay, report.ma_may || report.ten_may, report.ten_may || report.ma_may, report.ca || '')
+      .then(xuat => {
+        if (!alive) return;
+        setVatTuRows(prev =>
+          prev.map(row => {
+            if (num(row.lay_trong_kho) !== 0) return row;
+            const kg = kgXuatKho(xuat, row.ma_nvl, row.ten_nvl_sx || '');
+            if (!kg) return row;
+            return {
+              ...row,
+              lay_trong_kho: formatSlipNumber(kg),
+              ton_cuoi_ca: round1(num(row.ton_dau_ca) + kg - row.tong_su_dung)
+            };
+          })
+        );
+      })
+      .catch(() => {
+        if (alive) setErrorMessage('Không tải được phiếu xuất kho, cột Lấy kho có thể còn thiếu.');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, report, loadXuatKho]);
+
   // Định mức vật tư = Tổng trọng lượng (kg) từng NVL trên phiếu trộn định mức của lệnh SX.
   useEffect(() => {
     if (!open || !report) return;
@@ -328,8 +365,8 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
         if (i !== index) return row;
         const updated = { ...row, ...patch };
 
-        // Recalculate tong_su_dung và ton_cuoi_ca
-        const tongSd = round2(updated.lan.reduce((sum, v) => sum + num(v), 0));
+        // Tổng sử dụng chỉ đổi khi sửa số từng lần (updateVatTuLan), để giữ số sửa tay từ sổ trộn.
+        const tongSd = updated.tong_su_dung;
         const tonCuoi = round1(num(updated.ton_dau_ca) + num(updated.lay_trong_kho) - tongSd);
         return {
           ...updated,
@@ -487,18 +524,21 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
     return round2(hangLoiRows.reduce((sum, r) => sum + num(r.so_luong), 0));
   }, [hangLoiRows]);
 
+  const lanTayLong = useMemo(() => lanTayLongIndexes(report?.coi_tron_mau), [report?.coi_tron_mau]);
+
   // Đối tượng in (tổ trộn/NV PX không được xem SP + lỗi + sự cố → bản in cũng lọc)
   const currentPrintInput: PhieuGiaoCaInput = useMemo(
     () => ({
       header,
       vatTu: vatTuRows,
+      lanTayLong,
       giaoCaNote,
       thanhPham: thanhPhamRows,
       hangLoi: hangLoiRows,
       suCoLuuY: composeSuCo(suCoRows, suCoLuuY),
       chuKy
     }),
-    [header, vatTuRows, giaoCaNote, thanhPhamRows, hangLoiRows, suCoLuuY, suCoRows, chuKy]
+    [header, vatTuRows, lanTayLong, giaoCaNote, thanhPhamRows, hangLoiRows, suCoLuuY, suCoRows, chuKy]
   );
   const printInputForRole: PhieuGiaoCaInput = useMemo(
     () =>
@@ -528,6 +568,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
       const nextBangNvl = vatTuRows.map(r => {
         const key = (str(r.material_id) || str(r.ma_nvl)).toLowerCase();
         const orig = key ? origNvlByKey.get(key) : undefined;
+        const tongTay = docTongTay((orig as { tong_tay?: unknown } | undefined)?.tong_tay);
         return {
           material_id: r.material_id || orig?.material_id || '',
           ma_nvl: r.ma_nvl,
@@ -537,6 +578,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
           dinh_muc: str(r.dinh_muc),
           lan: r.lan.map(v => num(v)),
           tong: r.tong_su_dung,
+          ...(tongTay && r.tong_su_dung === round2(num(orig?.tong)) ? { tong_tay: tongTay } : {}),
           lenh_sx: Array.isArray(orig?.lenh_sx) ? orig!.lenh_sx : ([] as string[])
         };
       });
@@ -996,6 +1038,9 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
                         </td>
                         {row.lan.map((cellVal, li) => (
                           <td key={li} className="border border-slate-800 p-0.5">
+                            {lanTayLong.includes(li) && num(cellVal) !== 0 ? (
+                              <div className="text-center text-[11px] font-bold leading-none text-black" title="Tẩy lồng">TN</div>
+                            ) : null}
                             <input
                               inputMode="decimal"
                               value={formatSlipNumber(cellVal)}

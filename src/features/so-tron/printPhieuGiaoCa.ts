@@ -63,6 +63,8 @@ export interface PhieuGiaoCaHangLoiRow {
 export interface PhieuGiaoCaInput {
   header: PhieuGiaoCaHeader;
   vatTu: PhieuGiaoCaVatTuRow[];
+  /** Vị trí (0 = Lần 1) các lần tẩy lồng: in chữ TN phía trên số kg NVL. */
+  lanTayLong?: number[];
   giaoCaNote: string;
   thanhPham: PhieuGiaoCaThanhPhamRow[];
   hangLoi: PhieuGiaoCaHangLoiRow[];
@@ -134,6 +136,12 @@ function numCell(value: unknown, _widthPct?: number, extraClass = ''): string {
   return `<td class="num ${extraClass}">${esc(text)}</td>`;
 }
 
+function lanCell(value: unknown, tayLong: boolean): string {
+  const text = printNum(value);
+  if (!tayLong || !text) return numCell(value, 5);
+  return `<td class="num"><span class="tay-long">TN</span>${esc(text)}</td>`;
+}
+
 function splitNgay(ngay: string) {
   const m = String(ngay || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) {
@@ -187,7 +195,9 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
 
   const vatTuRowsHtml = input.vatTu
     .map((row) => {
-      const lanCells = usedLan.map(index => numCell(row?.lan?.[index] ?? '', 5)).join('');
+      const lanCells = usedLan
+        .map(index => lanCell(row?.lan?.[index] ?? '', Boolean(input.lanTayLong?.includes(index))))
+        .join('');
 
       return `
       <tr class="grid-row">
@@ -442,6 +452,10 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
       text-overflow: clip;
       line-height: 1.1;
       padding: 0 1px;
+    }
+    table.data-table td.num .tay-long {
+      display: block;
+      font-weight: bold;
     }
     table.data-table th.th-lan {
       font-size: 14px;
