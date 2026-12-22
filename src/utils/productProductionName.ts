@@ -1451,6 +1451,8 @@ export function composeProductionDisplayName(
   const doLi = zem ? '' : rawDoLi;
   const mang = String(parts.mang || '').trim();
   const doLiDm = zem ? '' : String(parts.doLiDm || '').trim();
+  // Độ li và định mức li là cùng một cụm: `4li (đm 3.8 li)`.
+  const thicknessSegment = [doLi, doLiDm].filter(Boolean).join(' ');
   const doDaiTamTieuChuan =
     group === 'song'
       ? resolveSongDoDaiTamTieuChuan(
@@ -1479,12 +1481,12 @@ export function composeProductionDisplayName(
 
   const segments =
     group === 'song'
-      ? [head, songSegment, tcmb, tcmn, doLi, doLiDm, dinhMucKg, doDayM, doDaiM, mang, phe, displayHangPhe, giaRe]
+      ? [head, songSegment, tcmb, tcmn, thicknessSegment, dinhMucKg, doDayM, doDaiM, mang, phe, displayHangPhe, giaRe]
       : group === 'dac'
-        ? [head, zem, tcmb, tcmn, doLi, doLiDm, doDayM, doDaiM, mang, phe, hangPhe, giaRe]
+        ? [head, zem, tcmb, tcmn, thicknessSegment, doDayM, doDaiM, mang, phe, hangPhe, giaRe]
         : group === 'rong'
-          ? [head, zem, tcmb, tcmn, doLi, doLiDm, doDayM, doDaiM, mang, phe, hangPhe, giaRe]
-          : [head, tcmb, tcmn, doLi, doLiDm, doDayM || (Number.isFinite(dayMNum) && dayMNum > 0 ? formatMetersLabel(dayMNum) : ''), doDaiM, mang, phe, hangPhe, giaRe];
+          ? [head, zem, tcmb, tcmn, thicknessSegment, doDayM, doDaiM, mang, phe, hangPhe, giaRe]
+          : [head, tcmb, tcmn, thicknessSegment, doDayM || (Number.isFinite(dayMNum) && dayMNum > 0 ? formatMetersLabel(dayMNum) : ''), doDaiM, mang, phe, hangPhe, giaRe];
 
   return normalizeDecimalCommasInText(joinSegments(segments) || head || '-');
 }

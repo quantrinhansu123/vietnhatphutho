@@ -1,5 +1,7 @@
 # san_pham
 
+Ghép tên sản xuất: `composeProductionDisplayName` trong `src/utils/productProductionName.ts` gộp độ li và định mức li bằng dấu cách (`4li (đm 3.8 li)`); dấu `-` chỉ phân tách với các cụm khác.
+
 | | |
 |---|---|
 | **Bảng** | `san_pham` |
