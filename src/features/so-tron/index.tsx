@@ -348,7 +348,12 @@ type LanCoiItem = {
   boi_so: string;
   /** Xả cối (kg): lúc Xác nhận sẽ tự trừ vào Cối thực tế lần đó rồi xóa về trống. */
   xa_coi: string;
+  /** Lần tẩy lồng: không gắn sản phẩm / bội số / cối, kg NVL nhập tay trong bảng. */
+  tay_long?: boolean;
 };
+
+/** Giá trị riêng của lựa chọn «Tẩy lồng» trong ô Sản phẩm từng Lần. */
+const TAY_LONG_KEY = '__tay_long__';
 
 function emptyLanCoi(): LanCoiItem {
   return { ma_sp: '', ten_sp: '', ty_le: '', trong_luong_coi: '', so_lan_tron: '', boi_so: '', xa_coi: '' };
@@ -378,7 +383,8 @@ function parseLanCoiItems(raw: unknown): LanCoiItem[] {
       trong_luong_coi: str(rec.trong_luong_coi),
       so_lan_tron: str(rec.so_lan_tron),
       boi_so: str((rec as Record<string, unknown>).boi_so),
-      xa_coi: str((rec as Record<string, unknown>).xa_coi)
+      xa_coi: str((rec as Record<string, unknown>).xa_coi),
+      ...(rec.tay_long === true ? { tay_long: true } : {})
     };
   }
   return slots;
@@ -408,9 +414,10 @@ function withLanCoi(blocks: CoiMauItem[], entries: LanCoiItem[]): CoiMauItem[] {
       trong_luong_coi: item.trong_luong_coi.trim(),
       so_lan_tron: item.so_lan_tron.trim(),
       boi_so: str(item.boi_so).trim(),
-      xa_coi: str(item.xa_coi).trim()
+      xa_coi: str(item.xa_coi).trim(),
+      ...(item.tay_long ? { tay_long: true } : {})
     }))
-    .filter(item => item.ma_sp || item.ten_sp || item.trong_luong_coi || item.so_lan_tron || item.boi_so || item.xa_coi);
+    .filter(item => item.tay_long || item.ma_sp || item.ten_sp || item.trong_luong_coi || item.so_lan_tron || item.boi_so || item.xa_coi);
   if (items.length === 0) return clean;
   return [...clean, { loai: 'lan_coi', items } as unknown as CoiMauItem];
 }
@@ -2805,7 +2812,9 @@ export function SoTronPanel({
     setLanCoi(prev => {
       const copy = [...prev];
       while (copy.length <= next) copy.push(emptyLanCoi());
-      const source = copy[last] || prevItem;
+      // Lần trước là tẩy lồng thì lấy sản phẩm của lần trộn gần nhất phía trên.
+      const source = [...coiRowLans].reverse().map(lan => copy[lan]).find(item => item && !item.tay_long)
+        || (prevItem.tay_long ? emptyLanCoi() : prevItem);
       const sourceKey = source.ma_sp || source.ten_sp;
       const sourceGroup =
         coiMauGroups.find(item => item.key === sourceKey) ||
@@ -2832,6 +2841,36 @@ export function SoTronPanel({
       })
     );
     setLanCoiNote('');
+  };
+
+  /** Nút Xem: mở khối NVL rồi chạy tới. Lần tẩy lồng không gắn sản phẩm nên chạy tới đúng cột của lần đó. */
+  const xemLan = (lan: number, productKey: string) => {
+    const tayLong = Boolean(lanCoi[lan]?.tay_long);
+    const section = tayLong
+      ? nvlPaperSections.find(item => item.lines.some(({ row }) => str(row.lan[lan]) !== '') && item.lanIndexes.includes(lan)) ||
+        nvlPaperSections.find(item => item.lanIndexes.includes(lan))
+      : undefined;
+    const key = tayLong ? section?.key || '' : productKey;
+    if (!key) return;
+    setNvlClosedKeys(prev => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+    setNvlListOpen(true);
+    window.setTimeout(() => {
+      const el = document.getElementById(`so-tron-section-${key.replace(/[^a-zA-Z0-9]+/g, '-')}`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (tayLong) {
+        const cot = el.querySelector<HTMLElement>(`th[data-lan="${lan}"]`);
+        const khung = cot?.closest<HTMLElement>('.overflow-x-auto');
+        if (cot && khung) khung.scrollLeft = cot.offsetLeft + cot.offsetWidth / 2 - khung.clientWidth / 2;
+      }
+      el.classList.add('ring-2', 'ring-amber-400');
+      window.setTimeout(() => el.classList.remove('ring-2', 'ring-amber-400'), 1800);
+    }, 60);
   };
 
   const removeCoiRow = (rowPos: number) => {
@@ -3056,7 +3095,7 @@ export function SoTronPanel({
     setCoiMau(savedCoi.blocks);
     setLanCoi(savedCoi.lanCoi);
     const savedRows = savedCoi.lanCoi
-      .map((item, index) => (item.ma_sp || item.ten_sp || item.trong_luong_coi || item.boi_so || item.xa_coi ? index : -1))
+      .map((item, index) => (item.tay_long || item.ma_sp || item.ten_sp || item.trong_luong_coi || item.boi_so || item.xa_coi ? index : -1))
       .filter(index => index >= 0);
     setCoiRowLans(savedRows.length > 0 ? savedRows : [0]);
     setLanIndex(savedRows[0] ?? 0);
@@ -3362,6 +3401,7 @@ export function SoTronPanel({
   const paperTd = 'border border-slate-700 px-0.5 py-0.5';
   const fieldOf = (index: number) => {
     const item = lanCoi[index] || emptyLanCoi();
+    if (item.tay_long) return { item, key: '' };
     const group =
       (item.ty_le
         ? coiMauGroups.find(entry => entry.ratioLabel === item.ty_le && (entry.ma_sp === item.ma_sp || entry.ten_sp === item.ten_sp))
@@ -3418,13 +3458,16 @@ export function SoTronPanel({
         })
       }];
     }
-    const unassigned = allLan.filter(index => !groupKeyOfLan(index));
+    // Tẩy lồng dùng được NVL của mọi sản phẩm nên cột của lần đó hiện ở tất cả các khối.
+    const tayLongLan = allLan.filter(index => lanCoi[index]?.tay_long);
+    const unassigned = allLan.filter(index => !tayLongLan.includes(index) && !groupKeyOfLan(index));
     const used = new Set<string>();
     const sections = coiMauGroups.map((group, index) => {
       const members = membersByGroup.get(group.key) || new Set<string>();
       const dinh = dinhByGroup.get(group.key) || new Map<string, number>();
       const ownedLan = allLan.filter(lan => groupKeyOfLan(lan) === group.key);
-      const lanIndexes = index === 0 ? [...ownedLan, ...unassigned] : ownedLan;
+      const shownLan = allLan.filter(lan => ownedLan.includes(lan) || tayLongLan.includes(lan));
+      const lanIndexes = index === 0 ? [...shownLan, ...unassigned] : shownLan;
       const lines = nvlRows
         .filter(row => {
           const key = materialKey(row.material_id, row.ma_nvl);
@@ -3453,9 +3496,9 @@ export function SoTronPanel({
     if (extras.length > 0) {
       sections.push({
         key: 'nvl-khac',
-        title: 'NVL khác',
+        title: 'NVL xuất từ kho nhưng không có trong tỷ lệ',
         showTitle: true,
-        lanIndexes: [],
+        lanIndexes: tayLongLan,
         lines: extras.map(row => ({ row, dinhMuc: row.dinh_muc }))
       });
     }
@@ -4761,8 +4804,12 @@ export function SoTronPanel({
                   <div className="grid w-full min-w-max grid-cols-[auto_minmax(240px,1fr)_repeat(6,max-content)] items-center gap-x-2 gap-y-1.5">
                     {coiRowLans.map((rowLan, rowPos) => {
                       const field = fieldOf(rowLan);
+                      const tayLong = Boolean(field.item.tay_long);
                       return (
-                        <span key={`${rowLan}-${rowPos}`} className="col-span-8 grid grid-cols-subgrid items-center whitespace-nowrap">
+                        <span
+                          key={`${rowLan}-${rowPos}`}
+                          className={`col-span-8 grid grid-cols-subgrid items-center whitespace-nowrap ${tayLong ? 'rounded-md bg-yellow-200 py-1' : ''}`}
+                        >
                     <span className="flex items-center gap-1">
                       Lần
                       <span className="inline-flex h-7 min-w-[42px] items-center justify-center rounded-md border border-slate-300 bg-slate-100 px-2 text-[12px] font-bold text-black">
@@ -4772,9 +4819,18 @@ export function SoTronPanel({
                     <label className="flex min-w-[240px] flex-1 items-center gap-1">
                       Sản phẩm
                       <select
-                        value={field.key}
+                        value={tayLong ? TAY_LONG_KEY : field.key}
                         onChange={e => {
                           const key = e.target.value;
+                          if (key === TAY_LONG_KEY) {
+                            saveLanDraft(rowLan, { ...emptyLanCoi(), tay_long: true });
+                            setLanIndex(rowLan);
+                            const daCo = round2(nvlRows.reduce((sum, row) => sum + parseNum(row.lan[rowLan] || ''), 0));
+                            if (daCo > 0) {
+                              setLanCoiNote(`L${rowLan + 1} đã chuyển sang tẩy lồng nhưng vẫn giữ ${formatQty(daCo)} kg NVL đã nhập. Bấm Xem để sửa nếu cần.`);
+                            }
+                            return;
+                          }
                           const group = coiMauGroups.find(item => item.key === key);
                           const current = lanCoi[rowLan] || emptyLanCoi();
                           const soLan = group ? soLanTronTuCacCoi(group.blocks) : 0;
@@ -4794,10 +4850,11 @@ export function SoTronPanel({
                           );
                           setLanIndex(rowLan);
                         }}
-                        title={field.item.ten_sp || field.item.ma_sp || 'Chọn sản phẩm'}
+                        title={tayLong ? 'Tẩy lồng' : field.item.ten_sp || field.item.ma_sp || 'Chọn sản phẩm'}
                         className="h-7 w-0 min-w-[160px] flex-1 rounded-md border border-slate-300 bg-white px-1.5 text-[12px] font-bold text-slate-800"
                       >
                         <option value="">Chọn sản phẩm</option>
+                        <option value={TAY_LONG_KEY}>Tẩy lồng</option>
                         {coiMauGroups.map(group => (
                           <option key={group.key} value={group.key}>
                             {group.ten_sp || group.ma_sp || 'Sản phẩm'}
@@ -4809,6 +4866,8 @@ export function SoTronPanel({
                         ) : null}
                       </select>
                     </label>
+                    {tayLong ? <span className="col-span-5" /> : (
+                    <>
                     {(() => {
                       const group = coiMauGroups.find(item => item.key === field.key);
                       if (!group) return <><span /><span /></>;
@@ -4877,34 +4936,19 @@ export function SoTronPanel({
                     >
                       Xả cối
                     </button>
+                    </>
+                    )}
                     <span className="flex items-center gap-1">
                       <button
                         type="button"
-                        disabled={!field.key}
-                        title={field.key ? 'Chạy xuống đúng sản phẩm này trong bảng NVL' : 'Chọn sản phẩm trước'}
-                        onClick={() => {
-                          const key = String(field.key || '');
-                          setNvlClosedKeys(prev => {
-                            if (!prev.has(key)) return prev;
-                            const next = new Set(prev);
-                            next.delete(key);
-                            return next;
-                          });
-                          setNvlListOpen(true);
-                          window.setTimeout(() => {
-                            const id = `so-tron-section-${key.replace(/[^a-zA-Z0-9]+/g, '-')}`;
-                            const el = document.getElementById(id);
-                            if (el) {
-                              el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                              el.classList.add('ring-2', 'ring-amber-400');
-                              window.setTimeout(() => el.classList.remove('ring-2', 'ring-amber-400'), 1800);
-                            }
-                          }, 60);
-                        }}
+                        disabled={!field.key && !tayLong}
+                        title={tayLong ? 'Chạy xuống cột của lần tẩy lồng này trong bảng NVL' : field.key ? 'Chạy xuống đúng sản phẩm này trong bảng NVL' : 'Chọn sản phẩm trước'}
+                        onClick={() => xemLan(rowLan, String(field.key || ''))}
                         className="h-7 rounded-md border border-indigo-300 bg-indigo-50 px-2.5 text-[12px] font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40"
                       >
                         Xem
                       </button>
+                      {!tayLong ? (
                       <button
                         type="button"
                         onClick={() => confirmLanCoi(rowLan)}
@@ -4912,6 +4956,8 @@ export function SoTronPanel({
                       >
                         Xác nhận
                       </button>
+                      ) : null}
+                      {!tayLong || (rowPos === coiRowLans.length - 1 && coiRowLans.every(lan => lanCoi[lan]?.tay_long)) ? (
                       <button
                         type="button"
                         onClick={addCoiRow}
@@ -4919,7 +4965,8 @@ export function SoTronPanel({
                       >
                         Thêm
                       </button>
-                      {rowPos > 0 ? (
+                      ) : null}
+                      {tayLong ? null : rowPos > 0 ? (
                         <button
                           type="button"
                           onClick={() => removeCoiRow(rowPos)}
@@ -5034,8 +5081,8 @@ export function SoTronPanel({
                     })()
                   : null}
 
-                <div className="flex items-center justify-between border-b border-slate-300 bg-white px-3 py-1.5">
-                  <span className="text-[12px] font-bold uppercase tracking-wide text-slate-500">
+                <div className="flex items-center justify-between border-b border-slate-300 bg-yellow-200 px-3 py-1.5">
+                  <span className="text-[12px] font-bold uppercase tracking-wide text-black">
                     Danh sách NVL theo sản phẩm
                   </span>
                   <button
@@ -5117,8 +5164,15 @@ export function SoTronPanel({
                       </tr>
                       <tr>
                         {section.lanIndexes.map(lan => (
-                          <th key={lan} className="w-[104px] min-w-[104px] border border-slate-800 bg-slate-50 px-0 py-1 text-[11px] font-bold tabular-nums text-slate-700">
+                          <th
+                            key={lan}
+                            data-lan={lan}
+                            className={`w-[104px] min-w-[104px] border border-slate-800 px-0 py-1 text-[11px] font-bold tabular-nums text-slate-700 ${
+                              lanCoi[lan]?.tay_long ? 'bg-yellow-200' : 'bg-slate-50'
+                            }`}
+                          >
                             L{lan + 1}
+                            {lanCoi[lan]?.tay_long ? <div className="leading-tight">Tẩy lồng</div> : null}
                           </th>
                         ))}
                       </tr>
@@ -5157,7 +5211,7 @@ export function SoTronPanel({
                             {dinhMuc ? formatKg3(parseNum(dinhMuc)) : ''}
                           </td>
                           {section.lanIndexes.map(lan => (
-                            <td key={lan} className={`${paperTd} w-[104px] min-w-[104px] overflow-hidden`}>
+                            <td key={lan} className={`${paperTd} w-[104px] min-w-[104px] overflow-hidden ${lanCoi[lan]?.tay_long ? 'bg-yellow-200' : ''}`}>
                               <input
                                 inputMode="decimal"
                                 value={formatSoTronInput(row.lan[lan] || '')}
@@ -5305,7 +5359,7 @@ export function SoTronPanel({
                   {/* Sản phẩm */}
                   <div className="min-w-0">
                     <div>
-                      <p className="border-b border-slate-800 bg-slate-100 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
+                      <p className="border-b border-slate-800 bg-yellow-200 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
                         Sản Phẩm
                       </p>
                       <div className="overflow-x-auto">
@@ -5476,7 +5530,7 @@ export function SoTronPanel({
                   {/* Hàng lỗi hỏng */}
                   <div className="min-w-0">
                     <div>
-                      <p className="border-b border-slate-800 bg-slate-100 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
+                      <p className="border-b border-slate-800 bg-yellow-200 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
                         Hàng Lỗi Hỏng
                       </p>
                       <table className="w-full border-collapse text-center">
@@ -5555,7 +5609,7 @@ export function SoTronPanel({
                 ) : null}
                 {soTronAccess.canSeeThanhPham && sanXuatConLai.rows.length > 0 ? (
                   <div className="mx-2 mt-5 overflow-hidden rounded-md border border-slate-800">
-                    <p className="border-b border-slate-800 bg-amber-100 py-1 text-center text-[12px] font-bold uppercase tracking-wide text-amber-900">
+                    <p className="border-b border-slate-800 bg-yellow-200 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
                       Thành phẩm còn phải sản xuất (Lệnh − Đã sản xuất)
                     </p>
                     <div className="overflow-x-auto">
@@ -5605,7 +5659,7 @@ export function SoTronPanel({
                 ) : null}
                 {soTronAccess.canSeeThanhPham ? (
                 <div className="mx-2 mt-5 overflow-hidden rounded-md border border-slate-800">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-100 px-2 py-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-yellow-200 px-2 py-1">
                     <p className="text-[12px] font-bold uppercase tracking-wide">
                       Sự cố sản xuất
                     </p>
@@ -5790,7 +5844,7 @@ export function SoTronPanel({
                 </div>
                 ) : null}
                 <div data-so-tron-scope={isTruongCaView ? 'thanh-pham' : 'vat-tu'} className="mx-2 mb-3 mt-5 overflow-hidden rounded-md border border-slate-800" inert={isTruongCaView ? !soTronAccess.canThanhPham : !soTronAccess.canVatTu}>
-                  <p className="border-b border-slate-800 bg-slate-100 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
+                  <p className="border-b border-slate-800 bg-yellow-200 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
                     Nhựa bàn giao ca sau
                   </p>
                   <div className="overflow-x-auto">

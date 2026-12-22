@@ -107,6 +107,10 @@ Kiêm nhiệm được cộng quyền. Xem phiếu ca khác vẫn được. Sử
 - Bảng Hàng lỗi hỏng nằm dưới bảng Sản phẩm (không còn cạnh phải).
 - Sự cố tự do nhập được `Giảm trừ kg` (`giam_tru_kg`), lưu cuối dòng `Tự do — … — {giờ} giờ — {kg} kg` trong `ghi_chu`, cộng vào Tổng và có in. Sự cố cố định vẫn tính theo số lần.
 
+## Cập nhật 12/2026 (tẩy lồng)
+
+- Ô Sản phẩm từng Lần có lựa chọn `Tẩy lồng` (`lan_coi[].tay_long = true`, không lưu SP/bội số/cối). Dòng Lần và cột Ln trong bảng NVL nền vàng; dòng chỉ còn nút `Xem` (chạy tới cột của lần đó), trừ khi mọi dòng đều tẩy lồng thì dòng cuối giữ `Thêm`. Cột tẩy lồng hiện ở mọi khối SP, kg nhập tay. Lần thêm sau tẩy lồng lấy SP của lần trộn gần nhất phía trên.
+
 ## Cập nhật 10/2026 đợt 3
 
 - Nút `Lưu Ln` nằm ở dòng cuối (footer) của từng khối NVL, dưới ô tổng từng Lần. Biến `createdSoTronId` trống thì POST tạo sổ trộn và giữ `id` trả về; có id thì PUT cập nhật đúng phiếu đó. Không tải lại trang, không bắt chọn sản phẩm hay phiếu định mức.
