@@ -8,6 +8,7 @@ import type { Express } from 'express';
 import { nvlLabel } from '../../utils/nvlServerLabel';
 import { findExceededMachinePriceGroup, machinePriceGroupKey } from './machineReturnPriceGroups';
 import { isSxRelatedLoaiXuat, parseNvlPrice } from './model';
+import { matchInboundRows, splitSlipCodes, stockEffectsOf, sumEffects, type LedgerRow, type StockEffect } from './slipRevision';
 
 type ChiPhiKemTheo = { ten: string; don_gia: number; thanh_tien: number };
 
@@ -332,6 +333,9 @@ function slipItems(lines: DetailLine[], machine?: string): SlipLine[] {
       : {})
   }));
 }
+
+/** Phiếu không sửa / xóa được vì hàng của nó đã được dùng tiếp. */
+class SlipInUseError extends Error {}
 
 export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDeps) {
   const tableMissing = (error: { message?: string } | null | undefined) =>
@@ -737,8 +741,11 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     party: { loai: 'kho' | 'may'; id: string },
     catalog: 'nvl' | 'san_pham',
     tables: string[],
-    matchCatalogId: boolean
+    matchCatalogId: boolean,
+    /** Bỏ qua các phiếu này (phiếu đang sửa / xóa) khi cộng tồn. */
+    excludeSlips: string[] = []
   ) {
+    const excluded = new Set(excludeSlips);
     const totals = new Map<string, number>(codes.map(code => [code, 0]));
     if (!deps.supabase || !codes.length) return totals;
     const liveIdsByCode = matchCatalogId ? await deps.liveKhoNvlIds(codes, party.id) : null;
@@ -771,8 +778,8 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
           .from(table)
           .select(
             matchCatalogId
-              ? 'ma_npl, ma_sp, ten_kho, may, loai_phieu, so_luong, id_danh_muc, loai_danh_muc'
-              : 'ma_npl, ma_sp, ten_kho, may, loai_phieu, so_luong'
+              ? 'ma_phieu, ma_npl, ma_sp, ten_kho, may, loai_phieu, so_luong, id_danh_muc, loai_danh_muc'
+              : 'ma_phieu, ma_npl, ma_sp, ten_kho, may, loai_phieu, so_luong'
           )
           .in(codeColumn, codes)
           .range(offset, offset + pageSize - 1);
@@ -783,7 +790,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         const rows = (data || []) as Array<Record<string, unknown>>;
         for (const row of rows) {
           const code = text(row[codeColumn]);
-          if (!totals.has(code)) continue;
+          if (!totals.has(code) || excluded.has(text(row.ma_phieu))) continue;
           const qty = Number(row.so_luong) || 0;
           const xuat = text(row.loai_phieu).toLowerCase() === 'xuat';
           const tenKho = text(row.ten_kho);
@@ -814,13 +821,14 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
   async function stockOf(
     code: string,
     party: { loai: 'kho' | 'may'; id: string },
-    catalog: 'nvl' | 'san_pham'
+    catalog: 'nvl' | 'san_pham',
+    excludeSlips: string[] = []
   ) {
     const tables = await deps.readTables(null);
     const matchCatalogId = catalog === 'nvl' && party.loai === 'kho'
       ? await deps.slipsHaveCatalogStamp()
       : false;
-    const stock = await stockOfMany([code], party, catalog, tables, matchCatalogId);
+    const stock = await stockOfMany([code], party, catalog, tables, matchCatalogId, excludeSlips);
     return stock.get(code) || 0;
   }
 
@@ -1043,13 +1051,12 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         bucket.party,
         header.catalog,
         tables,
-        matchCatalogId && bucket.party.loai === 'kho'
+        matchCatalogId && bucket.party.loai === 'kho',
+        // Sửa phiếu: số cũ của chính phiếu được hoàn lại trước khi so tồn.
+        excludeCodes
       );
       for (const group of bucket.groups.values()) {
         const ton = stock.get(group.code) || 0;
-        if (excludeCodes.length) {
-          /* tồn đã gồm phiếu đang sửa; phần trừ được hoàn khi xóa vế cũ trước khi ghi lại */
-        }
         if (ton + 1e-9 < group.qty) {
           const where = group.party.loai === 'may' ? `máy ${group.party.id}` : group.party.id;
           throw new Error(`${where} chỉ còn ${ton} ${nvlLineLabel(header.lines.find(line => line.ma_hang === group.code))} — không đủ xuất ${group.qty}.`);
@@ -1277,7 +1284,151 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     return legs;
   }
 
-  async function writeLegs(header: ParsedHeader, codes: { nhap?: string; xuat?: string }, reason: string) {
+  /** Dòng sổ của một phiếu, kèm bảng chứa nó, để khôi phục nguyên trạng nếu ghi lại lỗi. */
+  type SlipSnapshot = Array<{ table: string; row: LedgerRow }>;
+
+  async function snapshotSlips(codes: string[]): Promise<SlipSnapshot> {
+    const snapshot: SlipSnapshot = [];
+    if (!deps.supabase || !codes.length) return snapshot;
+    for (const table of await deps.readTables(null)) {
+      for (const code of codes) {
+        const { data, error } = await deps.supabase.from(table).select('*').eq('ma_phieu', code).limit(1000);
+        if (error) {
+          if (deps.isMissingTable(error)) break;
+          throw new Error(`Không đọc được phiếu kho ${code}: ${error.message || 'lỗi không rõ'}.`);
+        }
+        for (const row of (data || []) as LedgerRow[]) snapshot.push({ table, row });
+      }
+    }
+    return snapshot;
+  }
+
+  /** SL các phiếu KHÁC đã xuất từ từng lô nhập của phiếu này. */
+  async function consumedByOthers(snapshot: SlipSnapshot, ownCodes: string[]) {
+    const consumed = new Map<string, number>();
+    const lotIds = [...new Set(snapshot.filter(({ row }) => text(row.loai_phieu) === 'nhap').map(({ row }) => text(row.id)).filter(Boolean))];
+    if (!deps.supabase || !lotIds.length) return consumed;
+    const seen = new Set<string>();
+    const pageSize = 1000;
+    for (const table of await deps.readTables('xuat')) {
+      for (let start = 0; start < lotIds.length; start += 50) {
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error } = await deps.supabase
+            .from(table)
+            .select('id, ma_phieu, so_luong, loai_phieu, id_dong_nhap_nguon')
+            .in('id_dong_nhap_nguon', lotIds.slice(start, start + 50))
+            .order('id', { ascending: true })
+            .range(offset, offset + pageSize - 1);
+          if (error) {
+            if (deps.isMissingTable(error) || deps.isMissingColumn(error)) break;
+            throw new Error(error.message || 'Không kiểm tra được các phiếu đã xuất từ lô nhập.');
+          }
+          const rows = (data || []) as LedgerRow[];
+          for (const row of rows) {
+            const id = text(row.id);
+            if (seen.has(id) || text(row.loai_phieu) !== 'xuat' || ownCodes.includes(text(row.ma_phieu))) continue;
+            seen.add(id);
+            const lotId = text(row.id_dong_nhap_nguon);
+            consumed.set(lotId, round3((consumed.get(lotId) || 0) + (Number(row.so_luong) || 0)));
+          }
+          if (rows.length < pageSize) break;
+        }
+      }
+    }
+    return consumed;
+  }
+
+  /** Bỏ / thay vế cũ không được làm âm tồn nơi đã nhận hàng (hàng đã chuyển tiếp hoặc dùng rồi). */
+  async function assertStockAfterRevision(
+    snapshot: SlipSnapshot,
+    next: StockEffect[],
+    ownCodes: string[],
+    action: 'sửa' | 'xóa'
+  ) {
+    const seen = new Set<string>();
+    const names = new Map<string, unknown>();
+    const before: Record<'nvl' | 'san_pham', StockEffect[]> = { nvl: [], san_pham: [] };
+    for (const { row } of snapshot) {
+      const id = text(row.id);
+      if (id && seen.has(id)) continue;
+      seen.add(id);
+      const catalog = text(row.loai_danh_muc) === 'san_pham' || !text(row.ma_npl) ? 'san_pham' : 'nvl';
+      const code = catalog === 'nvl' ? text(row.ma_npl) : text(row.ma_sp);
+      names.set(code, { ma_hang: code, ten_nvl_sx: row.ten_nvl_sx, ten_hang: row.ten_npl || row.ten_sp });
+      before[catalog].push(...stockEffectsOf(row, code));
+    }
+    const after = sumEffects(next, deps.normalizeKho);
+    for (const catalog of ['nvl', 'san_pham'] as const) {
+      for (const [key, old] of sumEffects(before[catalog], deps.normalizeKho)) {
+        const nextDelta = after.get(key)?.delta || 0;
+        if (nextDelta >= old.delta - 1e-9) continue;
+        const party = { loai: old.loai, id: old.id };
+        const left = round3((await stockOf(old.code, party, catalog, ownCodes)) + nextDelta);
+        if (left >= -1e-9) continue;
+        const current = await stockOf(old.code, party, catalog);
+        if (left >= current - 1e-9) continue;
+        throw new SlipInUseError(
+          `Không ${action} được: ${old.loai === 'may' ? `máy ${old.id}` : old.id} sẽ bị âm ${round3(-left)} ${nvlLineLabel(names.get(old.code) as object)} vì hàng của phiếu này đã được xuất đi. Hãy sửa hoặc xóa phiếu xuất sau đó trước.`
+        );
+      }
+    }
+  }
+
+  async function removeSlips(codes: string[]) {
+    for (const code of codes) {
+      const { error } = await deps.deleteSlip(code);
+      if (error) throw new Error(`Không xóa được phiếu kho ${code}: ${error.message || 'lỗi không rõ'}.`);
+    }
+  }
+
+  /** Trả sổ về đúng như trước: dòng nhập (lô) trước, dòng xuất sau để database tự trừ lại lô. */
+  async function restoreSlips(snapshot: SlipSnapshot, codes: string[], consumed: Map<string, number>) {
+    await removeSlips(codes);
+    for (const loai of ['nhap', 'xuat']) {
+      const byTable = new Map<string, LedgerRow[]>();
+      for (const { table, row } of snapshot) {
+        if ((text(row.loai_phieu) === 'xuat' ? 'xuat' : 'nhap') !== loai) continue;
+        const copy = lotRow(row, consumed);
+        byTable.set(table, [...(byTable.get(table) || []), copy]);
+      }
+      for (const [table, rows] of byTable) {
+        const { error } = await deps.insertSlipRecords(table, rows);
+        if (error) throw new Error(error.message || 'Không khôi phục được dòng phiếu.');
+      }
+    }
+  }
+
+  /** so_luong_con do database tự tính; so_luong_da_xuat chỉ giữ phần phiếu khác đã xuất. */
+  function lotRow(row: LedgerRow, consumed: Map<string, number>): LedgerRow {
+    const { so_luong_con: _generated, ...copy } = row;
+    if ('so_luong_da_xuat' in copy) copy.so_luong_da_xuat = consumed.get(text(row.id)) || 0;
+    return copy;
+  }
+
+  async function withRestore<T>(snapshot: SlipSnapshot, codes: string[], consumed: Map<string, number>, run: () => Promise<T>) {
+    try {
+      return await run();
+    } catch (error: any) {
+      try {
+        await restoreSlips(snapshot, codes, consumed);
+      } catch (restoreError: any) {
+        console.error('Khôi phục phiếu kho lỗi:', codes, restoreError, JSON.stringify(snapshot));
+        throw new Error(`${error?.message || 'Không ghi được phiếu.'} Không tự khôi phục được phiếu cũ (${codes.join(', ')}): ${restoreError?.message || 'lỗi không rõ'}. Hãy báo quản trị kiểm tra lại tồn.`);
+      }
+      throw error;
+    }
+  }
+
+  async function writeLegs(
+    header: ParsedHeader,
+    codes: { nhap?: string; xuat?: string },
+    reason: string,
+    /** Sửa phiếu: dùng lại số phiếu và id lô cũ để phiếu khác đang trỏ tới không bị đứt. */
+    keep?: { nhapCodes: string[]; xuatCodes: string[]; lots: Array<LedgerRow | null>; consumed: Map<string, number> }
+  ) {
+    const keepNhap = [...(keep?.nhapCodes || [])];
+    const keepXuat = [...(keep?.xuatCodes || [])];
+    const keepLots = [...(keep?.lots || [])];
     const plan = await legPlan(header);
     const created: string[] = [];
     let maNhap = codes.nhap || '';
@@ -1353,6 +1504,14 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
           );
         }
       }
+      if (leg.loai === 'nhap' && keep) {
+        records = records.map(record => {
+          const old = keepLots.shift();
+          if (!old) return record;
+          const used = lotRow(old, keep.consumed);
+          return { ...record, id: old.id, ...('so_luong_da_xuat' in used ? { so_luong_da_xuat: used.so_luong_da_xuat } : {}) };
+        });
+      }
       const table = await deps.writeTable(leg.loai);
       const saved = await deps.insertSlipRecords(table, records);
       if (saved.error) throw new Error(saved.error.message || 'Không ghi được vế phiếu.');
@@ -1364,7 +1523,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const nhapCodes: string[] = [];
       if (nhapLegs.length) {
         for (const leg of nhapLegs) {
-          const code = await deps.newSlipCode('nhap', header.ngay, header.catalog);
+          const code = keepNhap.shift() || await deps.newSlipCode('nhap', header.ngay, header.catalog);
           const rows = await writeOne(leg, code);
           nhapCodes.push(code);
           for (const row of rows) {
@@ -1390,7 +1549,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const xuatCodes: string[] = [];
       if (xuatLegs.length) {
         for (let index = 0; index < xuatLegs.length; index += 1) {
-          const code = await deps.newSlipCode('xuat', header.ngay, header.catalog);
+          const code = keepXuat.shift() || await deps.newSlipCode('xuat', header.ngay, header.catalog);
           const linkId = insertedNhapIds[0];
           await writeOne(xuatLegs[index], code, linkId ? { id: linkId, code: maNhap } : undefined);
           xuatCodes.push(code);
@@ -1550,7 +1709,12 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     }
   });
 
-  async function saveHeader(header: ParsedHeader, existing?: Record<string, unknown>) {
+  async function saveHeader(
+    header: ParsedHeader,
+    existing?: Record<string, unknown>,
+    /** Nhận hàm trả sổ về như cũ, dùng khi bước cập nhật phiếu tổng hợp phía sau lỗi. */
+    onWritten?: (rollback: () => Promise<void>) => void
+  ) {
     // Catalog names are used transiently when attaching an inbound catalog row, never saved on the slip.
     if (header.catalog !== 'san_pham' && deps.supabase) {
       for (const line of header.lines) {
@@ -1596,41 +1760,60 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       }
     }
     if (!deps.supabase) throw new Error('Supabase chưa được cấu hình.');
-    await assertSourceStock(header, [], text(existing?.id) || undefined);
-    const oldNhapCodes = text(existing?.ma_phieu_nhap).split(',').map(item => item.trim()).filter(Boolean);
-    const oldXuatCodes = text(existing?.ma_phieu_xuat).split(',').map(item => item.trim()).filter(Boolean);
-    if (existing) {
-      for (const oldXuat of oldXuatCodes) {
-        await deps.insertHistory({
-          maPhieu: oldXuat,
-          loaiPhieu: 'xuat',
-          loaiKho: header.catalog,
-          ngayPhieu: header.ngay,
-          ca: header.ca,
-          nguoiSua: header.nguoiLap,
-          snapshotCu: await rowsOf(oldXuat),
-          snapshotMoi: []
-        });
-        await deps.deleteSlip(oldXuat);
-      }
-      for (const oldNhap of oldNhapCodes) {
-        await deps.insertHistory({
-          maPhieu: oldNhap,
-          loaiPhieu: 'nhap',
-          loaiKho: header.catalog,
-          ngayPhieu: header.ngay,
-          ca: header.ca,
-          nguoiSua: header.nguoiLap,
-          snapshotCu: await rowsOf(oldNhap),
-          snapshotMoi: []
-        });
-        await deps.deleteSlip(oldNhap);
-      }
-    }
+    const oldNhapCodes = splitSlipCodes(existing?.ma_phieu_nhap);
+    const oldXuatCodes = splitSlipCodes(existing?.ma_phieu_xuat);
+    const oldCodes = [...oldXuatCodes, ...oldNhapCodes];
+    await assertSourceStock(header, oldCodes, text(existing?.id) || undefined);
     const reason = header.loai === 'nhap'
       ? `Nhập tổng hợp ${header.dich.ten}`
       : `Xuất tổng hợp tới ${header.dich.ten}`;
-    const codes = await writeLegs(header, {}, reason);
+    let codes: { maNhap: string | null; maXuat: string | null };
+    if (existing) {
+      const snapshot = await snapshotSlips(oldCodes);
+      const consumed = await consumedByOthers(snapshot, oldCodes);
+      const plan = await legPlan(header);
+      const inbound = plan.filter(leg => leg.loai === 'nhap').flatMap(leg => leg.lines.map(line => ({
+        ma_hang: line.ma_hang, ten_nvl_sx: line.ten_nvl_sx, ten_kho: leg.tenKho, so_luong: line.so_luong, don_gia: line.don_gia
+      })));
+      const oldInbound = new Map<string, LedgerRow>();
+      for (const { row } of snapshot) {
+        if (text(row.loai_phieu) === 'nhap' && !oldInbound.has(text(row.id))) oldInbound.set(text(row.id), row);
+      }
+      const { kept, blocked } = matchInboundRows([...oldInbound.values()], inbound, consumed, deps.normalizeKho);
+      if (blocked) {
+        throw new SlipInUseError(`Không sửa được: ${nvlLineLabel({ ma_hang: blocked.row.ma_npl, ten_nvl_sx: blocked.row.ten_nvl_sx })} của phiếu này đã được phiếu khác xuất ${blocked.consumed}. Giữ nguyên NVL, kho và số lượng không nhỏ hơn ${blocked.consumed}, hoặc sửa phiếu xuất đó trước.`);
+      }
+      await assertStockAfterRevision(
+        snapshot,
+        plan.flatMap(leg => leg.lines.flatMap(line => stockEffectsOf(
+          { loai_phieu: leg.loai, ten_kho: leg.tenKho, may: leg.may, so_luong: line.so_luong }, line.ma_hang
+        ))),
+        oldCodes,
+        'sửa'
+      );
+      codes = await withRestore(snapshot, oldCodes, consumed, async () => {
+        await removeSlips(oldCodes);
+        return writeLegs(header, {}, reason, { nhapCodes: oldNhapCodes, xuatCodes: oldXuatCodes, lots: kept, consumed });
+      });
+      const written = [...new Set([...splitSlipCodes(codes.maXuat), ...splitSlipCodes(codes.maNhap), ...oldCodes])];
+      onWritten?.(() => restoreSlips(snapshot, written, consumed));
+      for (const [loaiPhieu, list] of [['xuat', oldXuatCodes], ['nhap', oldNhapCodes]] as const) {
+        for (const code of list) {
+          await deps.insertHistory({
+            maPhieu: code,
+            loaiPhieu,
+            loaiKho: header.catalog,
+            ngayPhieu: header.ngay,
+            ca: header.ca,
+            nguoiSua: header.nguoiLap,
+            snapshotCu: snapshot.filter(({ row }) => text(row.ma_phieu) === code).map(({ row }) => row),
+            snapshotMoi: []
+          });
+        }
+      }
+    } else {
+      codes = await writeLegs(header, {}, reason);
+    }
     for (const code of text(codes.maXuat).split(',').map(item => item.trim()).filter(Boolean)) {
       await deps.insertHistory({
         maPhieu: code,
@@ -1753,16 +1936,20 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       if (text(current.trang_thai) === 'huy') return res.status(400).json({ error: 'Phiếu đã hủy — không sửa được.' });
       const parsed = await parseBody({ ...(req.body as object), loai: current.loai });
       if ('error' in parsed) return res.status(400).json({ error: parsed.error });
-      const row = await saveHeader(parsed.header, current);
+      let rollback: (() => Promise<void>) | undefined;
+      const row = await saveHeader(parsed.header, current, undo => { rollback = undo; });
       let { data, error } = await deps.supabase.from(deps.tables.header).update(row).eq('id', id).select(SELECT);
       if (error && isMissingColumnError(error)) {
         ({ data, error } = await deps.supabase.from(deps.tables.header).update(stripSxColumns(row)).eq('id', id).select(SELECT_LEGACY));
       }
-      if (error) return res.status(500).json({ error: error.message || 'Không cập nhật được phiếu.' });
+      if (error) {
+        await rollback?.();
+        return res.status(500).json({ error: error.message || 'Không cập nhật được phiếu.' });
+      }
       return res.json({ success: true, record: (data || [])[0] || null });
     } catch (err: any) {
       const message = err.message || 'Lỗi khi sửa phiếu tổng hợp.';
-      return res.status(/không đủ|chỉ còn/.test(message) ? 400 : 500).json({ error: message });
+      return res.status(err instanceof SlipInUseError || /không đủ|chỉ còn/.test(message) ? 400 : 500).json({ error: message });
     }
   });
 
@@ -2060,38 +2247,39 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const current = (existing || [])[0] as Record<string, unknown> | undefined;
       if (!current) return res.status(404).json({ error: 'Không tìm thấy phiếu.' });
 
-      const splitCodes = (raw: unknown) =>
-        text(raw)
-          .split(',')
-          .map(item => item.trim())
-          .filter(Boolean);
-
       // Xóa xuất trước (trả tồn lô), rồi nhập, rồi phiếu đảo.
-      const xuatCodes = [
-        ...splitCodes(current.ma_phieu_xuat),
-        ...splitCodes(current.ma_phieu_xuat_huy)
-      ];
-      const nhapCodes = [
-        ...splitCodes(current.ma_phieu_nhap),
-        ...splitCodes(current.ma_phieu_nhap_huy)
-      ];
-      const deletedSlips: string[] = [];
-      for (const code of [...new Set([...xuatCodes, ...nhapCodes])]) {
-        const result = await deps.deleteSlip(code);
-        if (result.error) {
-          return res.status(500).json({
-            error: `Không xóa được phiếu kho ${code}: ${result.error.message || 'lỗi không rõ'}.`,
-            deleted_slips: deletedSlips
-          });
-        }
-        deletedSlips.push(code);
+      const deletedSlips = [...new Set([
+        ...splitSlipCodes(current.ma_phieu_xuat),
+        ...splitSlipCodes(current.ma_phieu_xuat_huy),
+        ...splitSlipCodes(current.ma_phieu_nhap),
+        ...splitSlipCodes(current.ma_phieu_nhap_huy)
+      ])];
+      const snapshot = await snapshotSlips(deletedSlips);
+      const consumed = await consumedByOthers(snapshot, deletedSlips);
+      const used = snapshot.find(({ row }) => (consumed.get(text(row.id)) || 0) > 0)?.row;
+      if (used) {
+        return res.status(400).json({
+          error: `Không xóa được: ${nvlLineLabel({ ma_hang: used.ma_npl, ten_nvl_sx: used.ten_nvl_sx })} của phiếu này đã được phiếu khác xuất ${consumed.get(text(used.id))}. Hãy sửa hoặc xóa phiếu xuất đó trước.`
+        });
       }
-
-      const { error: deleteHeaderError } = await deps.supabase.from(deps.tables.header).delete().eq('id', id);
-      if (deleteHeaderError) {
-        return res.status(500).json({
-          error: `Đã xóa phiếu kho nhưng không xóa được header: ${deleteHeaderError.message}`,
-          deleted_slips: deletedSlips
+      await assertStockAfterRevision(snapshot, [], deletedSlips, 'xóa');
+      await withRestore(snapshot, deletedSlips, consumed, async () => {
+        await removeSlips(deletedSlips);
+        const { error: deleteHeaderError } = await deps.supabase!.from(deps.tables.header).delete().eq('id', id);
+        if (deleteHeaderError) throw new Error(`Không xóa được phiếu: ${deleteHeaderError.message}`);
+      });
+      for (const code of deletedSlips) {
+        const rows = snapshot.filter(({ row }) => text(row.ma_phieu) === code).map(({ row }) => row);
+        if (!rows.length) continue;
+        await deps.insertHistory({
+          maPhieu: code,
+          loaiPhieu: text(rows[0].loai_phieu),
+          loaiKho: text(rows[0].loai_danh_muc) === 'san_pham' ? 'san_pham' : 'nvl',
+          ngayPhieu: text(rows[0].ngay_phieu).slice(0, 10) || null,
+          ca: text(rows[0].ca) || null,
+          nguoiSua: null,
+          snapshotCu: rows,
+          snapshotMoi: []
         });
       }
       return res.json({
@@ -2101,7 +2289,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         deleted_slips: deletedSlips
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Lỗi khi xóa phiếu tổng hợp.' });
+      return res.status(err instanceof SlipInUseError ? 400 : 500).json({ error: err.message || 'Lỗi khi xóa phiếu tổng hợp.' });
     }
   });
 

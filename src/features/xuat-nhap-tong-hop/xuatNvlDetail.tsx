@@ -53,6 +53,8 @@ export type XuatNvlClass = 'nvl_chinh' | 'nvl_phu' | 'chua_phan_loai';
 export type { ChiPhiKemTheoDraft as ChiPhiKemTheo };
 
 export type XuatNvlLine = {
+  /** Dòng của phiếu đã lưu không gắn lô: mở Sửa không tự gắn lô / đổi giá khi chưa ai chạm vào. */
+  savedWithoutLot?: boolean;
   key: string;
   /** Nơi nhận của dòng: kho hoặc máy. Phiếu xuất tổng hợp để đích ở header. */
   khoLoai: 'kho' | 'may';
@@ -292,6 +294,7 @@ export function XuatNvlDetail({
   refreshing,
   viewOnly,
   editingId = null,
+  editingSlipCodes = '',
   stockRev = 0,
   checkMachineStock = true
 }: {
@@ -309,6 +312,8 @@ export function XuatNvlDetail({
   viewOnly?: boolean;
   /** Phiếu đang sửa: số đã xuất của chính phiếu được cộng lại vào tồn. */
   editingId?: string | null;
+  /** Số phiếu kho của phiếu đang sửa (cách nhau dấu phẩy): lô phiếu này đang giữ được cộng lại. */
+  editingSlipCodes?: string;
   /** Tăng sau mỗi lần lưu để đọc lại tồn. */
   stockRev?: number;
   /** false = nguồn máy kiểm tra theo Sổ trộn, không theo tồn máy. */
@@ -502,7 +507,7 @@ export function XuatNvlDetail({
       for (const code of codes) {
         if (cancelled) return;
         try {
-          const lots = await fetchNvlInboundLots(code, undefined, { danhMucIds: idsByCode.get(code) });
+          const lots = await fetchNvlInboundLots(code, editingSlipCodes || undefined, { danhMucIds: idsByCode.get(code) });
           if (cancelled) return;
           setLotsByCode(current => ({ ...current, [code]: lots }));
           setLotsError('');
@@ -515,7 +520,7 @@ export function XuatNvlDetail({
     return () => {
       cancelled = true;
     };
-  }, [lotCodesKey]);
+  }, [lotCodesKey, editingSlipCodes, stockRev]);
 
   useEffect(() => {
     if (viewOnly) return;
@@ -523,7 +528,7 @@ export function XuatNvlDetail({
     let changed = false;
     next.forEach((line, index) => {
       const code = line.maHang.trim();
-      if (line.srcLoai === 'may' || !code || line.sourceInboundLineId) return;
+      if (line.srcLoai === 'may' || !code || line.sourceInboundLineId || line.savedWithoutLot) return;
       if (!(lotsByCode[code] || []).length) return;
       allocateLine(next, index);
       if (next[index].sourceInboundLineId) changed = true;

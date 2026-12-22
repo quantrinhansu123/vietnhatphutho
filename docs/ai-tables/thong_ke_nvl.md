@@ -4,7 +4,7 @@ Excel `.xlsx`: nút Excel xuất hai sheet Danh sách phiếu / Chi tiết NVL t
 
 Kiểm tra máy: sử dụng trong ca lấy `bang_ban_giao[].tong_su_dung`; tồn sau sử dụng lấy `ton_cuoi_ca` (đã trừ sử dụng), trừ thêm lượng nhập lại liên kết Sổ trộn. Không suy lượng sử dụng từ chênh chứng từ cấp.
 
-Chứng từ nhập–xuất: mỗi phiếu một dòng (gom theo id phiếu sau bộ lọc), số dòng NVL, tổng SL riêng theo ĐVT và thành tiền; click mã phiếu xem toàn bộ NVL trong phiếu.
+Chứng từ nhập–xuất: mỗi phiếu một dòng (gom theo id phiếu sau bộ lọc), số dòng NVL, tổng SL riêng theo ĐVT và thành tiền; click mã phiếu xem toàn bộ NVL trong phiếu. Cột **Thao tác** (cả tab Xuất và Nhập): Sửa mở form phiếu tổng hợp, Xóa gọi DELETE; luôn tác động cả phiếu dù bảng đang lọc. Nút hiện theo quyền sửa/xóa của tab `phieu-nhap-xuat-tong-hop`.
 
 | | |
 |---|---|

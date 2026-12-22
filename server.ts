@@ -6860,7 +6860,7 @@ async function buildNvlInboundLots(
       supabase
         .from(table)
         .select('id, so_luong, id_dong_nhap_nguon')
-        .eq('ma_phieu', exclude)
+        .in('ma_phieu', exclude.split(',').map(item => item.trim()).filter(Boolean))
         .eq('loai_phieu', 'xuat')
         .not('id_dong_nhap_nguon', 'is', null)
     );
@@ -6967,10 +6967,10 @@ async function buildNvlInboundLotsByScan(
     return { error: `Không thể tải xuất theo lô. ${outboundError.message}`, lots: [] };
   }
 
-  const exclude = String(excludeSlipCode || '').trim();
+  const exclude = new Set(String(excludeSlipCode || '').split(',').map(item => item.trim()).filter(Boolean));
   const consumedByLot = new Map<string, number>();
   for (const row of outboundRows || []) {
-    if (exclude && String(row.ma_phieu || '').trim() === exclude) continue;
+    if (exclude.has(String(row.ma_phieu || '').trim())) continue;
     const lotId = String(row.id_dong_nhap_nguon || '').trim();
     if (!lotId) continue;
     const qty = Number(row.so_luong);

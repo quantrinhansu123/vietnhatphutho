@@ -18,9 +18,9 @@
 | Method | Path | Ghi chú |
 |--------|------|---------|
 | GET/POST | `/api/xuat-nhap-tong-hop` | Header + ghi vế `phieu_nhap_kho` / `phieu_xuat_kho`. Vế NVL có kho ghi `id_danh_muc` + `loai_danh_muc = kho_nvl`. Kiểm tồn phiếu nhiều dòng gom mã theo nguồn và đọc theo lô; các dòng cùng nguồn/đích insert một lượt. |
-| PUT | `/api/xuat-nhap-tong-hop/:id` | Sửa header, sinh lại vế, snapshot `phieu_xuat_nhap_kho_lich_su` |
+| PUT | `/api/xuat-nhap-tong-hop/:id` | Sửa header, ghi lại vế với số phiếu và id lô cũ, snapshot `phieu_xuat_nhap_kho_lich_su`. Tồn nguồn được so sau khi hoàn số cũ của chính phiếu |
 | POST | `/api/xuat-nhap-tong-hop/:id/huy` | Phiếu đảo, không xóa vế lẻ |
-| DELETE | `/api/xuat-nhap-tong-hop/:id` | Xóa vĩnh viễn header + các mã `ma_phieu_nhap` / `ma_phieu_xuat` / phiếu đảo liên quan |
+| DELETE | `/api/xuat-nhap-tong-hop/:id` | Xóa vĩnh viễn header + các mã `ma_phieu_nhap` / `ma_phieu_xuat` / phiếu đảo liên quan, lưu snapshot vào lịch sử |
 | GET | `/api/xuat-nhap-tong-hop/ton` | Tồn dòng theo kho hoặc máy |
 | POST | `/api/xuat-nhap-tong-hop/ton-danh-sach` | Tồn theo lô mã NVL trong kho, dùng để chỉ gợi ý vật liệu còn tồn |
 | GET | `/api/ton-may?ma_may=` | Tồn NVL máy, đối chiếu `so_tron` / `bao_cao_may_nvl_ton` |
@@ -43,6 +43,13 @@ API tests: `tests/api/nvlWarehouseFlow.test.ts` (opt-in integration test, 10 mã
 - `supabase-nvl-lo-ton-counter.sql`: cột `so_luong_da_xuat` + `so_luong_con` (sinh sẵn) trên `phieu_nhap_kho`/`phieu_xuat_nhap_kho`, trigger `trg_nvl_lo_ton` trên bảng xuất (cộng/trừ lô, chặn xuất vượt tồn có khóa dòng), view đối soát `v_nvl_lo_ton_lech`.
 - `server.ts` `buildNvlInboundLots`: đường nhanh đọc cột counter; thiếu cột → `buildNvlInboundLotsByScan` (cách cũ).
 - UI: `lotAllocation.ts` (FIFO + giá bình quân), dòng vắt nhiều lô được tách theo lô khi lưu (`splitLinesByLot`).
+
+## Sửa / xóa phiếu và tồn
+
+- Phần tính thuần: `slipRevision.ts`; test `tests/unit/slipRevision.test.ts` chạy route thật với database giả.
+- Tồn đọc trực tiếp từ sổ phiếu nên sửa/xóa là tồn đổi theo. Từ chối (400) khi làm âm tồn kho/máy đã nhận hàng, hoặc khi lô của phiếu đã được phiếu khác xuất.
+- Ghi lỗi giữa chừng thì các vế cũ được khôi phục nguyên id.
+- Form Sửa giữ `material_id`, đơn giá lẻ và không tự gắn lô cho dòng đã lưu không có lô (`savedWithoutLot`).
 
 ## Quy ước phiếu xuất (kho vật tư)
 

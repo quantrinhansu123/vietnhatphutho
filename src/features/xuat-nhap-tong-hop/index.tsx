@@ -72,7 +72,7 @@ import {
   roundKem,
   sumKemDraft
 } from './chiPhiKemTheo';
-import { formatMoney, formatMoneyVN, formatNumber, formatQty, parseLocalizedNumber } from '../../utils';
+import { formatMoney, formatMoneyExact, formatMoneyVN, formatNumber, formatQty, parseLocalizedNumber } from '../../utils';
 
 type Mode = TongHopMode;
 type Option = { id: string; label: string; kind: 'kho' | 'may' | 'ncc'; vatTu?: boolean; maKho?: string };
@@ -282,6 +282,7 @@ export function TongHopPanel({
   const [chiPhiLineKey, setChiPhiLineKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [stockRev, setStockRev] = useState(0);
+  const [editingSlipCodes, setEditingSlipCodes] = useState('');
   const [editingCode, setEditingCode] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -534,6 +535,7 @@ export function TongHopPanel({
     setLines([emptyLine()]);
     setChiPhiLineKey(null);
     setEditingId(null);
+    setEditingSlipCodes('');
     setEditingCode('');
     setNguonLoai('');
     setNguonId('');
@@ -869,6 +871,7 @@ export function TongHopPanel({
       const code = String(saved?.ma_phieu_chung || editingCode || '').trim();
       if (editingId) {
         if (saved?.id) setEditingId(saved.id);
+        setEditingSlipCodes(String(saved?.ma_phieu_xuat || ''));
         if (code) setEditingCode(code);
         setInfo(`Đã cập nhật phiếu ${code || 'này'}.`);
       } else {
@@ -883,6 +886,7 @@ export function TongHopPanel({
   function loadRecord(row: TongHopHeader) {
     setMode(row.loai);
     setEditingId(row.id);
+    setEditingSlipCodes(row.ma_phieu_xuat || '');
     setEditingCode(row.ma_phieu_chung || '');
     setNgay(String(row.ngay || '').slice(0, 10));
     setCas(row.loai === 'nhap' && row.loai_nhap === 'Nhập kho từ Nhà cung cấp' ? [] : parseWarehouseShiftSelection(row.ca || ''));
@@ -962,6 +966,7 @@ export function TongHopPanel({
             tonDauDirty: Number.isFinite(tonDauRaw),
             tenSanXuat: String(item.ten_nvl_sx || ''),
             lineNote: String(item.ghi_chu_dong || item.lineNote || ''),
+            materialId: String(item.material_id || ''),
             maHang: String(item.ma_hang || ''),
             tenHang: String(item.ten_hang || ''),
             donVi: String(item.don_vi || ''),
@@ -977,6 +982,7 @@ export function TongHopPanel({
             imagePublicId: String(item.link_anh_can_thuc_te_public_id || ''),
             sourceInboundLineId: String(item.id_dong_nhap_nguon || item.sourceInboundLineId || ''),
             sourceInboundSlipCode: String(item.ma_phieu_nhap_nguon || item.sourceInboundSlipCode || ''),
+            savedWithoutLot: !(item.id_dong_nhap_nguon || item.sourceInboundLineId),
             lotTonCon: null,
             soTronId: String(item.so_tron_id || ''),
             tonMayNhomKho: String(item.ton_may_nhom_kho || ''),
@@ -997,7 +1003,7 @@ export function TongHopPanel({
   function fmtMoneyLoad(value: unknown): string {
     if (value === null || value === undefined || String(value).trim() === '') return '';
     const parsed = parseLocalizedNumber(value);
-    return Number.isFinite(parsed) ? formatMoney(parsed, 0) : String(value);
+    return Number.isFinite(parsed) ? formatMoneyExact(parsed) : String(value);
   }
 
   const openedEdit = useRef(false);
@@ -2358,6 +2364,7 @@ export function TongHopPanel({
               refreshing={refreshingCatalog}
               viewOnly={viewOnly}
               editingId={editingId}
+              editingSlipCodes={editingSlipCodes}
               stockRev={stockRev}
               checkMachineStock={loaiXuat !== 'Nhập lại từ máy vào kho'}
             />

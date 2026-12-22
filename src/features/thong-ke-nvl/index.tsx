@@ -3,10 +3,12 @@ import { isIsoDate } from '../../utils/isoDate';
 import { downloadNvlExcel } from '../../utils/nvlExcel';
 import { movementOf, scopeBalance, type UsageReport } from './stockModel';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Boxes, FileDown, LayoutDashboard, Loader2, Search } from 'lucide-react';
+import { Boxes, FileDown, LayoutDashboard, Loader2, Pencil, Search, Trash2 } from 'lucide-react';
+import { useTabAccess } from '../../app/useTabAccess';
+import { showAppToast } from '../../lib/appToast';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { VnCalendarPicker } from '../so-che-do-may';
-import { queueTongHopMachineReturn, type MachineReturnDraft } from '../xuat-nhap-tong-hop/model';
+import { queueTongHopEdit, queueTongHopMachineReturn, type MachineReturnDraft, type TongHopHeader } from '../xuat-nhap-tong-hop/model';
 import { sumKemStored } from '../xuat-nhap-tong-hop/chiPhiKemTheo';
 import { formatMoney, formatNumber, formatQty } from '../../utils';
 import { normalizeWarehouseName } from '../kho-hang';
@@ -248,6 +250,9 @@ export function matchTokenFilter(
 }
 
 export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit: () => void }) {
+  // Cùng quyền với màn hình Xuất nhập kho NVL, nơi phiếu được lập.
+  const { canEdit, canDelete } = useTabAccess('phieu-nhap-xuat-tong-hop');
+  const [deletingId, setDeletingId] = useState('');
   const [viewMode, setViewMode] = useState<'overview' | 'movements' | 'balance' | 'machine-stock'>('overview');
   const [movementSide, setMovementSide] = useState<'xuat' | 'nhap'>('xuat');
   const [shiftOptions, setShiftOptions] = useState<ShiftOption[]>([]);
@@ -424,6 +429,33 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
   function openSlip(slipId: string) {
     const slip = records.find(item => text(item.id) === slipId);
     if (slip) setDetailSlip(slip);
+  }
+
+  /** Bộ lọc chỉ ẩn dòng trên bảng; sửa / xóa luôn lấy bản ghi đầy đủ của cả phiếu. */
+  function editSlip(slipId: string) {
+    const slip = records.find(item => text(item.id) === slipId);
+    if (!slip) return;
+    queueTongHopEdit(slip as unknown as TongHopHeader);
+    onEdit();
+  }
+
+  async function deleteSlip(slipId: string) {
+    const slip = records.find(item => text(item.id) === slipId);
+    if (!slip || deletingId) return;
+    if (!window.confirm(`Xóa vĩnh viễn cả phiếu ${slip.ma_phieu_chung} (${Array.isArray(slip.chi_tiet) ? slip.chi_tiet.length : 0} dòng NVL, kể cả dòng đang bị bộ lọc ẩn)?\nTồn NVL sẽ được tính lại như chưa có phiếu này. Không hoàn tác được.`)) return;
+    setDeletingId(slipId);
+    try {
+      const response = await fetch(`/api/xuat-nhap-tong-hop/${encodeURIComponent(slipId)}`, { method: 'DELETE' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Không xóa được phiếu.');
+      showAppToast(`Đã xóa phiếu ${slip.ma_phieu_chung}. Tồn đã được cập nhật.`);
+      setRecords(current => current.filter(item => text(item.id) !== slipId));
+      setPriceStock(null);
+    } catch (err) {
+      showAppToast(err instanceof Error ? err.message : 'Không xóa được phiếu.', 'error');
+    } finally {
+      setDeletingId('');
+    }
   }
 
   const priceStockKey = JSON.stringify([applied.from, applied.to, applied.warehouses.map(item => item.id).sort()]);
@@ -950,7 +982,8 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                   may: [...new Set(items.map(row => row.may).filter(Boolean))].join(', '),
                   amount: items.reduce((sum, row) => sum + (nhapTable ? row.thanhTienNhap : row.thanhTienXuat), 0) };
               }).sort((a, b) => b.ngay.localeCompare(a.ngay) || a.maPhieu.localeCompare(b.maPhieu, 'vi'));
-              const columnCount = 9;
+              const showActions = canEdit || canDelete;
+              const columnCount = showActions ? 10 : 9;
               return <section key={side} aria-label={`Chứng từ ${nhapTable ? 'nhập' : 'xuất'}`} className="min-w-0 overflow-hidden rounded-lg border border-zinc-200 bg-white">
               <div className="max-h-[min(70vh,52rem)] overflow-auto">
               <table className="w-max min-w-full border-collapse text-xs text-zinc-900">
@@ -969,6 +1002,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                       {label}
                     </th>
                   ))}
+                  {showActions && <th scope="col" className="sticky right-0 whitespace-nowrap border-b border-l border-zinc-200 bg-zinc-50 px-2.5 py-2 text-center text-[11px] font-bold">Thao tác</th>}
                 </tr>
               </thead>
               <tbody>
@@ -1004,6 +1038,12 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                         <td className={`${cell} whitespace-nowrap`}>{row.may || '—'}</td>
                         <td className={numberCell}>{row.quantities.map(([unit, qty]) => <div key={unit}>{formatQty(qty)} {unit}</div>)}</td>
                         <td className={numberCell}>{formatMoney(row.amount, 0)}</td>
+                        {showActions && <td className={`${cell} sticky right-0 whitespace-nowrap border-l bg-white`}>
+                          <div className="flex justify-center gap-1.5">
+                            {canEdit && <button type="button" aria-label={`Sửa phiếu ${row.maPhieu}`} onClick={() => editSlip(row.slipId)} className="inline-flex items-center gap-1 rounded-md border border-zinc-300 px-2 py-1 font-bold text-zinc-700 hover:bg-zinc-50"><Pencil className="h-3.5 w-3.5" />Sửa</button>}
+                            {canDelete && <button type="button" aria-label={`Xóa phiếu ${row.maPhieu}`} disabled={Boolean(deletingId)} onClick={() => void deleteSlip(row.slipId)} className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2 py-1 font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">{deletingId === row.slipId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}Xóa</button>}
+                          </div>
+                        </td>}
                       </tr>
                     );
                   })
