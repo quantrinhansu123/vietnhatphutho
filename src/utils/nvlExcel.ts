@@ -1,6 +1,25 @@
 import * as XLSX from 'xlsx';
 
 type ExcelCell = string | number | null;
+
+/** Kho hàng NVL: thứ tự kho cố định, số lượng hiển thị theo định dạng Việt Nam. */
+export function prepareNvlInventoryExcelRows(rows: ExcelCell[][]): ExcelCell[][] {
+  const quantity = new Intl.NumberFormat('vi-VN', {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3
+  });
+  const rank = (value: ExcelCell) => {
+    const name = String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .trim().replace(/\s+/g, ' ').toLowerCase();
+    return ({ 'kho pc': 0, 'kho nvl chinh': 1, 'kho nvl phu': 2 } as Record<string, number>)[name] ?? 3;
+  };
+  return [...rows].sort((a, b) => rank(a[0]) - rank(b[0])).map(row => row.map((cell, column) =>
+    column >= 4 && column <= 7 && typeof cell === 'number' && Number.isFinite(cell)
+      ? quantity.format(cell)
+      : cell
+  ));
+}
+
 export function downloadNvlExcel(filename: string, sheets: Array<{
   name: string;
   title: string;
