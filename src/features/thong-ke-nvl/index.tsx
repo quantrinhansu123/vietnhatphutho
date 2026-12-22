@@ -28,6 +28,7 @@ type WarehousePriceBalance = {
 type SlipRecord = {
   id: string;
   ma_phieu_chung: string;
+  ly_do?: string | null;
   loai: string;
   ngay: string;
   kho_dich: string | null;
@@ -57,6 +58,7 @@ type ReportRow = {
   kho: string;
   may: string;
   source: string;
+  reason: string;
   dot: string;
   loaiSx: string;
   unit: string;
@@ -539,6 +541,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             ngay,
             maPhieu: text(slip.ma_phieu_chung),
             kind: 'nhap',
+            reason: text(slip.ly_do),
             maHang,
             tenHang,
             tenSx,
@@ -562,6 +565,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             ngay,
             maPhieu: text(slip.ma_phieu_chung),
             kind: 'xuat',
+            reason: text(slip.ly_do),
             maHang,
             tenHang,
             tenSx,
@@ -943,13 +947,13 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                   may: [...new Set(items.map(row => row.may).filter(Boolean))].join(', '),
                   amount: items.reduce((sum, row) => sum + (nhapTable ? row.thanhTienNhap : row.thanhTienXuat), 0) };
               }).sort((a, b) => b.ngay.localeCompare(a.ngay) || a.maPhieu.localeCompare(b.maPhieu, 'vi'));
-              const columnCount = 8;
+              const columnCount = 9;
               return <section key={side} aria-label={`Chứng từ ${nhapTable ? 'nhập' : 'xuất'}`} className="min-w-0 overflow-hidden rounded-lg border border-zinc-200 bg-white">
               <div className="max-h-[min(70vh,52rem)] overflow-auto">
               <table className="w-max min-w-full border-collapse text-xs text-zinc-900">
               <thead className="sticky top-0 z-20 shadow-[0_1px_0_0_rgb(212_212_216)]">
                 <tr>
-                  {['Ngày', 'Phiếu', 'Loại phiếu', 'Số dòng NVL', 'Kho', 'Máy'].map(label => (
+                  {['Ngày', 'Phiếu', 'Lý do', 'Loại phiếu', 'Số dòng NVL', 'Kho', 'Máy'].map(label => (
                     <th key={label} scope="col" className="whitespace-nowrap border-b border-zinc-200 bg-zinc-50 px-2.5 py-2 text-left text-[11px] font-bold">{label}</th>
                   ))}
                   {nhapTable && ['SL nhập theo ĐVT', 'Thành tiền'].map(label => (
@@ -988,6 +992,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                             {row.maPhieu}
                           </button>
                         </td>
+                        <td className={`${cell} min-w-[180px] max-w-[320px] whitespace-pre-wrap break-words`}>{row.reason || '—'}</td>
                         <td className={`${cell} whitespace-nowrap text-center font-semibold ${nhapTable ? 'text-emerald-800' : 'text-rose-800'}`}>
                           {row.source || (nhapTable ? 'Phiếu nhập' : 'Phiếu xuất')}{row.loaiSx ? ' · ' + row.loaiSx : ''}{row.dot ? ' · Đợt ' + row.dot : ''}
                         </td>
