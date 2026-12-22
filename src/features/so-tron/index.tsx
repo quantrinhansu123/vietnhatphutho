@@ -2819,7 +2819,7 @@ export function SoTronPanel({
         ty_le: source.ty_le,
         trong_luong_coi: '',
         so_lan_tron: soLan > 0 ? String(soLan) : '',
-        boi_so: source.boi_so || '',
+        boi_so: '',
         xa_coi: ''
       };
       return copy;
@@ -4242,10 +4242,11 @@ export function SoTronPanel({
                   values={[]}
                   onChange={sel => addExtraNvls(sel)}
                   options={mainMaterials}
-                  placeholder="Thêm NVL khác (chỉ NVL chính, gõ để tìm)..."
+                  placeholder="Thêm NVL chính: tìm nhiều từ khóa cách nhau bằng dấu ,"
                   getValue={m => m.id || m.code}
                   getLabel={materialOptionLabel}
                   getSearchText={materialOptionSearch}
+                  commaSeparatedSearch
                   allowCustomValues={false}
                   hideSelectedFromList
                   keepOptionsOrder
@@ -5263,10 +5264,11 @@ export function SoTronPanel({
                       values={[]}
                       onChange={sel => addExtraNvls(sel, section.key)}
                       options={mainMaterials}
-                      placeholder="Thêm NVL khác (chỉ NVL chính, gõ để tìm)..."
+                      placeholder="Thêm NVL chính: tìm nhiều từ khóa cách nhau bằng dấu ,"
                       getValue={m => m.id || m.code}
                       getLabel={materialOptionLabel}
                       getSearchText={materialOptionSearch}
+                      commaSeparatedSearch
                       allowCustomValues={false}
                       hideSelectedFromList
                       keepOptionsOrder

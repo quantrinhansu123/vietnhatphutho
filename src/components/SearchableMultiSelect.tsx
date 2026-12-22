@@ -17,6 +17,8 @@ export type SearchableMultiSelectProps<T> = {
   /** Nhãn hiển thị — mặc định giống getValue. */
   getLabel?: (item: T) => string;
   getSearchText?: (item: T) => string;
+  /** Tách từ khóa bằng dấu phẩy; kết quả phải chứa tất cả từ khóa. */
+  commaSeparatedSearch?: boolean;
   /** Cho phép gõ tự do rồi thêm giá trị mới chưa có trong options (mặc định: true, dùng cho tag tự do). */
   allowCustomValues?: boolean;
   /** Ẩn giá trị đã chọn khỏi danh sách dropdown — vẫn giữ chip để bỏ chọn. */
@@ -45,6 +47,7 @@ export default function SearchableMultiSelect<T = string>({
   getValue = defaultGetValue,
   getLabel,
   getSearchText,
+  commaSeparatedSearch = false,
   allowCustomValues = true,
   hideSelectedFromList = false,
   keepOptionsOrder = false,
@@ -97,14 +100,18 @@ export default function SearchableMultiSelect<T = string>({
 
   const filteredKeys = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    let list = normalized
-      ? allKeys.filter(key => resolvedGetSearchText(itemsByKey.get(key) as T).toLowerCase().includes(normalized))
+    const terms = (commaSeparatedSearch ? normalized.split(',') : [normalized]).map(term => term.trim()).filter(Boolean);
+    let list = terms.length
+      ? allKeys.filter(key => {
+          const text = resolvedGetSearchText(itemsByKey.get(key) as T).toLowerCase();
+          return terms.every(term => text.includes(term));
+        })
       : allKeys;
     if (hideSelectedFromList) {
       list = list.filter(key => !selectedKeySet.has(key));
     }
     return list.slice(0, Math.max(1, maxResults));
-  }, [allKeys, query, itemsByKey, resolvedGetSearchText, hideSelectedFromList, selectedKeySet, maxResults]);
+  }, [allKeys, query, itemsByKey, resolvedGetSearchText, commaSeparatedSearch, hideSelectedFromList, selectedKeySet, maxResults]);
 
   const trimmedQuery = query.trim();
   const canCreate =
