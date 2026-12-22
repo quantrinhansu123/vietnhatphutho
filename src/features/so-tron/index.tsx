@@ -3834,12 +3834,7 @@ export function SoTronPanel({
               </div>
               <div>
                 <label className={labelClass}>Ngày</label>
-                <input
-                  type="date"
-                  value={ngay}
-                  onChange={e => setNgay(e.target.value)}
-                  className={`${inputClass} tabular-nums`}
-                />
+                <SoTronDatePicker value={ngay} onChange={setNgay} />
               </div>
               <div>
                 <label className={labelClass}>Máy</label>
