@@ -1868,6 +1868,7 @@ function mapStaffRecord(row: Record<string, unknown>) {
   const birthDate = normalizeHrIsoDate(row.ngay_sinh ?? row.birthDate ?? '');
   const idCardIssueDate = normalizeHrIsoDate(row.ngay_cap_cccd ?? row.idCardIssueDate ?? '');
   const contractNumber = pickStaffField(row, ['so_hop_dong', 'contractNumber'], '');
+  const contractEndDate = normalizeHrIsoDate(row.ngay_ket_thuc_hop_dong ?? row.contractEndDate ?? '');
   const address = pickStaffField(row, ['dia_chi', 'address'], '');
   const contract = pickStaffField(row, ['hop_dong', 'contract'], '');
   const mtcv = pickStaffField(row, ['mtcv'], '');
@@ -1905,6 +1906,8 @@ function mapStaffRecord(row: Record<string, unknown>) {
     ngay_cap_cccd: idCardIssueDate || null,
     contractNumber,
     so_hop_dong: contractNumber,
+    contractEndDate,
+    ngay_ket_thuc_hop_dong: contractEndDate || null,
     address,
     dia_chi: address,
     contract,
@@ -2067,6 +2070,7 @@ const STAFF_PROFILE_DETAIL_COLUMNS = [
   'ngay_sinh',
   'ngay_cap_cccd',
   'so_hop_dong',
+  'ngay_ket_thuc_hop_dong',
   'dia_chi',
   'hop_dong',
   'mtcv',
@@ -2217,6 +2221,18 @@ function parseStaffBody(body: unknown): { error: string } | { record: Record<str
     Object.prototype.hasOwnProperty.call(source, 'contractNumber')
   ) {
     record.so_hop_dong = pickRowField(source, ['so_hop_dong', 'contractNumber'], '') || null;
+  }
+
+  if (
+    Object.prototype.hasOwnProperty.call(source, 'ngay_ket_thuc_hop_dong') ||
+    Object.prototype.hasOwnProperty.call(source, 'contractEndDate')
+  ) {
+    const rawContractEnd = pickRowField(source, ['ngay_ket_thuc_hop_dong', 'contractEndDate'], '');
+    const normalizedContractEnd = rawContractEnd ? normalizeHrIsoDate(rawContractEnd) : '';
+    if (rawContractEnd && !normalizedContractEnd) {
+      return { error: 'Thời gian kết thúc hợp đồng không hợp lệ (định dạng YYYY-MM-DD hoặc DD/MM/YYYY).' };
+    }
+    record.ngay_ket_thuc_hop_dong = normalizedContractEnd || null;
   }
 
   if (

@@ -1162,9 +1162,10 @@ function StaffDetailModal({
     ['Phòng ban', departmentName || '—'],
     ['Chức vụ', member.role || '—'],
     ['Thời gian vào công ty', joinDateDisplay],
+    ['Số hợp đồng', member.contractNumber || '—'],
+    ['Thời gian kết thúc HĐLĐ', formatHrDateVN(member.contractEndDate) || '—'],
     ['Số CCCD', member.idCardNumber || '—'],
     ['Số sổ Bảo hiểm', member.insuranceBookNumber || '—'],
-    ['Hợp đồng', member.contract || '—'],
     ['Chế độ lương', member.salaryRegime || '—'],
     ['Khu vực', member.region || '—'],
     ['Máy phân công', machinesDisplay],
@@ -1655,7 +1656,8 @@ export type StaffFormState = {
   birthDate: string;
   insuranceBookNumber: string;
   idCardNumber: string;
-  contract: string;
+  contractNumber: string;
+  contractEndDate: string;
   mtcv: string;
   salaryRegime: string;
   joinDate: string;
@@ -1683,7 +1685,8 @@ export function emptyStaffForm(defaults?: { branch?: string; department?: string
     birthDate: '',
     insuranceBookNumber: '',
     idCardNumber: '',
-    contract: '',
+    contractNumber: '',
+    contractEndDate: '',
     mtcv: '',
     salaryRegime: '',
     joinDate: '',
@@ -1804,7 +1807,8 @@ export function AddStaffModal({
         birthDate: member.birthDate || '',
         insuranceBookNumber: member.insuranceBookNumber || '',
         idCardNumber: member.idCardNumber || '',
-        contract: member.contract || '',
+        contractNumber: member.contractNumber || '',
+        contractEndDate: member.contractEndDate || '',
         mtcv: member.mtcv || '',
         salaryRegime: member.salaryRegime || '',
         joinDate: member.joinDate || '',
@@ -1994,6 +1998,11 @@ export function AddStaffModal({
       setFormError('Ngày sinh không hợp lệ.');
       return;
     }
+    if (form.contractEndDate.trim() && !normalizeHrIsoDate(form.contractEndDate)) {
+      setActiveTab('info');
+      setFormError('Thời gian kết thúc hợp đồng không hợp lệ.');
+      return;
+    }
 
     setIsSaving(true);
     setFormError('');
@@ -2017,7 +2026,8 @@ export function AddStaffModal({
         ngay_sinh: normalizeHrIsoDate(form.birthDate) || null,
         so_so_bao_hiem: form.insuranceBookNumber.trim(),
         so_cccd: form.idCardNumber.trim(),
-        hop_dong: form.contract.trim(),
+        so_hop_dong: form.contractNumber.trim(),
+        ngay_ket_thuc_hop_dong: normalizeHrIsoDate(form.contractEndDate) || null,
         mtcv: form.mtcv.trim(),
         che_do_luong: form.salaryRegime.trim(),
         ngay_vao_cong_ty: normalizeHrIsoDate(form.joinDate) || null,
@@ -2287,14 +2297,36 @@ export function AddStaffModal({
                 />
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Hợp đồng</span>
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Số hợp đồng</span>
                 <input
-                  value={form.contract}
-                  onChange={event => setForm(prev => ({ ...prev, contract: event.target.value }))}
+                  value={form.contractNumber}
+                  onChange={event => setForm(prev => ({ ...prev, contractNumber: event.target.value }))}
                   className="h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-                  placeholder="VD: HĐ không xác định thời hạn"
+                  placeholder="Nhập số hợp đồng lao động"
                 />
               </label>
+              <div className="space-y-1.5">
+                <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Thời gian kết thúc HĐLĐ</span>
+                <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <VnCalendarPicker
+                      value={form.contractEndDate}
+                      onChange={contractEndDate => setForm(prev => ({ ...prev, contractEndDate }))}
+                      portal
+                    />
+                  </div>
+                  {form.contractEndDate ? (
+                    <button
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, contractEndDate: '' }))}
+                      className="inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-zinc-50"
+                      aria-label="Xóa thời gian kết thúc hợp đồng"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
               <label className="space-y-1.5 sm:col-span-2 lg:col-span-2">
                 <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Chế độ lương</span>
                 <input

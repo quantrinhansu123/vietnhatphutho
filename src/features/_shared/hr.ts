@@ -74,6 +74,8 @@ export interface HrMember {
   birthDate?: string;
   idCardIssueDate?: string;
   contractNumber?: string;
+  /** Thời gian kết thúc hợp đồng lao động (chuẩn ISO YYYY-MM-DD). */
+  contractEndDate?: string;
   address?: string;
   mtcv?: string;
   salaryRegime?: string;
@@ -321,6 +323,8 @@ export function normalizeHrBranches(data: unknown): HrBranch[] {
                     normalizeHrIsoDate(memberRecord.idCardIssueDate ?? memberRecord.ngay_cap_cccd) || undefined,
                   contractNumber:
                     String(memberRecord.contractNumber ?? memberRecord.so_hop_dong ?? '').trim() || undefined,
+                  contractEndDate:
+                    normalizeHrIsoDate(memberRecord.contractEndDate ?? memberRecord.ngay_ket_thuc_hop_dong) || undefined,
                   address: String(memberRecord.address ?? memberRecord.dia_chi ?? '').trim() || undefined,
                   mtcv:
                     String(memberRecord.mtcv ?? '').trim() || undefined,
