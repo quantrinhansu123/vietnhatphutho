@@ -38,7 +38,7 @@ import {
   SU_CO_MAU,
   type SuCoRow,
   gioSuCoRow,
-  kgSuCo,
+  kgSuCoRow,
   tongSuCo,
   formatTongSuCo,
   suCoOptionLabel,
@@ -46,6 +46,7 @@ import {
   parseSuCo,
   tinhTongGioTuKhoang
 } from './suCoGiaoCa';
+import { tinhSanXuatConLai } from './sanXuatConLai';
 
 
 const CHI_NHANH_MAC_DINH = 'Phú Thọ';
@@ -2507,6 +2508,42 @@ export function SoTronPanel({
       .filter((x): x is { combo: MayCaCombo; report: SoTronSavedReport } => Boolean(x));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedReports, ngay, saveCombos, machines, editingId]);
+
+  /** SL đặt của lệnh − SL đã sản xuất (đang nhập trên phiếu này + đã lưu ở các phiếu khác). */
+  const sanXuatConLai = useMemo(() => {
+    const dongLenh = selectedOrders.flatMap(order =>
+      (Array.isArray(order.products) ? (order.products as OrderProductLine[]) : [])
+        .map(p => {
+          const maSp = str(p.productCode);
+          const tenSp = tenSpHienThi(maSp, str(p.productionName || p.productName)) || maSp;
+          return { maLenh: order.code, maSp, tenSp, dat: round2(parseNum(p.quantity)) };
+        })
+        .filter(line => line.maSp || line.tenSp)
+    );
+    const toDong = (
+      line: { ma_lenh_sx: string; ma_sp: string; ten_sp: string; so_luong: unknown },
+      lenhDuyNhat: string
+    ) => {
+      const split = str(line.ma_sp) ? { ma: str(line.ma_sp), ten: str(line.ten_sp) } : splitMaTenSp(line.ten_sp);
+      return {
+        maLenh: str(line.ma_lenh_sx) || lenhDuyNhat,
+        maSp: split.ma,
+        tenSp: tenSpHienThi(split.ma, split.ten),
+        soLuong: line.so_luong
+      };
+    };
+    // Bỏ chính phiếu này và phiếu sẽ bị ghi đè khi lưu, để không cộng trùng sau khi lưu.
+    const boQua = new Set([editingId, createdSoTronId, ...(editingId ? [] : existingForCombos.map(x => x.report.id))]);
+    const phieuKhac = savedReports
+      .filter(report => !boQua.has(report.id))
+      .flatMap(report => {
+        const lenhDuyNhat = report.lenh_sx.length === 1 ? str(report.lenh_sx[0]?.ma_lenh) : '';
+        return report.bang_san_pham.map(line => toDong(line, lenhDuyNhat));
+      });
+    const lenhDangChon = selectedOrders.length === 1 ? selectedOrders[0].code : '';
+    return tinhSanXuatConLai(dongLenh, spRows.map(row => toDong(row, lenhDangChon)), phieuKhac);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedOrders, spRows, savedReports, existingForCombos, editingId, createdSoTronId]);
 
   const resizeLan = (next: number, selectIndex?: number) => {
     const clamped = Math.max(1, Math.min(SO_LAN_TRON_TOI_DA, next));
@@ -5268,11 +5305,11 @@ export function SoTronPanel({
                 </>
                 ) : null}
 
-                {/* Sản phẩm | Hàng lỗi. Tổ trộn không thấy khối này. */}
+                {/* Sản phẩm, dưới là Hàng lỗi. Tổ trộn không thấy khối này. */}
                 {soTronAccess.canSeeThanhPham ? (
-                <div data-so-tron-scope="thanh-pham" className="mx-2 mt-5 flex flex-col divide-y-2 divide-slate-800 overflow-hidden rounded-md border border-slate-800 lg:flex-row lg:divide-x-2 lg:divide-y-0" inert={!soTronAccess.canThanhPham}>
+                <div data-so-tron-scope="thanh-pham" className="mx-2 mt-5 flex flex-col divide-y-2 divide-slate-800 overflow-hidden rounded-md border border-slate-800" inert={!soTronAccess.canThanhPham}>
                   {/* Sản phẩm */}
-                  <div className="min-w-[1280px] flex-1 flex flex-col justify-between">
+                  <div className="min-w-0">
                     <div>
                       <p className="border-b border-slate-800 bg-slate-100 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
                         Sản Phẩm
@@ -5443,7 +5480,7 @@ export function SoTronPanel({
                   </div>
 
                   {/* Hàng lỗi hỏng */}
-                  <div className="w-[280px] shrink-0 flex flex-col justify-between">
+                  <div className="min-w-0">
                     <div>
                       <p className="border-b border-slate-800 bg-slate-100 py-1 text-center text-[12px] font-bold uppercase tracking-wide">
                         Hàng Lỗi Hỏng
@@ -5522,74 +5559,55 @@ export function SoTronPanel({
                   </div>
                 </div>
                 ) : null}
-                {soTronAccess.canSeeThanhPham && selectedOrders.length > 0 ? (
-                  (() => {
-                    const rows: { maLenh: string; maSp: string; tenSp: string; dat: number; daNhap: number; conLai: number }[] = [];
-                    for (const order of selectedOrders) {
-                      const products: OrderProductLine[] = Array.isArray(order.products) ? order.products : [];
-                      for (const p of products) {
-                        const maSp = str(p.productCode);
-                        const tenSp = str(p.productionName || p.productName) || maSp;
-                        if (!maSp && !tenSp) continue;
-                        const dat = round2(parseNum(p.quantity));
-                        const daNhap = round2(
-                          spRows
-                            .filter(
-                              r =>
-                                str(r.ma_lenh_sx) === str(order.code) &&
-                                (maSp
-                                  ? str(r.ma_sp).toLowerCase() === maSp.toLowerCase()
-                                  : tenSpHienThi(r.ma_sp, r.ten_sp) === tenSp)
-                            )
-                            .reduce((s, r) => s + parseNum(r.so_luong), 0)
-                        );
-                        rows.push({ maLenh: order.code, maSp, tenSp, dat, daNhap, conLai: round2(dat - daNhap) });
-                      }
-                    }
-                    if (rows.length === 0) return null;
-                    const thieu = rows.filter(r => r.conLai > 0);
-                    return (
-                      <div className="mx-2 mt-5 overflow-hidden rounded-md border border-slate-800">
-                        <p className="border-b border-slate-800 bg-amber-100 py-1 text-center text-[12px] font-bold uppercase tracking-wide text-amber-900">
-                          Thành phẩm còn phải sản xuất (Lệnh − Đã nhập)
-                        </p>
-                        {thieu.length === 0 ? (
-                          <p className="px-3 py-3 text-center text-[13px] font-bold text-emerald-700">
-                            Đã nhập đủ số lượng các lệnh.
-                          </p>
-                        ) : (
-                          <div className="overflow-x-auto">
-                            <table className="w-full min-w-[640px] border-collapse text-center">
-                              <thead>
-                                <tr>
-                                  <th className={`${paperTh} w-[120px]`}>Lệnh SX</th>
-                                  <th className={`${paperTh} w-[110px]`}>Mã SP</th>
-                                  <th className={`${paperTh} min-w-[200px]`}>Tên SP</th>
-                                  <th className={`${paperTh} w-[80px]`}>SL đặt</th>
-                                  <th className={`${paperTh} w-[80px]`}>Đã nhập</th>
-                                  <th className={`${paperTh} w-[80px]`}>Còn lại</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {thieu.map((r, i) => (
-                                  <tr key={`${r.maLenh}-${r.maSp || r.tenSp}-${i}`}>
-                                    <td className="border border-slate-700 px-2 py-1 font-mono text-[12px] font-bold">{r.maLenh}</td>
-                                    <td className="border border-slate-700 px-2 py-1 font-mono text-[12px] font-bold">{r.maSp || '—'}</td>
-                                    <td className="border border-slate-700 px-2 py-1 text-left text-[13px] font-semibold">{r.tenSp || '—'}</td>
-                                    <td className="border border-slate-700 px-1 py-1 text-right text-[16px] font-bold tabular-nums">{formatQty(r.dat)}</td>
-                                    <td className="border border-slate-700 px-1 py-1 text-right text-[16px] font-bold tabular-nums">{formatQty(r.daNhap)}</td>
-                                    <td className="border border-slate-700 bg-amber-50 px-1 py-1 text-right text-[16px] font-bold tabular-nums text-rose-700">
-                                      {formatQty(r.conLai)}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()
+                {soTronAccess.canSeeThanhPham && sanXuatConLai.rows.length > 0 ? (
+                  <div className="mx-2 mt-5 overflow-hidden rounded-md border border-slate-800">
+                    <p className="border-b border-slate-800 bg-amber-100 py-1 text-center text-[12px] font-bold uppercase tracking-wide text-amber-900">
+                      Thành phẩm còn phải sản xuất (Lệnh − Đã sản xuất)
+                    </p>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[640px] border-collapse text-center">
+                        <thead>
+                          <tr>
+                            <th className={`${paperTh} w-[120px]`}>Lệnh SX</th>
+                            <th className={`${paperTh} w-[110px]`}>Mã SP</th>
+                            <th className={`${paperTh} min-w-[200px]`}>Tên SP</th>
+                            <th className={`${paperTh} w-[80px]`}>SL đặt</th>
+                            <th className={`${paperTh} w-[110px]`} title="SL nhập ở bảng Sản phẩm phía trên + SL đã lưu ở các phiếu khác của lệnh">Đã sản xuất</th>
+                            <th className={`${paperTh} w-[120px]`} title="SL đặt − Đã sản xuất">Cần sản xuất thêm</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sanXuatConLai.rows.map((r, i) => (
+                            <tr key={`${r.maLenh}-${r.maSp || r.tenSp}-${i}`}>
+                              <td className="border border-slate-700 px-2 py-1 font-mono text-[12px] font-bold">{r.maLenh}</td>
+                              <td className="border border-slate-700 px-2 py-1 font-mono text-[12px] font-bold">{r.maSp || '—'}</td>
+                              <td className="border border-slate-700 px-2 py-1 text-left text-[13px] font-semibold">{r.tenSp || '—'}</td>
+                              <td className="border border-slate-700 px-1 py-1 text-right text-[16px] font-bold tabular-nums">{formatQty(r.dat)}</td>
+                              <td className="border border-slate-700 px-1 py-1 text-right text-[16px] font-bold tabular-nums">
+                                {formatQty(r.daSanXuat)}
+                                {r.phieuKhac > 0 ? (
+                                  <div className="text-[11px] font-semibold text-slate-500">phiếu khác: {formatQty(r.phieuKhac)}</div>
+                                ) : null}
+                              </td>
+                              <td
+                                className={`border border-slate-700 px-1 py-1 text-right text-[16px] font-bold tabular-nums ${
+                                  r.conLai > 0 ? 'bg-amber-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                                }`}
+                              >
+                                {r.conLai > 0 ? formatQty(r.conLai) : 'Đủ'}
+                                {r.du > 0 ? <div className="text-[11px] font-semibold">dư {formatQty(r.du)}</div> : null}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {sanXuatConLai.chuaKhop > 0 ? (
+                      <p className="border-t border-slate-800 bg-rose-50 px-3 py-1.5 text-[13px] font-bold text-rose-700">
+                        Có {formatQty(sanXuatConLai.chuaKhop)} SL nhập ở trên chưa khớp sản phẩm nào trong lệnh. Kiểm tra lại Mã lệnh và Tên hàng hóa.
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
                 {soTronAccess.canSeeThanhPham ? (
                 <div className="mx-2 mt-5 overflow-hidden rounded-md border border-slate-800">
@@ -5610,7 +5628,7 @@ export function SoTronPanel({
                         onClick={() =>
                           setSuCoMainRows(rows => [
                             ...rows,
-                            { key: uid(), kind: 'tu_do', ten: '', lan: '', ghi_chu: '', gio_tu: '', gio_den: '', tong_gio: '' }
+                            { key: uid(), kind: 'tu_do', ten: '', lan: '', ghi_chu: '', gio_tu: '', gio_den: '', tong_gio: '', giam_tru_kg: '' }
                           ])
                         }
                         className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
@@ -5696,8 +5714,17 @@ export function SoTronPanel({
                                   className={paperNumInput}
                                 />
                               </td>
-                              <td className="border border-slate-700 px-1 py-1 text-center text-[16px] font-bold text-black">
-                                —
+                              <td className="border border-slate-700 p-0.5">
+                                <input
+                                  inputMode="decimal"
+                                  value={row.giam_tru_kg || ''}
+                                  onChange={e =>
+                                    setSuCoMainRows(rows => rows.map((item, i) => (i === index ? { ...item, giam_tru_kg: e.target.value } : item)))
+                                  }
+                                  placeholder="kg"
+                                  title="Giảm trừ kg (nhập tay)"
+                                  className={paperNumInput}
+                                />
                               </td>
                               <td className="border border-slate-700 text-center">
                                 <button
@@ -5743,7 +5770,7 @@ export function SoTronPanel({
                               {gioSuCoRow(row) || '—'}
                             </td>
                             <td className="border border-slate-700 px-1 py-1 text-center text-[16px] font-bold tabular-nums text-black">
-                              {kgSuCo(row.ten, row.lan) || '—'}
+                              {kgSuCoRow(row) || '—'}
                             </td>
                             <td className="border border-slate-700 text-center">
                               <button

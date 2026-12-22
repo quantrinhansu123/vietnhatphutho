@@ -103,7 +103,9 @@ Kiêm nhiệm được cộng quyền. Xem phiếu ca khác vẫn được. Sử
 - Cối trộn mẫu thu gọn mặc định ẩn (nút Hiện/Ẩn, giữ cảnh báo lệnh thiếu định mức); Danh sách NVL thu gọn mặc định hiện.
 - Giao diện trưởng ca (`canSeeThanhPham && !canVatTu`): ẩn toàn bộ khối Lần trộn + DS NVL; giữ SP/Hàng lỗi/Sự cố/Nhựa bàn giao. Khối `Sự cố sản xuất` sửa trực tiếp trên form chính (parse/compose `ghi_chu` giống modal, dùng chung `suCoGiaoCa.ts`).
 - Xả cối: ô `Xả cối (kg)` từng Lần (`lan_coi[].xa_coi`), bấm `Xác nhận` tự trừ vào Cối thực tế (≥ cối thì báo lỗi, xong xóa về trống).
-- Khối `Thành phẩm còn phải sản xuất (Lệnh − Đã nhập)`: SL đặt từ `lenh_sx.products[].quantity` trừ Σ `so_luong` SP đã nhập khớp `(ma_lenh_sx, ma_sp)`, chỉ hiện dòng còn thiếu.
+- Khối `Thành phẩm còn phải sản xuất (Lệnh − Đã sản xuất)` (`sanXuatConLai.ts`): SL đặt từ `lenh_sx.products[].quantity` trừ Σ `so_luong` đang nhập trên phiếu + đã lưu ở phiếu khác của lệnh (trong danh sách `savedReports`, bỏ phiếu đang sửa/sẽ ghi đè). Khớp `(ma_lenh_sx, ma_sp, ten_sp)` vì nhiều SP chung mã chỉ khác chiều dài. Hiện mọi dòng, dòng đủ ghi `Đủ`.
+- Bảng Hàng lỗi hỏng nằm dưới bảng Sản phẩm (không còn cạnh phải).
+- Sự cố tự do nhập được `Giảm trừ kg` (`giam_tru_kg`), lưu cuối dòng `Tự do — … — {giờ} giờ — {kg} kg` trong `ghi_chu`, cộng vào Tổng và có in. Sự cố cố định vẫn tính theo số lần.
 
 ## Cập nhật 10/2026 đợt 3
 

@@ -22,6 +22,8 @@ export type SuCoRow = {
   gio_tu?: string;
   gio_den?: string;
   tong_gio?: string;
+  /** Giảm trừ kg nhập tay — chỉ dùng cho sự cố tự do (sự cố cố định tính theo số lần). */
+  giam_tru_kg?: string;
 };
 
 function num(value: unknown): number {
@@ -96,12 +98,19 @@ export function kgSuCo(ten: string, lan: string): string {
   return formatSuCoAmount(hit.kg * times);
 }
 
-export function tongSuCo(rows: Array<Pick<SuCoRow, 'kind' | 'ten' | 'lan' | 'tong_gio'>>): { gio: number; kg: number } {
+export function kgSuCoRow(row: Pick<SuCoRow, 'kind' | 'ten' | 'lan' | 'giam_tru_kg'>): string {
+  return row.kind === 'tu_do' ? formatSuCoAmount(num(row.giam_tru_kg)) : kgSuCo(row.ten, row.lan);
+}
+
+export function tongSuCo(
+  rows: Array<Pick<SuCoRow, 'kind' | 'ten' | 'lan' | 'tong_gio' | 'giam_tru_kg'>>
+): { gio: number; kg: number } {
   let gio = 0;
   let kg = 0;
   for (const row of rows) {
     if (row.kind === 'tu_do') {
       gio += num(row.tong_gio);
+      kg += num(kgSuCoRow(row));
       continue;
     }
     gio += num(gioSuCo(row.ten, row.lan));
@@ -119,7 +128,7 @@ export function formatTongSuCo(value: number): string {
 export function composeSuCo(rows: SuCoRow[], note: string): string {
   const lines = rows
     .filter(row => {
-      if (row.kind === 'tu_do') return Boolean(str(row.ghi_chu) || str(row.tong_gio));
+      if (row.kind === 'tu_do') return Boolean(str(row.ghi_chu) || str(row.tong_gio) || kgSuCoRow(row));
       return Boolean(row.ten) && num(row.lan) > 0;
     })
     .map(row => {
@@ -127,7 +136,8 @@ export function composeSuCo(rows: SuCoRow[], note: string): string {
         const range =
           str(row.gio_tu) || str(row.gio_den) ? `${str(row.gio_tu) || '--:--'}–${str(row.gio_den) || '--:--'}` : '';
         const gio = str(row.tong_gio) ? `${str(row.tong_gio)} giờ` : '';
-        return [`Tự do`, str(row.ghi_chu) || 'Sự cố', range, gio].filter(Boolean).join(' — ');
+        const kg = kgSuCoRow(row) ? `${kgSuCoRow(row)} kg` : '';
+        return [`Tự do`, str(row.ghi_chu) || 'Sự cố', range, gio, kg].filter(Boolean).join(' — ');
       }
       const parts = [`${row.ten} — ${String(row.lan).trim()} lần`];
       const gio = gioSuCo(row.ten, row.lan);
@@ -146,7 +156,8 @@ function str(v: unknown): string {
 const SU_CO_LINE =
   /^(.+?)\s+—\s+(\d+(?:[.,]\d+)?)\s+lần(?:\s+—\s+\d+(?:[.,]\d+)?\s+giờ)?(?:\s+—\s+\d+(?:[.,]\d+)?\s+kg)?\s*$/;
 
-const SU_CO_TU_DO_LINE = /^Tự do\s+—\s+(.+?)(?:\s+—\s+(\d{1,2}:\d{2})–(\d{1,2}:\d{2}))?(?:\s+—\s+(\d+(?:[.,]\d+)?)\s+giờ)?\s*$/;
+const SU_CO_TU_DO_LINE =
+  /^Tự do\s+—\s+(.+?)(?:\s+—\s+(\d{1,2}:\d{2})–(\d{1,2}:\d{2}))?(?:\s+—\s+(\d+(?:[.,]\d+)?)\s+giờ)?(?:\s+—\s+(\d+(?:[.,]\d+)?)\s+kg)?\s*$/;
 
 export function parseSuCo(text: string): { rows: SuCoRow[]; note: string } {
   const rows: SuCoRow[] = [];
@@ -162,11 +173,12 @@ export function parseSuCo(text: string): { rows: SuCoRow[]; note: string } {
         ghi_chu: str(free[1]),
         gio_tu: str(free[2]),
         gio_den: str(free[3]),
-        tong_gio: str(free[4]).replace(',', '.')
+        tong_gio: str(free[4]).replace(',', '.'),
+        giam_tru_kg: str(free[5]).replace(',', '.')
       });
       continue;
     }
-    if (free && str(free[4])) {
+    if (free && (str(free[4]) || str(free[5]))) {
       rows.push({
         key: `su-co-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         kind: 'tu_do',
@@ -175,7 +187,8 @@ export function parseSuCo(text: string): { rows: SuCoRow[]; note: string } {
         ghi_chu: str(free[1]),
         gio_tu: str(free[2]),
         gio_den: str(free[3]),
-        tong_gio: str(free[4]).replace(',', '.')
+        tong_gio: str(free[4]).replace(',', '.'),
+        giam_tru_kg: str(free[5]).replace(',', '.')
       });
       continue;
     }

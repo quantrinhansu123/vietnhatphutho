@@ -1331,7 +1331,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
                         onClick={() =>
                           setSuCoRows(rows => [
                             ...rows,
-                            { key: uid(), kind: 'tu_do', ten: '', lan: '', ghi_chu: '', gio_tu: '', gio_den: '', tong_gio: '' }
+                            { key: uid(), kind: 'tu_do', ten: '', lan: '', ghi_chu: '', gio_tu: '', gio_den: '', tong_gio: '', giam_tru_kg: '' }
                           ])
                         }
                         className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
@@ -1426,8 +1426,17 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor }: Prop
                                   className="w-full overflow-hidden whitespace-nowrap bg-transparent px-1 py-1 text-center text-[16px] font-bold text-black outline-none"
                                 />
                               </td>
-                              <td className="overflow-hidden whitespace-nowrap border border-slate-800 bg-slate-50 px-1 text-center text-[16px] font-bold tabular-nums text-black">
-                                —
+                              <td className="border border-slate-800 p-0.5">
+                                <input
+                                  inputMode="decimal"
+                                  value={row.giam_tru_kg || ''}
+                                  onChange={e =>
+                                    setSuCoRows(rows => rows.map((item, i) => (i === index ? { ...item, giam_tru_kg: e.target.value } : item)))
+                                  }
+                                  placeholder="kg"
+                                  title="Giảm trừ kg (nhập tay)"
+                                  className="w-full overflow-hidden whitespace-nowrap bg-transparent px-1 py-1 text-center text-[16px] font-bold text-black outline-none"
+                                />
                               </td>
                               <td className="border border-slate-800 text-center">
                                 <button

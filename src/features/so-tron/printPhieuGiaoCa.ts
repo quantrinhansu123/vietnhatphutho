@@ -8,7 +8,7 @@
 
 import { vietNhatLogoUrl } from '../../components/layout/constants';
 import { parseSlipNumber } from './parseSlipNumber';
-import { formatTongSuCo, gioSuCoRow, kgSuCo, parseSuCo, tongSuCo } from './suCoGiaoCa';
+import { formatTongSuCo, gioSuCoRow, kgSuCoRow, parseSuCo, tongSuCo } from './suCoGiaoCa';
 
 export { parseSlipNumber };
 
@@ -239,7 +239,7 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
         <td class="l">${esc(label) || '&nbsp;'}</td>
         <td class="c">Tự do</td>
         <td class="c">${esc(str(row.tong_gio)) || '&nbsp;'}</td>
-        <td class="c">—</td>
+        <td class="c">${esc(kgSuCoRow(row)) || '—'}</td>
       </tr>`;
       }
       return `
@@ -247,7 +247,7 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
         <td class="l">${esc(row.ten) || '&nbsp;'}</td>
         <td class="c">${esc(String(row.lan).trim()) || '&nbsp;'}</td>
         <td class="c">${esc(gioSuCoRow(row)) || '&nbsp;'}</td>
-        <td class="c">${esc(kgSuCo(row.ten, row.lan)) || '&nbsp;'}</td>
+        <td class="c">${esc(kgSuCoRow(row)) || '&nbsp;'}</td>
       </tr>`;
     })
     .join('');
