@@ -36,6 +36,7 @@ import {
   type SoTronResource
 } from './src/features/so-tron/soTronPhanQuyen';
 import { signSoTronToken, verifySoTronToken } from './src/features/so-tron/soTronToken';
+import { nvlLabel, refreshNvlLabels } from './src/utils/nvlServerLabel';
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
@@ -3375,7 +3376,7 @@ function parseProductNplPhanTramInput(raw: unknown): { error: string } | { items
     if (loai === 'so_luong') {
       const quantity = parseServerNumber(record.so_luong ?? record.quantity);
       if (!Number.isFinite(quantity) || quantity < 0) {
-        return { error: `Số lượng của ${maNpl} phải >= 0.` };
+        return { error: `Số lượng của ${tenNvlSx || tenNpl || 'NVL'} phải >= 0.` };
       }
       items.push({
         ma_npl: maNpl,
@@ -3391,7 +3392,7 @@ function parseProductNplPhanTramInput(raw: unknown): { error: string } | { items
 
     const percent = parseServerNumber(record.phan_tram ?? record.percent ?? record.ty_le);
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
-      return { error: `Phần trăm của ${maNpl} phải từ 0 đến 100.` };
+      return { error: `Phần trăm của ${tenNvlSx || tenNpl || 'NVL'} phải từ 0 đến 100.` };
     }
 
     items.push({
@@ -7014,19 +7015,20 @@ async function validateNvlExportLots(
   options?: { requireLot?: boolean }
 ): Promise<{ error: string } | null> {
   const requireLot = options?.requireLot === true;
-  const requestedByLot = new Map<string, { qty: number; code: string; price: number; slipCode?: string }>();
+  const requestedByLot = new Map<string, { qty: number; code: string; label: string; price: number; slipCode?: string }>();
 
   for (const item of items) {
     const lotId = String(item.sourceInboundLineId || '').trim();
     if (!lotId) {
       if (requireLot) {
-        return { error: `Dòng ${item.code} cần chọn lô nhập (giá) khi xuất NVL.` };
+        return { error: `Dòng ${nvlLabel('', item.code, item.productionName || item.name)} cần chọn lô nhập (giá) khi xuất NVL.` };
       }
       continue;
     }
     const current = requestedByLot.get(lotId) || {
       qty: 0,
       code: item.code,
+      label: nvlLabel('', item.code, item.productionName || item.name),
       price: item.unitPrice,
       slipCode: item.sourceInboundSlipCode
     };
@@ -7040,12 +7042,12 @@ async function validateNvlExportLots(
     if (built.error) return { error: built.error };
     const lot = built.lots.find(item => item.id === lotId);
     if (!lot) {
-      return { error: `Lô nhập của ${request.code} không còn tồn hoặc không hợp lệ.` };
+      return { error: `Lô nhập của ${request.label} không còn tồn hoặc không hợp lệ.` };
     }
     // Giá xuất có thể sửa tay (BQ nhập chỉ là gợi ý) — không bắt khớp giá lô.
     if (request.qty > lot.so_luong_con + 0.0005) {
       return {
-        error: `Xuất ${request.qty} vượt tồn lô ${lot.ma_phieu} còn ${lot.so_luong_con} (${request.code}).`
+        error: `Xuất ${request.qty} vượt tồn lô ${lot.ma_phieu} còn ${lot.so_luong_con} (${request.label}).`
       };
     }
   }
@@ -7159,10 +7161,10 @@ function parseWarehouseSlipLines(
       return { error: loaiKho === 'san_pham' ? 'Mỗi dòng cần có mã sản phẩm.' : 'Mỗi dòng cần có mã NPL.' };
     }
     if (quantity === null || quantity <= 0) {
-      return { error: `Số lượng của ${code} phải lớn hơn 0.` };
+      return { error: `Số lượng của ${loaiKho === 'san_pham' ? code : nvlLabel('', code, productionName || name)} phải lớn hơn 0.` };
     }
     if (unitPrice < 0) {
-      return { error: `Giá của ${code} không hợp lệ.` };
+      return { error: `Giá của ${loaiKho === 'san_pham' ? code : nvlLabel('', code, productionName || name)} không hợp lệ.` };
     }
 
     // ĐVT kg → Quy đổi = SL thực, không nhân hệ số (chặn sai số float FE cũ: 850 → 850,003).
@@ -16569,6 +16571,30 @@ export function createApp() {
       return res.status(500).json({ error: err.message || 'Lỗi khi tạo phiếu xuất nhập kho.' });
     }
   }
+
+  // Thông báo lỗi phiếu ghi mã tổng + tên sản xuất: nạp danh mục trước khi xử lý.
+  app.use(
+    ['/api/phieu-xuat-nhap-kho', '/api/phieu-nhap-kho', '/api/phieu-xuat-kho', '/api/xuat-nhap-tong-hop'],
+    async (req, _res, next) => {
+      if ((req.method === 'POST' || req.method === 'PUT') && supabase) {
+        const db = supabase;
+        await refreshNvlLabels(async () => {
+          const rows: Array<Record<string, unknown>> = [];
+          for (let from = 0; ; from += 1000) {
+            const { data, error } = await db
+              .from(SUPABASE_MATERIALS_TABLE)
+              .select('id, ma_npl, ma_nhom, ten_nvl_sx')
+              .order('id')
+              .range(from, from + 999);
+            if (error) throw error;
+            rows.push(...(data || []));
+            if (!data || data.length < 1000) return rows;
+          }
+        });
+      }
+      next();
+    }
+  );
 
   app.post('/api/phieu-xuat-nhap-kho', async (req, res) => handleWarehouseCreate(req, res, null));
   app.post('/api/phieu-nhap-kho', async (req, res) => handleWarehouseCreate(req, res, 'nhap'));

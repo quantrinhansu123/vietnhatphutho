@@ -1,3 +1,4 @@
+import { NvlGroupCode, useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -256,6 +257,7 @@ export function machineStatusColor(status: string): StatusBadgeColor {
 
 export function MachinesPanel({ onBack }: { onBack: () => void }) {
   const { canCreate, canEdit, canDelete } = useTabAccess('machines');
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [machines, setMachines] = useState<MachineRow[]>([]);
   const [searchText, setSearchText] = useState('');
   const [selectedType, setSelectedType] = useState('all');
@@ -748,9 +750,10 @@ export function MachinesPanel({ onBack }: { onBack: () => void }) {
                         placeholder="Chọn mã NVL"
                         isLoading={isLoadingMaterials}
                         inputClassName={machineFieldClass}
+                        getMissingLabel={code => nvlGroupCodeOf('', code, item.materialName) || item.materialName}
                         getLabel={option => {
                           const material = option as MachineMaterialOption;
-                          return material.name ? `${material.code} · ${material.name}` : material.code;
+                          return [nvlGroupCodeOf('', material.code, material.name), material.name].filter(Boolean).join(' · ');
                         }}
                         getValue={option => (option as MachineMaterialOption).code}
                         getSearchText={option => {
@@ -995,7 +998,7 @@ export function MachinesPanel({ onBack }: { onBack: () => void }) {
                         <span className="line-clamp-2 text-[11px] font-bold text-amber-900">
                           {machine.mixingRatios
                             .slice(0, 3)
-                            .map(item => `${item.materialCode || item.materialName} ${formatMachineDinhLuong(item.percent)}%`)
+                            .map(item => `${nvlGroupCodeOf('', item.materialCode, item.materialName) || item.materialName} ${formatMachineDinhLuong(item.percent)}%`)
                             .join(' · ')}
                           {machine.mixingRatios.length > 3 ? '…' : ''}
                         </span>
@@ -1117,7 +1120,7 @@ export function MachinesPanel({ onBack }: { onBack: () => void }) {
                       <TableRow>
                           <td className="px-3 py-2.5 font-mono font-bold text-zinc-500">{index + 1}</td>
                           <td className="px-3 py-2.5 font-mono font-black text-zinc-900">
-                            {item.materialCode || '—'}
+                            <NvlGroupCode code={item.materialCode} name={item.materialName} />
                           </td>
                           <td className="px-3 py-2.5 font-semibold text-zinc-700">
                             {item.materialName || '—'}

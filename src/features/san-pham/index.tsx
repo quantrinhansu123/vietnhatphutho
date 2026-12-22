@@ -1,3 +1,4 @@
+import { NvlGroupCode, useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import React, { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -239,6 +240,7 @@ export function ProductNplItemFormModal({
   onClose: () => void;
   onSave: (item: ProductNplItem) => Promise<void>;
 }) {
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [code, setCode] = useState(initialItem?.code ?? '');
   const [name, setName] = useState(initialItem?.name ?? '');
   const [amountType, setAmountType] = useState<ProductNplAmountType>(initialItem?.amountType ?? 'percent');
@@ -359,9 +361,10 @@ export function ProductNplItemFormModal({
               inputClassName={productFieldClass}
               getLabel={item => {
                 const material = item as MaterialOption;
-                return `${material.code} · ${material.name}`;
+                return [nvlGroupCodeOf(material.id, material.code, material.name), material.name].filter(Boolean).join(' · ');
               }}
               getValue={item => (item as MaterialOption).code}
+              getMissingLabel={value => nvlGroupCodeOf('', value, name)}
             />
           </label>
           <label className="block space-y-1.5">
@@ -747,6 +750,7 @@ export function ProductViewModal({
   conversion?: ProductConversionFactors | null;
 }) {
   const canEditComponents = canEditComponentsProp ?? Boolean(onEdit);
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const { canDelete: canDeleteWarehouseSlip } = useTabAccess('warehouse-slip-thanh-pham');
   const [tab, setTab] = useState<ProductViewTab>(initialTab);
   const [items, setItems] = useState<ProductNplItem[]>(product.nplItems);
@@ -1324,7 +1328,7 @@ export function ProductViewModal({
     if (!canEditComponents) return;
     const item = items[index];
     if (!item) return;
-    if (!window.confirm(`Xóa thành phần "${item.code}" khỏi sản phẩm?`)) return;
+    if (!window.confirm(`Xóa thành phần "${item.name || nvlGroupCodeOf('', item.code)}" khỏi sản phẩm?`)) return;
 
     const nextItems = items.filter((_, itemIndex) => itemIndex !== index);
     try {
@@ -1534,7 +1538,7 @@ export function ProductViewModal({
       const weightSamples = importedItems
         .filter(item => item.weightKg !== null && item.weightKg !== undefined)
         .slice(0, 4)
-        .map(item => `${item.code}=${formatNplWeightKg(item.weightKg!)}`)
+        .map(item => `${item.name || nvlGroupCodeOf('', item.code)}=${formatNplWeightKg(item.weightKg!)}`)
         .join(', ');
 
       const summary = [
@@ -2249,7 +2253,7 @@ export function ProductViewModal({
                     <React.Fragment key={`${item.code}-${index}`}>
                       <TableRow>
                         <td className="px-4 py-3 font-bold text-zinc-600">{index + 1}</td>
-                        <td className="px-4 py-3 font-black text-zinc-950">{item.code}</td>
+                        <td className="px-4 py-3 font-black text-zinc-950"><NvlGroupCode code={item.code} name={item.name} /></td>
                         <td className="px-4 py-3 font-semibold text-zinc-800">{item.name || '-'}</td>
                         <td className="px-4 py-3">
                           <span className="inline-flex max-w-full rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-black text-amber-800">
@@ -2510,13 +2514,13 @@ export function ProductViewModal({
             <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3">
               <div>
                 <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">Chi tiết thành phần</h3>
-                <p className="mt-0.5 text-xs font-semibold text-zinc-500">{detailItem.code}</p>
+                <p className="mt-0.5 text-xs font-semibold text-zinc-500"><NvlGroupCode code={detailItem.code} name={detailItem.name} /></p>
               </div>
               <BackButton onClick={() => setDetailItem(null)} />
             </div>
             <div className="grid grid-cols-2 gap-3 p-4">
               {[
-                ['Mã NPL', detailItem.code],
+                ['Mã NPL', nvlGroupCodeOf('', detailItem.code, detailItem.name) || '—'],
                 ['Tên NVL', detailItem.name || '-'],
                 ['Định lượng', formatDinhLuong(detailItem)],
                 ['Trọng lượng', formatTrongLuong(detailItem)],
@@ -6534,7 +6538,7 @@ function ProductsPanelContent({
                           <tr key={row.id} className="border-b border-zinc-100 hover:bg-amber-50/40">
                             <td className="px-3 py-1.5 font-semibold text-zinc-500">{row.so_dong_excel ?? '—'}</td>
                             <td className="px-3 py-1.5 font-black text-zinc-900 whitespace-pre">{row.ma_sp}</td>
-                            <td className="px-3 py-1.5 font-bold text-zinc-800">{row.ma_nvl}</td>
+                            <td className="px-3 py-1.5 font-bold text-zinc-800"><NvlGroupCode code={row.ma_nvl} /></td>
                             <td className="px-3 py-1.5 text-zinc-600">{row.loai || '—'}</td>
                             <td className="px-3 py-1.5 font-bold text-zinc-900">
                               {row.gia_tri === null || row.gia_tri === undefined

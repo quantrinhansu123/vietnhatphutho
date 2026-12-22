@@ -1,3 +1,4 @@
+import { NvlGroupCode, useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -50,6 +51,7 @@ import {
 } from '../../components/shared/table';
 import { pickText, fileToDataUrl, fileToOptimizedImageDataUrl, uploadImage } from '../_shared/recordHelpers';
 import { CAMERA_IMAGE_INPUT_PROPS } from '../../utils/cameraCapture';
+import { findOverStock, OVER_STOCK_INPUT_CLASS, OVER_STOCK_ROW_CLASS, type OverStock } from '../../utils/nvlOverStock';
 import WeighingImagePreviewModal, {
   WeighingImageThumbnail,
   type WeighingPreviewImage
@@ -1123,18 +1125,20 @@ export function parseWarehouseSlipPayloadItems(
     return { error: `Vui lòng thêm ít nhất một dòng ${itemLabel}.` };
   }
 
+  const itemText = (item: { code: string; name: string; productionName?: string }) =>
+    warehouseKind === 'san_pham' ? item.code : item.productionName || item.name || 'NVL';
   for (const item of payloadItems) {
     if (!item.code) {
       return { error: `Mỗi dòng cần chọn ${codeLabel}.` };
     }
     if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
-      return { error: `Số lượng của ${item.code} phải lớn hơn 0.` };
+      return { error: `Số lượng của ${itemText(item)} phải lớn hơn 0.` };
     }
     if (!allowMissingUnitPrice && (!Number.isFinite(item.unitPrice) || item.unitPrice < 0)) {
-      return { error: `Giá của ${item.code} không hợp lệ.` };
+      return { error: `Giá của ${itemText(item)} không hợp lệ.` };
     }
     if (requireInboundLot && !item.sourceInboundLineId) {
-      return { error: `Dòng ${item.code} cần chọn lô nhập (giá) khi xuất NVL.` };
+      return { error: `Dòng ${itemText(item)} cần chọn lô nhập (giá) khi xuất NVL.` };
     }
   }
 
@@ -2027,6 +2031,7 @@ export function WarehouseSlipPanel({
   currentUser?: AuthUser | null;
 }) {
   const loginName = String(currentUser?.name ?? '').trim();
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [warehouseKind, setWarehouseKind] = useState<WarehouseKind>('nvl');
   const warehouseAccess = useWarehouseSlipAccess();
   const { canCreate, canEdit, canDelete } = pickWarehouseSlipAccess(warehouseAccess, warehouseKind);
@@ -3664,7 +3669,8 @@ export function WarehouseSlipPanel({
             [code]: lots.filter(lot => String(lot.id || '').trim() && Number(lot.so_luong_con) > 0)
           }));
         } catch {
-          if (!cancelled) setNvlLotsByCode(current => ({ ...current, [code]: [] }));
+          // Lỗi tải lô = chưa biết tồn: bỏ mục cũ để không báo đỏ nhầm «còn 0».
+          if (!cancelled) setNvlLotsByCode(({ [code]: _failed, ...rest }) => rest);
         }
       }
       if (!cancelled) setNvlLotsLoadingCode('');
@@ -3674,6 +3680,27 @@ export function WarehouseSlipPanel({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNvlExport, editSlipCode, lines.map(line => line.code).join('|')]);
+
+  // Vượt tồn lô đã chọn, hoặc tổng các lô còn tồn của mã: báo đỏ ngay khi gõ.
+  const nvlOverStock = isNvlExport
+    ? findOverStock(
+        lines.map(line => {
+          const code = String(line.code || '').trim();
+          return {
+            key: line.key,
+            group: code ? `${code}\u0001${line.sourceInboundLineId || ''}` : '',
+            qty: parsePercentInputVN(line.quantity) ?? 0
+          };
+        }),
+        group => {
+          const [code, lotId] = group.split('\u0001');
+          const lots = nvlLotsByCode[code];
+          if (!lots) return undefined;
+          if (lotId) return Number(lots.find(lot => lot.id === lotId)?.so_luong_con) || 0;
+          return lots.reduce((sum, lot) => sum + (Number(lot.so_luong_con) || 0), 0);
+        }
+      )
+    : new Map<string, OverStock>();
 
   // Ton dau ca tung dong = ton cuoi so tron theo Ngay + Ca truoc CUA DONG (mac dinh = ca truoc logic form).
   const tonDauDefaultRef = resolveDefaultTonDauRef(
@@ -4557,6 +4584,31 @@ export function WarehouseSlipPanel({
   }, [lines, warehouseKind, weightCatalog]);
 
 
+  /** Dòng menu ô Mã: thành phẩm hiện mã SP, còn lại hiện mã tổng (không hiện mã con). */
+  const itemMenuLabel = (item: unknown) => {
+    if (warehouseKind === 'san_pham' && 'ton_cuoi_sl' in (item as object)) {
+      const row = item as TpStockOption;
+      return `${row.ma_sp || '—'} · ${row.ten_sp || '—'} · ${row.trong_luong_kg_mot_sp || 0} kg · ${row.so_m2_mot_sp || 0} m² · ${row.so_m_dai_mot_sp || 0} m (tồn ${row.ton_cuoi_sl} ${row.don_vi || ''})`;
+    }
+    const option = item as MaterialOption;
+    const name = String(option.name || '').trim();
+    const productionName = String(option.productionName || '').trim();
+    const sameName = productionName.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi');
+    if (warehouseKind !== 'san_pham') {
+      return [
+        nvlGroupCodeOf(option.id, option.code, productionName),
+        sameName ? '' : name,
+        productionName
+      ].filter(Boolean).join(' · ');
+    }
+    return productionName && !sameName
+      ? `${option.code} · ${name} · ${productionName}`
+      : `${option.code} · ${name}`;
+  };
+
+  const lineText = (line: WarehouseSlipLineDraft) =>
+    warehouseKind === 'san_pham' ? line.code : line.productionName || line.name || 'NVL';
+
   const resolveLineWeightHint = (line: WarehouseSlipLineDraft) => {
     const quantity = parsePercentInputVN(line.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0) return undefined;
@@ -4567,7 +4619,7 @@ export function WarehouseSlipPanel({
     }
     const tongKg = findMaterialTongKgPerUnit(line.code, weightCatalog);
     if (tongKg === null) {
-      return `ĐVT ${unit}: chưa có Tổng kg trong kho NVL cho mã ${line.code || '—'} → không quy đổi`;
+      return `ĐVT ${unit}: chưa có Tổng kg trong kho NVL cho ${line.productionName || line.name || 'NVL này'} → không quy đổi`;
     }
     return `ĐVT ${unit} → SL × Tổng kg kho = ${formatQtyVN(quantity)} × ${formatQtyVN(tongKg)} = ${formatWarehouseWeightKg(quantity * tongKg)}`;
   };
@@ -5817,7 +5869,7 @@ export function WarehouseSlipPanel({
                   <div
                     className={
                       isNvlExport
-                        ? warehouseXuatNvlLineGridClass
+                        ? `${warehouseXuatNvlLineGridClass} ${nvlOverStock.has(line.key) ? OVER_STOCK_ROW_CLASS : ''}`
                         : slipType === 'xuat'
                           ? isTpExport
                             ? warehouseXuatTpLineGridClass
@@ -5893,26 +5945,20 @@ export function WarehouseSlipPanel({
                       inputClassName={warehouseLineFieldClass}
                       desktopAutoFlip
                       // Kho NVL: chọn xong ô Mã chỉ hiển thị mã (dropdown vẫn hiện mã · tên).
-                      displaySelectedAsValue={
-                        warehouseKind === 'nvl' ||
-                        warehouseKind === 'tai_che' ||
-                        (warehouseKind === 'san_pham' && !isTpExport)
+                      displaySelectedAsValue={warehouseKind === 'san_pham' && !isTpExport}
+                      getMissingLabel={
+                        warehouseKind === 'san_pham'
+                          ? undefined
+                          : code => nvlGroupCodeOf(line.materialId, code, line.productionName)
                       }
                       getLabel={item => {
-                        if (isTpExport) {
-                          const row = item as TpStockOption;
-                          return `${row.ma_sp || '—'} · ${row.ten_sp || '—'} · ${row.trong_luong_kg_mot_sp || 0} kg · ${row.so_m2_mot_sp || 0} m² · ${row.so_m_dai_mot_sp || 0} m (tồn ${row.ton_cuoi_sl} ${row.don_vi || ''})`;
+                        if (warehouseKind === 'nvl' || warehouseKind === 'tai_che') {
+                          const option = item as MaterialOption;
+                          return nvlGroupCodeOf(option.id, option.code, option.productionName);
                         }
-                        const option = item as MaterialOption;
-                        const name = String(option.name || '').trim();
-                        const productionName = String(option.productionName || '').trim();
-                        if (isNvlInbound) return [option.code, productionName].filter(Boolean).join(' · ');
-                        const sameName =
-                          productionName.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi');
-                        return productionName && !sameName
-                          ? `${option.code} · ${name} · ${productionName}`
-                          : `${option.code} · ${name}`;
+                        return itemMenuLabel(item);
                       }}
+                      getOptionLabel={item => itemMenuLabel(item)}
                       getValue={item =>
                         isTpExport
                           ? tpStockOptionKey(item as TpStockOption)
@@ -6018,7 +6064,7 @@ export function WarehouseSlipPanel({
                           `${(item as MaterialProductionNamePair).code || ''} ${(item as MaterialProductionNamePair).productionName || ''}`
                         }
                         getOptionLabel={item =>
-                          `${(item as MaterialProductionNamePair).code || '—'} · ${(item as MaterialProductionNamePair).productionName || ''}`
+                          `${nvlGroupCodeOf('', (item as MaterialProductionNamePair).code, (item as MaterialProductionNamePair).productionName) || '—'} · ${(item as MaterialProductionNamePair).productionName || ''}`
                         }
                         allowEmpty
                       />
@@ -6292,9 +6338,15 @@ export function WarehouseSlipPanel({
                             const formatted = formatNumberInputVN(event.target.value);
                             if (formatted) updateLine(line.key, { quantity: formatted });
                           }}
-                          className={warehouseLineFieldClass}
+                          aria-invalid={nvlOverStock.has(line.key)}
+                          className={`${warehouseLineFieldClass} ${nvlOverStock.has(line.key) ? OVER_STOCK_INPUT_CLASS : ''}`}
                           title={isNvlExport ? 'SL thực nhập tay' : undefined}
                         />
+                        {nvlOverStock.has(line.key) ? (
+                          <p role="alert" className="mt-0.5 text-[10px] font-black leading-tight text-red-700">
+                            Vượt tồn, còn {formatQtyVN(nvlOverStock.get(line.key)!.stock)}
+                          </p>
+                        ) : null}
                       </div>
                     </>
                   ) : (
@@ -6497,7 +6549,7 @@ export function WarehouseSlipPanel({
                               {image.url ? (
                                 <button
                                   type="button"
-                                  onClick={() => setViewingSlipImage({ url: image.url!, title: `${image.title} · ${line.code}` })}
+                                  onClick={() => setViewingSlipImage({ url: image.url!, title: `${image.title} · ${lineText(line)}` })}
                                   className="text-[10px] font-bold text-[#ef1b2d] underline"
                                 >
                                   Xem ảnh
@@ -6525,9 +6577,9 @@ export function WarehouseSlipPanel({
                             {image.url ? (
                               <WeighingImageThumbnail
                                 url={image.url}
-                                alt={`${image.title} của ${line.code}`}
-                                title={`${image.title} · ${line.code}`}
-                                onView={() => setViewingSlipImage({ url: image.url!, title: `${image.title} · ${line.code}` })}
+                                alt={`${image.title} của ${lineText(line)}`}
+                                title={`${image.title} · ${lineText(line)}`}
+                                onView={() => setViewingSlipImage({ url: image.url!, title: `${image.title} · ${lineText(line)}` })}
                                 className="block h-20 w-full overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 transition hover:border-[#ef1b2d]"
                               />
                             ) : (
@@ -7039,7 +7091,7 @@ export function WarehouseHistoryPanel({
         header.slipType === 'nhap' &&
         (header.warehouseKind === 'nvl' || header.warehouseKind === 'tai_che' || header.warehouseKind === 'san_pham')
           ? row.itemProductionName || row.itemName
-          : row.itemName,
+          : row.itemName || row.itemProductionName || '',
       unit: row.unit,
       quantity: row.quantity,
       documentQuantity: row.documentQuantity ?? null,
@@ -7769,7 +7821,11 @@ export function WarehouseHistoryPanel({
                   {viewingRows.map((row, index) => (
                     <tr key={row.id || `${row.itemCode}-${row.quantity}`}>
                       <td className="py-2 pr-3 text-center font-bold text-zinc-500">{index + 1}</td>
-                      <td className="py-2 pr-3 font-bold text-zinc-900">{row.itemCode}</td>
+                      <td className="py-2 pr-3 font-bold text-zinc-900">
+                        {row.warehouseKind === 'san_pham'
+                          ? row.itemCode
+                          : <NvlGroupCode code={row.itemCode} name={row.itemProductionName || row.itemName} />}
+                      </td>
                       <td className="py-2 pr-3 text-zinc-700">
                         {(viewingNhapMaterial ? row.itemProductionName || row.itemName : row.itemName) || '-'}
                       </td>
@@ -7795,7 +7851,7 @@ export function WarehouseHistoryPanel({
                             {row.actualWeightImageUrl ? (
                               <button
                                 type="button"
-                                onClick={() => setViewingHistoryImage({ url: row.actualWeightImageUrl!, title: `Ảnh số cân · ${row.itemCode}` })}
+                                onClick={() => setViewingHistoryImage({ url: row.actualWeightImageUrl!, title: `Ảnh số cân · ${row.itemProductionName || row.itemName}` })}
                                 className="rounded border border-red-200 bg-red-50 px-1.5 py-1 text-[10px] font-bold text-[#ef1b2d] hover:bg-red-100"
                               >
                                 Cân

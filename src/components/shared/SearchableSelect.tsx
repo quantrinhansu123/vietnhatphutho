@@ -89,6 +89,7 @@ export function SearchableSelect({
   isLoading,
   disabled,
   getLabel,
+  getMissingLabel,
   getValue,
   inputClassName,
   selectedTextClassName,
@@ -112,6 +113,7 @@ export function SearchableSelect({
   selectedOptionClassName,
   skipUnchangedBlurCommit = false,
   multiline = false,
+  multilineMinHeight = '4.25rem',
   title,
   showAllWhenQueryMatchesSelection = false,
   revertOnBlurMismatch = false,
@@ -131,6 +133,8 @@ export function SearchableSelect({
   isLoading?: boolean;
   disabled?: boolean;
   getLabel: (item: unknown) => string;
+  /** Nhãn khi giá trị đang giữ không có trong options (mặc định hiện chính giá trị). */
+  getMissingLabel?: (value: string) => string;
   getValue: (item: unknown) => string;
   inputClassName?: string;
   /** Class cho nhãn đã chọn (combobox). Mặc định truncate 1 dòng; truyền line-clamp-2 để hiện 2 dòng. */
@@ -165,6 +169,8 @@ export function SearchableSelect({
   skipUnchangedBlurCommit?: boolean;
   /** Ô tên dài: ít nhất hai dòng, tự tăng chiều cao để hiện đủ nội dung. */
   multiline?: boolean;
+  /** Chiều cao tối thiểu của ô `multiline`. */
+  multilineMinHeight?: string;
   /** Tooltip khi rê chuột vào ô (vd hiện đủ tên dài bị cắt). */
   title?: string;
   /**
@@ -199,7 +205,9 @@ export function SearchableSelect({
     ? displaySelectedAsValue
       ? getValue(selectedItem)
       : getLabel(selectedItem)
-    : value;
+    : value && getMissingLabel
+      ? getMissingLabel(value)
+      : value;
 
   /** Cùng nhãn (vd cùng mã NVL) thì không lấy dòng đầu. Giữ dòng đang chọn nếu nhãn khớp. */
   function matchExactLabel(normalized: string) {
@@ -723,7 +731,7 @@ export function SearchableSelect({
           placeholder={emptyText}
           title={title}
           className={fieldClass}
-          style={{ height: 'auto', minHeight: '4.25rem', paddingTop: 8, paddingBottom: 8, resize: 'none', overflow: 'hidden', overflowWrap: 'anywhere', display: 'block' }}
+          style={{ height: 'auto', minHeight: multilineMinHeight, paddingTop: 8, paddingBottom: 8, resize: 'none', overflow: 'hidden', overflowWrap: 'anywhere', display: 'block' }}
         />
       ) : (
         <input

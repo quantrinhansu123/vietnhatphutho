@@ -1,3 +1,4 @@
+import { NvlGroupCode } from '../../components/NvlGroupCode';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Printer, FileText, Warehouse, Truck, MapPin, User, Calendar, Clock, Tag, DollarSign, Scale, Hash, AlertTriangle } from 'lucide-react';
@@ -254,7 +255,7 @@ export function TongHopViewModal({
                     return (
                     <tr key={idx} className="border-b border-zinc-100 hover:bg-zinc-50/50">
                       <td className="px-3 py-2 text-zinc-500">{idx + 1}</td>
-                      <td className="px-3 py-2 font-mono font-semibold text-zinc-950">{String(line.ma_hang || '')}</td>
+                      <td className="px-3 py-2 font-mono font-semibold text-zinc-950"><NvlGroupCode id={line.material_id} code={line.ma_hang} name={line.ten_nvl_sx} /></td>
                       <td className="px-3 py-2 text-zinc-700">{String(line.ten_nvl_sx || '')}</td>
                       <td className="px-3 py-2 text-center text-zinc-600">{String(line.don_vi || '')}</td>
                       <td className="px-3 py-2 text-center text-zinc-600">{String(line.nhom_vthh || '')}</td>

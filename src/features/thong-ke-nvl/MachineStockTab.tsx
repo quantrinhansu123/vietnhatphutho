@@ -1,3 +1,4 @@
+import { NvlGroupCode } from '../../components/NvlGroupCode';
 import React, { useMemo, useState } from 'react';
 import { Loader2, Plus, Search } from 'lucide-react';
 import { VnCalendarPicker } from '../so-che-do-may';
@@ -490,7 +491,7 @@ export function MachineStockTab({
                   return (
                     <tr key={`${row.reportId || selectedReport?.id || 'machine'}-${row.code}-${index}`} className="border-b border-zinc-100 align-top hover:bg-zinc-50">
                       {multiMachineMode ? <td className="px-3 py-2 font-semibold">{row.machine || '—'}</td> : null}
-                      <td className="px-3 py-2 font-mono font-bold text-zinc-900">{row.code}</td>
+                      <td className="px-3 py-2 font-mono font-bold text-zinc-900"><NvlGroupCode id={row.materialId} code={row.code} name={row.productionName || row.name} /></td>
                       <td className="px-3 py-2"><div className="font-semibold">{row.name || '—'}</div>{row.productionName && row.productionName !== row.name ? <div className="mt-0.5 text-[11px] text-zinc-500">{row.productionName}</div> : null}</td>
                       <td className="px-3 py-2">{row.unit || '—'}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{hasDocs ? formatQty(recon?.issued ?? 0) : '—'}</td>

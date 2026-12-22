@@ -13,6 +13,7 @@ import { filterMachinesByScope, machineInScope, useMyMachineScope } from '../_sh
 import { SearchableSelect, SimpleSelect } from '../../components/shared/SearchableSelect';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { SearchableProductCodeField } from '../../components/shared/SearchableProductCodeField';
+import { NvlGroupCode } from '../../components/NvlGroupCode';
 import ProductionPlanNvlPrintSheet, { type ProductionPlanNvlPrintShiftGroup } from '../../components/ProductionPlanNvlPrintSheet';
 import { RepeatableLineRow, RepeatableLinesBlock } from '../../components/RepeatableLinesBlock';
 import {
@@ -1252,11 +1253,11 @@ export function ProductionPlanMaterialAccountingModal({
                               return (
                               <tr key={`${group.shift}-${material.code}-${material.unit}`} className="leading-tight">
                                 <td className="px-2 py-1.5 text-center font-black text-emerald-700">{index + 1}</td>
-                                <td className="truncate px-2 py-1.5 font-mono text-[11px] font-bold text-zinc-900" title={material.code}>
-                                  {material.code}
+                                <td className="truncate px-2 py-1.5 font-mono text-[11px] font-bold text-zinc-900">
+                                  <NvlGroupCode code={material.code} name={material.name} />
                                 </td>
-                                <td className="truncate px-2 py-1.5 font-semibold text-zinc-800" title={material.name}>
-                                  {material.name}
+                                <td className="truncate px-2 py-1.5 font-semibold text-zinc-800" title={material.name === material.code ? undefined : material.name}>
+                                  {material.name === material.code ? <NvlGroupCode code={material.code} /> : material.name}
                                 </td>
                                 <td className="px-2 py-1.5 text-center text-zinc-700">{material.unit}</td>
                                 <td className="px-2 py-1.5 text-right font-black text-[#ef1b2d]">
@@ -5853,8 +5854,8 @@ export function ProductionOrderPrintSheet({
             <tbody>
               {materials.map((line, index) => (
                 <tr key={`${line.code}-${index}`}>
-                  <td>{line.code}</td>
-                  <td>{line.name}</td>
+                  <td><NvlGroupCode code={line.code} name={line.name} /></td>
+                  <td>{line.name === line.code ? <NvlGroupCode code={line.code} /> : line.name}</td>
                   <td className="production-order-print-center">{line.unit || '-'}</td>
                   <td className="production-order-print-right">{line.percent !== null ? `${formatPercent(line.percent)}%` : '-'}</td>
                   <td className="production-order-print-right">{formatProductionOrderPrintQuantity(line.proposedQuantity)}</td>

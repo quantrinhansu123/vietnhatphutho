@@ -5,6 +5,7 @@
  */
 import { isIsoDate } from '../../utils/isoDate';
 import type { Express } from 'express';
+import { nvlLabel } from '../../utils/nvlServerLabel';
 import { findExceededMachinePriceGroup, machinePriceGroupKey } from './machineReturnPriceGroups';
 import { isSxRelatedLoaiXuat, parseNvlPrice } from './model';
 
@@ -254,6 +255,16 @@ function parseLocalizedNumber(value: unknown): number {
   return Number(normalized);
 }
 
+/** Tên dòng trong thông báo lỗi: ưu tiên tên sản xuất, không đưa mã con NVL ra màn hình. */
+function nvlLineLabel(line: object | undefined) {
+  const row = (line || {}) as Record<string, unknown>;
+  return nvlLabel(
+    row.material_id ?? row.materialId,
+    row.ma_hang ?? row.maHang ?? row.code,
+    text(row.ten_nvl_sx ?? row.tenSanXuat) || text(row.ten_hang ?? row.tenHang)
+  );
+}
+
 /** Thành tiền kèm theo do user nhập, không suy từ đơn giá. Thiếu mảng = []. */
 function parseChiPhiKemTheo(
   raw: unknown,
@@ -392,12 +403,12 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const ma = text(item.ma_hang ?? item.maHang ?? item.code);
       if (!ma) return { error: `Dòng ${index + 1}: thiếu mã.` };
       const qty = parseLocalizedNumber(item.so_luong ?? item.soLuong ?? item.quantity ?? '');
-      if (!Number.isFinite(qty) || qty <= 0) return { error: `Dòng ${index + 1} (${ma}): số lượng phải lớn hơn 0.` };
+      if (!Number.isFinite(qty) || qty <= 0) return { error: `Dòng ${index + 1} (${nvlLineLabel(item)}): số lượng phải lớn hơn 0.` };
       const rawPrice = item.don_gia ?? item.donGia ?? item.unitPrice;
       const price = parseNvlPrice(rawPrice ?? 0);
       if (loai === 'nhap' && text(item.so_tron_id ?? item.soTronId)
         && (!text(rawPrice) || !Number.isFinite(price) || price < 0)) {
-        return { error: `Dòng ${index + 1} (${ma}): nhập đơn giá hợp lệ trước khi lưu.` };
+        return { error: `Dòng ${index + 1} (${nvlLineLabel(item)}): nhập đơn giá hợp lệ trước khi lưu.` };
       }
       const donGia = Number.isFinite(price) && price >= 0 ? price : 0;
       const quyDoiRaw = parseLocalizedNumber(item.quy_doi_kg ?? item.quyDoiKg ?? item.weightKg ?? '');
@@ -442,7 +453,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         item.ma_phieu_nhap_nguon ?? item.maPhieuNhapNguon ?? item.sourceInboundSlipCode ?? item.source_inbound_slip_code
       );
       // Xuất từ tồn đầu kỳ có thể không gắn lô nhập; khi đó giá vốn không tự suy đoán.
-      const kem = parseChiPhiKemTheo(item.chi_phi_kem_theo ?? item.chiPhiKemTheo, index + 1, ma);
+      const kem = parseChiPhiKemTheo(item.chi_phi_kem_theo ?? item.chiPhiKemTheo, index + 1, nvlLineLabel(item));
       if ('error' in kem) return kem;
       lines.push({
         ma_hang: ma,
@@ -537,10 +548,10 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         if (nguon) {
           const sourceNvl = nguon.loai === 'ncc' || nguon.vatTu;
           if (sourceNvl !== kho.vatTu) {
-            return { error: `Dòng ${line.ma_hang}: kho nhập phải cùng loại với nguồn nhập.` };
+            return { error: `Dòng ${nvlLineLabel(line)}: kho nhập phải cùng loại với nguồn nhập.` };
           }
           if (nguon.loai === 'kho' && deps.normalizeKho(nguon.ten) === deps.normalizeKho(kho.ten)) {
-            return { error: `Dòng ${line.ma_hang}: kho nguồn và kho nhập phải khác nhau.` };
+            return { error: `Dòng ${nvlLineLabel(line)}: kho nguồn và kho nhập phải khác nhau.` };
           }
         }
       } else if (loai === 'xuat') {
@@ -561,7 +572,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         const catalogSet = new Set<'nvl' | 'san_pham'>();
         for (let li = 0; li < parsedLines.lines.length; li += 1) {
           const line = parsedLines.lines[li];
-          const tag = `Dòng ${li + 1} (${line.ma_hang})`;
+          const tag = `Dòng ${li + 1} (${nvlLineLabel(line)})`;
           const hinted = xuatLineSrcOf(line);
           let src: Party;
           try {
@@ -883,16 +894,17 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const code = text(line.ma_nvl || line.ma_npl);
       if (code) reportedByCode.set(code, Number(line.ton_cuoi_ca) || 0);
     }
+    const lineNameOf = (code: string) => nvlLineLabel(header.lines.find(line => line.ma_hang === code));
     const requestedByCode = new Map<string, number>();
     for (const line of header.lines) {
       requestedByCode.set(line.ma_hang, (requestedByCode.get(line.ma_hang) || 0) + line.so_luong);
     }
     for (const [code, requested] of requestedByCode) {
       const reported = reportedByCode.get(code);
-      if (reported === undefined) throw new Error(`NVL ${code} không có trong phiếu Sổ trộn.`);
+      if (reported === undefined) throw new Error(`NVL ${lineNameOf(code)} không có trong phiếu Sổ trộn.`);
       const available = Math.max(0, reported - (returnedByCode.get(code) || 0));
       if (requested > available + 1e-9) {
-        throw new Error(`NVL ${code} chỉ còn ${round3(available)} theo Sổ trộn; không thể nhập lại ${round3(requested)}.`);
+        throw new Error(`NVL ${lineNameOf(code)} chỉ còn ${round3(available)} theo Sổ trộn; không thể nhập lại ${round3(requested)}.`);
       }
     }
     // Phiếu nhập dùng đơn giá do người lập nhập. Luồng phiếu xuất cũ vẫn đối chiếu lớp giá cấp.
@@ -950,9 +962,9 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     );
     if (exceeded) {
       if (!issuedByPriceGroup.has(machinePriceGroupKey(exceeded.code, exceeded.warehouse, exceeded.unitPrice, deps.normalizeKho))) {
-        throw new Error(`NVL ${exceeded.code} không có lịch sử cấp từ ${exceeded.warehouse} với đơn giá ${exceeded.unitPrice}.`);
+        throw new Error(`NVL ${lineNameOf(exceeded.code)} không có lịch sử cấp từ ${exceeded.warehouse} với đơn giá ${exceeded.unitPrice}.`);
       }
-      throw new Error(`NVL ${exceeded.code} tại ${exceeded.warehouse}, đơn giá ${exceeded.unitPrice} chỉ còn ${round3(exceeded.available)} theo lớp giá; không thể nhập lại ${round3(exceeded.quantity)}.`);
+      throw new Error(`NVL ${lineNameOf(exceeded.code)} tại ${exceeded.warehouse}, đơn giá ${exceeded.unitPrice} chỉ còn ${round3(exceeded.available)} theo lớp giá; không thể nhập lại ${round3(exceeded.quantity)}.`);
     }
 
   }
@@ -1040,7 +1052,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         }
         if (ton + 1e-9 < group.qty) {
           const where = group.party.loai === 'may' ? `máy ${group.party.id}` : group.party.id;
-          throw new Error(`${where} chỉ còn ${ton} ${group.code} — không đủ xuất ${group.qty}.`);
+          throw new Error(`${where} chỉ còn ${ton} ${nvlLineLabel(header.lines.find(line => line.ma_hang === group.code))} — không đủ xuất ${group.qty}.`);
         }
       }
     }
@@ -1203,9 +1215,9 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     const nhapBucket = new Map<string, Parameters<typeof mergeLeg>[1]>();
     for (const line of header.lines) {
       const srcKind = line.nguon_dong_loai === 'may' ? 'may' : 'kho';
-      if (!line.nguon_dong_id) throw new Error(`Dòng ${line.ma_hang}: thiếu nguồn xuất.`);
+      if (!line.nguon_dong_id) throw new Error(`Dòng ${nvlLineLabel(line)}: thiếu nguồn xuất.`);
       const src = await resolveLegParty(srcKind, line.nguon_dong_id);
-      if (src.loai === 'ncc') throw new Error(`Dòng ${line.ma_hang}: nguồn xuất là kho hoặc máy.`);
+      if (src.loai === 'ncc') throw new Error(`Dòng ${nvlLineLabel(line)}: nguồn xuất là kho hoặc máy.`);
       const dest = xuatLineDestOf(line);
       if (dest.loai === 'ncc' || dest.loai === 'phan_xuong') {
         // NCC / phân xưởng: chỉ vế xuất (trừ nguồn); đích lưu trên chi_tiet + header.phan_xuong.
@@ -1546,7 +1558,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
           .select('id,ma_npl,ten_npl,ten_nvl_sx,ten_kho,don_vi')
           .eq('ma_npl', line.ma_hang)
           .limit(200);
-        if (error) throw new Error(`Không kiểm tra được NVL ${line.ma_hang}: ${error.message || 'Lỗi đọc danh mục.'}`);
+        if (error) throw new Error(`Không kiểm tra được NVL ${nvlLineLabel(line)}: ${error.message || 'Lỗi đọc danh mục.'}`);
 
         const rows = (data || []) as Array<Record<string, unknown>>;
         const sameText = (left: unknown, right: unknown) =>
@@ -1575,7 +1587,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
           const detail = byIdentity.length > 1
             ? 'Có nhiều dòng cùng mã; hãy chọn đúng tên sản xuất và kho.'
             : 'Không tìm thấy dòng khớp mã, tên sản xuất và kho; hãy chọn lại NVL từ danh mục.';
-          throw new Error(`NVL ${line.ma_hang}: ${detail}`);
+          throw new Error(`NVL ${nvlLineLabel(line)}: ${detail}`);
         }
         line.material_id = text(material.id);
         line.ten_hang = text(material.ten_npl);
@@ -1788,7 +1800,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       for (const line of lines) {
         if (text(current.loai) === 'xuat') {
           const dest = xuatLineDestOf(line);
-          if (!dest.id) return res.status(400).json({ error: `Dòng ${line.ma_hang}: thiếu nơi đến, không hủy được.` });
+          if (!dest.id) return res.status(400).json({ error: `Dòng ${nvlLineLabel(line)}: thiếu nơi đến, không hủy được.` });
           // Phân xưởng là nơi ghi nhận sử dụng, không có tồn đích để kiểm tra khi đảo phiếu.
           if (dest.loai === 'ncc' || dest.loai === 'phan_xuong') continue;
           const destPartyOf = await huyParty(dest.loai, dest.id);
@@ -1798,7 +1810,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
           const ton = await stockOf(line.ma_hang, holder, lineCatalog);
           if (ton + 1e-9 < Number(line.so_luong)) {
             return res.status(400).json({
-              error: `${holder.loai === 'may' ? 'Máy' : 'Kho'} ${destPartyOf.ten || destPartyOf.id} chỉ còn ${ton} ${line.ma_hang} — không đủ để hủy.`
+              error: `${holder.loai === 'may' ? 'Máy' : 'Kho'} ${destPartyOf.ten || destPartyOf.id} chỉ còn ${ton} ${nvlLineLabel(line)} — không đủ để hủy.`
             });
           }
           continue;
@@ -1811,7 +1823,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         const ton = await stockOf(line.ma_hang, holder, resolvedCatalog);
         if (ton + 1e-9 < Number(line.so_luong)) {
           return res.status(400).json({
-            error: `${holder.loai === 'may' ? 'Máy' : 'Kho'} chỉ còn ${ton} ${line.ma_hang} — không đủ để hủy.`
+            error: `${holder.loai === 'may' ? 'Máy' : 'Kho'} chỉ còn ${ton} ${nvlLineLabel(line)} — không đủ để hủy.`
           });
         }
       }
@@ -1887,9 +1899,9 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         }>();
         for (const line of lines) {
           const s = xuatLineSrcOf(line) || legacySrc;
-          if (!s?.id) return res.status(400).json({ error: `Dòng ${line.ma_hang}: thiếu nguồn xuất, không hủy được.` });
+          if (!s?.id) return res.status(400).json({ error: `Dòng ${nvlLineLabel(line)}: thiếu nguồn xuất, không hủy được.` });
           const d = xuatLineDestOf(line);
-          if (!d.id) return res.status(400).json({ error: `Dòng ${line.ma_hang}: thiếu nơi đến, không hủy được.` });
+          if (!d.id) return res.status(400).json({ error: `Dòng ${nvlLineLabel(line)}: thiếu nơi đến, không hủy được.` });
           if (d.loai === 'ncc') {
             const key = `${s.loai}|${s.id}=>ncc|${d.id}`;
             const cur = nccGroups.get(key);

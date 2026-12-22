@@ -2,6 +2,8 @@
 
 **Mã phiếu NVL:** migration `supabase-nvl-slip-number.sql` cấp `NKVT-YYYYMM-NNN` / `XKVT-YYYYMM-NNN` theo tháng ngày phiếu, số tăng riêng theo loại; dùng chung cho phiếu tổng hợp và các dòng nhập/xuất kho NVL. Thành phẩm giữ bộ mã PNTP/PXTP riêng.
 
+**Mã hiển thị:** form, cửa sổ xem, bản in và thông báo lỗi hiện mã tổng (`kho_nvl.ma_nhom`) + tên sản xuất, không hiện mã con; các loại NVL chung mã tổng vẫn là dòng riêng. Quy tắc và component dùng chung: [kho_nvl.md](./kho_nvl.md). Thông báo lỗi server dùng `nvlLabel` (`src/utils/nvlServerLabel.ts`, dạng `mã tổng · tên sản xuất`). Bản in xét từng dòng (`isNvl` trong `printSlips.ts`), không dựa vào `warehouseKind` của cả phiếu.
+
 **Tên NVL:** chứng từ chỉ lưu mã + tên sản xuất; JSON giữ `material_id`/`loai_danh_muc`, bỏ `ten_hang` với NVL. Lưới phiếu nhập chỉ có cột **Tên sản xuất** (không cột Tên), thêm **Diễn giải** theo dòng dạng textarea 3 dòng; với nhập NCC có thể thêm NVL vào danh mục ngay trong form. Migration/khôi phục: `docs/nvl-document-production-name.md`.
 
 | | |
@@ -67,3 +69,4 @@ API tests: `tests/api/nvlWarehouseFlow.test.ts` (opt-in integration test, 10 mã
 - Không sửa `phieu_chuyen_kho`.
 - Chi phí kèm theo **từng dòng**: nút «Chi phí» mở modal (`ChiPhiLineModal`) — chọn phiếu nhập + SL + giá theo phiếu, hoặc «Thêm chi phí khác». Lưu `chi_tiet[].chi_phi_kem_theo` (`ten`, `don_gia`, `thanh_tien`, tối đa 50 khoản). `thanh_tien` dòng hàng vẫn là SL × đơn giá. Mirror cột trên `phieu_nhap_kho` / `phieu_xuat_kho`.
 - Bố cục phiếu nhập: «Loại sản xuất» nằm cùng hàng với «Nguồn nhập» (Nguồn nhập | Loại SX | Kho nhập mặc định); phiếu xuất giữ ở hàng đầu. Nhập–xuất–tồn theo Đặc/Sóng: xem tab Thống kê NVL (bộ lọc Loại sản xuất), manifest `thong_ke_nvl.md`.
+- Báo vượt tồn khi gõ (nền đỏ, viền đỏ): `src/utils/nvlOverStock.ts`, dùng chung cho phiếu xuất tổng hợp, phiếu xuất kho, Chuyển kho, Sổ NVL.

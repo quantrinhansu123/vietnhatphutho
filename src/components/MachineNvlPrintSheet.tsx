@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import React from 'react';
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from './layout/constants';
 import { formatNumber } from '../utils';
@@ -239,7 +240,7 @@ export function MachineNvlPrintSheet({ report }: { report: MachineNvlPrintReport
               return (
                 <tr key={line.stt}>
                   <td className="production-order-print-center">{line.stt}</td>
-                  <td>{line.maNvl || '-'}</td>
+                  <td><NvlGroupCode code={line.maNvl} name={line.tenNvl} empty="-" /></td>
                   <td>{line.tenNvl || '-'}</td>
                   <td className="production-order-print-center">{line.donVi || '-'}</td>
                   <td className="production-order-print-right">

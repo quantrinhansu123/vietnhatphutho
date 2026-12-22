@@ -174,16 +174,15 @@ function resolveProductByText(list: ProductRow[], raw: string): ProductRow | nul
   ) ?? null;
 }
 
-/** Nhãn NVL: mã + tên SX (fallback tên SP) */
+/** Nhãn NVL: mã tổng + tên SX (không hiện mã con) */
 function materialDisplayLabel(m: MaterialRow) {
   const ten = str(m.productionName) || str(m.name);
-  if (str(m.code) && ten && ten !== m.code) return `${m.code} — ${ten}`;
-  return ten || str(m.code);
+  return [str(m.groupCode), ten].filter(Boolean).join(' — ');
 }
 
 /** Search NVL theo mã + tên SX/tên SP */
 function materialSearchText(m: MaterialRow) {
-  return `${m.code || ''} ${m.name || ''} ${m.productionName || ''}`;
+  return `${m.groupCode || ''} ${m.code || ''} ${m.name || ''} ${m.productionName || ''}`;
 }
 
 function resolveMaterialByText(list: MaterialRow[], raw: string): MaterialRow | null {

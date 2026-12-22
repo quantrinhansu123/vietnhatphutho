@@ -1,3 +1,4 @@
+import { useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import { serializeNvlDocument } from '../../utils/nvlDocument';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardList, ExternalLink, Loader2, Lock, Minus, Plus, Printer, RefreshCw, Save, Trash2, Unlock, X } from 'lucide-react';
@@ -1299,16 +1300,7 @@ export function SoTronPanel({
   };
 
   // Mã tổng (kho_nvl.ma_nhom) để hiển thị; ma_nvl là mã con, chỉ dùng làm khóa.
-  // NVL chưa có mã tổng, hoặc phiếu cũ đã lưu sẵn mã tổng / mã ngoài danh mục: hiện mã đang lưu.
-  const nvlGroupCodeOf = (materialId: string, ma: string, sx: string) => {
-    const exact = str(materialById.get(resolveNvlDisplay(materialId, ma, '', sx).material_id)?.groupCode);
-    if (exact) return exact;
-    const code = str(ma).toLowerCase();
-    const groups = new Set(
-      materials.filter(m => str(m.code).toLowerCase() === code).map(m => str(m.groupCode)).filter(Boolean)
-    );
-    return groups.size === 1 ? [...groups][0] : str(ma);
-  };
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
 
   const nvlRowKey = (materialId: string, ma: string) => {
     const disp = resolveNvlDisplay(materialId, ma, '', '');

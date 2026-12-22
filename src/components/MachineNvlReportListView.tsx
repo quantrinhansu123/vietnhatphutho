@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Boxes, ChevronLeft, Eye, Loader2, Pencil, Plus, Printer, Trash2, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -172,7 +173,7 @@ function MachineNvlReportDetailModal({
                   report.lines.map((line, index) => (
                     <tr key={`${line.stt}-${line.maNvl}-${index}`} className="hover:bg-zinc-50/80">
                       <td className="px-2.5 py-2 font-mono font-bold text-[#ef1b2d]">{line.stt || index + 1}</td>
-                      <td className="px-2.5 py-2 font-mono font-semibold text-zinc-800">{line.maNvl || '—'}</td>
+                      <td className="px-2.5 py-2 font-mono font-semibold text-zinc-800"><NvlGroupCode code={line.maNvl} name={line.tenNvl} /></td>
                       <td className="px-2.5 py-2 font-semibold text-zinc-700">{line.tenNvl || '—'}</td>
                       <td className="px-2.5 py-2 text-zinc-600">{line.donVi || '—'}</td>
                       <td className="px-2.5 py-2 text-zinc-600">{materialTypeLabel(line.loaiVatTu)}</td>

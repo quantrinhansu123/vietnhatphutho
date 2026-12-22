@@ -1,3 +1,4 @@
+import { NvlGroupCode, useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Eye, Loader2, Pencil, Plus, Printer, Trash2, X } from 'lucide-react';
@@ -8,6 +9,7 @@ import { formatDateVN, VnCalendarPicker } from '../so-che-do-may';
 import { readApiErrorMessage, showAppToast } from '../../lib/appToast';
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from '../../components/layout/constants';
 import { formatNumber, parseLocalizedNumber } from '../../utils';
+import { findOverStock, OVER_STOCK_INPUT_CLASS, OVER_STOCK_ROW_CLASS } from '../../utils/nvlOverStock';
 
 export interface ChuyenKhoLine {
   ma_sp: string;
@@ -174,7 +176,7 @@ export function ChuyenKhoPrintSheet({ phieu }: { phieu: ChuyenKhoPhieu }) {
         {rows.map((line, index) => (
           <tr key={index}>
             <td className="dot-san-xuat-print-center">{index + 1}</td>
-            <td>{line.ma_sp}</td>
+            <td><NvlGroupCode code={line.ma_sp} name={line.ten_sp} empty="" /></td>
             <td>{line.ten_sp}</td>
             <td className="dot-san-xuat-print-center">{line.don_vi}</td>
             <td className="dot-san-xuat-print-right">{line.so_luong}</td>
@@ -267,6 +269,7 @@ export function ChuyenKhoPrintSheet({ phieu }: { phieu: ChuyenKhoPhieu }) {
 export function ChuyenKhoPanel({ onBack }: { onBack: () => void }) {
   const { canCreate, canEdit } = useTabAccess('chuyen-kho');
   const [warehouses, setWarehouses] = useState<string[]>([]);
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [records, setRecords] = useState<ChuyenKhoPhieu[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [stock, setStock] = useState<SourceStockRow[]>([]);
@@ -576,12 +579,14 @@ export function ChuyenKhoPanel({ onBack }: { onBack: () => void }) {
     kg: number;
     m2: number;
     mDai: number;
+    /** SL chuyển vượt tồn kho nguồn. */
+    over?: boolean;
     error: string;
   }
 
   const views: LineView[] = useMemo(
-    () =>
-      lines.map(line => {
+    () => {
+      const list: LineView[] = lines.map(line => {
         const row =
           stock.find(item => item.key === line.stockKey) ||
           stock.find(item => {
@@ -596,7 +601,7 @@ export function ChuyenKhoPanel({ onBack }: { onBack: () => void }) {
         if (!row) return { row, qty: 0, kg: 0, m2: 0, mDai: 0, error: '' };
         const qty = parseLocalizedNumber(line.qtyText || '');
         if (!(qty > 0)) return { row, qty: 0, kg: 0, m2: 0, mDai: 0, error: 'Nhập số lượng chuyển.' };
-        if (qty > row.ton_sl + 1e-9) return { row, qty, kg: 0, m2: 0, mDai: 0, error: `Tồn nguồn chỉ còn ${formatNumber(row.ton_sl, 3)}.` };
+        if (qty > row.ton_sl + 1e-9) return { row, qty, kg: 0, m2: 0, mDai: 0, over: true, error: `Tồn nguồn chỉ còn ${formatNumber(row.ton_sl, 3)}.` };
         return {
           row,
           qty,
@@ -605,7 +610,18 @@ export function ChuyenKhoPanel({ onBack }: { onBack: () => void }) {
           mDai: Math.round(row.l1 * qty * 1000) / 1000,
           error: ''
         };
-      }),
+      });
+      // Nhiều dòng cùng một mặt hàng: cộng lại rồi so với tồn nguồn.
+      const over = findOverStock(
+        list.map((view, index) => ({ key: String(index), group: view.row?.key || '', qty: view.qty })),
+        group => list.find(view => view.row?.key === group)?.row?.ton_sl
+      );
+      return list.map((view, index) => {
+        const hit = over.get(String(index));
+        if (!hit) return view;
+        return { ...view, over: true, error: view.error || `Tổng các dòng ${formatNumber(hit.total, 3)} vượt tồn nguồn ${formatNumber(hit.stock, 3)}.` };
+      });
+    },
     [lines, stock]
   );
 
@@ -849,7 +865,7 @@ export function ChuyenKhoPanel({ onBack }: { onBack: () => void }) {
                       {row.kho_nguon} <ArrowRight size={12} className="inline" /> {row.kho_dich}
                     </td>
                     <td className="px-3 py-2 font-semibold">
-                      {chiTiet.slice(0, 2).map(line => line.ma_sp).join(', ')}
+                      {chiTiet.slice(0, 2).map(line => nvlGroupCodeOf('', line.ma_sp, line.ten_sp)).join(', ')}
                       {chiTiet.length > 2 ? ` (+${chiTiet.length - 2})` : ''}
                     </td>
                     <td className="px-3 py-2 text-right font-bold">{Math.round(tongSl * 1000) / 1000}</td>
@@ -1038,7 +1054,7 @@ export function ChuyenKhoPanel({ onBack }: { onBack: () => void }) {
                           const view = views[index];
                           const row = view?.row || null;
                           return (
-                            <tr key={line.key} className="border-t align-top">
+                            <tr key={line.key} className={`border-t align-top ${view?.over ? OVER_STOCK_ROW_CLASS : ''}`}>
                               <td className="px-2 py-2 text-center font-black">{index + 1}</td>
                               <td className="min-w-[150px] px-2 py-2">
                                 <SearchableSelect
@@ -1049,7 +1065,7 @@ export function ChuyenKhoPanel({ onBack }: { onBack: () => void }) {
                                   isLoading={stockLoading}
                                   getLabel={(item: unknown) => {
                                     const r = item as SourceStockRow;
-                                    return r.ma_sp;
+                                    return nvlGroupCodeOf('', r.ma_sp, r.specs?.ten_san_xuat);
                                   }}
                                   getValue={(item: unknown) => (item as SourceStockRow).key}
                                 />
@@ -1078,7 +1094,8 @@ export function ChuyenKhoPanel({ onBack }: { onBack: () => void }) {
                                   value={line.qtyText}
                                   onChange={e => updateLine(line.key, { qtyText: e.target.value })}
                                   inputMode="decimal"
-                                  className={`${cellInputClass} text-right`}
+                                  aria-invalid={Boolean(view?.over)}
+                                  className={`${cellInputClass} text-right ${view?.over ? OVER_STOCK_INPUT_CLASS : ''}`}
                                 />
                               </td>
                               <td className="px-2 py-2">

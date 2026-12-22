@@ -1,3 +1,4 @@
+import { NvlGroupCode, useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import { isIsoDate } from '../../utils/isoDate';
 import { downloadNvlExcel } from '../../utils/nvlExcel';
 import { movementOf, scopeBalance, type UsageReport } from './stockModel';
@@ -654,6 +655,8 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
     return machine?.name || value;
   }
 
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
+
   function exportSingleSlip() {
     if (!detailSlip) return;
     downloadNvlExcel(`${detailSlip.ma_phieu_chung.replace(/[\\/:*?"<>|]/g, '-')}.xlsx`, [{
@@ -664,7 +667,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
         const movement = movementOf(detailSlip, line);
         const warehouse = (movement.to.kind === 'kho' ? movement.to.id : movement.from.kind === 'kho' ? movement.from.id : '') || text(line.kho_dong_ten) || text(line.kho_dong_id);
         const machine = movement.to.kind === 'may' ? movement.to.id : movement.from.kind === 'may' ? movement.from.id : '';
-        return [text(line.ma_hang), text(line.ten_nvl_sx), warehouse, machineNameForExcel(machine), text(line.don_vi), num(line.so_luong),
+        return [nvlGroupCodeOf(line.material_id, line.ma_hang, line.ten_nvl_sx), text(line.ten_nvl_sx), warehouse, machineNameForExcel(machine), text(line.don_vi), num(line.so_luong),
           line.quy_doi_kg == null ? null : num(line.quy_doi_kg), num(line.don_gia), num(line.thanh_tien)];
       })
     }]);
@@ -690,7 +693,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
     }, {
       name: 'Chi tiet NVL', title: 'CHI TIẾT NVL THEO PHIẾU', context,
       headers: ['Ngày', 'Mã phiếu', 'Loại phiếu', 'Mã NVL', 'Tên NVL sản xuất', 'Kho', 'Máy', 'ĐVT', 'Số lượng', 'Quy đổi kg', 'Đơn giá', 'Thành tiền'],
-      rows: selected.map(row => [formatDateVN(row.ngay), row.maPhieu, row.kind === 'nhap' ? 'Nhập' : 'Xuất', row.maHang, row.tenSx, row.kho, machineNameForExcel(row.may), row.unit,
+      rows: selected.map(row => [formatDateVN(row.ngay), row.maPhieu, row.kind === 'nhap' ? 'Nhập' : 'Xuất', nvlGroupCodeOf('', row.maHang, row.tenSx), row.tenSx, row.kho, machineNameForExcel(row.may), row.unit,
         row.kind === 'nhap' ? row.slNhap : row.slXuat, row.kg ?? null, row.kind === 'nhap' ? row.donGiaNhap : row.donGiaXuat, row.kind === 'nhap' ? row.thanhTienNhap : row.thanhTienXuat])
     }]);
   }
@@ -709,7 +712,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             {['Mã NVL', 'Tên sản xuất', 'ĐVT', 'Tồn đầu', 'Nhập', 'Xuất', 'Sử dụng', 'Tồn cuối'].map((label, index) => <th scope="col" key={label} className={'whitespace-nowrap border-b border-zinc-200 px-3 py-2 font-semibold ' + (index >= 3 ? 'text-right' : 'text-left')}>{label}</th>)}
           </tr></thead>
           <tbody>{balances.rows.length ? balances.rows.map(row => <tr key={JSON.stringify([row.code, row.name, row.unit])} className="border-b border-zinc-100 hover:bg-zinc-50">
-            <td className="px-3 py-2 font-bold">{row.code}</td><td className="px-3 py-2">{row.name}</td><td className="px-3 py-2">{row.unit || '—'}</td>
+            <td className="px-3 py-2 font-bold"><NvlGroupCode code={row.code} name={row.name} /></td><td className="px-3 py-2">{row.name}</td><td className="px-3 py-2">{row.unit || '—'}</td>
             {[row.opening, row.inbound, row.outbound].map((value, index) => <td key={index} className="px-3 py-2 text-right tabular-nums">{formatQty(value)}</td>)}
             <td className="px-3 py-2 text-right tabular-nums">{
               balances.usageExcluded ? 'Chưa trừ (lọc đợt/loại SX)' : row.used === null ? 'Chưa có dữ liệu' : formatQty(row.used)
@@ -738,7 +741,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                 <th key={label} scope="col" className="border-b border-zinc-200 px-3 py-2 text-left">{label}</th>)}</tr></thead>
               <tbody>{pricedWarehouseRows.length ? pricedWarehouseRows.map(({ material, price }, index) =>
                 <tr key={`${material.ma_npl}-${material.ten_nvl_sx}-${material.ten_kho}-${index}`} className="border-b border-zinc-100">
-                  <td className="px-3 py-2 font-semibold">{material.ma_npl}</td>
+                  <td className="px-3 py-2 font-semibold"><NvlGroupCode code={material.ma_npl} name={material.ten_nvl_sx} /></td>
                   <td className="px-3 py-2">{material.ten_nvl_sx}</td>
                   <td className="px-3 py-2">{material.ten_kho}</td>
                   <td className="px-3 py-2">{material.don_vi}</td>
@@ -1033,7 +1036,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
                   ? (movement.to.kind === 'kho' ? movement.to.id : '') || text(line.kho_dong_ten) || text(line.kho_dong_id) || text(detailSlip.kho_dich)
                   : (movement.from.kind === 'kho' ? movement.from.id : '') || text(line.kho_dong_ten) || text(line.kho_dong_id);
                 return <tr key={`${text(line.ma_hang)}-${index}`} className="border-b border-zinc-100">
-                <td className="px-3 py-2 font-mono font-bold">{text(line.ma_hang) || '—'}</td><td className="px-3 py-2">{text(line.ten_nvl_sx) || '—'}</td><td className="px-3 py-2">{warehouse || '—'}</td><td className="px-3 py-2">{text(line.don_vi) || '—'}</td>
+                <td className="px-3 py-2 font-mono font-bold"><NvlGroupCode id={line.material_id} code={line.ma_hang} name={line.ten_nvl_sx} /></td><td className="px-3 py-2">{text(line.ten_nvl_sx) || '—'}</td><td className="px-3 py-2">{warehouse || '—'}</td><td className="px-3 py-2">{text(line.don_vi) || '—'}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{formatQty(num(line.so_luong))}</td><td className="px-3 py-2 text-right tabular-nums">{formatMoney(num(line.don_gia), 0)}</td><td className="px-3 py-2 text-right tabular-nums">{formatMoney(num(line.thanh_tien), 0)}</td>
               </tr>; })}</tbody>
             </table>

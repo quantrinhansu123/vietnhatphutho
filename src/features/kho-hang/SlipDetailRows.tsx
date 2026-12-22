@@ -1,3 +1,4 @@
+import { NvlGroupCode } from '../../components/NvlGroupCode';
 import { useState, type ReactNode } from 'react';
 import { formatMoney, formatQty } from '../../utils';
 import type { ResolvedSlipRoute } from './slipRoute';
@@ -190,7 +191,7 @@ export function SlipDetailRows({
                       const productionName = line.ten_san_xuat?.trim() || line.ten_nvl_sx?.trim();
                       return (
                         <tr key={`${line.id || index}-${index}`} className={`border-t ${mine ? 'bg-yellow-50 font-bold' : 'bg-white'}`}>
-                          <td className="px-3 py-2 font-bold text-zinc-900">{code || '—'}</td>
+                          <td className="px-3 py-2 font-bold text-zinc-900">{line.ma_sp ? code : <NvlGroupCode code={line.ma_npl} name={productionName} />}</td>
                           <td className="px-3 py-2">{productionName || (productionNameOnly ? '—' : line.ten_sp || line.ten_npl || '—')}</td>
                           <td className="px-3 py-2">{line.khach_hang || '—'}</td>
                           <td className="px-3 py-2 text-right tabular-nums">{formatQty(num(line.so_luong))}</td>

@@ -8,6 +8,7 @@ import { useTabAccess } from '../../app/useTabAccess';
 import { AlertTriangle, Loader2, Printer, Save, X } from 'lucide-react';
 import { isCuonProduct, isTamProduct } from '../_shared/orderHelpers';
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from '../../components/layout/constants';
+import { NvlGroupCode } from '../../components/NvlGroupCode';
 import { formatNumber } from '../../utils';
 import { VnCalendarPicker, parseDateStr } from '../so-che-do-may';
 import {
@@ -622,8 +623,8 @@ export function ProductionPlanPrintPreviewModal({
                             {rowsOfShift.map((mat, idx) => (
                               <tr key={`${shift}-${mat.code}-${mat.unit}-${idx}`} className="hover:bg-zinc-50">
                                 <td className={`${bodyCell} text-center font-bold text-zinc-500`}>{idx + 1}</td>
-                                <td className={`${bodyCell} font-mono font-bold text-zinc-800`}>{mat.code}</td>
-                                <td className={`${bodyCell} font-semibold text-zinc-900`}>{mat.name || mat.code}</td>
+                                <td className={`${bodyCell} font-mono font-bold text-zinc-800`}><NvlGroupCode code={mat.code} name={mat.name} /></td>
+                                <td className={`${bodyCell} font-semibold text-zinc-900`}>{mat.name && mat.name !== mat.code ? mat.name : <NvlGroupCode code={mat.code} />}</td>
                                 <td className={`${bodyCell} text-center`}>{mat.unit || '—'}</td>
                                 <td className={`${bodyCell} text-right font-bold tabular-nums`}>{formatNumber(mat.totalQuantity, 2)}</td>
                                 <td className={`${bodyCell} text-zinc-600`}>{mat.orderCodes.join(', ') || '—'}</td>

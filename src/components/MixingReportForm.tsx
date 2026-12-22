@@ -1,3 +1,4 @@
+import { NvlGroupCode, useNvlGroupCodeOf } from './NvlGroupCode';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { openCameraImagePicker, compressImageDataUrl } from '../utils/cameraCapture';
 import {
@@ -489,6 +490,7 @@ function MixingRoundItemFormModal({
   onChange: (patch: Partial<MixingRoundItem>) => void;
   onSave: (item: MixingRoundItem) => void;
 }) {
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [soLuongText, setSoLuongText] = useState('');
   const [klThucTeText, setKlThucTeText] = useState('');
   const [percentText, setPercentText] = useState('');
@@ -500,7 +502,7 @@ function MixingRoundItemFormModal({
       setPercentText(quantityInputText(draft.ti_le_phan_tram));
       setSoLuongText(quantityInputText(draft.so_luong));
       setKlThucTeText(quantityInputText(draft.kl_thuc_te));
-      setMaterialSearch([draft.ma_nvl, draft.ten_vat_tu].filter(Boolean).join(' · '));
+      setMaterialSearch([nvlGroupCodeOf('', draft.ma_nvl, draft.ten_vat_tu), draft.ten_vat_tu].filter(Boolean).join(' · '));
       setMaterialSuggestionsOpen(false);
     }
   }, [open, draft.so_luong, draft.kl_thuc_te, draft.ti_le_phan_tram]);
@@ -517,10 +519,10 @@ function MixingRoundItemFormModal({
     if (!keyword) return materials.slice(0, 12);
     return materials
       .filter(material =>
-        `${material.code} ${material.name}`.toLocaleLowerCase('vi').includes(keyword)
+        `${nvlGroupCodeOf('', material.code, material.name)} ${material.code} ${material.name}`.toLocaleLowerCase('vi').includes(keyword)
       )
       .slice(0, 12);
-  }, [materialSearch, materials]);
+  }, [materialSearch, materials, nvlGroupCodeOf]);
 
   const pickMaterial = (material: MaterialOption) => {
     onChange({
@@ -528,7 +530,7 @@ function MixingRoundItemFormModal({
       ten_vat_tu: material.name,
       don_vi: material.unit || 'kg'
     });
-    setMaterialSearch(`${material.code} · ${material.name}`);
+    setMaterialSearch([nvlGroupCodeOf('', material.code, material.name), material.name].filter(Boolean).join(' · '));
     setMaterialSuggestionsOpen(false);
   };
 
@@ -596,7 +598,7 @@ function MixingRoundItemFormModal({
                         onClick={() => pickMaterial(material)}
                         className="block w-full px-3 py-2 text-left text-sm transition hover:bg-red-50"
                       >
-                        <span className="font-mono font-bold text-zinc-800">{material.code}</span>
+                        <span className="font-mono font-bold text-zinc-800"><NvlGroupCode code={material.code} name={material.name} /></span>
                         <span className="ml-2 font-medium text-zinc-600">{material.name}</span>
                         <span className="ml-2 text-xs text-zinc-400">{material.unit}</span>
                       </button>
@@ -859,7 +861,7 @@ function MixingLineFormModal({
                         ) : (
                           items.map((item, rowIndex) => (
                           <tr key={`${roundKey}-${rowIndex}`}>
-                            <td className="px-2 py-2 font-mono font-semibold text-zinc-700">{item.ma_nvl || '-'}</td>
+                            <td className="px-2 py-2 font-mono font-semibold text-zinc-700"><NvlGroupCode code={item.ma_nvl} name={item.ten_vat_tu} empty="-" /></td>
                             <td className="px-2 py-2 font-mono font-semibold text-zinc-700">
                               {formatOptionalNumber(item.ti_le_phan_tram) || '-'}
                             </td>
@@ -870,7 +872,7 @@ function MixingLineFormModal({
                               {formatOptionalNumber(item.kl_thuc_te) || '-'}
                             </td>
                             <td className="px-2 py-2 text-center">
-                              <RowActionsMenu label={`Thao tác NVL ${item.ma_nvl || rowIndex + 1}`}>
+                              <RowActionsMenu label={`Thao tác NVL ${item.ten_vat_tu || rowIndex + 1}`}>
                               <div className="flex items-center justify-center gap-1">
                                 <button
                                   type="button"
@@ -2273,7 +2275,7 @@ export default function MixingReportForm({
                             <div className="flex items-center justify-between gap-2">
                               <div className="min-w-0">
                                 <span className="truncate font-mono text-[11px] font-bold text-zinc-800">
-                                  {entry.item.ma_nvl || '-'}
+                                  <NvlGroupCode code={entry.item.ma_nvl} name={entry.item.ten_vat_tu} empty="-" />
                                 </span>
                                 <p className="line-clamp-1 text-[10px] font-semibold leading-tight text-zinc-600">
                                   {entry.item.ten_vat_tu || '-'}
@@ -2427,7 +2429,7 @@ export default function MixingReportForm({
                           {entries.map(entry => (
                             <tr key={`${roundKey}-${entry.lineIndex}-${entry.itemIndex}`}>
                               <td className="px-2 py-2 font-mono font-semibold text-zinc-700">
-                                {entry.item.ma_nvl || '-'}
+                                <NvlGroupCode code={entry.item.ma_nvl} name={entry.item.ten_vat_tu} empty="-" />
                               </td>
                               <td className="px-2 py-2 text-zinc-800">{entry.item.ten_vat_tu || '-'}</td>
                               <td className="px-2 py-2 font-mono font-semibold text-zinc-700">
@@ -2495,7 +2497,7 @@ export default function MixingReportForm({
                                 />
                               </td>
                               <td className="px-2 py-2 text-center">
-                                <RowActionsMenu label={`Thao tác NVL ${entry.item.ma_nvl || entry.itemIndex + 1}`}>
+                                <RowActionsMenu label={`Thao tác NVL ${entry.item.ten_vat_tu || entry.itemIndex + 1}`}>
                                 <div className="flex items-center justify-center gap-1">
                                   <button
                                     type="button"

@@ -1,3 +1,4 @@
+import { NvlGroupCode, useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, Loader2, Pencil, Plus, Trash2, X, XCircle } from 'lucide-react';
@@ -7,6 +8,7 @@ import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import { formatDateVN, VnCalendarPicker } from '../so-che-do-may';
 import { readApiErrorMessage, showAppToast } from '../../lib/appToast';
 import { formatNumber, parseLocalizedNumber } from '../../utils';
+import { findOverStock, OVER_STOCK_INPUT_CLASS, OVER_STOCK_ROW_CLASS } from '../../utils/nvlOverStock';
 
 /**
  * Sổ NVL có kiểm soát (phieu_nhap_kho_nvl + nhap_kho_nvl).
@@ -338,8 +340,42 @@ export function SoNvlPanel({ onBack }: { onBack: () => void }) {
   }, [showForm, activeKho]);
 
   const materialById = useMemo(() => new Map(materials.map(m => [m.id, m])), [materials]);
+
+  // Tồn đã duyệt của kho xuất (mã + tên SX, gộp mọi mã luồng như lúc duyệt) để báo đỏ dòng vượt tồn.
+  const [exportStock, setExportStock] = useState<Map<string, number> | null>(null);
+  useEffect(() => {
+    setExportStock(null);
+    if (!showForm || loai !== 'xuat' || !khoNguon) return;
+    let cancelled = false;
+    api<{ records: TonRow[] }>(`/api/phieu-nvl/ton?ten_kho=${encodeURIComponent(khoNguon)}`)
+      .then(data => {
+        if (cancelled) return;
+        const next = new Map<string, number>();
+        for (const row of data.records || []) {
+          const group = `${row.ma_nvl}\u0001${row.ten_sx || ''}`;
+          next.set(group, (next.get(group) || 0) + (Number(row.ton) || 0));
+        }
+        setExportStock(next);
+      })
+      .catch((err: any) => {
+        if (!cancelled) showAppToast(err?.message || 'Không tải được tồn kho xuất.', 'error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showForm, loai, khoNguon]);
+  const overStock = findOverStock(
+    loai === 'xuat'
+      ? lines.map(l => {
+          const m = materialById.get(l.materialId);
+          return { key: l.key, group: m ? `${m.code}\u0001${m.productionName}` : '', qty: parseLocalizedNumber(l.qty) };
+        })
+      : [],
+    group => (exportStock ? exportStock.get(group) ?? 0 : undefined)
+  );
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const materialLabel = (m: MaterialOption) =>
-    `${m.code} — ${m.name}${m.productionName ? ` [${m.productionName}]` : ''}`;
+    `${nvlGroupCodeOf(m.id, m.code, m.productionName)} — ${m.productionName || m.name}`;
 
   const resetForm = (loaiMoi: LoaiPhieu) => {
     setEditingId(null);
@@ -643,7 +679,7 @@ export function SoNvlPanel({ onBack }: { onBack: () => void }) {
                 ) : tonRows.map((r, i) => (
                   <tr key={i} className="border-t border-zinc-100">
                     <td className="px-3 py-2">{r.ten_kho}</td>
-                    <td className="px-3 py-2 font-bold">{r.ma_nvl}</td>
+                    <td className="px-3 py-2 font-bold"><NvlGroupCode code={r.ma_nvl} name={r.ten_sx} /></td>
                     <td className="px-3 py-2">{r.ten_sx || '—'}</td>
                     <td className="px-3 py-2">{r.ma_luong || '—'}</td>
                     <td className="px-3 py-2">{r.don_vi || '—'}</td>
@@ -754,7 +790,7 @@ export function SoNvlPanel({ onBack }: { onBack: () => void }) {
               <tbody>
                 {detail.lines.map((l, i) => (
                   <tr key={l.id || i} className="border-t border-zinc-100">
-                    <td className="px-2 py-1.5 font-bold">{l.ma_nvl}</td>
+                    <td className="px-2 py-1.5 font-bold"><NvlGroupCode id={l.id_danh_muc} code={l.ma_nvl} name={l.ten_sx} /></td>
                     <td className="px-2 py-1.5">{l.ten_nvl}</td>
                     <td className="px-2 py-1.5">{l.ten_sx || '—'}</td>
                     <td className="px-2 py-1.5">{l.don_vi || '—'}</td>
@@ -844,8 +880,9 @@ export function SoNvlPanel({ onBack }: { onBack: () => void }) {
                 <tbody>
                   {lines.map(l => {
                     const m = materialById.get(l.materialId);
+                    const over = overStock.get(l.key);
                     return (
-                      <tr key={l.key} className="border-t border-zinc-100">
+                      <tr key={l.key} className={`border-t border-zinc-100 ${over ? OVER_STOCK_ROW_CLASS : ''}`}>
                         <td className="min-w-[280px] px-2 py-1.5">
                           <SearchableSelect
                             value={l.materialId}
@@ -858,7 +895,8 @@ export function SoNvlPanel({ onBack }: { onBack: () => void }) {
                           />
                         </td>
                         <td className="px-2 py-1.5 font-semibold text-zinc-600">{m?.unit || '—'}</td>
-                        <td className="px-2 py-1.5"><input value={l.qty} onChange={e => updateLine(l.key, { qty: e.target.value })} className={cellInputClass} inputMode="decimal" /></td>
+                        <td className="px-2 py-1.5"><input value={l.qty} onChange={e => updateLine(l.key, { qty: e.target.value })} aria-invalid={Boolean(over)} className={`${cellInputClass} ${over ? OVER_STOCK_INPUT_CLASS : ''}`} inputMode="decimal" />
+                          {over ? <p role="alert" className="mt-0.5 text-[10px] font-black text-red-700">Vượt tồn, còn {formatNumber(over.stock, 3)}</p> : null}</td>
                         <td className="px-2 py-1.5"><input value={l.price} onChange={e => updateLine(l.key, { price: e.target.value })} className={cellInputClass} inputMode="decimal" /></td>
                         <td className="px-2 py-1.5"><input value={l.kg} onChange={e => updateLine(l.key, { kg: e.target.value })} className={cellInputClass} inputMode="decimal" /></td>
                         <td className="px-2 py-1.5">

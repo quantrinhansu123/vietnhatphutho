@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import { nvlIdentityKey } from '../utils/nvlDocument';
 import { serializeNvlDocument } from '../utils/nvlDocument';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -1121,7 +1122,7 @@ export default function ActualMixingSheetTab() {
                       ) : (
                         product.standardNvl.map((line, li) => (
                           <tr key={`${line.ma_nvl}-${li}`}>
-                            <td className="px-2 py-1.5 font-mono font-bold">{line.ma_nvl}</td>
+                            <td className="px-2 py-1.5 font-mono font-bold"><NvlGroupCode id={line.material_id} code={line.ma_nvl} name={line.ten_nvl_san_xuat} /></td>
 
                             <td className="break-words px-2 py-1.5">{line.ten_nvl_san_xuat}</td>
                             <td className="px-2 py-1.5 text-center font-mono">{formatNumber(line.gia_tri)}</td>
@@ -1226,7 +1227,7 @@ export default function ActualMixingSheetTab() {
                                 const tlDm = computeTlDm(std, round.tong_trong_luong);
                                 return (
                                   <tr key={`${line.ma_nvl}-${li}`}>
-                                    <td className="px-2 py-1.5 font-mono font-bold">{line.ma_nvl}</td>
+                                    <td className="px-2 py-1.5 font-mono font-bold"><NvlGroupCode id={line.material_id} code={line.ma_nvl} name={line.ten_nvl_san_xuat} /></td>
 
                                     <td className="px-1 py-1.5 text-center font-mono">{formatNumber(tlDm)}</td>
                                     <td className="px-1 py-1">
@@ -1238,7 +1239,7 @@ export default function ActualMixingSheetTab() {
                                         onFocus={e => e.currentTarget.select()}
                                         className={`${fieldClass} h-8 w-full px-1 text-center text-[10px]`}
                                         placeholder="0.00"
-                                        aria-label={`Trọng lượng thực tế lần trộn thứ ${round.lan} ${line.ma_nvl || line.ten_nvl}`}
+                                        aria-label={`Trọng lượng thực tế lần trộn thứ ${round.lan} ${line.ten_nvl_san_xuat || line.ten_nvl}`}
                                       />
                                     </td>
                                     <td className="px-1 py-1.5 text-center font-mono font-black text-[#ef1b2d]">
@@ -1296,7 +1297,7 @@ export default function ActualMixingSheetTab() {
                       {secProd.lines.map((line, li) => (
                         <tr key={`${line.ma_nvl}-${li}`}>
                           <td className="px-2 py-1.5 text-center font-bold text-zinc-500">{li + 1}</td>
-                          <td className="px-2 py-1.5 font-mono font-bold">{line.ma_nvl}</td>
+                          <td className="px-2 py-1.5 font-mono font-bold"><NvlGroupCode id={line.material_id} code={line.ma_nvl} name={line.ten_nvl_san_xuat} /></td>
 
                           <td className="break-words px-2 py-1.5">{line.ten_nvl_san_xuat || '—'}</td>
                           <td className="px-2 py-1.5 text-center font-mono font-bold">
@@ -1311,7 +1312,7 @@ export default function ActualMixingSheetTab() {
                               onFocus={e => e.currentTarget.select()}
                               className={`${fieldClass} h-8 w-full px-2 text-center text-[11px]`}
                               placeholder="0.00"
-                              aria-label={`Trọng lượng thực tế ${line.ma_nvl || line.ten_nvl}`}
+                              aria-label={`Trọng lượng thực tế ${line.ten_nvl_san_xuat || line.ten_nvl}`}
                             />
                           </td>
                         </tr>

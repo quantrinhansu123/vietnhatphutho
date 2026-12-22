@@ -1,3 +1,4 @@
+import { NvlGroupCode, useNvlGroupCodeOf } from './NvlGroupCode';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ClipboardList, Eye, Factory, FileText, Hash, ImagePlus, Loader2, Pencil, Plus, Save, Trash2, UserCheck, Users } from 'lucide-react';
 import type { WeighingPendingAdd, WeighingRecord } from '../utils/weighingRecords';
@@ -596,6 +597,7 @@ export default function WeighingReportForm({
   const [isLoadingStaff, setIsLoadingStaff] = useState(true);
   const [staffError, setStaffError] = useState('');
   const [machines, setMachines] = useState<MachineOption[]>([]);
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [materials, setMaterials] = useState<MaterialOption[]>([]);
   const [isLoadingMaterials, setIsLoadingMaterials] = useState(false);
   const [isLoadingMachines, setIsLoadingMachines] = useState(true);
@@ -1959,7 +1961,7 @@ export default function WeighingReportForm({
                           <span className="block text-[8px] font-extrabold uppercase tracking-wide text-zinc-500 leading-none">
                             Mã VT
                           </span>
-                          <p className="font-mono text-[10px] font-bold text-zinc-800">{row.materialCode || '—'}</p>
+                          <p className="font-mono text-[10px] font-bold text-zinc-800"><NvlGroupCode code={row.materialCode} /></p>
                         </div>
                         <div>
                           <span className="block text-[8px] font-extrabold uppercase tracking-wide text-zinc-500 leading-none">
@@ -2144,7 +2146,7 @@ export default function WeighingReportForm({
                     {damagedGoodsMaterialTypeLabel(row.materialType)}
                   </td>
                   <td className="px-2 py-2 font-mono text-sm font-bold text-zinc-900">
-                    {isOther ? row.materialCode || '—' : '—'}
+                    {isOther ? <NvlGroupCode code={row.materialCode} /> : '—'}
                   </td>
                   <td className="px-2 py-2 text-sm font-bold text-zinc-900">
                     {isOther ? row.materialQuantity || '—' : '—'}
@@ -2884,7 +2886,7 @@ export default function WeighingReportForm({
                           <option value="">Chọn từ kho NVL...</option>
                           {materials.map(material => (
                             <option key={material.code} value={material.code}>
-                              {material.code}{material.name ? ` — ${material.name}` : ''}
+                              {[nvlGroupCodeOf('', material.code, material.name), material.name].filter(Boolean).join(' — ')}
                               {material.totalWeight
                                 ? ` (${material.totalWeight} kg/${material.unit || 'đvt'})`
                                 : ''}
@@ -3283,7 +3285,7 @@ export default function WeighingReportForm({
                   </div>
                   <div className="rounded-lg bg-zinc-50 px-3 py-2">
                     <span className="font-black uppercase tracking-wider text-zinc-400">Mã vật tư</span>
-                    <p className="mt-1 font-bold text-zinc-800">{viewingRow.materialCode || '—'}</p>
+                    <p className="mt-1 font-bold text-zinc-800"><NvlGroupCode code={viewingRow.materialCode} /></p>
                   </div>
                   <div className="rounded-lg bg-zinc-50 px-3 py-2">
                     <span className="font-black uppercase tracking-wider text-zinc-400">Số lượng</span>

@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import React from 'react';
 import { formatMoney, formatNumber } from '../utils';
 import { computeMaterialUsageKg } from '../utils/controlBoardShiftSummary';
@@ -465,7 +466,7 @@ function BbMachineOrderPrintSheet({ order, props }: { order: BbProductionOrderGr
                 const finishedAndDamagedKg = row.finishedKg + row.damagedKg;
                 const varianceKg = actualUsedKg - finishedAndDamagedKg;
                 return <tr key={row.key}>
-                  <td>{row.code || '-'}</td>
+                  <td><NvlGroupCode code={row.code} name={row.name} empty="-" /></td>
                   <td>{row.name || '-'}</td>
                   <td className="shift-summary-print-center">{row.unit || 'kg'}</td>
                   <td className="shift-summary-print-num">{printPercent(norm)}</td>

@@ -1,3 +1,4 @@
+import { useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ImagePlus, Loader2, Plus, RefreshCw, ScanBarcode, Trash2 } from 'lucide-react';
 import ProductQrScanner from '../../components/ProductQrScanner';
@@ -7,6 +8,7 @@ import { insertWarehouseLineByClass, type NvlInboundLotOption } from '../phieu-x
 import type { MaterialOption } from '../san-pham/types';
 import { fileToOptimizedImageDataUrl, uploadImage } from '../_shared/recordHelpers';
 import { CAMERA_IMAGE_INPUT_PROPS } from '../../utils/cameraCapture';
+import { findOverStock, OVER_STOCK_INPUT_CLASS, OVER_STOCK_ROW_CLASS, type OverStock } from '../../utils/nvlOverStock';
 import {
   emptyChiPhiKemTheo,
   roundKem,
@@ -90,13 +92,22 @@ export type XuatNvlLine = {
   isScanned: boolean;
 };
 
+/** Khóa tồn giống server: nguồn + mã. */
+function stockGroupOf(line: XuatNvlLine) {
+  const code = line.maHang.trim();
+  const src = line.srcId.trim();
+  return code && src ? `${line.srcLoai === 'may' ? 'may' : 'kho'}\u0001${src}\u0001${code}` : '';
+}
+
 const gridCols =
-  'grid-cols-[1.75rem_4.5rem_8.5rem_7.5rem_9.5rem_2.75rem_4.5rem_4.25rem_5.5rem_6rem_10rem_5rem]';
-const detailMinW = 'min-w-[79rem]';
+  'grid-cols-[1.75rem_4.5rem_minmax(8.5rem,1.2fr)_minmax(7.5rem,1fr)_minmax(14rem,2.4fr)_2.75rem_minmax(4.5rem,0.8fr)_minmax(4.25rem,0.8fr)_minmax(5.5rem,0.8fr)_minmax(7rem,1.2fr)_minmax(6.5rem,1fr)_4.5rem]';
+const detailMinW = 'min-w-[76rem]';
 const headerGrid = `mb-1 grid ${detailMinW} ${gridCols} items-end gap-1.5 rounded-lg bg-[#ef1b2d] px-1.5 py-1.5`;
 const lineGrid = `grid ${detailMinW} ${gridCols} items-center gap-1.5 border-b border-zinc-200/80 px-1.5 py-0.5`;
 const head = 'min-w-0 text-[9px] font-black uppercase leading-tight tracking-wide text-white';
 const field = 'h-7 w-full min-w-0 rounded-md border border-zinc-200 bg-white px-1 text-[11px] font-semibold leading-none text-zinc-800 outline-none focus:border-[#ef1b2d]';
+/** Ô tên sản xuất: cao 2 dòng, tên dài tự xuống dòng để hiện đủ. */
+const nameField = 'min-h-9 w-full min-w-0 rounded-md border border-zinc-200 bg-white px-1 py-0.5 text-[11px] font-semibold leading-tight text-zinc-800 outline-none focus:border-[#ef1b2d]';
 
 type KhoOption = { id: string; label: string };
 type CatalogMaterial = MaterialOption & { tenKho?: string };
@@ -117,7 +128,8 @@ function materialRowId(item: MaterialOption) {
 }
 
 function materialDisplayCode(item: MaterialOption) {
-  return String(item.groupCode || item.code || '').trim();
+  // Chỉ dòng thành phẩm mới không có trường groupCode.
+  return String(item.groupCode ?? item.code ?? '').trim();
 }
 
 function materialMenuLabel(item: MaterialOption) {
@@ -278,7 +290,10 @@ export function XuatNvlDetail({
   onChange,
   onRefreshCatalog,
   refreshing,
-  viewOnly
+  viewOnly,
+  editingId = null,
+  stockRev = 0,
+  checkMachineStock = true
 }: {
   lines: XuatNvlLine[];
   sourceWarehouses: KhoOption[];
@@ -292,14 +307,96 @@ export function XuatNvlDetail({
   onRefreshCatalog: () => void;
   refreshing: boolean;
   viewOnly?: boolean;
+  /** Phiếu đang sửa: số đã xuất của chính phiếu được cộng lại vào tồn. */
+  editingId?: string | null;
+  /** Tăng sau mỗi lần lưu để đọc lại tồn. */
+  stockRev?: number;
+  /** false = nguồn máy kiểm tra theo Sổ trộn, không theo tồn máy. */
+  checkMachineStock?: boolean;
 }) {
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [scannerOpen, setScannerOpen] = useState(false);
   const [uploadingKey, setUploadingKey] = useState('');
   const [viewing, setViewing] = useState<WeighingPreviewImage | null>(null);
   const [uploadError, setUploadError] = useState('');
   const [lotsByCode, setLotsByCode] = useState<Record<string, NvlInboundLotOption[]>>({});
   const [lotsError, setLotsError] = useState('');
+  const [stockError, setStockError] = useState('');
   const [chiPhiLineKey, setChiPhiLineKey] = useState<string | null>(null);
+
+  // Tồn theo nguồn từng dòng, để báo đỏ ngay khi gõ kể cả NVL không có lô nhập.
+  const [stockByGroup, setStockByGroup] = useState<Record<string, number>>({});
+  const [savedQtyByGroup, setSavedQtyByGroup] = useState<Record<string, number>>({});
+  const stockGroupsKey = viewOnly
+    ? ''
+    : [...new Set(lines.filter(line => checkMachineStock || line.srcLoai !== 'may').map(stockGroupOf).filter(Boolean))].sort().join('\u0002');
+
+  useEffect(() => {
+    const saved: Record<string, number> = {};
+    if (editingId) {
+      for (const line of lines) {
+        const group = stockGroupOf(line);
+        const qty = parseLocalizedNumber(line.soLuong);
+        if (group && Number.isFinite(qty)) saved[group] = (saved[group] || 0) + qty;
+      }
+    }
+    setSavedQtyByGroup(saved);
+    // Chỉ chụp số đã lưu lúc mở phiếu và sau mỗi lần lưu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId, stockRev]);
+
+  useEffect(() => {
+    if (!stockGroupsKey) return;
+    let cancelled = false;
+    const codesByKho = new Map<string, string[]>();
+    const jobs: Array<Promise<Record<string, number>>> = [];
+    for (const group of stockGroupsKey.split('\u0002')) {
+      const [kind, src, code] = group.split('\u0001');
+      if (kind === 'kho') {
+        codesByKho.set(src, [...(codesByKho.get(src) || []), code]);
+        continue;
+      }
+      jobs.push((async () => {
+        const params = new URLSearchParams({ ma_hang: code, ma_may: src, catalog: 'nvl' });
+        const res = await fetch(`/api/xuat-nhap-tong-hop/ton?${params.toString()}`);
+        if (!res.ok) throw new Error('ton');
+        return { [group]: Number((await res.json()).ton) || 0 };
+      })());
+    }
+    for (const [src, codes] of codesByKho) {
+      jobs.push((async () => {
+        const res = await fetch('/api/xuat-nhap-tong-hop/ton-danh-sach', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ten_kho: src, codes })
+        });
+        if (!res.ok) throw new Error('ton');
+        const tons = (await res.json()).tons || {};
+        return Object.fromEntries(
+          codes.filter(code => tons[code] !== undefined).map(code => [`kho\u0001${src}\u0001${code}`, Number(tons[code]) || 0])
+        );
+      })());
+    }
+    void Promise.allSettled(jobs).then(results => {
+      if (cancelled) return;
+      const loaded: Record<string, number> = {};
+      for (const result of results) if (result.status === 'fulfilled') Object.assign(loaded, result.value);
+      setStockByGroup(current => ({ ...current, ...loaded }));
+      setStockError(results.some(result => result.status === 'rejected')
+        ? 'Không tải được tồn của một số dòng nên chưa thể báo vượt tồn. Hệ thống vẫn kiểm tra khi lưu.'
+        : '');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [stockGroupsKey, stockRev]);
+
+  const overStockByKey = viewOnly
+    ? new Map<string, OverStock>()
+    : findOverStock(
+        lines.map(line => ({ key: line.key, group: stockGroupOf(line), qty: parseLocalizedNumber(line.soLuong) })),
+        group => (stockByGroup[group] === undefined ? undefined : stockByGroup[group] + (savedQtyByGroup[group] || 0))
+      );
 
   function lotsFor(line: XuatNvlLine) {
     // Ưu tiên khớp theo dòng danh mục (id_danh_muc): vẫn đúng khi mã NPL trong danh mục đã đổi.
@@ -654,7 +751,11 @@ export function XuatNvlDetail({
           const availableStock = line.lotTonCon !== null && (line.sourceInboundLineId || line.lotAllocs?.length)
             ? line.lotTonCon
             : line.ton;
-          const overStock = sourceKind === 'kho' && availableStock !== null && Number.isFinite(requestedQty) && requestedQty > availableStock + 1e-9;
+          const overLot = !viewOnly && sourceKind === 'kho' && availableStock !== null && Number.isFinite(requestedQty) && requestedQty > availableStock + 1e-9;
+          const overSource = overStockByKey.get(line.key);
+          const overStock = overLot || Boolean(overSource);
+          const overQty = overSource ? overSource.total : requestedQty;
+          const overAvailable = overSource ? overSource.stock : availableStock;
           const inputId = `tong-hop-can-${line.key}`;
           return (
             <React.Fragment key={line.key}>
@@ -663,7 +764,7 @@ export function XuatNvlDetail({
                   {classLabel(line.warehouseClass)}
                 </div>
               ) : null}
-              <div className={`${lineGrid} ${overStock ? 'relative z-10 rounded-md !bg-rose-100 ring-2 ring-inset ring-rose-600' : ''}`}>
+              <div className={`${lineGrid} ${overStock ? OVER_STOCK_ROW_CLASS : ''}`}>
                 <div className="flex items-center justify-center text-xs font-bold text-zinc-500">{index + 1}</div>
                 <select
                   value={sourceKind}
@@ -725,6 +826,7 @@ export function XuatNvlDetail({
                   options={sourceMaterials}
                   getValue={item => materialRowId(item as MaterialOption)}
                   getLabel={item => materialDisplayCode(item as MaterialOption)}
+                  getMissingLabel={() => nvlGroupCodeOf(line.materialId, line.maHang, line.tenSanXuat)}
                   getOptionLabel={item => materialMenuLabel(item as MaterialOption)}
                   getSearchText={item => materialSearchText(item as MaterialOption)}
                   placeholder={line.srcId ? 'Mã NPL' : 'Chọn xuất từ trước'}
@@ -746,7 +848,8 @@ export function XuatNvlDetail({
                     getLabel={item => String((item as MaterialOption).productionName || '').trim()}
                     placeholder={line.maHang ? (needsWarehousePick ? 'Chọn tên SX trong kho xuất' : 'Không có dữ liệu') : 'Chọn mã NPL trước'}
                     disabled={!line.maHang.trim() || viewOnly}
-                    inputClassName={`${field} ${needsWarehousePick ? 'border-amber-300 bg-amber-50' : ''}`}
+                    selectedTextClassName="self-center whitespace-normal break-words"
+                    inputClassName={`${nameField} ${needsWarehousePick ? 'border-amber-300 bg-amber-50' : ''}`}
                     comboboxMode
                     comboboxSearchable
                     openUpward
@@ -757,7 +860,7 @@ export function XuatNvlDetail({
                   if (!event.target.value.trim()) return;
                   const parsed = parseLocalizedNumber(event.target.value);
                   if (Number.isFinite(parsed)) patchAt(index, { soLuong: formatNumber(parsed, 3) });
-                }} disabled={viewOnly} aria-invalid={overStock} className={`${field} ${overStock ? 'border-rose-500 bg-rose-100 text-rose-900 focus:border-rose-600' : 'border-emerald-200 bg-emerald-50/50'}`} />
+                }} disabled={viewOnly} aria-invalid={overStock} className={`${field} ${overStock ? OVER_STOCK_INPUT_CLASS : 'border-emerald-200 bg-emerald-50/50'}`} />
                 <div className={`${field} flex items-center bg-emerald-50/60 font-mono font-bold text-emerald-800`}>{formatNumber(kg || 0, 3)}</div>
                 <div className={`${field} flex items-center justify-end bg-sky-50 font-mono text-[11px] font-bold tabular-nums ${needsWarehousePick ? 'text-rose-700' : 'text-sky-800'}`}
                   title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : selectedLot ? 'Số lượng còn của lô nhập đã chọn' : 'Chọn lô để xem tồn lô'}>
@@ -796,7 +899,7 @@ export function XuatNvlDetail({
                   ) : null}
                 </div>
                 {needsWarehousePick ? <div className="col-span-full px-1 pb-1 text-[10px] font-bold text-rose-700">NVL không có trong kho đã chọn. Đang giữ mã và tên để đối chiếu; chọn kho có NVL này hoặc chọn NVL khác trong kho.</div> : null}
-                {overStock ? <div role="alert" className="col-span-full px-1 pb-1 text-[10px] font-black text-rose-700">{line.tenSanXuat.trim() || line.tenHang.trim() || 'NVL'}: SL thực xuất {formatNumber(requestedQty, 3)} vượt tồn khả dụng {formatNumber(availableStock, 3)}. Không thể tạo phiếu.</div> : null}
+                {overStock ? <div role="alert" className="col-span-full px-1 pb-1 text-[10px] font-black text-rose-700">{[nvlGroupCodeOf(line.materialId, line.maHang, line.tenSanXuat), line.tenSanXuat.trim() || line.tenHang.trim()].filter(Boolean).join(' · ') || 'NVL'}: {overSource && overSource.total > requestedQty + 1e-9 ? 'tổng SL các dòng' : 'SL thực xuất'} {formatNumber(overQty, 3)} vượt tồn khả dụng {formatNumber(overAvailable ?? 0, 3)}. Không thể tạo phiếu.</div> : null}
               </div>
               {SHOW_NVL_ACTUAL_WEIGHT_IMAGE && !line.isScanned ? (
                 <div className="mb-2 rounded-lg border border-red-100 bg-red-50/40 p-2">
@@ -844,6 +947,7 @@ export function XuatNvlDetail({
         })}
       </div>
       {uploadError ? <p className="text-xs font-semibold text-rose-600">{uploadError}</p> : null}
+      {stockError ? <p className="text-xs font-semibold text-rose-600">{stockError}</p> : null}
       {lotsError ? <p className="text-xs font-semibold text-rose-600">{lotsError}</p> : null}
       <ProductQrScanner open={scannerOpen} onClose={() => setScannerOpen(false)} onScan={onScan} closeAfterScan={false} requireConfirm={false} />
       <WeighingImagePreviewModal image={viewing} onClose={() => setViewing(null)} />
@@ -852,7 +956,7 @@ export function XuatNvlDetail({
         return (
           <ChiPhiLineModal
             open={Boolean(active)}
-            title={active ? `${active.maHang || 'Dòng'} · ${active.tenSanXuat || 'Chưa chọn mã'}` : ''}
+            title={active ? `${nvlGroupCodeOf(active.materialId, active.maHang, active.tenSanXuat) || 'Dòng'} · ${active.tenSanXuat || 'Chưa chọn mã'}` : ''}
             maHang={active?.maHang || ''}
             items={active?.chiPhiKemTheo || []}
             disabled={viewOnly}

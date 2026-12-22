@@ -2230,7 +2230,7 @@ export function buildBbDamagedGoodsLineRows(input: {
         productCode: record.productCode || '',
         productName: record.productName || '',
         materialCode,
-        materialName: materialCode || 'Vật tư khác',
+        materialName: 'Vật tư khác',
         unit: 'kg',
         weightKg: roundQty(weightKg > 0 ? weightKg : 0, 4),
         matchedByOrder: true
@@ -4770,9 +4770,7 @@ export function buildBbInboundBalanceMetricDetail(input: {
   const subtitle = `${input.orderCode || '—'} · ${input.ngay || '—'} · ${input.shiftLabel || input.shift || '—'} · ${
     input.machine || '—'
   }`;
-  const title = String(input.itemCode || '').trim()
-    ? `${input.itemCode} · ${input.itemName || '—'}`
-    : String(input.itemName || '').trim() || 'Tất cả NVL';
+  const title = String(input.itemName || '').trim() || (String(input.itemCode || '').trim() ? '—' : 'Tất cả NVL');
   const bd = input.balanceDetail;
   const target = { materialCode: input.itemCode, materialName: input.itemName };
 
@@ -5381,7 +5379,7 @@ export function buildBbThucDungMetricDetail(input: {
   const subtitle = `${input.line.orderCode || '—'} · ${input.line.ngay || '—'} · ${
     input.line.shiftLabel || input.line.shift || '—'
   } · ${input.line.machine || '—'}`;
-  const title = `${input.line.materialCode || '—'} · ${input.line.materialName || '—'}`;
+  const title = input.line.materialName || '—';
 
   const formatValue = () => {
     switch (input.metric) {
@@ -5801,7 +5799,7 @@ export function buildBbTongHopThucXuatMetricDetail(input: {
   const subtitle = `${input.line.orderCode || '—'} · ${input.line.ngay || '—'} · ${
     input.line.shiftLabel || input.line.shift || '—'
   } · ${input.line.machine || '—'}${productNote}`;
-  const title = `${input.line.materialCode || '—'} · ${input.line.materialName || '—'}`;
+  const title = input.line.materialName || '—';
   const share = Number.isFinite(input.line.share) && input.line.share > 0 ? input.line.share : 1;
   const shareNote =
     share > 0 && share < 1

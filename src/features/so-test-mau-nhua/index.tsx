@@ -15,6 +15,7 @@ import {
   type PlasticTestRow
 } from './model';
 import { printSoTestMauNhua } from './print';
+import { useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 
 const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[13px] font-semibold text-slate-800 outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50 disabled:text-slate-400';
@@ -82,6 +83,7 @@ export function SoTestMauNhuaWorkspace({ onBack }: { onBack?: () => void }) {
   const [recordId, setRecordId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [dirty, setDirty] = useState(false);
 
@@ -290,7 +292,8 @@ export function SoTestMauNhuaWorkspace({ onBack }: { onBack?: () => void }) {
   const handlePrint = () => {
     const payload = buildPayload();
     const chi_tiet = payload.ok ? payload.chi_tiet : rows;
-    printSoTestMauNhua(ngay, chi_tiet);
+    // Bản in ghi mã tổng, không ghi mã con.
+    printSoTestMauNhua(ngay, chi_tiet.map(r => ({ ...r, ma_npl: nvlGroupCodeOf(r.material_id, r.ma_npl, r.ten_npl) })));
   };
 
   const statusText = isLoading
@@ -442,9 +445,10 @@ export function SoTestMauNhuaWorkspace({ onBack }: { onBack?: () => void }) {
                       placeholder={materialsLoading ? 'Đang tải kho NVL...' : 'Chọn loại hàng'}
                       isLoading={materialsLoading}
                       disabled={!editable || isLoading}
+                      getMissingLabel={() => [nvlGroupCodeOf(r.material_id, r.ma_npl, r.ten_npl), r.ten_npl].filter(Boolean).join(' - ')}
                       getLabel={(item: unknown) => {
                         const m = item as MaterialOption;
-                        return `${m.code} - ${m.name}`;
+                        return [nvlGroupCodeOf(m.id, m.code, m.name), m.name].filter(Boolean).join(' - ');
                       }}
                       getValue={(item: unknown) => (item as MaterialOption).id}
                       getSearchText={(item: unknown) => {

@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Printer, X } from 'lucide-react';
@@ -23,6 +24,16 @@ function disableWarehousePortraitPrintPage() {
   document.getElementById(WAREHOUSE_SLIP_PORTRAIT_STYLE_ID)?.remove();
 }
 
+/** Phiếu NVL in mã tổng; `line.code` (mã con) vẫn là khóa gộp dòng. */
+function PrintLineCode({ kind, line, empty = '' }: {
+  kind: WarehouseSlipPrintData['warehouseKind'];
+  line: Pick<WarehouseSlipPrintLine, 'code' | 'name' | 'materialId' | 'isNvl'>;
+  empty?: string;
+}) {
+  if (kind === 'san_pham' && !line.isNvl) return <>{line.code || empty}</>;
+  return <NvlGroupCode id={line.materialId} code={line.code} name={line.name} empty={empty} />;
+}
+
 function hasTongHopCostFooter(data: WarehouseSlipPrintData) {
   return data.totalKem != null || data.totalCong != null || data.totalKg != null;
 }
@@ -32,7 +43,7 @@ function TongHopCostPrintBlock({ data }: { data: WarehouseSlipPrintData }) {
   const rows = data.lines.flatMap(line =>
     (line.chiPhiKemTheo || [])
       .filter(item => item.ten || item.thanhTien)
-      .map(item => ({ ...item, code: line.code, name: line.name }))
+      .map(item => ({ ...item, code: line.code, name: line.name, materialId: line.materialId, isNvl: line.isNvl }))
   );
   const totalKem = data.totalKem ?? 0;
   const totalCong = data.totalCong ?? data.totalAmount + totalKem;
@@ -55,7 +66,7 @@ function TongHopCostPrintBlock({ data }: { data: WarehouseSlipPrintData }) {
           <tbody>
             {rows.map((row, index) => (
               <tr key={`${row.code}-${row.ten}-${index}`}>
-                <td>{row.code || ''}</td>
+                <td><PrintLineCode kind={data.warehouseKind} line={row} /></td>
                 <td>{row.name || ''}</td>
                 <td>{row.ten || ''}</td>
                 <td className="warehouse-slip-print-right">{row.donGia > 0 ? formatMoneyExact(row.donGia) : ''}</td>
@@ -75,6 +86,10 @@ function TongHopCostPrintBlock({ data }: { data: WarehouseSlipPrintData }) {
 }
 export type WarehouseSlipPrintLine = {
   code: string;
+  /** Id danh mục kho_nvl, để tra đúng mã tổng khi in. */
+  materialId?: string;
+  /** Dòng là NVL dù cả phiếu in theo mẫu thành phẩm (kho không nhận ra là kho NVL). */
+  isNvl?: boolean;
   name: string;
   unit: string;
   quantity: number;
@@ -552,7 +567,7 @@ function NhapKhoPrintBody({ data }: { data: WarehouseSlipPrintData }) {
               <tr key={`${line.code}-${index}`}>
                 <td className="warehouse-slip-print-center">{index + 1}</td>
                 <td>{line.name || ''}</td>
-                <td className="warehouse-slip-print-center">{line.code || ''}</td>
+                <td className="warehouse-slip-print-center"><PrintLineCode kind={data.warehouseKind} line={line} /></td>
                 <td className="warehouse-slip-print-center">{line.unit || ''}</td>
                 <td className="warehouse-slip-print-right">
                   {hasDocQty ? formatPrintQty(docQty, 2) : ''}
@@ -682,7 +697,7 @@ function NvlExportPrintBody({ data }: { data: WarehouseSlipPrintData }) {
           {sortedLines.map((line, index) => (
             <tr key={`${line.code}-${index}`}>
               <td className="warehouse-slip-print-center">{index + 1}</td>
-              <td>{line.code || ''}</td>
+              <td><PrintLineCode kind={data.warehouseKind} line={line} /></td>
               <td className="warehouse-slip-print-name">{line.name || ''}</td>
               <td className="warehouse-slip-print-center">{line.unit || ''}</td>
               <td className="warehouse-slip-print-right">{formatNvlExportQty(line.quantity, 2)}</td>
@@ -837,7 +852,7 @@ export function WarehouseSlipPrintSheet({ data }: { data: WarehouseSlipPrintData
                 {sortPrintLinesByUnit(printData.lines).map((line, index) => (
                   <tr key={`${line.code}-${index}`}>
                     <td className="warehouse-slip-print-center">{index + 1}</td>
-                    <td>{line.code || '-'}</td>
+                    <td><PrintLineCode kind={printData.warehouseKind} line={line} empty="-" /></td>
                     <td className="warehouse-slip-print-name">{line.name || '-'}</td>
                     <td className="warehouse-slip-print-center">{line.unit || '-'}</td>
                     <td className="warehouse-slip-print-right">{formatQty(line.quantity)}</td>

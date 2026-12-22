@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from './layout/constants';
@@ -226,7 +227,7 @@ export function MixingReportPrintSheet({
                       {row.thoiGian}
                     </td>
                   ) : null}
-                  <td className="mixing-report-print-code">{row.maNl || ''}</td>
+                  <td className="mixing-report-print-code"><NvlGroupCode code={row.maNl} name={row.tenNl} empty="" /></td>
                   <td className="mixing-report-print-material-name">
                     <span className="mixing-report-print-material-name-text">{row.tenNl || ''}</span>
                   </td>

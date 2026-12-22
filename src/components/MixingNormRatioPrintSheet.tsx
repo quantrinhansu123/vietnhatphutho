@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import { nvlIdentityKey } from '../utils/nvlDocument';
 import React from 'react';
 import { createPortal } from 'react-dom';
@@ -111,7 +112,7 @@ function resolveStandardBatchRow(line: MixingNormLine, product: MixingNormProduc
 }
 
 function materialPrintName(line: MixingNormLine) {
-  return line.ten_nvl_san_xuat?.trim() || line.ma_nvl.trim();
+  return line.ten_nvl_san_xuat?.trim() || '';
 }
 
 export function formatWorkerName(name: string | null | undefined): string {
@@ -318,7 +319,7 @@ function NormPrintProductSection({
               return (
                 <tr key={`${product.ma_sp}-primary-${line.ma_nvl}-${lineIndex}`} className="is-primary-material">
                   <td className="col-stt">{lineIndex + 1}</td>
-                  <td className="col-code">{line.ma_nvl || ''}</td>
+                  <td className="col-code"><NvlGroupCode id={line.material_id} code={line.ma_nvl} name={line.ten_nvl_san_xuat} empty="" /></td>
                   <td className="col-name">{materialPrintName(line)}</td>
                   <td className="col-kg">{kgPerBatch !== null ? `${formatNumberVi(kgPerBatch)} kg` : ''}</td>
                   <td className="col-kg">{tongKg !== null ? `${formatNumberVi2(tongKg)} kg` : ''}</td>
@@ -376,7 +377,7 @@ function NormPrintProductSection({
               return (
                 <tr key={`${product.ma_sp}-secondary-${line.ma_nvl}-${lineIndex}`} className="is-secondary-material">
                   <td className="col-stt">{lineIndex + 1}</td>
-                  <td className="col-code">{line.ma_nvl || ''}</td>
+                  <td className="col-code"><NvlGroupCode id={line.material_id} code={line.ma_nvl} name={line.ten_nvl_san_xuat} empty="" /></td>
                   <td className="col-name">{materialPrintName(line)}</td>
                   <td className="col-val">{line.gia_tri !== null && line.gia_tri !== undefined ? formatNumberVi(line.gia_tri) : ''}</td>
                   <td className="col-unit">{line.don_vi || 'kg'}</td>
@@ -565,7 +566,7 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                           normRounds.flat().forEach(line => uniqueLines.set(nvlIdentityKey(line.material_id, line.ma_nvl, line.ten_nvl_san_xuat), line));
                           return [...uniqueLines.values()].map((displayLine, lineIndex) => (
                             <tr key={`${displayLine.ma_nvl}-${displayLine.ten_nvl}-${lineIndex}`}>
-                              <td className="col-stt">{lineIndex + 1}</td><td className="col-code">{displayLine.ma_nvl}</td><td className="col-name">{materialPrintName(displayLine)}</td>
+                              <td className="col-stt">{lineIndex + 1}</td><td className="col-code"><NvlGroupCode id={displayLine.material_id} code={displayLine.ma_nvl} name={displayLine.ten_nvl_san_xuat} empty="" /></td><td className="col-name">{materialPrintName(displayLine)}</td>
                               {Array.from({ length: MIXING_ROUNDS_PER_TABLE }, (_, slotIndex) => {
                                 const roundWeight = rounds[slotIndex];
                                 if (roundWeight === undefined) return <React.Fragment key={slotIndex}><td className="col-round" /><td className="col-round col-round-actual" /></React.Fragment>;
@@ -614,7 +615,7 @@ export function MixingNormRatioPrintSheet({ doc }: { doc: MixingNormRatioPrintDo
                           return (
                             <tr key={`${product.ma_sp}-${line.ma_nvl}-${lineIndex}`}>
                               <td className="col-stt">{lineIndex + 1}</td>
-                              <td className="col-code">{line.ma_nvl || ''}</td>
+                              <td className="col-code"><NvlGroupCode id={line.material_id} code={line.ma_nvl} name={line.ten_nvl_san_xuat} empty="" /></td>
                               <td className="col-name">{materialPrintName(line)}</td>
                               <td className="col-pct">{percent}</td>
                               <td className="col-kg">{kg ? `${kg} kg` : ''}</td>

@@ -1,3 +1,5 @@
+import { NVL_NO_GROUP_LABEL } from '../../utils/nvlGroupCode';
+import { useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import { serializeNvlDocument } from '../../utils/nvlDocument';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -105,7 +107,7 @@ function mapKhoNvlRows(rows: Array<Record<string, unknown>>): KhoNvlOption[] {
   return rows
     .map(row => ({
       id: String(row.id ?? '').trim(),
-      groupCode: String(row.ma_nhom ?? '').trim(),
+      groupCode: String(row.ma_nhom ?? '').trim() || NVL_NO_GROUP_LABEL,
       code: String(row.ma_npl ?? '').trim(),
       name: String(row.ten_npl ?? '').trim(),
       unit: String(row.don_vi ?? '').trim(),
@@ -221,6 +223,7 @@ export function TongHopPanel({
   initialProcessId?: string;
   initialStepId?: string;
 }) {
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [mode, setMode] = useState<Mode>('nhap');
   const [ngay, setNgay] = useState(todayIso());
   const [cas, setCas] = useState<string[]>([]);
@@ -228,6 +231,11 @@ export function TongHopPanel({
   const fieldClass = viewOnly
     ? 'h-9 w-full rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 bg-zinc-50'
     : 'h-9 w-full rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
+  /** Nhãn dòng trong thông báo: mã tổng · tên sản xuất. */
+  const lineLabel = (line: Pick<XuatNvlLine, 'materialId' | 'maHang' | 'tenSanXuat' | 'tenHang'>) => {
+    const name = line.tenSanXuat || line.tenHang;
+    return [nvlGroupCodeOf(line.materialId, line.maHang, name), name].filter(Boolean).join(' · ') || 'NVL';
+  };
   const [warehouses, setWarehouses] = useState<Option[]>([]);
   const [machines, setMachines] = useState<Option[]>([]);
   const [suppliers, setSuppliers] = useState<Option[]>([]);
@@ -273,6 +281,7 @@ export function TongHopPanel({
   const [addingMaterial, setAddingMaterial] = useState(false);
   const [chiPhiLineKey, setChiPhiLineKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [stockRev, setStockRev] = useState(0);
   const [editingCode, setEditingCode] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -686,7 +695,7 @@ export function TongHopPanel({
         return !line.donGia.trim() || !Number.isFinite(price) || price < 0;
       });
       if (invalidPriceLine) {
-        setError(`Dòng ${invalidPriceLine.maHang}: nhập đơn giá hợp lệ trước khi lưu.`);
+        setError(`Dòng ${lineLabel(invalidPriceLine)}: nhập đơn giá hợp lệ trước khi lưu.`);
         return;
       }
     }
@@ -744,7 +753,7 @@ export function TongHopPanel({
               .replace(/\s+/g, ' ')
               .trim();
           if (fold(khoLabel) !== fold(suggested)) {
-            setError(`Mã ${ma}: kho nhập phải là ${suggested} (quy tắc phế SX).`);
+            setError(`${lineLabel(line)}: kho nhập phải là ${suggested} (quy tắc phế SX).`);
             return;
           }
         }
@@ -807,7 +816,7 @@ export function TongHopPanel({
         const line = filled[i];
         const qty = parseLocalizedNumber(line.soLuong);
         if (!Number.isFinite(qty) || qty <= 0) {
-          setError(`Dòng ${line.maHang}: nhập SL thực lớn hơn 0.`);
+          setError(`Dòng ${lineLabel(line)}: nhập SL thực lớn hơn 0.`);
           return;
         }
         if (line.srcLoai !== 'may') {
@@ -815,7 +824,7 @@ export function TongHopPanel({
           // API sẽ kiểm tra tồn gồm tồn đầu kỳ và các phiếu nhập/xuất trước khi ghi.
           if (line.sourceInboundLineId && line.lotTonCon !== null && qty > line.lotTonCon + 1e-9) {
             setError(
-              `${line.tenSanXuat || line.tenHang || 'NVL'}: SL ${formatQty(qty)} vượt tồn khả dụng ${formatQty(line.lotTonCon)}.`
+              `${lineLabel(line)}: SL ${formatQty(qty)} vượt tồn khả dụng ${formatQty(line.lotTonCon)}.`
             );
             return;
           }
@@ -828,7 +837,7 @@ export function TongHopPanel({
       for (const line of lines) {
         const qty = parseLocalizedNumber(line.soLuong);
         if (line.ton !== null && qty > line.ton + 1e-9) {
-          setError(`${line.tenSanXuat || line.tenHang || 'NVL'}: số lượng ${formatQty(qty)} vượt tồn ${line.ton === null ? '—' : formatQty(line.ton)}.`);
+          setError(`${lineLabel(line)}: số lượng ${formatQty(qty)} vượt tồn ${line.ton === null ? '—' : formatQty(line.ton)}.`);
           return;
         }
       }
@@ -836,7 +845,7 @@ export function TongHopPanel({
     {
       const costLines = lines.filter(line => line.maHang.trim());
       for (const line of costLines) {
-        const kemError = kemDraftError(line.maHang || 'Dòng', line.chiPhiKemTheo);
+        const kemError = kemDraftError(lineLabel(line), line.chiPhiKemTheo);
         if (kemError) {
           setError(kemError);
           return;
@@ -855,6 +864,7 @@ export function TongHopPanel({
         setError(data.error || 'Không lưu được phiếu.');
         return;
       }
+      setStockRev(current => current + 1);
       const saved = data.record as TongHopHeader | null | undefined;
       const code = String(saved?.ma_phieu_chung || editingCode || '').trim();
       if (editingId) {
@@ -1118,6 +1128,7 @@ export function TongHopPanel({
   function toPrintLines(group: Line[]): WarehouseSlipPrintData['lines'] {
     return group.map((line, lineIndex) => ({
       code: line.maHang,
+      materialId: line.materialId,
       name: line.tenSanXuat,
       unit: line.donVi,
       quantity: parseLocalizedNumber(line.soLuong) || 0,
@@ -2346,6 +2357,9 @@ export function TongHopPanel({
               onRefreshCatalog={() => { void refreshCatalog(); }}
               refreshing={refreshingCatalog}
               viewOnly={viewOnly}
+              editingId={editingId}
+              stockRev={stockRev}
+              checkMachineStock={loaiXuat !== 'Nhập lại từ máy vào kho'}
             />
           </>
         ) : null}
@@ -2443,16 +2457,17 @@ export function TongHopPanel({
                       }}
                       options={khoMaterials}
                       getValue={item => String((item as MaterialOption).id || '').trim()}
-                      getLabel={item => String((item as MaterialOption).groupCode || (item as MaterialOption).code)}
+                      getLabel={item => String((item as MaterialOption).groupCode || '')}
+                      getMissingLabel={() => nvlGroupCodeOf(line.materialId, line.maHang, line.tenSanXuat)}
                       getOptionLabel={item => {
                         const row = item as MaterialOption;
                         const sxName = String(row.productionName || '').trim();
-                        const parentCode = String(row.groupCode || row.code || '').trim();
+                        const parentCode = String(row.groupCode || '').trim();
                         return [...new Set([parentCode, sxName].filter(Boolean))].join(' · ');
                       }}
                       getSearchText={item => {
                         const row = item as MaterialOption;
-                        const parentCode = String(row.groupCode || row.code || '').trim();
+                        const parentCode = String(row.groupCode || '').trim();
                         return [parentCode, row.name, row.productionName]
                           .map(value => String(value || '').trim())
                           .filter(Boolean)
@@ -2510,6 +2525,8 @@ export function TongHopPanel({
                         getValue={item => String((item as MaterialOption).id || '').trim()}
                         getLabel={item => String((item as MaterialOption).productionName || '').trim()}
                         placeholder={line.materialId ? 'Tên SX' : 'Gõ/chọn SX'}
+                        multiline
+                        multilineMinHeight="3.25rem"
                         disabled={viewOnly}
                         inputClassName={`${fieldClass} ${!line.materialId.trim() && line.tenSanXuat.trim() ? 'border-amber-400 bg-amber-50' : ''}`}
                         allowEmpty
@@ -2592,7 +2609,7 @@ export function TongHopPanel({
             return (
               <ChiPhiLineModal
                 open={Boolean(active)}
-                title={active ? `${active.maHang || 'Dòng'} · ${active.tenSanXuat || 'Chưa chọn mã'}` : ''}
+                title={active ? `${nvlGroupCodeOf(active.materialId, active.maHang, active.tenSanXuat) || 'Dòng'} · ${active.tenSanXuat || 'Chưa chọn mã'}` : ''}
                 maHang={active?.maHang || ''}
                 items={active?.chiPhiKemTheo || []}
                 disabled={viewOnly}
@@ -2722,7 +2739,7 @@ export function TongHopPanel({
                 <section className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">
                   <h3 className="font-bold">Gợi ý xuất bổ sung theo PTĐM</h3>
                   {additionalRequirements.proposals.map(row => <p key={JSON.stringify([row.code, row.name])}>
-                    {row.code} · {row.name} · {formatQty(row.kg)} kg
+                    {[nvlGroupCodeOf('', row.code, row.name), row.name].filter(Boolean).join(' · ')} · {formatQty(row.kg)} kg
                   </p>)}
                   {additionalRequirements.warnings.map((message, index) => <p key={index}>{message}</p>)}
                 </section>

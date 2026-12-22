@@ -1,3 +1,4 @@
+import { NvlGroupCode } from '../../components/NvlGroupCode';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ProductionPlanLine } from './index';
 import { shiftNamesMatch } from '../../utils/shiftSettings';
@@ -78,7 +79,7 @@ export function MaterialsView({ date, lines, shifts }: Props) {
                   <tbody>
                     {order.materials.map(item => (
                       <tr key={item.key}>
-                        <td className={`${cell} font-semibold`}>{item.maNvl || '-'}</td>
+                        <td className={`${cell} font-semibold`}><NvlGroupCode code={item.maNvl} name={item.tenNvl} empty="-" /></td>
                         <td className={cell}>{item.tenNvl || '-'}</td>
                         <td className={`${cell} text-right tabular-nums`}>{fmtKg(item.tong)}</td>
                         <td className={cell}>{item.dvt}</td>

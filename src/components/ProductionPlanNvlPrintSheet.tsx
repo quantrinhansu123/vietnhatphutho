@@ -1,6 +1,7 @@
 import React from 'react';
 import { PRINT_COMPANY_NAME, vietNhatLogoUrl } from './layout/constants';
 import { formatNumber } from '../utils';
+import { NvlGroupCode } from './NvlGroupCode';
 export type ProductionPlanNvlPrintMaterial = {
   code: string;
   name: string;
@@ -126,8 +127,8 @@ export default function ProductionPlanNvlPrintSheet({
                       group.lines.map((line, index) => (
                         <tr key={`${group.shift}-${line.code}-${line.unit}-${index}`}>
                           <td className="production-plan-print-center">{index + 1}</td>
-                          <td className="production-plan-nvl-print-code">{line.code || '-'}</td>
-                          <td>{line.name || line.code || '-'}</td>
+                          <td className="production-plan-nvl-print-code"><NvlGroupCode code={line.code} name={line.name} empty="-" /></td>
+                          <td>{line.name && line.name !== line.code ? line.name : <NvlGroupCode code={line.code} empty="-" />}</td>
                           <td className="production-plan-print-center">{line.unit || '-'}</td>
                           <td className="production-plan-nvl-print-qty">{formatPrintQuantity(line.totalQuantity)}</td>
                         </tr>

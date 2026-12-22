@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Loader2, Printer, X } from 'lucide-react';
@@ -2248,7 +2249,7 @@ export default function ControlBoardBbMachineReportTable({
                               >
                                 <td className="px-3 py-2.5" />
                                 <td className="px-4 py-2.5 font-mono font-bold text-zinc-800">
-                                  {row.materialCode || '—'}
+                                  <NvlGroupCode code={row.materialCode} name={row.materialName} />
                                 </td>
                                 <td colSpan={2} className="px-4 py-2.5 text-zinc-700">
                                   {row.materialName || '—'}
@@ -2564,7 +2565,7 @@ export default function ControlBoardBbMachineReportTable({
                               <tr key={row.key} className="bg-white font-semibold hover:bg-teal-50/60">
                                 <td className="px-2 py-1.5" />
                                 <td className="px-3 py-1.5 font-mono font-bold text-zinc-800">
-                                  {row.materialCode || '—'}
+                                  <NvlGroupCode code={row.materialCode} name={row.materialName} />
                                 </td>
                                 <td className="px-3 py-1.5 text-zinc-700">{row.materialName || '—'}</td>
                                 <td className="px-3 py-1.5 text-right font-mono text-zinc-600">
@@ -2817,7 +2818,7 @@ export default function ControlBoardBbMachineReportTable({
                                       <tr key={row.key} className="bg-white font-semibold hover:bg-emerald-50/60">
                                         <td className="px-2 py-1.5" />
                                         <td className="px-3 py-1.5 font-mono font-bold text-zinc-800">
-                                          {row.materialCode || '—'}
+                                          <NvlGroupCode code={row.materialCode} name={row.materialName} />
                                         </td>
                                         <td className="px-3 py-1.5 text-zinc-700">{row.materialName || '—'}</td>
                                         <td className="px-3 py-1.5 text-right font-mono text-zinc-600">
@@ -3721,7 +3722,7 @@ export default function ControlBoardBbMachineReportTable({
             <div>
               <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-100">Công thức định mức NVL</p>
               <h4 className="mt-1 text-base font-black">
-                {selectedMaterialNorm.materialCode} · {selectedMaterialNorm.materialName}
+                <NvlGroupCode code={selectedMaterialNorm.materialCode} name={selectedMaterialNorm.materialName} /> · {selectedMaterialNorm.materialName}
               </h4>
               <p className="mt-1 text-xs font-semibold text-emerald-50">
                 Sản phẩm: {selectedMaterialNorm.productCode} · {selectedMaterialNorm.productName}
@@ -3809,7 +3810,7 @@ export default function ControlBoardBbMachineReportTable({
                       </p>
                     ) : (
                       <p className="text-rose-700">
-                        Chưa có cột Tổng kg trong kho NVL cho mã {selectedMaterialNorm.materialCode || '—'} — không quy đổi được sang kg.
+                        Chưa có cột Tổng kg trong kho NVL cho {selectedMaterialNorm.materialName || 'NVL này'} — không quy đổi được sang kg.
                       </p>
                     )
                   ) : null}
@@ -4311,7 +4312,9 @@ export default function ControlBoardBbMachineReportTable({
                               column.align === 'right' ? 'text-right font-mono' : ''
                             }`}
                           >
-                            {formatThucDungDetailCell(row[column.key])}
+                            {column.key === 'maNvl'
+                              ? <NvlGroupCode code={row.maNvl} name={row.tenNvl} />
+                              : formatThucDungDetailCell(row[column.key])}
                           </td>
                         ))}
                       </tr>
@@ -4512,7 +4515,9 @@ export default function ControlBoardBbMachineReportTable({
                               column.align === 'right' ? 'text-right font-mono' : ''
                             }`}
                           >
-                            {formatThucDungDetailCell(row[column.key])}
+                            {column.key === 'maNvl'
+                              ? <NvlGroupCode code={row.maNvl} name={row.tenNvl} />
+                              : formatThucDungDetailCell(row[column.key])}
                           </td>
                         ))}
                       </tr>

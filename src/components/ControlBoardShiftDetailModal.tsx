@@ -13,6 +13,7 @@ import {
 } from '../utils/controlBoardShiftSummaryDetails';
 import { formatNumber } from '../utils';
 import { RowActionsMenu } from './shared/table';
+import { NvlGroupCode } from './NvlGroupCode';
 
 type DetailSources = {
   shiftSettings: ShiftSetting[];
@@ -409,7 +410,9 @@ export default function ControlBoardShiftDetailModal({
                                 column.accent ? 'font-bold text-[#ef1b2d]' : 'text-zinc-700'
                               }`}
                             >
-                              {formatCellValue(column, row)}
+                              {column.key === 'maNvl'
+                                ? <NvlGroupCode code={row.maNvl} name={row.tenNvl} empty="-" />
+                                : formatCellValue(column, row)}
                             </td>
                           ))}
                           {showActionColumn ? (

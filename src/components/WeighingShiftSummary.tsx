@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -444,7 +445,7 @@ function ShiftSlipCard({
                                       {damagedGoodsMaterialTypeLabel(entry.row.materialType)}
                                     </td>
                                     <td className="px-3 py-2 font-mono font-bold text-zinc-900">
-                                      {isOther ? entry.row.materialCode || '—' : '—'}
+                                      {isOther ? <NvlGroupCode code={entry.row.materialCode} /> : '—'}
                                     </td>
                                     <td className="px-3 py-2 font-bold text-zinc-900">
                                       {isOther ? entry.row.materialQuantity || '—' : '—'}
@@ -1165,7 +1166,7 @@ export default function WeighingShiftSummary({
                   </div>
                   <div className="rounded-lg bg-zinc-50 px-3 py-2">
                     <span className="font-black uppercase tracking-wider text-zinc-400">Mã vật tư</span>
-                    <p className="mt-1 font-bold text-zinc-800">{viewingRow.materialCode || '—'}</p>
+                    <p className="mt-1 font-bold text-zinc-800"><NvlGroupCode code={viewingRow.materialCode} /></p>
                   </div>
                   <div className="rounded-lg bg-zinc-50 px-3 py-2">
                     <span className="font-black uppercase tracking-wider text-zinc-400">Số lượng</span>

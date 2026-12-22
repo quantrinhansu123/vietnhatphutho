@@ -1,3 +1,4 @@
+import { useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import QRCode from 'qrcode';
 import { ClipboardList, Loader2, Plus, Printer, Save, Trash2 } from 'lucide-react';
@@ -383,6 +384,7 @@ export function MachineNvlReportPanel({
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [editingReportId, setEditingReportId] = useState<string | null>(null);
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [printReport, setPrintReport] = useState<MachineNvlPrintReport | null>(null);
   const [pendingPrint, setPendingPrint] = useState(false);
 
@@ -1016,8 +1018,8 @@ export function MachineNvlReportPanel({
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-brand-500 text-[10px] font-black text-white">
                         {index + 1}
                       </span>
-                      <p className="min-w-0 flex-1 truncate text-[11px] font-bold leading-tight text-zinc-800" title={line.name || line.code || undefined}>
-                        {line.name || (line.code ? line.code : 'Chọn mã NVL')}
+                      <p className="min-w-0 flex-1 truncate text-[11px] font-bold leading-tight text-zinc-800" title={line.name || undefined}>
+                        {line.name || nvlGroupCodeOf('', line.code) || 'Chọn mã NVL'}
                       </p>
                       <button
                         type="button"
@@ -1045,16 +1047,16 @@ export function MachineNvlReportPanel({
                           options={materials}
                           placeholder="Mã"
                           isLoading={isLoading}
-                          displaySelectedAsValue
                           inputClassName="machine-nvl-line-mobile-input h-8 w-full min-w-0 rounded-md border border-zinc-200 bg-white px-1.5 text-[10px] font-bold outline-none focus:border-[#ef1b2d]"
-                          getLabel={item => (item as MaterialRow).code}
+                          getLabel={item => nvlGroupCodeOf((item as MaterialRow).id, (item as MaterialRow).code)}
+                      getMissingLabel={code => nvlGroupCodeOf('', code, line.name)}
                           getSearchText={item => {
                             const material = item as MaterialRow;
-                            return `${material.code} ${material.name}`;
+                            return `${material.groupCode ?? ''} ${material.code} ${material.name}`;
                           }}
                           getOptionLabel={item => {
                             const material = item as MaterialRow;
-                            return `${material.code} — ${material.name}`;
+                            return `${nvlGroupCodeOf(material.id, material.code)} — ${material.name}`;
                           }}
                           getValue={item => (item as MaterialRow).code}
                           onSelectOption={item => selectMaterial(line.key, item as MaterialRow | null)}
@@ -1154,16 +1156,16 @@ export function MachineNvlReportPanel({
                       options={materials}
                       placeholder="Mã NVL"
                       isLoading={isLoading}
-                      displaySelectedAsValue
                       inputClassName="h-10 w-full min-w-0 rounded-lg border border-zinc-200 bg-white px-3 text-sm font-bold outline-none focus:border-[#ef1b2d]"
-                      getLabel={item => (item as MaterialRow).code}
+                      getLabel={item => nvlGroupCodeOf((item as MaterialRow).id, (item as MaterialRow).code)}
+                      getMissingLabel={code => nvlGroupCodeOf('', code, line.name)}
                       getSearchText={item => {
                         const material = item as MaterialRow;
-                        return `${material.code} ${material.name}`;
+                        return `${material.groupCode ?? ''} ${material.code} ${material.name}`;
                       }}
                       getOptionLabel={item => {
                         const material = item as MaterialRow;
-                        return `${material.code} — ${material.name}`;
+                        return `${nvlGroupCodeOf(material.id, material.code)} — ${material.name}`;
                       }}
                       getValue={item => (item as MaterialRow).code}
                       onSelectOption={item => selectMaterial(line.key, item as MaterialRow | null)}

@@ -1,3 +1,4 @@
+import { NvlGroupCode } from './NvlGroupCode';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTabAccess } from '../app/useTabAccess';
 import { ChevronLeft, ClipboardList, Eye, Loader2, Pencil, Plus, Printer, Search, Trash2, X } from 'lucide-react';
@@ -1417,7 +1418,7 @@ export default function MixingReportListView({
                             <tr key={`detail-row-${line.stt}-${index}`} className="hover:bg-red-50/20">
                               <td className="whitespace-nowrap px-2 py-2 font-bold text-zinc-600">{index + 1}</td>
                               <td className="whitespace-nowrap px-2 py-2 font-mono font-semibold text-zinc-700">
-                                {line.ma_nvl || '-'}
+                                <NvlGroupCode code={line.ma_nvl} name={line.ten_vat_tu} empty="-" />
                               </td>
                               <td className="px-2 py-2 text-zinc-800">{line.ten_vat_tu || '-'}</td>
                               <td className="whitespace-nowrap px-2 py-2 text-zinc-600">

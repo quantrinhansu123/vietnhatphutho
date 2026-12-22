@@ -1,3 +1,5 @@
+import { NVL_NO_GROUP_LABEL } from '../utils/nvlGroupCode';
+import { useNvlGroupCodeOf } from './NvlGroupCode';
 import { nvlIdentityKey } from '../utils/nvlDocument';
 import { serializeNvlDocument } from '../utils/nvlDocument';
 import { isIsoDate } from '../utils/isoDate';
@@ -555,7 +557,7 @@ function normalizeMaterials(data: unknown): MaterialOption[] {
       return {
         id: String(row.id ?? '').trim() || `${code}|${name}|${productionName}`,
         code,
-        mainCode: String(row.ma_nhom ?? '').trim() || code,
+        mainCode: String(row.ma_nhom ?? '').trim() || NVL_NO_GROUP_LABEL,
         name,
         productionName,
         unit: unitRaw === '%' ? '%' : 'kg',
@@ -1372,9 +1374,9 @@ function normalizeRows(data: unknown): MixingNormRow[] {
 }
 
 function mixingMaterialDisplayName(
-  line: Pick<MixingNormLine, 'ma_nvl' | 'ten_nvl' | 'ten_nvl_san_xuat'>
+  line: Pick<MixingNormLine, 'ten_nvl_san_xuat'>
 ) {
-  return line.ten_nvl_san_xuat?.trim() || line.ma_nvl.trim() || 'NVL';
+  return line.ten_nvl_san_xuat?.trim() || 'NVL';
 }
 
 function summarizeLines(lines: MixingNormLine[]) {
@@ -1478,6 +1480,7 @@ export default function MixingNormMaterialsTab() {
   const [rows, setRows] = useState<MixingNormRow[]>([]);
   const [normOrderCodes, setNormOrderCodes] = useState<string[]>([]);
   const [hasLoadedNormOrderCodes, setHasLoadedNormOrderCodes] = useState(false);
+  const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [materials, setMaterials] = useState<MaterialOption[]>([]);
   const [productionOrders, setProductionOrders] = useState<MixingProductionOrder[]>([]);
   const [machines, setMachines] = useState<Array<{ code: string; name: string; type: string }>>([]);
@@ -3615,7 +3618,7 @@ export default function MixingNormMaterialsTab() {
         if (nhomVatTuPhuKey === 'Băng Dính' || nhomVatTuPhuKey === 'Tem') {
           if (!line.nhomVthh || !CANONICAL_NHOM_VTHH.includes(line.nhomVthh as any)) {
             setError(
-              `NVL phụ #${lineIndex + 1} (${line.tenNvl || line.maNvl}) của SP ${product.maSp} thuộc ${nhomVatTuPhuKey} bắt buộc phải chọn Nhóm VTHH (TP; PX Rỗng, TP; PX Đặc, TP; PX Sóng).`
+              `NVL phụ #${lineIndex + 1} (${line.tenNvlSanXuat || line.tenNvl || 'chưa có tên'}) của SP ${product.maSp} thuộc ${nhomVatTuPhuKey} bắt buộc phải chọn Nhóm VTHH (TP; PX Rỗng, TP; PX Đặc, TP; PX Sóng).`
             );
             return;
           }
@@ -4668,6 +4671,7 @@ export default function MixingNormMaterialsTab() {
                                       placeholder="Tìm NVL"
                                       getValue={item => (item as MaterialOption).id}
                                       getLabel={item => materialSelectedLabel(item as MaterialOption)}
+                                      getMissingLabel={() => nvlGroupCodeOf(line.materialId, line.maNvl, line.tenNvlSanXuat)}
                                       getOptionLabel={item => materialDropdownLabel(item as MaterialOption)}
                                       getSearchText={item => {
                                         const m = item as MaterialOption;
@@ -4920,6 +4924,7 @@ export default function MixingNormMaterialsTab() {
                                         placeholder={'Tìm NVL phụ #' + (index + 1) + ' (vd: Hưng Yên, Phế)'}
                                         getValue={item => (item as MaterialOption).id}
                                         getLabel={item => materialSelectedLabel(item as MaterialOption)}
+                                      getMissingLabel={() => nvlGroupCodeOf(line.materialId, line.maNvl, line.tenNvlSanXuat)}
                                         getOptionLabel={item => materialDropdownLabel(item as MaterialOption)}
                                         getSearchText={item => {
                                           const m = item as MaterialOption;
