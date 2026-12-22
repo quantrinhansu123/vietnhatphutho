@@ -37,6 +37,7 @@ import {
 } from './src/features/so-tron/soTronPhanQuyen';
 import { signSoTronToken, verifySoTronToken } from './src/features/so-tron/soTronToken';
 import { nvlLabel, refreshNvlLabels } from './src/utils/nvlServerLabel';
+import { findRowsByGroupCode, groupCodeForChildCode } from './src/utils/nvlCatalogGuard';
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
@@ -6326,6 +6327,35 @@ async function loadKhoNvlIdsByIdentity(codes: string[]): Promise<Map<string, str
   return map;
 }
 
+type KhoNvlKeyRow = { id: string; ma_npl: string; ma_nhom: string; ten_nvl_sx: string; ten_kho: string };
+
+/** Khóa toàn danh mục kho_nvl để nhận ra mã tổng nhập nhầm vào ô mã con. DB chưa có `ma_nhom` thì trả rỗng. */
+async function loadKhoNvlKeyRows(): Promise<KhoNvlKeyRow[]> {
+  if (!supabase) return [];
+  const rows: KhoNvlKeyRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from(SUPABASE_MATERIALS_TABLE)
+      .select('id, ma_npl, ma_nhom, ten_nvl_sx, ten_kho')
+      .order('id')
+      .range(from, from + 999);
+    if (error) {
+      if (isMissingColumnError(error)) return [];
+      throw error;
+    }
+    rows.push(...((data || []) as KhoNvlKeyRow[]));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
+function khoNvlRowsByGroupCode(rows: KhoNvlKeyRow[], enteredCode: unknown, productionName: unknown, warehouse: unknown, ignoreId?: unknown) {
+  return findRowsByGroupCode(rows, { enteredCode, productionName, warehouse, ignoreId }, normalizeKhoLabelForMatch);
+}
+
+function khoNvlDuplicateMessage(code: unknown, productionName: unknown, warehouse: unknown) {
+  return `Mã tổng ${String(code ?? '').trim()} · ${String(productionName ?? '').trim()} đã có trong ${String(warehouse ?? '').trim() || 'danh mục'}. Hãy sửa dòng đang có, không thêm dòng mới.`;
+}
+
 function catalogPhanLoaiLabel(value: unknown): string | null {
   const kind = parseWarehouseMaterialClass(value);
   if (kind === 'nvl_chinh') return 'Nguyên vật liệu chính';
@@ -6378,6 +6408,14 @@ async function ensureKhoNvlCatalogForNvlLines(
   const toInsert: Array<Record<string, string | number | null>> = [];
   const toFillClass: Array<{ id: string; phan_loai: string }> = [];
   let skipped = 0;
+  let keyRows: KhoNvlKeyRow[] = [];
+  if ([...seen.keys()].some(identity => !existing.has(identity))) {
+    try {
+      keyRows = await loadKhoNvlKeyRows();
+    } catch (err: any) {
+      return { ensured: 0, skipped: 0, error: err?.message || 'Không đọc được mã tổng trong danh mục kho_nvl.' };
+    }
+  }
   for (const [identity, entry] of seen) {
     const hit = existing.get(identity);
     if (hit) {
@@ -6385,8 +6423,15 @@ async function ensureKhoNvlCatalogForNvlLines(
       skipped += 1;
       continue;
     }
+    // Mã trên phiếu là mã tổng của đúng một dòng đang có: attachLiveKhoNvlIds gắn vào dòng đó, không tạo dòng trùng.
+    if (khoNvlRowsByGroupCode(keyRows, entry.code, entry.productionName, warehouse).length === 1) {
+      skipped += 1;
+      continue;
+    }
+    const groupCode = groupCodeForChildCode(keyRows, entry.code, entry.productionName);
     const record: Record<string, string | number | null> = {
       ma_npl: entry.code,
+      ...(groupCode ? { ma_nhom: groupCode } : {}),
       ten_npl: null,
       ten_nvl_sx: entry.productionName,
       don_vi: entry.unit || null,
@@ -6468,8 +6513,15 @@ async function attachLiveKhoNvlIds<T extends Record<string, unknown>>(
 ): Promise<{ records: T[]; ensured: number; skipped: number; error?: string }> {
   const catalog = await ensureKhoNvlCatalogForNvlLines(lines, tenKho);
   let hits = new Map<string, KhoNvlIdentityHit>();
+  let keyRows: KhoNvlKeyRow[] = [];
+  const recordIdentity = (record: T) => materialImportIdentityFromRecord({
+    ma_npl: record.ma_npl,
+    ten_nvl_sx: String(record.ten_nvl_sx ?? '').trim() || String(record.ten_npl ?? '').trim(),
+    ten_kho: String(record.ten_kho ?? tenKho ?? '').trim()
+  });
   try {
     hits = await loadKhoNvlHitsByIdentity(lines.map(line => line.code));
+    if (records.some(record => !hits.has(recordIdentity(record)))) keyRows = await loadKhoNvlKeyRows();
   } catch (err: any) {
     return {
       records,
@@ -6478,16 +6530,20 @@ async function attachLiveKhoNvlIds<T extends Record<string, unknown>>(
       error: catalog.error || err?.message || 'Không đọc được id kho_nvl.'
     };
   }
-  const warehouse = String(tenKho || '').trim();
   const stamped = records.map(record => {
-    const identity = materialImportIdentityFromRecord({
-      ma_npl: record.ma_npl,
-      ten_nvl_sx: String(record.ten_nvl_sx ?? '').trim() || String(record.ten_npl ?? '').trim(),
-      ten_kho: String(record.ten_kho ?? warehouse).trim()
-    });
-    const hit = hits.get(identity);
+    const [code, , productionName, warehouse] = recordIdentity(record).split('\0');
+    let hit: { id: string } | undefined = hits.get(recordIdentity(record));
+    let childCode: unknown = record.ma_npl;
+    if (!hit) {
+      const byGroup = khoNvlRowsByGroupCode(keyRows, code, productionName, warehouse);
+      if (byGroup.length === 1) {
+        hit = byGroup[0];
+        childCode = byGroup[0].ma_npl;
+      }
+    }
     return {
       ...record,
+      ma_npl: childCode,
       id_danh_muc: hit?.id ?? null,
       loai_danh_muc: hit ? LOAI_DANH_MUC_KHO_NVL : null
     } as T;
@@ -15777,6 +15833,11 @@ export function createApp() {
       if ('error' in parsed) {
         return res.status(400).json({ error: parsed.error });
       }
+      // Form thêm mới chỉ nhập mã tổng (mã con tự sinh): so mã tổng; có nhập mã con thì so mã con.
+      const enteredCode = parseMaterialText(body.code) || parsed.record.ma_nhom;
+      if (khoNvlRowsByGroupCode(await loadKhoNvlKeyRows(), enteredCode, parsed.record.ten_nvl_sx, parsed.record.ten_kho).length) {
+        return res.status(409).json({ error: khoNvlDuplicateMessage(enteredCode, parsed.record.ten_nvl_sx, parsed.record.ten_kho) });
+      }
       await attachMaterialKho(parsed.record);
 
       let insertResult = await supabase
@@ -15883,6 +15944,24 @@ export function createApp() {
         queueMaterialImport(record, String(record.id ?? '').trim());
       }
       const createsToWrite = [...createsByIdentity.values()];
+      if (createsToWrite.length > 0) {
+        const keyRows = await loadKhoNvlKeyRows();
+        const duplicated = createsToWrite.filter(record =>
+          khoNvlRowsByGroupCode(keyRows, record.ma_npl, record.ten_nvl_sx, record.ten_kho).length > 0
+        );
+        if (duplicated.length > 0) {
+          return res.status(409).json({
+            error: duplicated.slice(0, 5).map(record => khoNvlDuplicateMessage(record.ma_npl, record.ten_nvl_sx, record.ten_kho)).join(' ')
+              + (duplicated.length > 5 ? ` Còn ${duplicated.length - 5} dòng khác.` : ''),
+            createdCount: 0,
+            updatedCount: 0
+          });
+        }
+        for (const record of createsToWrite) {
+          const groupCode = record.ma_nhom ? '' : groupCodeForChildCode(keyRows, record.ma_npl, record.ten_nvl_sx);
+          if (groupCode) record.ma_nhom = groupCode;
+        }
+      }
       const updatesToWrite = [...updatesById.values()];
 
       let createdCount = 0;
@@ -23301,6 +23380,13 @@ async function loadKiemKhoLiveTongHopForDot(
     insertHistory: insertWarehouseSlipHistory,
     insertNhapKho: insertNhapKhoCatalogRows,
     ensureKhoNvlCatalog: ensureKhoNvlCatalogForNvlLines,
+    lookupNvlGroup: async (code, productionName, tenKho) => {
+      const keyRows = await loadKhoNvlKeyRows();
+      return {
+        duplicateId: khoNvlRowsByGroupCode(keyRows, code, productionName, tenKho)[0]?.id ?? '',
+        groupCode: groupCodeForChildCode(keyRows, code, productionName)
+      };
+    },
     attachLiveKhoNvlIds,
     liveKhoNvlIds: liveKhoNvlIdsForWarehouseBatch,
     slipsHaveCatalogStamp: warehouseSlipsHaveCatalogStamp,

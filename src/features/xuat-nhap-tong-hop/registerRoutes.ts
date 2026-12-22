@@ -202,6 +202,8 @@ export type TongHopRouteDeps = {
     lines: Array<{ code: string; name: string; productionName?: string; unit: string; materialClass?: string; phanLoai?: string }>,
     tenKho: string
   ) => Promise<{ ensured: number; skipped: number; error?: string }>;
+  /** Mã nhập là mã tổng của dòng cùng tên, cùng kho → duplicateId; mã con đã có ở kho khác → groupCode. */
+  lookupNvlGroup: (code: string, productionName: string, tenKho: string) => Promise<{ duplicateId: string; groupCode: string }>;
   attachLiveKhoNvlIds: <T extends Record<string, unknown>>(
     records: T[],
     lines: Array<{ code: string; name: string; productionName?: string; unit: string; materialClass?: string; phanLoai?: string }>,
@@ -2319,9 +2321,17 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const kho = await loadParty('kho', tenKhoNvl);
       if ('error' in kho) return res.status(400).json({ error: kho.error });
       if (!kho.vatTu) return res.status(400).json({ error: `Kho "${kho.ten}" không phải kho NVL.` });
+      const group = await deps.lookupNvlGroup(code, sxName, kho.ten);
+      if (group.duplicateId) {
+        const existing = await deps.supabase.from(deps.tables.materials).select().eq('id', group.duplicateId).limit(1);
+        if (existing.error) return res.status(500).json({ error: existing.error.message });
+        const hit = ((existing.data || []) as Array<Record<string, unknown>>)[0];
+        if (hit) return res.status(200).json({ success: true, duplicate: true, item: { ...hit, ten_npl: sxName } });
+      }
       const baseRecord: Record<string, unknown> = { ma_npl: code, ten_npl: null, don_vi: unit };
       const fullRecord: Record<string, unknown> = {
         ...baseRecord,
+        ...(group.groupCode ? { ma_nhom: group.groupCode } : {}),
         ten_nvl_sx: sxName,
         ten_kho: kho.ten,
         loai_kho: kho.maKho || (await deps.resolveMaKho(kho.ten, 'kho_nvl')),
