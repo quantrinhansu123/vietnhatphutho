@@ -2975,6 +2975,7 @@ export function composeProductFormProductionName(form: ProductFormState): string
     doLi: form.doLi.trim(),
     doLiDm,
     dinhMucKg,
+    doDaiTamTieuChuan: form.doDaiTamTieuChuan.trim(),
     zem: form.zem.trim(),
     soSong: form.soSong.trim(),
     tcmb: form.tcmb ? 'TCMB' : '',
