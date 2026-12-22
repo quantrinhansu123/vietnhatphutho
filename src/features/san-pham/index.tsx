@@ -50,7 +50,7 @@ import {
   calculateDoLiDm,
   classifyProductPxGroup,
   composeProductionDisplayName,
-  normalizeThicknessNormSeparator,
+  normalizeProductionNormSeparators,
   doLiDmWeightScale,
   extractDoLiDm,
   extractDoLiDmLi,
@@ -2576,7 +2576,7 @@ export function normalizeProducts(data: unknown): ProductRow[] {
       const code = String(record.ma_sp ?? record.ma_san_pham ?? record.productCode ?? record.code ?? '').trim();
       const name = String(record.ten_sp ?? record.ten_san_pham ?? record.productName ?? record.name ?? '').trim();
       if (!code && !name) return null;
-      const productionName = normalizeThicknessNormSeparator(String(record.ten_san_xuat ?? record.productionName ?? '').trim());
+      const productionName = normalizeProductionNormSeparators(String(record.ten_san_xuat ?? record.productionName ?? '').trim());
       const storedHangPhe = String(record.hang_phe ?? '').trim();
       const hangPhe = resolveDacHangPhe(productionName, storedHangPhe) || storedHangPhe;
 
@@ -2977,6 +2977,7 @@ export function composeProductFormProductionName(form: ProductFormState): string
     doLiDm,
     dinhMucKg,
     doDaiTamTieuChuan: form.doDaiTamTieuChuan.trim(),
+    songPhang: /sóng\s+phẳng/iu.test([form.tenGoc, form.productionName, form.name, form.amisCode].join(' ')),
     zem: form.zem.trim(),
     soSong: form.soSong.trim(),
     tcmb: form.tcmb ? 'TCMB' : '',
@@ -3134,6 +3135,7 @@ export function ProductEditModal({
   const prevDoDayMRef = useRef('');
   const prevDoLiRef = useRef('');
   const prevDoLiDmRef = useRef('');
+  const originalEditNameRef = useRef<{ saved: string; composed: string } | null>(null);
   const [auditLogs, setAuditLogs] = useState<
     Array<{
       id: number;
@@ -3155,6 +3157,9 @@ export function ProductEditModal({
             productConversions.filter(item => item.sanPhamId === product.id)
           )
         : { ...emptyProductForm(), warehouse: defaultWarehouse || '' };
+    originalEditNameRef.current = mode === 'edit' && next.productionName.trim()
+      ? { saved: next.productionName.trim(), composed: composeProductFormProductionName(next) }
+      : null;
     setForm(next);
     prevDoDaiMRef.current = next.doDaiM;
     prevDoDayMRef.current = next.doDayM;
@@ -3394,6 +3399,12 @@ export function ProductEditModal({
   }));
 
   const composedName = composeProductFormProductionName(form);
+  const originalEditName = originalEditNameRef.current;
+  const displayedProductionName = transformProductionForm
+    ? form.productionName
+    : originalEditName && composedName === originalEditName.composed
+      ? originalEditName.saved
+      : composedName || form.productionName;
   const productionNameBeingCreated = form.productionNameOverride !== undefined
     ? form.productionNameOverride
     : composedName || form.productionName;
@@ -3437,11 +3448,8 @@ export function ProductEditModal({
   ];
 
   const handleSave = async () => {
-    const automaticName = transformProductionForm ? form.productionName : composedName || form.productionName;
-    const productionName = form.productionNameOverride?.trim() || automaticName;
-    await onSave(mode === 'add'
-      ? { ...form, productionName, productionNameOverride: productionName }
-      : form);
+    const productionName = form.productionNameOverride?.trim() || displayedProductionName;
+    await onSave({ ...form, productionName, productionNameOverride: productionName });
   };
 
   return (
@@ -3820,7 +3828,7 @@ export function ProductEditModal({
                     <input
                       value={mode === 'add' && form.productionNameOverride !== undefined
                         ? form.productionNameOverride
-                        : transformProductionForm ? form.productionName : composedName || form.productionName}
+                        : displayedProductionName}
                       readOnly={mode !== 'add'}
                       onChange={event => setForm(prev => ({ ...prev, productionNameOverride: event.target.value }))}
                       className={`${productFieldClass} bg-white font-semibold text-zinc-800`}

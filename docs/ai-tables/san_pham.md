@@ -4,7 +4,7 @@ Ghép tên sản xuất: `composeProductionDisplayName` trong `src/utils/product
 
 Form sửa SP truyền `doDaiTamTieuChuan` (Mét dài ĐM) vào hàm ghép để nhựa Sóng giữ đúng phần `(đm … kg/…m)` theo thông số nhập.
 
-`normalizeProducts` chuẩn hóa dấu gạch giữa độ li và `(đm … li)` của tên đã lưu khi đọc dữ liệu, để danh sách và form sửa hiện cùng quy tắc; không ghi hàng loạt vào DB.
+`normalizeProducts` và hàm ghép tên dùng chung quy tắc nối định mức bằng dấu cách khi liền sau thông số tương ứng, ví dụ `4li (đm 3.8 li)`, `11 SÓNG (đm 4.8 kg/6m)` hoặc `SÓNG PHẲNG (đm 4.8 kg/6m)`. Danh sách và form sửa chuẩn hóa tên cũ khi đọc dữ liệu.
 
 | | |
 |---|---|

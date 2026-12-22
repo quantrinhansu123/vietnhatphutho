@@ -1370,9 +1370,11 @@ function stripDacTenGocTailNoise(
   return text;
 }
 
-/** Chuẩn hóa tên đã lưu theo quy tắc độ li + định mức li cùng một cụm. */
-export function normalizeThicknessNormSeparator(name: string): string {
-  return name.replace(/(\d+(?:[.,]\d+)?\s*li)\s*[-–—]\s*(\(\s*đm\s*[\d.,]+\s*li\s*\))/giu, '$1 $2');
+/** Nối định mức li với độ li và định mức kg với quy cách Sóng liền trước. */
+export function normalizeProductionNormSeparators(name: string): string {
+  return name
+    .replace(/(\d+(?:[.,]\d+)?\s*li)\s*[-–—]\s*(\(\s*đm\s*[\d.,]+\s*li\s*\))/giu, '$1 $2')
+    .replace(/(\d+\s*SÓNG|SÓNG\s+PHẲNG)\s*[-–—]\s*(\(\s*đm\s*\d+(?:[.,]\d+)?\s*kg(?:\s*\/\s*\d+(?:[.,]\d+)?\s*m)?\s*\))/giu, '$1 $2');
 }
 
 function joinSegments(parts: Array<string | null | undefined>): string {
@@ -1493,7 +1495,7 @@ export function composeProductionDisplayName(
           ? [head, zem, tcmb, tcmn, thicknessSegment, doDayM, doDaiM, mang, phe, hangPhe, giaRe]
           : [head, tcmb, tcmn, thicknessSegment, doDayM || (Number.isFinite(dayMNum) && dayMNum > 0 ? formatMetersLabel(dayMNum) : ''), doDaiM, mang, phe, hangPhe, giaRe];
 
-  return normalizeDecimalCommasInText(joinSegments(segments) || head || '-');
+  return normalizeDecimalCommasInText(normalizeProductionNormSeparators(joinSegments(segments) || head || '-'));
 }
 
 /**
