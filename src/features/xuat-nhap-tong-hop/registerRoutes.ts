@@ -1477,6 +1477,15 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
           link_anh_can_thuc_te_public_id: text(items[index]?.actualWeightImagePublicId) || null
         };
       });
+      // Vế máy cũng phải giữ ID đã xác thực từ dòng phiếu. Chỉ vế kho
+      // mới đổi ID theo danh mục của kho nguồn/nhận ở bước bên dưới.
+      if (leg.loaiKho === 'nvl' && !leg.tenKho) {
+        records = records.map((record, index) => {
+          const materialId = text(leg.lines[index]?.material_id);
+          if (!materialId) throw new Error('Dòng NVL máy thiếu ID vật liệu; hãy chọn lại tên sản xuất.');
+          return { ...record, id_danh_muc: materialId, loai_danh_muc: 'kho_nvl' };
+        });
+      }
       if (leg.loaiKho === 'nvl' && leg.tenKho) {
         if (leg.loai === 'nhap') {
           // Nhập vào kho: thiếu bộ mã + tên + tên SX + kho thì thêm dòng kho_nvl.
