@@ -17,7 +17,7 @@ import {
   Upload,
   X
 } from 'lucide-react';
-import { formatNumber as formatNumberVN, formatMoney as formatMoneyVN, formatPercentVN, formatQty as formatQtyVN, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
+import { formatNumber as formatNumberVN, formatMoney as formatMoneyVN, formatPercentVN, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
 import { BackButton } from '../../components/layout/NavButtons';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import { pickText, formatCell, filterDuplicateZeroWarehouseRows, parsePeriodQuantityValue } from '../_shared/recordHelpers';
@@ -74,11 +74,21 @@ type NvlPeriodBalance = {
 
 type NvlPriceBalance = { don_gia: number; so_luong: number; thanh_tien: number; chua_ro_gia?: boolean; ly_do?: string };
 
+// NVL có số lượng tới 3 chữ số thập phân; giữ độ chính xác cả khi cộng tổng.
+const nvlQuantityFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 3
+});
+
+function formatQtyVN(value: number) {
+  return nvlQuantityFormatter.format(Number.isFinite(value) ? value : 0);
+}
+
 function formatPeriodQty(value: number) {
   return formatQtyVN(value);
 }
 
-/** Ô số lượng: nghìn `,`, thập phân `.`, luôn 2 số (VD: 1,234.50). */
+/** Ô số lượng: nghìn `,`, thập phân `.`, từ 2 tới 3 số (VD: 1,234.582). */
 function formatQtyCell(value: unknown) {
   if (value === null || value === undefined || String(value).trim() === '') return '—';
   return formatQtyVN(parsePeriodQuantityValue(value) ?? NaN);
@@ -878,8 +888,8 @@ export function MaterialViewModal({
   }, [movements, material.openingStock]);
   const totalInbound = sumMaterialMovementQuantity(movements, 'nhap');
   const totalOutbound = sumMaterialMovementQuantity(movements, 'xuat');
-  const inboundDisplay = tab !== 'detail' ? String(Math.round(totalInbound * 100) / 100) : material.inbound;
-  const outboundDisplay = tab !== 'detail' ? String(Math.round(totalOutbound * 100) / 100) : material.outbound;
+  const inboundDisplay = tab !== 'detail' ? String(Math.round(totalInbound * 1000) / 1000) : material.inbound;
+  const outboundDisplay = tab !== 'detail' ? String(Math.round(totalOutbound * 1000) / 1000) : material.outbound;
   const closingDisplay = computeClosingStock(material.openingStock, inboundDisplay, outboundDisplay);
 
   const infoRows: Array<[string, string]> = [
@@ -960,8 +970,8 @@ export function MaterialViewModal({
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
                   ['Tồn đầu', material.openingStock],
-                  ['Nhập', formatNumberVN(totalInbound, 2)],
-                  ['Xuất', formatNumberVN(totalOutbound, 2)],
+                  ['Nhập', formatNumberVN(totalInbound, 3)],
+                  ['Xuất', formatNumberVN(totalOutbound, 3)],
                   ['Tồn cuối', closingDisplay]
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2.5 text-center">
@@ -1014,13 +1024,13 @@ export function MaterialViewModal({
                             <td className="px-4 py-3">{row.warehouse || '—'}</td>
                             <td className="px-4 py-3">{row.customer || '—'}</td>
                             <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700">
-                              {row.slipType === 'nhap' ? formatNumberVN(row.quantity, 2) : '—'}
+                              {row.slipType === 'nhap' ? formatNumberVN(row.quantity, 3) : '—'}
                             </td>
                             <td className="px-4 py-3 text-right font-mono font-bold text-amber-800">
-                              {row.slipType === 'xuat' ? formatNumberVN(row.quantity, 2) : '—'}
+                              {row.slipType === 'xuat' ? formatNumberVN(row.quantity, 3) : '—'}
                             </td>
                             <td className="px-4 py-3 text-right font-mono font-bold text-zinc-900">
-                              {formatNumberVN(row.stockAfter ?? 0, 2)}
+                              {formatNumberVN(row.stockAfter ?? 0, 3)}
                             </td>
                             <td className="px-4 py-3 text-right">{row.unitPrice == null ? '—' : formatMoneyVN(row.unitPrice, 2)}</td>
                             <td className="whitespace-pre-wrap px-4 py-3">{row.explanation || '—'}</td>
