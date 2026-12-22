@@ -5432,11 +5432,21 @@ input[type="number"] {
 }
 
 .mixing-norm-ratio-print-note {
+  display: flex;
+  gap: 4px;
   margin: 3px 0 0;
   font-size: 8.5pt;
   text-transform: none;
   color: #111;
   font-family: "Times New Roman", Times, serif;
+}
+
+/* Giữ nguyên xuống dòng người dùng gõ ở ô Ghi chú sản phẩm. */
+.mixing-norm-ratio-print-note-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .mixing-norm-ratio-print-place {

@@ -5,6 +5,7 @@ import { VnCalendarPicker } from '../features/so-che-do-may';
 import { compareNormCoverage, orderQuantity } from '../utils/mixingNormCoverage';
 import { findReplacedNormProducts, type ReplacedNormProduct } from '../utils/mixingNormReplacedProducts';
 import { orderProductLookupUrl } from '../utils/orderScope';
+import { compareNormProductSize, resolveNormProductSize } from '../utils/mixingNormProductSize';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Layers3, Loader2, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react';
 import { useTabAccess } from '../app/useTabAccess';
@@ -202,6 +203,8 @@ type ProductOption = {
   variantNote?: string;
   /** Số thứ tự dòng trong lệnh SX, vd `#3` (nhiều lệnh: `LSX-001 #3`) — hiện ở đầu nhãn mọi sản phẩm của lệnh. */
   linePrefix?: string;
+  /** Quy cách m dài trên dòng lệnh SX. */
+  cutLengthM?: number | null;
 };
 
 type MixingProductConversion = ProductConversionFactors & {
@@ -1884,6 +1887,7 @@ export default function MixingNormMaterialsTab() {
             tenSanXuat: resolvedTenSanXuat || catalog.tenSanXuat,
             productionName: resolvedProductionName,
             selectionKey,
+            cutLengthM: quyCachMDai,
             ...(variantNote ? { variantNote } : {}),
             ...(linePrefix ? { linePrefix } : {})
           }
@@ -1894,6 +1898,7 @@ export default function MixingNormMaterialsTab() {
             tenSanXuat: resolvedTenSanXuat,
             productionName: resolvedProductionName,
             selectionKey,
+            cutLengthM: quyCachMDai,
             ...(variantNote ? { variantNote } : {}),
             ...(linePrefix ? { linePrefix } : {})
           });
@@ -2780,6 +2785,63 @@ export default function MixingNormMaterialsTab() {
     form.secondaryProducts
       .filter(block => needsSwap(block, form.secondaryProducts))
       .forEach(block => updateSecondaryProductCodes(block.key, swap(block)));
+  };
+
+  /** SP đã chọn: mỗi SP một dòng, xếp theo khổ rồi m dài (thứ tự lưu trên phiếu không đổi). */
+  const renderSelectedProducts = (selected: ProductOption[], onChange: (next: ProductOption[]) => void) => {
+    const rows = selected
+      .map((option, position) => {
+        const name = option.productionName || option.tenSanXuat || option.name;
+        return {
+          option,
+          position,
+          name,
+          size: resolveNormProductSize({
+            code: option.code,
+            productionName: name,
+            catalogWidth: option.width,
+            orderLength: option.cutLengthM
+          })
+        };
+      })
+      .sort((a, b) => compareNormProductSize(a.size, b.size) || a.name.localeCompare(b.name, 'vi', { numeric: true }));
+    return (
+      <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+        <table className="w-full min-w-[480px] text-left text-xs font-semibold text-zinc-800">
+          <thead className="bg-zinc-100 text-[11px] font-bold text-zinc-600">
+            <tr>
+              <th className="whitespace-nowrap px-2 py-1.5">#STT</th>
+              <th className="whitespace-nowrap px-2 py-1.5">Mã sản phẩm</th>
+              <th className="w-full px-2 py-1.5">Tên sản xuất</th>
+              <th className="px-2 py-1.5"><span className="sr-only">Bỏ sản phẩm</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ option, position, name, size }, index) => (
+              <tr
+                key={`${option.selectionKey || option.id || option.code}-${position}`}
+                className={index === 0 ? '' : `border-t ${rows[index - 1].size.width === size.width ? 'border-zinc-100' : 'border-zinc-400'}`}
+              >
+                <td className="whitespace-nowrap px-2 py-1 text-zinc-500">{option.linePrefix || '—'}</td>
+                <td className="whitespace-nowrap px-2 py-1">{option.amisCode || option.code}</td>
+                <td className="px-2 py-1">{name}</td>
+                <td className="px-2 py-1 text-right">
+                  <button
+                    type="button"
+                    onClick={() => onChange(selected.filter((_, itemPosition) => itemPosition !== position))}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 hover:bg-rose-50 hover:text-rose-600"
+                    title="Bỏ sản phẩm này"
+                    aria-label={`Bỏ ${name}`}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
   };
 
   const renderReplacedProducts = (
@@ -4495,34 +4557,7 @@ export default function MixingNormMaterialsTab() {
                               Chưa có SP — bấm <strong>Chọn nhanh theo nhóm</strong> để thêm.
                             </p>
                           ) : (
-                            <ul className="flex flex-wrap gap-1.5">
-                              {selectedProductOptions.map(option => {
-                                const valueKey = option.selectionKey || option.id || option.code;
-                                return (
-                                  <li
-                                    key={valueKey}
-                                    className="inline-flex max-w-full items-start gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-800"
-                                  >
-                                    <span className="min-w-0 flex-1 leading-snug">{productLabel(option)}</span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateProductCodes(
-                                          product.key,
-                                          selectedProductOptions.filter(
-                                            item => (item.selectionKey || item.id || item.code) !== valueKey
-                                          )
-                                        )
-                                      }
-                                      className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-zinc-400 hover:bg-rose-50 hover:text-rose-600"
-                                      title="Bỏ sản phẩm này"
-                                    >
-                                      <X className="h-3 w-3" />
-                                    </button>
-                                  </li>
-                                );
-                              })}
-                            </ul>
+                            renderSelectedProducts(selectedProductOptions, selected => updateProductCodes(product.key, selected))
                           )}
                           {renderReplacedProducts(product, form.products)}
                         </div>
@@ -4577,11 +4612,12 @@ export default function MixingNormMaterialsTab() {
                           <span className="text-[11px] font-bold text-zinc-500">
                             Ghi chú sản phẩm
                           </span>
-                          <input
+                          <textarea
                             value={product.ghiChu}
                             onChange={event => updateProduct(product.key, { ghiChu: event.target.value })}
-                            className={inputClass}
-                            placeholder="Nhập ghi chú sản phẩm cho công nhân trộn (tuỳ chọn)"
+                            rows={Math.min(12, Math.max(3, product.ghiChu.split('\n').length + 1))}
+                            className={`${inputClass.replace('h-10 ', '')} resize-y py-2 leading-snug`}
+                            placeholder="Nhập ghi chú sản phẩm cho công nhân trộn (tuỳ chọn). Nhấn Enter để xuống dòng, bản in giữ nguyên."
                           />
                         </label>
                         <label className="space-y-1">
@@ -4840,7 +4876,14 @@ export default function MixingNormMaterialsTab() {
                             <span className="text-[11px] font-bold text-zinc-500">
                               Mã sản phẩm (có thể chọn nhiều SP dùng chung NVL phụ)
                             </span>
+                            {product.maSpCodes.length > 0
+                              ? renderSelectedProducts(
+                                  resolveProductOptionsForCodes(product.maSpCodes, product.maSpIds),
+                                  selected => updateSecondaryProductCodes(product.key, selected)
+                                )
+                              : null}
                             <SearchableMultiSelect<ProductOption>
+                              hideSelectedChips
                               values={resolveProductOptionsForCodes(product.maSpCodes, product.maSpIds)}
                               onChange={selected => updateSecondaryProductCodes(product.key, selected)}
                               options={pickerOptions}
