@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { downloadNvlExcel } from '../../utils/nvlExcel';
+import { downloadNvlExcel, prepareNvlInventoryExcelRows } from '../../utils/nvlExcel';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTabAccess } from '../../app/useTabAccess';
 import {
@@ -77,6 +77,10 @@ type NvlPriceBalance = { don_gia: number; so_luong: number; thanh_tien: number; 
 // NVL có số lượng tới 3 chữ số thập phân; giữ độ chính xác cả khi cộng tổng.
 const nvlQuantityFormatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
+  maximumFractionDigits: 3
+});
+const nvlMovementTotalFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 3,
   maximumFractionDigits: 3
 });
 
@@ -1609,7 +1613,10 @@ export function MaterialsInventoryPanel({
 
   const renderTotals = (key: 'opening' | 'inbound' | 'outbound' | 'closing') => {
     if (!periodReady) return '—';
-    return formatQtyVN(visibleMaterialTotals[key]);
+    const value = visibleMaterialTotals[key];
+    return key === 'inbound' || key === 'outbound'
+      ? nvlMovementTotalFormatter.format(Number.isFinite(value) ? value : 0)
+      : formatQtyVN(value);
   };
 
   const hasActiveFilters = selectedUnit !== 'all' || Boolean(searchText);
@@ -2188,9 +2195,9 @@ export function MaterialsInventoryPanel({
               name: 'Nhap xuat ton', title: 'NHẬP XUẤT TỒN KHO NVL',
               context: `${fromDate.split('-').reverse().join('/')} – ${toDate.split('-').reverse().join('/')} · ${warehouseFilter || 'Tất cả kho'} · ${searchText || 'Tất cả NVL'}`,
               headers: ['Kho', 'Mã NVL', 'Tên NVL sản xuất', 'ĐVT', 'Tồn đầu kỳ', 'Nhập trong kỳ', 'Xuất trong kỳ', 'Tồn cuối kỳ'],
-              rows: visibleMaterials.map(row => [row.warehouse, row.groupCode || row.code, row.productionName, row.unit,
+              rows: prepareNvlInventoryExcelRows(visibleMaterials.map(row => [row.warehouse, row.groupCode || row.code, row.productionName, row.unit,
                 parseInventoryNumber(row.openingStock), parseInventoryNumber(row.inbound), parseInventoryNumber(row.outbound),
-                parseInventoryNumber(computeClosingStock(row.openingStock, row.inbound, row.outbound))])
+                parseInventoryNumber(computeClosingStock(row.openingStock, row.inbound, row.outbound))]))
             }])}
             className="h-10 rounded-xl border border-zinc-300 bg-white px-4 text-xs font-bold text-zinc-700 disabled:opacity-50">Xuất Excel</button>
           <FilterCombobox

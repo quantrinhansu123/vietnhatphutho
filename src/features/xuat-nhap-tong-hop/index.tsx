@@ -1287,7 +1287,7 @@ export function TongHopPanel({
           ? (line.srcLoai === 'may'
             ? (line.srcId ? materials : [])
             : (line.srcId ? materialsForSource(line.srcId) : []))
-          : materials.filter(item => materialInWarehouse(item, line.khoId, warehouses.find(kho => kho.id === line.khoId)?.maKho || ''));
+          : materials;
         if (!pool.length) return line;
         const bound = bindMaterialInWarehouse(line, pool);
         if (
@@ -2399,10 +2399,8 @@ export function TongHopPanel({
               </div>
                {lines.map((line, index) => {
                  const khoId = line.khoId;
-                const khoMa = warehouses.find(item => item.id === khoId)?.maKho || '';
-                const khoMaterials = khoId
-                  ? materials.filter(item => materialInWarehouse(item, khoId, khoMa))
-                  : [];
+                // Phiếu nhập chọn từ toàn bộ danh mục; kho dòng là nơi nhận hàng.
+                const khoMaterials = materials;
                 const sxOptions = khoMaterials.filter(item =>
                   item.code.trim().toLocaleLowerCase('vi') === line.maHang.trim().toLocaleLowerCase('vi')
                   && String(item.productionName || '').trim()
@@ -2473,9 +2471,9 @@ export function TongHopPanel({
                           .filter(Boolean)
                           .join(' ');
                       }}
-                      placeholder={khoId ? 'Mã' : nguonLoai === 'kho' ? 'Chọn nguồn' : 'Chọn kho'}
+                      placeholder="Mã"
                       searchPlaceholder="Tìm mã hoặc tên sản xuất; nhiều từ khóa cách nhau bằng dấu phẩy"
-                      disabled={viewOnly || !khoId}
+                      disabled={viewOnly}
                       inputClassName={fieldClass}
                       comboboxMode
                       comboboxSearchable
