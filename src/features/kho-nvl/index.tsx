@@ -79,6 +79,10 @@ const nvlQuantityFormatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 3
 });
+const nvlMovementTotalFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3
+});
 
 function formatQtyVN(value: number) {
   return nvlQuantityFormatter.format(Number.isFinite(value) ? value : 0);
@@ -1610,7 +1614,10 @@ export function MaterialsInventoryPanel({
 
   const renderTotals = (key: 'opening' | 'inbound' | 'outbound' | 'closing') => {
     if (!periodReady) return '—';
-    return formatQtyVN(visibleMaterialTotals[key]);
+    const value = visibleMaterialTotals[key];
+    return key === 'inbound' || key === 'outbound'
+      ? nvlMovementTotalFormatter.format(Number.isFinite(value) ? value : 0)
+      : formatQtyVN(value);
   };
 
   const hasActiveFilters = selectedUnit !== 'all' || Boolean(searchText);
