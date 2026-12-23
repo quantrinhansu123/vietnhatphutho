@@ -702,6 +702,13 @@ export const FACTORY_CONG_NHAN_MENU_ITEMS: MenuCardConfig[] = [
     tab: 'so-tron-list'
   },
   {
+    title: 'Trả lại kho',
+    desc: 'Chọn NVL còn tại máy và gửi yêu cầu trả về kho đã xuất.',
+    icon: ArrowLeftRight,
+    icon3d: warehouseSlip3d,
+    tab: 'tra-lai-kho'
+  },
+  {
     title: 'Công việc được giao',
     desc: 'Lệnh sản xuất, máy được phân công và mặt hàng cần sản xuất theo ca.',
     icon: Factory,
@@ -1090,6 +1097,7 @@ export const PRIMARY_NAV_GROUPS: {
     tab: 'factory-cong-nhan',
     children: [
       { label: 'Báo cáo Trưởng ca + Trộn', tab: 'bao-cao-truong-ca-tron' },
+      { label: 'Trả lại kho', tab: 'tra-lai-kho' },
       { label: 'Công việc được giao', tab: 'production-orders' },
       { label: 'Nhập báo cáo ca', tab: 'report-forms' },
       { label: 'Lịch sử công việc', tab: 'report-lists' },
@@ -1154,6 +1162,7 @@ export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {
   'mixing-report-list': { group: 'QC', sub: 'BOM và tỷ lệ phối trộn' },
   'machine-nvl-report': { group: 'Sản xuất', sub: 'Báo cáo máy-NVL' },
   'so-tron': { group: 'Báo cáo Trưởng ca + Trộn', sub: 'Sổ trộn và biên bản phiếu giao ca' },
+  'tra-lai-kho': { group: 'Sản xuất', sub: 'Trả lại kho' },
   'so-tron-list': { group: 'Sản xuất', sub: 'Danh sách phiếu giao ca' },
   'so-giao-ca-mmtb': { group: 'Báo cáo Trưởng ca + Trộn', sub: 'Sổ giao ca MMTB' },
   'so-giao-ca-mmtb-list': { group: 'Báo cáo Trưởng ca + Trộn', sub: 'Danh sách sổ giao ca MMTB' },

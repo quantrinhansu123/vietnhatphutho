@@ -41,6 +41,7 @@ import { findRowsByGroupCode, groupCodeForChildCode } from './src/utils/nvlCatal
 import { SlipConflictError, SlipTransaction, commitSlipTransaction, type SlipOp } from './src/features/xuat-nhap-tong-hop/slipTransaction';
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { isMachineOnlySlipRow } from './src/features/xuat-nhap-tong-hop/slipRevision';
+import { loadReturnedByReport, registerTraLaiKhoRoutes } from './src/features/tra-lai-kho/registerRoutes';
 import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
 import { registerNghiemThuChecklistRoutes } from './src/features/nghiem-thu/checklistRoutes';
@@ -23084,7 +23085,7 @@ async function loadKiemKhoLiveTongHopForDot(
     }
   });
 
-  registerXuatNhapTongHopRoutes(app, {
+  const { createSlip } = registerXuatNhapTongHopRoutes(app, {
     supabase,
     tables: {
       header: 'phieu_nhap_xuat_tong_hop',
@@ -23125,6 +23126,21 @@ async function loadKiemKhoLiveTongHopForDot(
     isMissingColumn: isMissingColumnError,
     newProductSlipCode: generateWarehouseSlipCode,
     normalizeKho: normalizeKhoLabel
+  });
+
+  registerTraLaiKhoRoutes(app, {
+    supabase,
+    tables: {
+      request: 'yeu_cau_tra_kho',
+      header: 'phieu_nhap_xuat_tong_hop',
+      soTron: SUPABASE_SO_TRON_TABLE,
+      materials: SUPABASE_MATERIALS_TABLE
+    },
+    createSlip,
+    isMissingTable: isMissingTableError,
+    normalizeKho: normalizeKhoLabel,
+    // Việt Nam không đổi giờ mùa: luôn UTC+7.
+    today: () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
   });
 
   app.get('/api/ton-kho/chi-tiet', async (req, res) => {
@@ -24620,7 +24636,15 @@ async function loadKiemKhoLiveTongHopForDot(
         return res.status(500).json({ error: soTronWriteError(error) });
       }
 
-      const rows = (data || []) as unknown as Array<{ ngay?: string; id?: string }>;
+      const rows = (data || []) as unknown as Array<{ ngay?: string; id?: string; tra_kho?: Record<string, number> }>;
+      // Ca sau lấy tồn đầu từ tồn cuối ca này, nên phải biết phần đã nhập lại kho.
+      if (!pagedUsage && rows.length) {
+        const returned = await loadReturnedByReport(supabase, 'phieu_nhap_xuat_tong_hop', isMissingTableError);
+        for (const row of rows) {
+          const byCode = returned.get(String(row.id));
+          if (byCode) row.tra_kho = Object.fromEntries(byCode);
+        }
+      }
       const last = rows.at(-1);
       return res.json({
         reports: rows,

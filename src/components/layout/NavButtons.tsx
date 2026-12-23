@@ -137,6 +137,7 @@ export const BACK_TAB_MAP: Record<string, string> = {
   'machine-nvl-report': 'report-forms',
   'so-tron': 'bao-cao-truong-ca-tron',
   'so-tron-list': 'factory-cong-nhan',
+  'tra-lai-kho': 'factory-cong-nhan',
   'so-giao-ca-mmtb': 'bao-cao-truong-ca-tron',
   'so-giao-ca-mmtb-list': 'bao-cao-truong-ca-tron',
   'so-che-do-may': 'bao-cao-truong-ca-tron',

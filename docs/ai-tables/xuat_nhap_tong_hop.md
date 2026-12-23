@@ -19,7 +19,7 @@
 
 | Method | Path | Ghi chú |
 |--------|------|---------|
-| GET/POST | `/api/xuat-nhap-tong-hop` | Header + ghi vế `phieu_nhap_kho` / `phieu_xuat_kho`. Vế NVL có kho ghi `id_danh_muc` + `loai_danh_muc = kho_nvl`. Kiểm tồn phiếu nhiều dòng gom mã theo nguồn và đọc theo lô; các dòng cùng nguồn/đích insert một lượt. |
+| GET/POST | `/api/xuat-nhap-tong-hop` | Header + ghi vế `phieu_nhap_kho` / `phieu_xuat_kho`. Vế NVL có kho ghi `id_danh_muc` + `loai_danh_muc = kho_nvl`. Kiểm tồn phiếu nhiều dòng gom mã theo nguồn và đọc theo lô; các dòng cùng nguồn/đích insert một lượt. POST dùng `createSlip`, cũng được xác nhận trả kho gọi (`yeu_cau_tra_kho.md`). |
 | PUT | `/api/xuat-nhap-tong-hop/:id` | Sửa header, ghi lại vế với số phiếu và id lô cũ, snapshot `phieu_xuat_nhap_kho_lich_su`. Tồn nguồn được so sau khi hoàn số cũ của chính phiếu |
 | POST | `/api/xuat-nhap-tong-hop/:id/huy` | Phiếu đảo, không xóa vế lẻ |
 | DELETE | `/api/xuat-nhap-tong-hop/:id` | Xóa vĩnh viễn header + các mã `ma_phieu_nhap` / `ma_phieu_xuat` / phiếu đảo liên quan, lưu snapshot vào lịch sử |

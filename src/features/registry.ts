@@ -60,6 +60,7 @@ export type TableId =
   | 'phieu_nhap_xuat_tong_hop'
   | 'tong_hop_ncc'
   | 'thong_ke_nvl'
+  | 'yeu_cau_tra_kho'
   | 'nghiem_thu_cong_viec'
   | 'nghiem_thu_checklist'
   | 'control_board';
@@ -482,6 +483,17 @@ export const TABLE_REGISTRY: Record<TableId, TableRegistryEntry> = {
     appLines: 'src/features/bao-cao-may-nvl-ton/index.tsx',
     components: ['src/components/MachineNvlPrintSheet.tsx', 'src/components/MachineNvlReportListView.tsx'],
     utils: ['src/utils/machineNvlReports.ts']
+  },
+  yeu_cau_tra_kho: {
+    table: 'yeu_cau_tra_kho',
+    label: 'Trả lại kho (yêu cầu từ sản xuất, kho xác nhận)',
+    sql: ['supabase-yeu-cau-tra-kho.sql', 'supabase-phieu-kho-transaction.sql'],
+    apiPrefix: '/api/yeu-cau-tra-kho',
+    serverLines: 'src/features/tra-lai-kho/registerRoutes.ts',
+    appTab: 'tra-lai-kho | thong-ke-nvl (tab Xác nhận trả kho)',
+    appLines: 'src/features/tra-lai-kho/index.tsx + XacNhanTraKhoTab.tsx',
+    components: [],
+    utils: ['src/utils/soTronTraKho.ts']
   },
   so_tron: {
     table: 'so_tron',

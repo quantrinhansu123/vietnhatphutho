@@ -84,6 +84,7 @@ import { BanGiaoLenhSxPanel } from './features/ban-giao-lenh-sx';
 import { BanGiaoKeHoachCvPanel } from './features/ban-giao-ke-hoach-cv';
 import { TongHopNccPanel } from './features/tong-hop-ncc';
 import { ThongKeNvlPanel } from './features/thong-ke-nvl';
+import { TraLaiKhoPanel } from './features/tra-lai-kho';
 import { BaoCaoCodePanel } from './features/bao-cao-code';
 import { NghiemThuPanel } from './features/nghiem-thu';
 import { CustomersPanel } from './features/khach-hang';
@@ -1907,6 +1908,16 @@ export default function App() {
                   onEdit={() => navigateToTab('phieu-nhap-xuat-tong-hop')}
                 />
               </motion.div>
+            ) : activeTab === 'tra-lai-kho' ? (
+              <motion.div
+                key="tra-lai-kho"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
+              >
+                <TraLaiKhoPanel onBack={() => goBack('factory-cong-nhan')} currentUser={authUser} />
+              </motion.div>
             ) : activeTab === 'thong-ke-nvl' ? (
               <motion.div
                 key="thong-ke-nvl"
@@ -1916,6 +1927,7 @@ export default function App() {
                 transition={{ duration: 0.15 }}
               >
                 <ThongKeNvlPanel
+                  currentUser={authUser}
                   onBack={() => goBack('factory-kho')}
                   onEdit={() => navigateToTab('phieu-nhap-xuat-tong-hop')}
                 />

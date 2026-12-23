@@ -3,7 +3,7 @@ import { isIsoDate } from '../../utils/isoDate';
 import { downloadNvlExcel } from '../../utils/nvlExcel';
 import { movementOf, scopeBalance, type UsageReport } from './stockModel';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Boxes, FileDown, LayoutDashboard, Loader2, Pencil, Search, Trash2 } from 'lucide-react';
+import { Boxes, FileDown, LayoutDashboard, Loader2, Pencil, Search, Trash2, Undo2 } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
 import { showAppToast } from '../../lib/appToast';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
@@ -14,6 +14,10 @@ import { formatMoney, formatNumber, formatQty } from '../../utils';
 import { normalizeWarehouseName } from '../kho-hang';
 import { getProductionShiftOptions, normalizeShiftSettings, type ShiftOption } from '../../utils/shiftSettings';
 import { MachineStockTab } from './MachineStockTab';
+import type { AuthUser } from '../../app/authUser';
+import { XacNhanTraKhoTab } from '../tra-lai-kho/XacNhanTraKhoTab';
+import { callTraKho } from '../tra-lai-kho/RequestList';
+import type { TraKhoRequest } from '../tra-lai-kho/logic';
 
 type PickOption = { id: string; label: string; name?: string };
 
@@ -249,11 +253,12 @@ export function matchTokenFilter(
   return false;
 }
 
-export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit: () => void }) {
+export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () => void; onEdit: () => void; currentUser: AuthUser }) {
   // Cùng quyền với màn hình Xuất nhập kho NVL, nơi phiếu được lập.
   const { canEdit, canDelete } = useTabAccess('phieu-nhap-xuat-tong-hop');
   const [deletingId, setDeletingId] = useState('');
-  const [viewMode, setViewMode] = useState<'overview' | 'movements' | 'balance' | 'machine-stock'>('overview');
+  const [viewMode, setViewMode] = useState<'overview' | 'movements' | 'balance' | 'machine-stock' | 'returns'>('overview');
+  const [returns, setReturns] = useState<{ records: TraKhoRequest[]; loading: boolean; error: string }>({ records: [], loading: true, error: '' });
   const [movementSide, setMovementSide] = useState<'xuat' | 'nhap'>('xuat');
   const [shiftOptions, setShiftOptions] = useState<ShiftOption[]>([]);
   const [from, setFrom] = useState(firstDayOfMonthIso());
@@ -318,6 +323,19 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
       alive = false;
     };
   }, []);
+
+  async function loadReturns() {
+    setReturns(current => ({ ...current, loading: true }));
+    try {
+      const { records: rows } = await callTraKho<{ records: TraKhoRequest[] }>('');
+      setReturns({ records: rows, loading: false, error: '' });
+    } catch (err) {
+      setReturns(current => ({ ...current, loading: false, error: (err as Error).message }));
+    }
+  }
+  // Tải ngay để tab hiện số yêu cầu đang chờ; tải lại mỗi lần mở tab.
+  useEffect(() => { void loadReturns(); }, [viewMode === 'returns']);
+  const waitingReturns = returns.records.filter(item => item.trang_thai === 'cho_xac_nhan').length;
 
   // Tải lần đầu; các thay đổi bộ lọc chỉ áp dụng khi nhấn Xem để màn hình và CSV dùng cùng một snapshot.
   useEffect(() => {
@@ -809,7 +827,8 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
             { id: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
             { id: 'movements', label: 'Chứng từ nhập–xuất' },
             { id: 'balance', label: 'Tồn & sử dụng', icon: Boxes },
-            { id: 'machine-stock', label: 'Kiểm tra theo máy', icon: Search }
+            { id: 'machine-stock', label: 'Kiểm tra theo máy', icon: Search },
+            { id: 'returns', label: 'Xác nhận trả kho', icon: Undo2 }
           ] as const).map(tab => {
             const Icon = 'icon' in tab ? tab.icon : null;
             return <button
@@ -823,7 +842,7 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
               onKeyDown={event => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                 event.preventDefault();
-                const ids = ['overview', 'movements', 'balance', 'machine-stock'] as const;
+                const ids = ['overview', 'movements', 'balance', 'machine-stock', 'returns'] as const;
                 const current = ids.indexOf(tab.id);
                 const next = event.key === 'Home' ? 0 : event.key === 'End' ? ids.length - 1 :
                   (current + (event.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;
@@ -832,12 +851,15 @@ export function ThongKeNvlPanel({ onBack, onEdit }: { onBack: () => void; onEdit
               }}
               tabIndex={viewMode === tab.id ? 0 : -1}
               className={`flex min-h-11 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600 ${viewMode === tab.id ? 'border-[#ef1b2d] text-[#b91521]' : 'border-transparent text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950'}`}
-            >{Icon ? <Icon className="h-4 w-4" /> : null}{tab.label}</button>;
+            >{Icon ? <Icon className="h-4 w-4" /> : null}{tab.label}{tab.id === 'returns' && waitingReturns ? <span className="rounded-full bg-[#ef1b2d] px-2 py-0.5 text-[11px] font-black text-white">{waitingReturns}</span> : null}</button>;
           })}
         </div>
       </div>
 
-      {viewMode !== 'machine-stock' ? <div role="tabpanel" id={`nvl-panel-${viewMode}`} aria-labelledby={`nvl-tab-${viewMode}`} className="space-y-4">
+      {viewMode === 'returns' ? <div role="tabpanel" id="nvl-panel-returns" aria-labelledby="nvl-tab-returns">
+        <XacNhanTraKhoTab requests={returns.records} loading={returns.loading} error={returns.error} canEdit={canEdit}
+          userName={currentUser.name || currentUser.username} onReload={loadReturns} onConfirmed={() => void loadReport()} />
+      </div> : viewMode !== 'machine-stock' ? <div role="tabpanel" id={`nvl-panel-${viewMode}`} aria-labelledby={`nvl-tab-${viewMode}`} className="space-y-4">
       <section aria-label="Bộ lọc báo cáo" className="rounded-lg border border-zinc-200 bg-white p-3">
         <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-3 xl:grid-cols-[repeat(4,minmax(0,1fr))_repeat(2,minmax(0,1.25fr))_auto]">
           <label className="block min-w-0 space-y-1">

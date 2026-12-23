@@ -10,6 +10,8 @@ export const TAB_ACCESS_ALIASES: Record<string, string> = {
   'mixing-report': 'mixing-report-list',
   'machine-nvl-report': 'machine-nvl-report-list',
   'so-tron': 'so-tron-list',
+  /** Trả lại kho: ai dùng được sổ trộn thì gửi được yêu cầu. */
+  'tra-lai-kho': 'so-tron-list',
   'so-giao-ca-mmtb': 'so-giao-ca-mmtb-list',
   'so-che-do-may': 'so-che-do-may-list',
   'machine-downtime-report': 'machine-downtime-list',

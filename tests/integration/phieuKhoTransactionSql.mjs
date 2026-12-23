@@ -19,6 +19,9 @@ await db.exec(`
     snapshot_cu jsonb not null default '[]', snapshot_moi jsonb not null default '[]');
 `);
 for (const file of ['supabase-nvl-lo-ton-counter.sql', 'supabase-nvl-slip-number.sql', 'supabase-thanh-pham-slip-number.sql']) await db.exec(await sql(file));
+const requests = await sql('supabase-yeu-cau-tra-kho.sql');
+await db.exec(requests);
+await db.exec(requests);
 const migration = await sql('supabase-phieu-kho-transaction.sql');
 await db.exec(migration);
 await db.exec(migration); // chạy lại được
@@ -81,9 +84,25 @@ assert.equal(await lotUsed(), 9);
 const next = await write([code, { op: 'insert', table: 'nhap_kho', rows: [{ ma_sp: 'x' }], skip_missing_table: true }]);
 assert.deepEqual([next.codes[T], next.results[1]], ['XKVT-202612-002', null]);
 
+// Trả lại kho: phiếu nhập và trạng thái yêu cầu ghi cùng lúc; xác nhận lần hai không ghi gì thêm.
+const request = (await db.query(`insert into yeu_cau_tra_kho (so_tron_id, ngay, ca, ma_may, loai_nhap, chi_tiet, nguoi_yeu_cau)
+  values (gen_random_uuid(), '2026-12-22', 'HC', 'MAY01', 'Nhập lại từ máy cuối đợt', '[{"ma_nvl":"A"}]', 'x') returning id`)).rows[0].id;
+const confirmReturn = [
+  { ...code, loai: 'nhap' },
+  { op: 'insert', table: 'phieu_nhap_kho', rows: [{ ma_phieu: T, ma_npl: 'A', so_luong: 1 }] },
+  { op: 'update', table: 'yeu_cau_tra_kho', where: { id: request }, expect: { trang_thai: 'cho_xac_nhan' },
+    set: { trang_thai: 'da_xac_nhan', nguoi_xu_ly: 'kho', xu_ly_luc: '2026-12-22T01:00:00Z', ma_phieu_nhap: T }, one: true }
+];
+const confirmed = await write(confirmReturn);
+assert.equal((await db.query('select ma_phieu_nhap as m from yeu_cau_tra_kho')).rows[0].m, confirmed.codes[T]);
+before = await state();
+await assert.rejects(write(confirmReturn), error => error.code === '40001');
+assert.equal(await state(), before);
+
 // Khóa công khai của web không gọi thẳng được hàm ghi.
 for (const role of ['anon', 'authenticated']) {
   await db.exec(`set role ${role}`);
+  await assert.rejects(db.query('select * from yeu_cau_tra_kho'), /permission denied/);
   await assert.rejects(write([code]), /permission denied/);
   await db.exec('reset role');
 }

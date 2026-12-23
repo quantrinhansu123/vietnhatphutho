@@ -336,6 +336,11 @@ function slipItems(lines: DetailLine[], machine?: string): SlipLine[] {
 /** Phiếu không sửa / xóa được vì hàng của nó đã được dùng tiếp. */
 class SlipInUseError extends Error {}
 
+export type CreateSlip = (
+  body: unknown,
+  options?: { requestKey?: unknown; also?: (tx: SlipTransaction, maPhieu: string) => void }
+) => Promise<{ status: number; body: Record<string, unknown> }>;
+
 export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDeps) {
   const tableMissing = (error: { message?: string } | null | undefined) =>
     `Bảng phieu_nhap_xuat_tong_hop chưa sẵn sàng. Hãy chạy supabase-phieu-nhap-xuat-tong-hop.sql. ${error?.message || ''}`.trim();
@@ -1860,34 +1865,40 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
   const unchanged = (current: Record<string, unknown>) =>
     current.updated_at ? { updated_at: current.updated_at } : {};
 
-  app.post('/api/xuat-nhap-tong-hop', async (req, res) => {
+  /** Kiểm tra và ghi một phiếu mới. `also` xếp thêm thao tác vào cùng transaction (nhận số phiếu tạm). */
+  const createSlip: CreateSlip = async (body, options = {}) => {
     try {
       // Màn hình gửi lại đúng phiếu vừa lưu (lần trước mất phản hồi): trả phiếu đã ghi, không ghi lần hai.
-      const rawKey = (req.body as any)?.request_key;
-      const requestKey = isTransactionKey(rawKey) ? rawKey : '';
+      const requestKey = isTransactionKey(options.requestKey) ? options.requestKey : '';
       if (requestKey && deps.supabase) {
         const done = await deps.findCommitted(requestKey);
         if (done) {
           const record = done.results.flat().find(row => Boolean(row && typeof row === 'object' && 'ma_phieu_chung' in row));
-          return res.status(200).json({ success: true, record: record || null, already_saved: true });
+          return { status: 200, body: { success: true, record: record || null, already_saved: true } };
         }
       }
-      const parsed = await parseBody(req.body);
-      if ('error' in parsed) return res.status(400).json({ error: parsed.error });
-      if (!deps.supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+      const parsed = await parseBody(body);
+      if ('error' in parsed) return { status: 400, body: { error: parsed.error } };
+      if (!deps.supabase) return { status: 503, body: { error: 'Supabase chưa được cấu hình.' } };
       const tx = new SlipTransaction();
       const row = await saveHeader(tx, parsed.header);
       const linkedCodes = parsed.header.loai === 'nhap' ? row.ma_phieu_nhap : row.ma_phieu_xuat;
-      const maChung = text((req.body as any)?.ma_phieu_chung) || splitSlipCodes(linkedCodes)[0];
-      if (!maChung) return res.status(400).json({ error: 'Phiếu không có dòng nào để ghi.' });
+      const maChung = text((body as any)?.ma_phieu_chung) || splitSlipCodes(linkedCodes)[0];
+      if (!maChung) return { status: 400, body: { error: 'Phiếu không có dòng nào để ghi.' } };
       const headerOp = tx.insert(deps.tables.header, [{ ...row, ma_phieu_chung: maChung }], { optional: HEADER_SX_COLUMNS });
+      options.also?.(tx, maChung);
       const saved = await tx.commit(deps.commitSlips, requestKey || undefined);
-      return res.status(201).json({ success: true, record: saved.rows(headerOp)[0] || null });
+      return { status: 201, body: { success: true, record: saved.rows(headerOp)[0] || null } };
     } catch (err: any) {
       const message = err.message || 'Lỗi khi lưu phiếu tổng hợp.';
       const status = err instanceof SlipConflictError ? 409 : /không đủ|chỉ còn/.test(message) ? 400 : 500;
-      return res.status(status).json({ error: message });
+      return { status, body: { error: message } };
     }
+  };
+
+  app.post('/api/xuat-nhap-tong-hop', async (req, res) => {
+    const result = await createSlip(req.body, { requestKey: (req.body as any)?.request_key });
+    return res.status(result.status).json(result.body);
   });
 
   app.put('/api/xuat-nhap-tong-hop/:id', async (req, res) => {
@@ -2353,6 +2364,8 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     if (!saved.saved) return res.status(500).json({ error: saved.error || 'Không thêm được sản phẩm vào sổ kho.' });
     return res.status(201).json({ success: true, item: { ma_sp: code, ten_sp: name, don_vi: unit, ten_kho: tenKho } });
   });
+
+  return { createSlip };
 }
 
 export async function aggregateSlipOwnsCode(

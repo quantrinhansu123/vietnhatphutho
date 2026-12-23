@@ -2,6 +2,7 @@
  * Lấy map tồn cuối ca trước (sổ trộn `bang_ban_giao.ton_cuoi_ca`) theo ngày + ca + máy.
  * Cùng quy tắc với màn Sổ trộn → cột «Nhập Ca Trước».
  */
+import { tonSauTraKho } from './soTronTraKho';
 import {
   findShiftChainMeta,
   resolveLogicalPreviousShiftSlot,
@@ -33,6 +34,7 @@ type SoTronReportLite = {
   ma_may?: string;
   ten_may?: string;
   bang_ban_giao?: SoTronBanGiaoLine[];
+  tra_kho?: unknown;
 };
 
 function str(value: unknown): string {
@@ -103,7 +105,8 @@ function normalizeSoTronList(data: unknown): SoTronReportLite[] {
         ca: str(r.ca),
         ma_may: str(r.ma_may),
         ten_may: str(r.ten_may),
-        bang_ban_giao: asBanGiao(r.bang_ban_giao)
+        bang_ban_giao: asBanGiao(r.bang_ban_giao),
+        tra_kho: r.tra_kho
       };
     })
     .filter(r => Boolean(r.ngay));
@@ -113,7 +116,7 @@ function buildTonMap(prev: SoTronReportLite | undefined): Map<string, number> {
   const map = new Map<string, number>();
   if (!prev) return map;
   for (const line of prev.bang_ban_giao || []) {
-    const value = Number(line.ton_cuoi_ca) || 0;
+    const value = tonSauTraKho(prev, line);
     const materialId = str(line.material_id).toLowerCase();
     const maNvl = str(line.ma_nvl || line.ma_npl).toLowerCase();
     if (materialId) map.set(materialId, value);

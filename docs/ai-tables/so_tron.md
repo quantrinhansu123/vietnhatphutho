@@ -10,7 +10,7 @@
 
 | Method | Path | Ghi chú |
 |--------|------|---------|
-| GET | `/api/so-tron` | `?ngay&ma_may&ca&limit` (tối đa 300), sort `ngay desc, created_at desc` |
+| GET | `/api/so-tron` | `?ngay&ma_may&ca&limit` (tối đa 300), sort `ngay desc, created_at desc`; kèm `tra_kho` = SL đã nhập lại kho theo mã, dùng trừ tồn đầu ca sau |
 | POST | `/api/so-tron` | unique `(ma_may, ngay, ca)` — trùng trả 409 |
 | PUT | `/api/so-tron/:id` | cập nhật toàn bộ phiếu |
 | DELETE | `/api/so-tron/:id` | xóa phiếu — trưởng ca và quản trị, thiếu token thì 401 |

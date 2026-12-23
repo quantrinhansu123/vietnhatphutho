@@ -33,7 +33,8 @@ as $$
 declare
   allowed constant text[] := array[
     'phieu_nhap_kho', 'phieu_xuat_kho', 'phieu_xuat_nhap_kho', 'phieu_xuat_nhap_kho_lich_su',
-    'phieu_xuat_nhap_kho_lenh_sx', 'phieu_nhap_xuat_tong_hop', 'phieu_chuyen_kho', 'nhap_kho', 'xuat_kho'
+    'phieu_xuat_nhap_kho_lenh_sx', 'phieu_nhap_xuat_tong_hop', 'phieu_chuyen_kho', 'nhap_kho', 'xuat_kho',
+    'yeu_cau_tra_kho'
   ];
   ops jsonb := p_ops;
   op jsonb;

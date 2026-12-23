@@ -32,6 +32,7 @@ import { printPhieuGiaoCaSlip } from './printPhieuGiaoCa';
 import { dienLayKho } from './layKho';
 import { docTonPheu } from './lanTayLong';
 import { danhSachPhieu, ganPhieuChoLenh, khoaPhieu, khoaTyLe, khoiTheoPhieu, nhanTyLe, type PhieuOption } from './tyLeTron';
+import { tonSauTraKho, type SoTronTraKho } from '../../utils/soTronTraKho';
 import { dongBoTon, type TonCaTruoc } from './dongBoTon';
 import { RowActionsMenu } from '../../components/shared/table/RowActionsMenu';
 import { boKhoiKhoi, congLan, datTongTay, docTongTay, tongSuDungDong, tongTayHieuLuc, type TongTay } from './tongSuDung';
@@ -220,6 +221,8 @@ export type SoTronSavedReport = {
     ton_cuoi_ca: number;
     them_tay?: boolean;
   }[];
+  /** Mã NVL → SL của ca này đã nhập lại kho (server tính, không lưu). */
+  tra_kho?: SoTronTraKho;
   ghi_chu: string;
   /** Giao ca = tổng tồn cuối (Tồn đầu + Lấy kho − Tổng SD). */
   giao_ca_note?: string;
@@ -906,6 +909,7 @@ function normalizeSoTronReports(data: unknown): SoTronSavedReport[] {
         bang_san_pham: asArray(r.bang_san_pham) as SoTronSavedReport['bang_san_pham'],
         bang_hang_loi: asArray(r.bang_hang_loi) as SoTronSavedReport['bang_hang_loi'],
         bang_ban_giao: asArray(r.bang_ban_giao) as SoTronSavedReport['bang_ban_giao'],
+        tra_kho: r.tra_kho as SoTronTraKho | undefined,
         ghi_chu: str(r.ghi_chu),
         giao_ca_note: str((r as Record<string, unknown>).giao_ca_note),
         tong_nvl: asNum(r.tong_nvl),
@@ -2076,7 +2080,7 @@ export function SoTronPanel({
         const map = new Map<string, number>();
         if (prev) {
           for (const line of prev.bang_ban_giao) {
-            const value = Number(line.ton_cuoi_ca) || 0;
+            const value = tonSauTraKho(prev, line);
             // Index cả key thô (tương thích phiếu cũ) lẫn key chuẩn id kho
             const rawKey = (str(line.material_id) || str(line.ma_nvl)).toLowerCase();
             if (rawKey) map.set(rawKey, value);
@@ -3044,7 +3048,7 @@ export function SoTronPanel({
       const map = new Map<string, number>();
       const ton: TonCaTruoc<BanGiaoRow>[] = [];
       for (const line of prev.bang_ban_giao) {
-        const value = Number(line.ton_cuoi_ca) || 0;
+        const value = tonSauTraKho(prev, line);
         const rawKey = (str(line.material_id) || str(line.ma_nvl)).toLowerCase();
         if (rawKey) map.set(rawKey, value);
         const disp = resolveNvlDisplay(str(line.material_id), str(line.ma_nvl), str(line.ten_nvl), str(line.ten_nvl_sx));

@@ -83,6 +83,7 @@ Khi tách feature mới: cập nhật manifest (`appLines` → `src/features/...
 | `nghiem_thu_checklist` | `/nghiem-thu` (tab mặc định Checklist nghiệm thu theo Thông báo 131126/TB-VN) | [nghiem_thu_checklist.md](./nghiem_thu_checklist.md) |
 | *(tổng hợp từ `phieu_nhap_xuat_tong_hop` + `nha_cung_cap`)* | `/tong-hop-ncc` | [tong_hop_ncc.md](./tong_hop_ncc.md) |
 | *(tổng hợp từ `phieu_nhap_xuat_tong_hop`, lọc đa máy/kho)* | `/thong-ke-nvl` | [thong_ke_nvl.md](./thong_ke_nvl.md) |
+| `yeu_cau_tra_kho` | `/tra-lai-kho`, tab Xác nhận trả kho trong `/thong-ke-nvl` | [yeu_cau_tra_kho.md](./yeu_cau_tra_kho.md) |
 | *(tổng hợp)* | `/bang-dieu-khien` | [control_board.md](./control_board.md) |
 
 ## File dùng chung (chỉ khi cần)
