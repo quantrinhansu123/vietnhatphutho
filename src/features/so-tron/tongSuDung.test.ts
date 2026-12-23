@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { congLan, datTongTay, docTongTay, tongSuDungDong, tongTayHieuLuc, type TongTay } from './tongSuDung';
+import { boKhoiKhoi, congLan, datTongTay, docTongTay, tongSuDungDong, tongTayHieuLuc, type TongTay } from './tongSuDung';
 
 type Dong = { lan: string[]; tong_tay?: TongTay };
 const sp = ['A', 'A', 'B'];
@@ -37,4 +37,12 @@ test('lưu rồi đọc lại vẫn còn hiệu lực', () => {
   assert.ok(tongTayHieuLuc(lai, sp));
   assert.equal(tongSuDungDong(lai, sp), 28);
   assert.equal(docTongTay({ goc: 1 }), undefined);
+});
+
+test('bỏ NVL khỏi một khối thì số sửa tay của khối khác còn nguyên', () => {
+  const sp = ['A', 'B'];
+  const row = datTongTay({ lan: ['10', '20'] }, 'B', [1], '25', sp);
+  const sau = boKhoiKhoi(row, 'A', new Set([0]), sp);
+  assert.deepEqual(sau.lan, ['', '20']);
+  assert.equal(tongSuDungDong(sau, sp), 25);
 });

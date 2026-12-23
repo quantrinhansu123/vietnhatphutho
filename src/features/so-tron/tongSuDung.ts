@@ -48,6 +48,14 @@ export function datTongTay<T extends DongNvl>(row: T, khoi: string, chiSo: numbe
   };
 }
 
+/** Bỏ NVL khỏi một khối: xóa kg ở `xoaLan`, giữ nguyên số sửa tay của các khối khác. */
+export function boKhoiKhoi<T extends DongNvl & { lan: string[] }>(row: T, khoi: string, xoaLan: Set<number>, spTheoLan: string[]): T {
+  const chenh = { ...(tongTayHieuLuc(row, spTheoLan)?.chenh || {}) };
+  delete chenh[khoi];
+  const lan = row.lan.map((value, i) => (xoaLan.has(i) ? '' : value));
+  return { ...row, lan, tong_tay: Object.keys(chenh).length > 0 ? { goc: dauVet(lan, spTheoLan), chenh } : undefined };
+}
+
 /** Đọc lại từ `bang_nvl[].tong_tay`. */
 export function docTongTay(raw: unknown): TongTay | undefined {
   if (!raw || typeof raw !== 'object') return undefined;

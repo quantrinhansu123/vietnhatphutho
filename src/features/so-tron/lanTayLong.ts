@@ -1,3 +1,10 @@
+/** Tồn ca trên phễu (kg, nhập tay), lưu ở `ton_pheu` của mục `lan_coi` trong `coi_tron_mau`. Không cộng vào Giao ca. */
+export function docTonPheu(coiTronMau: unknown): string {
+  if (!Array.isArray(coiTronMau)) return '';
+  const muc = coiTronMau.find(entry => entry?.loai === 'lan_coi');
+  return String(muc?.ton_pheu ?? '').trim();
+}
+
 /** Vị trí (0 = Lần 1) của các lần tẩy lồng, đọc từ mục `lan_coi` trong `coi_tron_mau`. */
 export function lanTayLongIndexes(coiTronMau: unknown): number[] {
   if (!Array.isArray(coiTronMau)) return [];

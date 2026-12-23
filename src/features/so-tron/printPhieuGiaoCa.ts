@@ -66,6 +66,8 @@ export interface PhieuGiaoCaInput {
   /** Vị trí (0 = Lần 1) các lần tẩy lồng: in chữ TN phía trên số kg NVL. */
   lanTayLong?: number[];
   giaoCaNote: string;
+  /** Tồn ca trên phễu (kg, nhập tay). Trống thì không in. */
+  tonPheu?: string;
   thanhPham: PhieuGiaoCaThanhPhamRow[];
   hangLoi: PhieuGiaoCaHangLoiRow[];
   suCoLuuY: string;
@@ -665,6 +667,7 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
       <div>
         ${input.giaoCaNote ? `Giao ca: <span class="underline-fill" style="min-width: 100px; text-align: left;">${esc(input.giaoCaNote)}</span>` : `Giao ca: <span class="underline-fill" style="min-width: 120px;"></span>`}
       </div>
+      ${input.tonPheu ? `<div>Tồn trên phễu giao ca: <b>${esc(input.tonPheu)} kg</b></div>` : ''}
       <div>
         Tổng sử dụng: <b>${esc(fmt(tongCongSuDungVatTu))} kg</b>
       </div>

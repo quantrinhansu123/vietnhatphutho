@@ -66,3 +66,9 @@ export function tinhSanXuatConLai(
     chuaKhop: round2(chuaKhop)
   };
 }
+
+/** Lệnh đã sản xuất đủ: mọi dòng sản phẩm có SL đặt đều đã đủ. Lệnh không có SL đặt thì chưa coi là xong. */
+export function lenhDaSanXuatDu(rows: DongConLai[]): boolean {
+  const coDat = rows.filter(row => row.dat > 0);
+  return coDat.length > 0 && coDat.every(row => row.conLai === 0);
+}

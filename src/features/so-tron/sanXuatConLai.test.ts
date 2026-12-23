@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { tinhSanXuatConLai } from './sanXuatConLai.ts';
+import { lenhDaSanXuatDu, tinhSanXuatConLai } from './sanXuatConLai.ts';
 
 const LENH = 'LSX-DH145';
 const MA = 'STD05-TRÀ-5li*1.22m';
@@ -54,4 +54,11 @@ test('hai dòng giống hệt nhau không cộng trùng; lệnh khác không tí
     [{ maLenh: 'LSX-KHAC', maSp: 'A', tenSp: 'a', soLuong: '9' }]
   );
   assert.deepEqual(rows.map(r => r.daSanXuat), [3, 2]);
+});
+
+test('lệnh chỉ coi là đã sản xuất xong khi mọi dòng đều đủ', () => {
+  const ghi = lenh.map(l => ({ maLenh: l.maLenh, maSp: l.maSp, tenSp: l.tenSp, soLuong: l.dat }));
+  assert.equal(lenhDaSanXuatDu(tinhSanXuatConLai(lenh, [], ghi).rows), true);
+  assert.equal(lenhDaSanXuatDu(tinhSanXuatConLai(lenh, [], ghi.slice(1)).rows), false);
+  assert.equal(lenhDaSanXuatDu([]), false);
 });

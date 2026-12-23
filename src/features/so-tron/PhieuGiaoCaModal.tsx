@@ -38,7 +38,7 @@ import {
 import { SuCoTimeInput } from './SuCoTimeInput';
 import { kgXuatKho, type XuatKhoDong } from './layKho';
 import { docTongTay } from './tongSuDung';
-import { lanTayLongIndexes } from './lanTayLong';
+import { docTonPheu, lanTayLongIndexes } from './lanTayLong';
 import { formatGiaoCaKg, tongGiaoCaKg } from './giaoCa';
 
 interface Props {
@@ -326,6 +326,23 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
         const data = await res.json().catch(() => ({}));
         if (!alive || !res.ok) return;
         const records = Array.isArray(data?.records) ? data.records : [];
+        // Lệnh chưa có phiếu riêng dùng phiếu của lệnh khác: tải thêm theo id đã lưu trong sổ.
+        const lenhCoPhieu = new Set(
+          records.flatMap((item: any) => str(item?.ma_lenh_sx).split(/[,;|/]+/).map(code => code.trim().toLowerCase()))
+        );
+        const phieuMuon = new Set<string>();
+        for (const khoi of (report.coi_tron_mau || []) as any[]) {
+          const id = str(khoi?.dinh_muc_id);
+          if (!id || records.some((item: any) => str(item?.id) === id)) continue;
+          const cua = str(khoi.ma_lenh_sx).split(/[,;|/]+/).map(code => code.trim().toLowerCase());
+          if (cua.some(code => code && !lenhCoPhieu.has(code))) phieuMuon.add(id);
+        }
+        if (phieuMuon.size > 0) {
+          const them = await fetch(`/api/bang-tron-vat-tu-dinh-muc?ids=${encodeURIComponent([...phieuMuon].join(','))}`);
+          const duLieu = await them.json().catch(() => ({}));
+          if (!alive) return;
+          if (them.ok && Array.isArray(duLieu?.records)) records.push(...duLieu.records);
+        }
         const index = auxiliaryNormWeightIndex(records);
         const phuKeys = new Set(
           index.lines
@@ -526,6 +543,8 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
 
   const lanTayLong = useMemo(() => lanTayLongIndexes(report?.coi_tron_mau), [report?.coi_tron_mau]);
 
+  const tonPheu = docTonPheu(report?.coi_tron_mau);
+
   // Đối tượng in (tổ trộn/NV PX không được xem SP + lỗi + sự cố → bản in cũng lọc)
   const currentPrintInput: PhieuGiaoCaInput = useMemo(
     () => ({
@@ -533,12 +552,13 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
       vatTu: vatTuRows,
       lanTayLong,
       giaoCaNote,
+      tonPheu,
       thanhPham: thanhPhamRows,
       hangLoi: hangLoiRows,
       suCoLuuY: composeSuCo(suCoRows, suCoLuuY),
       chuKy
     }),
-    [header, vatTuRows, lanTayLong, giaoCaNote, thanhPhamRows, hangLoiRows, suCoLuuY, suCoRows, chuKy]
+    [header, vatTuRows, lanTayLong, giaoCaNote, tonPheu, thanhPhamRows, hangLoiRows, suCoLuuY, suCoRows, chuKy]
   );
   const printInputForRole: PhieuGiaoCaInput = useMemo(
     () =>
@@ -565,6 +585,8 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
         if (nvl.ma_nvl) origNvlByKey.set(str(nvl.ma_nvl).toLowerCase(), nvl);
       }
 
+      const khoaNvl = (r: { material_id?: string; ma_nvl?: string }) => (str(r.material_id) || str(r.ma_nvl)).toLowerCase();
+      const themTay = new Set((report.bang_ban_giao || []).filter(l => l.them_tay).map(khoaNvl));
       const nextBangNvl = vatTuRows.map(r => {
         const key = (str(r.material_id) || str(r.ma_nvl)).toLowerCase();
         const orig = key ? origNvlByKey.get(key) : undefined;
@@ -579,6 +601,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
           lan: r.lan.map(v => num(v)),
           tong: r.tong_su_dung,
           ...(tongTay && r.tong_su_dung === round2(num(orig?.tong)) ? { tong_tay: tongTay } : {}),
+          ...(orig?.gan_sp?.length ? { gan_sp: orig.gan_sp } : {}),
           lenh_sx: Array.isArray(orig?.lenh_sx) ? orig!.lenh_sx : ([] as string[])
         };
       });
@@ -593,7 +616,8 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
           lay_trong_kho: num(r.lay_trong_kho),
           ton_dau_ca: num(r.ton_dau_ca),
           tong_su_dung: r.tong_su_dung,
-          ton_cuoi_ca: r.ton_cuoi_ca
+          ton_cuoi_ca: r.ton_cuoi_ca,
+          ...(themTay.has(khoaNvl(r)) ? { them_tay: true } : {})
         }));
 
       // Thành phẩm: trưởng ca / trưởng phòng sửa trên xem trước, giữ snapshot quy đổi 1 SP.
@@ -1108,6 +1132,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
                     className="w-48 border-b border-dotted border-slate-700 px-1 text-xs outline-none"
                     placeholder="Tự tính theo tồn cuối"
                   />
+                  {tonPheu ? <span className="ml-3 whitespace-nowrap">Tồn trên phễu giao ca: {tonPheu} kg</span> : null}
                 </div>
                 <div>
                   Tổng sử dụng: <span className="whitespace-nowrap text-[13px] font-semibold tabular-nums text-black">{fmt(tongCongSuDungVatTu)} kg</span>

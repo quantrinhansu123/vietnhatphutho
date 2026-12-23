@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { lanTayLongIndexes } from './lanTayLong';
+import { docTonPheu, lanTayLongIndexes } from './lanTayLong';
 import type { PhieuGiaoCaInput } from './printPhieuGiaoCa';
 
 // Bản in kéo theo logo .png mà Node không tự đọc được.
@@ -48,4 +48,11 @@ test('in TN phía trên số kg của lần tẩy lồng, bỏ qua ô trống v�
 
 test('không có lần tẩy lồng thì không in TN', () => {
   assert.equal(demTN(buildPhieuGiaoCaHtml(input())), 0);
+});
+
+test('tồn ca trên phễu đọc đúng và chỉ in khi có nhập', () => {
+  assert.equal(docTonPheu([{ ma_sp: 'A' }, { loai: 'lan_coi', items: [], ton_pheu: '120' }]), '120');
+  assert.equal(docTonPheu([{ loai: 'lan_coi', items: [] }]), '');
+  assert.match(buildPhieuGiaoCaHtml({ ...input(), tonPheu: '120' }), /Tồn trên phễu giao ca: <b>120 kg/);
+  assert.doesNotMatch(buildPhieuGiaoCaHtml(input()), /Tồn trên phễu giao ca/);
 });
