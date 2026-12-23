@@ -1,3 +1,4 @@
+import { OTichTraKho, TraKhoSoTron } from '../tra-lai-kho/TraKhoSoTron';
 import { useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import { serializeNvlDocument } from '../../utils/nvlDocument';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -1135,6 +1136,8 @@ export function SoTronPanel({
   const [spRows, setSpRows] = useState<SanPhamRow[]>([]);
   const [loiRows, setLoiRows] = useState<HangLoiRow[]>([]);
   const [banGiaoRows, setBanGiaoRows] = useState<BanGiaoRow[]>([]);
+  /** Mã NVL đang tích để trả lại kho ở bảng Nhựa bàn giao ca sau. */
+  const [traKhoMa, setTraKhoMa] = useState<string[]>([]);
   const [ghiChu, setGhiChu] = useState('');
   /** Sự cố sản xuất sửa trên form chính (khối thành phẩm) — init từ parse ghi_chu, lúc lưu compose lại. */
   const [suCoMainRows, setSuCoMainRows] = useState<SuCoRow[]>([]);
@@ -6149,7 +6152,8 @@ export function SoTronPanel({
                             <tr key={row.key}>
                               <td className="border border-slate-700 px-2 py-1 text-left">
                                 <div className="flex items-center justify-between gap-2">
-                                  <div className="font-semibold leading-snug" style={{ fontSize: 16, color: '#000' }}>{nhanNvl(row.material_id, row.ma_nvl, ten)}</div>
+                                  {soTronAccess.canVatTu ? <OTichTraKho ma={row.ma_nvl} ten={ten} chon={traKhoMa} setChon={setTraKhoMa} /> : null}
+                                  <div className="flex-1 font-semibold leading-snug" style={{ fontSize: 16, color: '#000' }}>{nhanNvl(row.material_id, row.ma_nvl, ten)}</div>
                                   {row.them_tay && suDung === 0 ? (
                                     <button
                                       type="button"
@@ -6265,6 +6269,20 @@ export function SoTronPanel({
                       </tbody>
                     </table>
                   </div>
+                  <TraKhoSoTron
+                    soTronId={editingId || createdSoTronId}
+                    maMay={saveCombos[0] ? resolveComboIdentity(saveCombos[0]).ma_may : ''}
+                    chon={traKhoMa}
+                    setChon={setTraKhoMa}
+                    tonCuoi={Object.fromEntries(banGiaoRows.map(row => [
+                      row.ma_nvl.trim(),
+                      round1(parseNum(row.lay_trong_kho) + parseNum(row.ton_dau_ca) - nvlUsageOf(row.material_id, row.ma_nvl))
+                    ]))}
+                    userName={currentUser?.name || currentUser?.username || ''}
+                    canEdit={soTronAccess.canVatTu}
+                    onSave={handleSave}
+                    saveError={message?.type === 'error' ? message.text : ''}
+                  />
                 </div>
               </div>
             </section>

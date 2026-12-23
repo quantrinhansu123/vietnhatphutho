@@ -24,6 +24,8 @@ Sản xuất gửi yêu cầu trả NVL còn tại máy → kho xác nhận → 
 | File | Nội dung |
 |------|----------|
 | `src/features/tra-lai-kho/index.tsx` | Màn hình sản xuất |
+| `src/features/tra-lai-kho/TraKhoSoTron.tsx` | Ô tích từng dòng và nút Trả lại kho trong form Sổ trộn (bảng Nhựa bàn giao ca sau); số trên form khác số đã lưu thì bắt lưu trước |
+| `src/features/tra-lai-kho/TraKhoForm.tsx` | Form số lượng + kho nhận, dùng chung cho hai chỗ trên |
 | `src/features/tra-lai-kho/XacNhanTraKhoTab.tsx` | Tab phía kho |
 | `src/features/tra-lai-kho/RequestList.tsx` | Thẻ yêu cầu dùng chung, `callTraKho` |
 | `src/features/tra-lai-kho/logic.ts` | Phần tính thuần |
