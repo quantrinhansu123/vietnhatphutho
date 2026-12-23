@@ -88,8 +88,7 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
       { tab: 'so-tron-list', label: 'Danh sách phiếu giao ca' },
       { tab: 'report-forms', label: 'Nhập báo cáo ca' },
       { tab: 'report-lists', label: 'Lịch sử công việc' },
-      { tab: 'bao-cao-don-cat-le', label: 'Báo cáo đơn cắt lẻ' },
-      { tab: 'theo-doi-cat-le', label: 'Theo dõi cắt lẻ' }
+      { tab: 'bao-cao-don-cat-le', label: 'Báo cáo đơn cắt lẻ' }
     ]
   },
   {

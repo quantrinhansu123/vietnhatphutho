@@ -728,13 +728,6 @@ export const FACTORY_CONG_NHAN_MENU_ITEMS: MenuCardConfig[] = [
     icon: ClipboardCheck,
     icon3d: reportList3d,
     tab: 'bao-cao-don-cat-le'
-  },
-  {
-    title: 'Theo dõi cắt lẻ',
-    desc: 'Tồn, nhập, xuất theo mã AMIS cũ. Chỉ tính phiếu trùng mã, tên sản phẩm và tên sản xuất.',
-    icon: BarChart3,
-    icon3d: chartIncreasing3d,
-    tab: 'theo-doi-cat-le'
   }
 ];
 
@@ -1100,8 +1093,7 @@ export const PRIMARY_NAV_GROUPS: {
       { label: 'Công việc được giao', tab: 'production-orders' },
       { label: 'Nhập báo cáo ca', tab: 'report-forms' },
       { label: 'Lịch sử công việc', tab: 'report-lists' },
-      { label: 'Báo cáo đơn cắt lẻ', tab: 'bao-cao-don-cat-le' },
-      { label: 'Theo dõi cắt lẻ', tab: 'theo-doi-cat-le' }
+      { label: 'Báo cáo đơn cắt lẻ', tab: 'bao-cao-don-cat-le' }
     ]
   },
   {
