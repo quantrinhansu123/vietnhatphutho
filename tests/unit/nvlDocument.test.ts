@@ -71,3 +71,20 @@ test('transport protects old clients and does not touch catalog writes or reads'
   await wrapped('https://example.test/rest/v1/so_tron');
   assert.equal(requests[2].init, undefined);
 });
+
+test('ghi gộp transaction: từng thao tác được làm sạch theo bảng của nó', async () => {
+  let sent: any;
+  const fetcher: typeof fetch = async (_input, init) => { sent = JSON.parse(String(init?.body)); return new Response('{}'); };
+  const wrapped = nvlDocumentFetch(fetcher, { phieu_xuat_kho: 'movement', tong_hop: 'warehouse' }, async () => catalog);
+  const row = { ma_npl: 'MN01', id_danh_muc: 'a', loai_danh_muc: 'kho_nvl', ten_npl: 'old', ten_nvl_sx: 'Phế trắng' };
+  await wrapped('https://example.test/rest/v1/rpc/ghi_phieu_kho_transaction', { method: 'POST', body: JSON.stringify({ p_khoa: 'k', p_ops: [
+    { op: 'insert', table: 'phieu_xuat_kho', rows: [row] },
+    { op: 'update', table: 'tong_hop', where: { id: '1' }, set: { chi_tiet: [{ ma_hang: 'MN01', ten_hang: 'old', material_id: 'a' }] } },
+    { op: 'insert', table: 'nhap_kho', rows: [{ ma_sp: 'SP', ten_sp: 'Tấm' }] }
+  ] }) });
+  assert.equal(sent.p_khoa, 'k');
+  assert.equal(sent.p_ops[0].rows[0].ten_npl, '');
+  assert.equal('ten_hang' in sent.p_ops[1].set.chi_tiet[0], false);
+  assert.deepEqual(sent.p_ops[1].where, { id: '1' });
+  assert.equal(sent.p_ops[2].rows[0].ten_sp, 'Tấm');
+});

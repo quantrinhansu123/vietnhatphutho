@@ -78,6 +78,19 @@ export function nvlDocumentFetch(
   return async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const table = decodeURIComponent(new URL(url).pathname.split('/rest/v1/')[1] || '');
+    if (table === 'rpc/ghi_phieu_kho_transaction' && typeof init?.body === 'string') {
+      // Ghi gộp trong một transaction: mỗi thao tác vẫn được làm sạch theo đúng bảng của nó.
+      const body = JSON.parse(init.body);
+      const refs = await catalog();
+      const ops = (body.p_ops || []).map((op: Row) => {
+        const opKind = tables[text(op.table)];
+        if (!opKind) return op;
+        const next: Row = { ...op };
+        for (const key of ['rows', 'set', 'row']) if (key in op) next[key] = cleanNvlDocument(op[key], opKind, refs);
+        return next;
+      });
+      return fetcher(input, { ...init, body: JSON.stringify({ ...body, p_ops: ops }) });
+    }
     const kind = tables[table];
     if (!kind || !['POST', 'PATCH', 'PUT'].includes(String(init?.method || 'GET').toUpperCase()) || typeof init?.body !== 'string') return fetcher(input, init);
     const payload = JSON.parse(init.body);

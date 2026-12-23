@@ -208,6 +208,12 @@ function todayIso() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** Khóa chống ghi trùng; crypto.randomUUID không có khi mở web bằng http trong mạng nội bộ. */
+const newSaveKey = () => {
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+
 export function TongHopPanel({
   onBack,
   onHome,
@@ -287,6 +293,7 @@ export function TongHopPanel({
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [saving, setSaving] = useState(false);
+  const saveKey = useRef({ content: '', key: '' });
   const [printSlips, setPrintSlips] = useState<WarehouseSlipPrintData[] | null>(null);
   const [headerOpen, setHeaderOpen] = useState(true);
 
@@ -856,16 +863,21 @@ export function TongHopPanel({
     }
     setSaving(true);
     try {
+      const payload = buildPayload();
+      // Bấm Lưu lại với nội dung y hệt thì dùng lại khóa cũ: phiếu đã ghi rồi thì server không ghi thêm.
+      const content = JSON.stringify(payload);
+      if (saveKey.current.content !== content) saveKey.current = { content, key: newSaveKey() };
       const res = await fetch(editingId ? `/api/xuat-nhap-tong-hop/${editingId}` : '/api/xuat-nhap-tong-hop', {
         method: editingId ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: serializeNvlDocument(buildPayload(), 'warehouse')
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error || 'Không lưu được phiếu.');
+        body: serializeNvlDocument({ ...payload, request_key: saveKey.current.key }, 'warehouse')
+      }).catch(() => null);
+      const data = res ? await res.json().catch(() => null) : null;
+      if (!res?.ok || !data) {
+        setError(data?.error || 'Máy chủ không phản hồi kịp nên chưa rõ phiếu đã lưu hay chưa. Giữ nguyên nội dung và bấm Lưu phiếu lại, hệ thống sẽ không ghi trùng.');
         return;
       }
+      saveKey.current = { content: '', key: '' };
       setStockRev(current => current + 1);
       const saved = data.record as TongHopHeader | null | undefined;
       const code = String(saved?.ma_phieu_chung || editingCode || '').trim();

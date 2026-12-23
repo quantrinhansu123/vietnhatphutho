@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerXuatNhapTongHopRoutes } from '../../src/features/xuat-nhap-tong-hop/registerRoutes';
+import { SlipConflictError } from '../../src/features/xuat-nhap-tong-hop/slipTransaction';
 import { isMachineOnlySlipRow, matchInboundRows, slipLegCode, stockEffectsOf } from '../../src/features/xuat-nhap-tong-hop/slipRevision';
 
 type Row = Record<string, any>;
@@ -20,7 +21,8 @@ function makeApp() {
   };
   const fail = { insertXuat: false, updateHeader: false, deleteHeader: false };
   const history: Row[] = [];
-  const released: string[] = [];
+  const committed = new Map<string, any>();
+  let hook = () => {};
   let seq = 0;
   const bump = (row: Row, sign: number) => {
     if (row.loai_phieu !== 'xuat' || !row.id_dong_nhap_nguon) return;
@@ -90,17 +92,53 @@ function makeApp() {
       ten_kho: parsed.tenKho, may: item.machine || parsed.may || null, ma_npl: item.code, ten_npl: item.name, ma_sp: '', ten_nvl_sx: item.productionName || null,
       id_dong_nhap_nguon: parsed.loaiPhieu === 'xuat' ? item.sourceInboundLineId || null : null
     })),
-    insertSlipRecords: async (table: string, rows: Row[]) => insert(table, rows) as any,
-    deleteSlip: async (code: string) => {
-      for (const table of ['nhap', 'xuat']) {
-        db[table].filter(row => row.ma_phieu === code).forEach(row => bump(row, -1));
-        db[table] = db[table].filter(row => row.ma_phieu !== code);
+    // Mô phỏng ghi_phieu_kho_transaction: lỗi ở thao tác nào cũng trả nguyên trạng.
+    commitSlips: async (key: string, ops: any[]) => {
+      hook();
+      const before = structuredClone(db); const seqBefore = seq; const historyBefore = history.length;
+      const codes: Row = {}; const results: any[] = [];
+      let rest = structuredClone(ops);
+      const check = (result: any) => { if (result.error) throw new Error(result.error.message); return result.data; };
+      try {
+        for (let index = 0; index < ops.length; index += 1) {
+          const op = rest[index];
+          if (op.op === 'code') {
+            codes[op.token] = `${op.loai === 'nhap' ? 'N' : 'X'}${++seq}`;
+            rest = JSON.parse(JSON.stringify(rest).split(op.token).join(codes[op.token]));
+            results.push(codes[op.token]);
+          } else if (op.op === 'history') {
+            history.push({ ...op.row, moi: op.moi }); results.push([]);
+          } else if (op.op === 'insert') {
+            results.push(check(insert(op.table, op.rows)));
+          } else {
+            const where = { ...op.where, ...op.expect };
+            const hits = db[op.table].filter(row => Object.entries(where).every(([k, v]) => row[k] === v));
+            if (op.one && hits.length !== 1) throw new SlipConflictError('Phiếu vừa được người khác sửa');
+            if (op.op === 'update') {
+              if (op.table === HEADER && fail.updateHeader) throw new Error('không ghi được header');
+              hits.forEach(row => Object.assign(row, op.set));
+            } else {
+              if (op.table === HEADER && fail.deleteHeader) throw new Error('không xóa được header');
+              hits.forEach(row => bump(row, -1));
+              db[op.table] = db[op.table].filter(row => !hits.includes(row));
+            }
+            results.push(structuredClone(hits));
+          }
+        }
+      } catch (error) {
+        Object.assign(db, before); seq = seqBefore; history.length = historyBefore;
+        throw error;
       }
-      return { error: null };
+      const saved = { results, codes };
+      committed.set(key, saved);
+      return saved;
     },
+    findCommitted: async (key: string) => committed.get(key) || null,
+    slipTables: ['nhap', 'xuat'],
+    optionalSlipColumns: [],
+    optionalNhapKhoColumns: [],
     writeTable: async (loai: string) => loai,
     readTables: async (loai: string | null) => (loai ? [loai] : ['nhap', 'xuat']),
-    insertHistory: async (entry: Row) => { history.push(entry); },
     insertNhapKho: async () => undefined,
     ensureKhoNvlCatalog: async () => ({ ensured: 0, skipped: 0 }),
     attachLiveKhoNvlIds: async (records: Row[]) => ({ records, ensured: 0, skipped: 0 }),
@@ -108,8 +146,7 @@ function makeApp() {
     slipsHaveCatalogStamp: async () => false,
     isMissingTable: () => false,
     isMissingColumn: () => false,
-    newSlipCode: async (loai: string) => `${loai === 'nhap' ? 'N' : 'X'}${++seq}`,
-    releaseSlipCode: async (code: string) => { released.push(code); },
+    newProductSlipCode: () => `P${++seq}`,
     normalizeKho
   } as any);
   const call = async (verb: string, path: string, body: any = {}, id = '') => {
@@ -124,7 +161,7 @@ function makeApp() {
     .reduce((sum, effect) => sum + effect.delta, 0);
   const ledger = () => JSON.stringify([...db.nhap, ...db.xuat].sort((a, b) => a.id.localeCompare(b.id))
     .map(row => Object.fromEntries(Object.entries(row).sort(([a], [b]) => a.localeCompare(b)))));
-  return { db, call, ton, ledger, history, fail, released };
+  return { db, call, ton, ledger, history, fail, seq: () => seq, beforeCommit: (fn: () => void) => { hook = fn; } };
 }
 
 const nhapBody = (lines: Row[]) => ({
@@ -184,7 +221,7 @@ test('xóa phiếu xuất: hàng về kho, máy và lô được trả lại', a
   assert.equal(result.status, 200, JSON.stringify(result.json));
   assert.deepEqual([s.ton(KHO, 'A'), s.ton('MAY01', 'A'), s.lot('A').so_luong_con], [100, 0, 100]);
   assert.equal(s.db[HEADER].length, 1);
-  assert.ok(s.history.some(entry => entry.snapshotCu.length === 2 && entry.snapshotMoi.length === 0));
+  assert.ok(s.history.some(entry => entry.snapshot_cu.length === 2 && !entry.moi));
 });
 
 test('xóa phiếu nhập đã có hàng xuất đi bị từ chối; xóa phiếu xuất trước thì xóa được', async () => {
@@ -266,13 +303,35 @@ test('nhập nhiều kho: các vế chung một số phiếu; sửa lại vẫn 
   assert.equal(s.db[HEADER][0].ma_phieu_nhap, `${main},N999`);
 });
 
-test('ghi phiếu mới thất bại: trả lại số vừa cấp', async () => {
+test('ghi phiếu mới thất bại: không còn dòng nào, số phiếu không bị mất', async () => {
   const s = await seeded();
+  const before = s.ledger(); const seqBefore = s.seq(); const headers = s.db[HEADER].length;
   s.fail.insertXuat = true;
-  const result = await s.call('post', '', xuatBody([{ ma_hang: 'B', so_luong: 1, id_dong_nhap_nguon: s.lot('B').id }]));
-  assert.equal(result.status, 500);
-  assert.equal(s.released.length, 1);
-  assert.match(s.released[0], /^X/);
+  const body = xuatBody([{ ma_hang: 'B', so_luong: 1, id_dong_nhap_nguon: s.lot('B').id }]);
+  assert.equal((await s.call('post', '', body)).status, 500);
+  assert.deepEqual([s.ledger(), s.seq(), s.db[HEADER].length], [before, seqBefore, headers]);
+});
+
+test('lưu lại cùng khóa sau khi mất phản hồi: trả phiếu đã ghi, không ghi trùng', async () => {
+  const s = await seeded();
+  const body = { ...xuatBody([{ ma_hang: 'B', so_luong: 20, id_dong_nhap_nguon: s.lot('B').id }]), request_key: '11111111-1111-4111-8111-111111111111' };
+  const first = await s.call('post', '', body);
+  assert.equal(first.status, 201, JSON.stringify(first.json));
+  const before = s.ledger();
+  const again = await s.call('post', '', body);
+  assert.equal(again.status, 200, JSON.stringify(again.json));
+  assert.equal(again.json.record.ma_phieu_chung, first.json.record.ma_phieu_chung);
+  assert.equal(s.ledger(), before);
+});
+
+test('phiếu bị người khác sửa giữa chừng: từ chối, không đổi gì', async () => {
+  const s = await seeded();
+  s.db[HEADER][1].updated_at = 'cũ';
+  const before = s.ledger();
+  s.beforeCommit(() => { s.db[HEADER][1].updated_at = 'mới'; });
+  const result = await s.call('put', '/:id', xuatBody([{ ...s.x.chi_tiet[0], so_luong: 40 }]), s.x.id);
+  assert.equal(result.status, 409, JSON.stringify(result.json));
+  assert.equal(s.ledger(), before);
 });
 
 test('hủy phiếu: phiếu đảo mang số của phiếu bị hủy', async () => {

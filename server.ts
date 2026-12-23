@@ -38,6 +38,7 @@ import {
 import { signSoTronToken, verifySoTronToken } from './src/features/so-tron/soTronToken';
 import { nvlLabel, refreshNvlLabels } from './src/utils/nvlServerLabel';
 import { findRowsByGroupCode, groupCodeForChildCode } from './src/utils/nvlCatalogGuard';
+import { SlipConflictError, SlipTransaction, commitSlipTransaction, type SlipOp } from './src/features/xuat-nhap-tong-hop/slipTransaction';
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { isMachineOnlySlipRow } from './src/features/xuat-nhap-tong-hop/slipRevision';
 import { registerDataAdminRoutes } from './serverDataAdmin';
@@ -215,6 +216,7 @@ const NHAP_KHO_CAT_LE_SPEC_COLUMNS = [
   'ma_amis',
   'ma_sp_cu'
 ];
+const NHAP_KHO_OPTIONAL_COLUMNS = [...NHAP_KHO_CAT_LE_SPEC_COLUMNS, 'mo_ta_tem', 'ten_san_xuat'];
 
 /**
  * Chuẩn hóa tên kho để khớp tồn: trống → Kho thành phẩm;
@@ -7592,51 +7594,6 @@ function generateWarehouseSlipCode(loaiPhieu: 'nhap' | 'xuat') {
   return `${loaiPhieu === 'nhap' ? 'PN' : 'PX'}-${date}-${time}`;
 }
 
-/** Cấp số TP nguyên tử trong DB: riêng loại nhập/xuất và tháng của ngày phiếu. */
-async function allocateThanhPhamSlipCode(loaiPhieu: 'nhap' | 'xuat', ngayPhieu: string) {
-  if (!supabase) throw new Error('Chưa kết nối cơ sở dữ liệu.');
-  const { data, error } = await supabase.rpc('next_thanh_pham_slip_code', {
-    p_loai_phieu: loaiPhieu,
-    p_ngay: ngayPhieu
-  });
-  if (error) {
-    throw new Error(`Không cấp được mã phiếu thành phẩm. Kiểm tra migration supabase-thanh-pham-slip-number.sql. ${error.message}`);
-  }
-  const prefix = `${loaiPhieu === 'nhap' ? 'PNTP' : 'PXTP'}-${ngayPhieu.slice(0, 7).replace('-', '')}-`;
-  if (typeof data !== 'string' || !data.startsWith(prefix) || !/^\d{2,}$/.test(data.slice(prefix.length))) {
-    throw new Error('Cơ sở dữ liệu trả mã phiếu thành phẩm không hợp lệ.');
-  }
-  return data;
-}
-
-/** Cấp mã phiếu nhập/xuất NVL theo tháng của ngày phiếu, an toàn khi ghi đồng thời. */
-async function allocateNvlSlipCode(loaiPhieu: 'nhap' | 'xuat', ngayPhieu: string) {
-  if (!supabase) throw new Error('Chưa kết nối cơ sở dữ liệu.');
-  const { data, error } = await supabase.rpc('next_nvl_slip_code', {
-    p_loai_phieu: loaiPhieu,
-    p_ngay: ngayPhieu
-  });
-  if (error) throw new Error(`Không cấp được mã phiếu NVL. Kiểm tra migration supabase-nvl-slip-number.sql. ${error.message}`);
-  const prefix = `${loaiPhieu === 'nhap' ? 'NKVT' : 'XKVT'}-${ngayPhieu.slice(0, 7).replace('-', '')}-`;
-  if (typeof data !== 'string' || !data.startsWith(prefix) || !/^\d{3,}$/.test(data.slice(prefix.length))) {
-    throw new Error('Cơ sở dữ liệu trả mã phiếu NVL không hợp lệ.');
-  }
-  return data;
-}
-
-/** Trả lại số phiếu NVL vừa cấp khi ghi phiếu thất bại. Có số cấp sau rồi thì giữ nguyên bộ đếm. */
-async function releaseNvlSlipCode(code: string) {
-  const match = /^((?:NKVT|XKVT)-\d{6})-(\d+)$/.exec(String(code || ''));
-  if (!supabase || !match) return;
-  const [, prefix, digits] = match;
-  const number = Number(digits);
-  const table = supabase.from('nvl_slip_counters');
-  const { error } = number > 1
-    ? await table.update({ last_number: number - 1 }).eq('prefix', prefix).eq('last_number', number)
-    : await table.delete().eq('prefix', prefix).eq('last_number', number);
-  if (error) console.error('Không trả lại được số phiếu NVL:', code, error);
-}
-
 /** Cấp số phiếu chuyển kho theo tháng của ngày chuyển, an toàn khi ghi đồng thời. */
 async function allocateChuyenKhoSlipCode(ngayPhieu: string) {
   if (!supabase) throw new Error('Chưa kết nối cơ sở dữ liệu.');
@@ -7649,102 +7606,21 @@ async function allocateChuyenKhoSlipCode(ngayPhieu: string) {
   return data;
 }
 
-/** Xóa các liên kết phiếu trộn định mức của 1 phiếu xuất kho NVL. */
-async function deleteWarehouseLenhSxLinks(maPhieu: string) {
-  if (!supabase || !maPhieu) return;
-  try {
-    const { error } = await supabase
-      .from(SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE)
-      .delete()
-      .eq('ma_phieu', maPhieu);
-    if (error && !isMissingTableError(error)) {
-      console.error('Supabase phieu_xuat_nhap_kho_lenh_sx delete error:', error);
-    }
-  } catch (err) {
-    console.error('deleteWarehouseLenhSxLinks unexpected error:', err);
-  }
-}
-
-/** Thay toàn bộ liên kết phiếu trộn định mức của 1 phiếu xuất kho NVL bằng danh sách mới. */
-async function replaceWarehouseLenhSxLinks(maPhieu: string, items: WarehouseSlipLenhSxRef[]) {
-  if (!supabase || !maPhieu) return;
-  await deleteWarehouseLenhSxLinks(maPhieu);
-  if (items.length === 0) return;
-  try {
-    const rows = items.map(item => ({
-        ma_phieu: maPhieu,
-        dinh_muc_id: item.dinh_muc_id,
-        ten_phieu: item.ten_phieu || '',
-        ma_lenh_sx: item.ma_lenh_sx,
-        ngay: item.ngay,
-        ca: item.ca
-      }));
-    let { error } = await supabase.from(SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE).insert(rows);
-    // Tương thích CSDL cũ chưa chạy migration bổ sung dinh_muc_id. Liên kết
-    // vẫn được lưu theo các trường legacy để không làm thất bại việc lưu phiếu.
-    if (error && isMissingColumnError(error) && /dinh_muc_id/i.test(error.message || '')) {
-      console.warn(
-        `Bảng ${SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE} đang thiếu cột dinh_muc_id. Hãy chạy supabase-phieu-xuat-nhap-kho-lenh-sx.sql để lưu đầy đủ liên kết.`
-      );
-      const legacyRows = rows.map(({ dinh_muc_id: _dinhMucId, ...row }) => row);
-      ({ error } = await supabase.from(SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE).insert(legacyRows));
-      if (error && isMissingColumnError(error) && /ten_phieu/i.test(error.message || '')) {
-        const oldestRows = legacyRows.map(({ ten_phieu: _tenPhieu, ...row }) => row);
-        ({ error } = await supabase.from(SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE).insert(oldestRows));
-      }
-    }
-    if (error) {
-      if (isMissingTableError(error)) {
-        console.warn(
-          `Bảng ${SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE} chưa tồn tại. Hãy chạy supabase-phieu-xuat-nhap-kho-lenh-sx.sql để bật liên kết phiếu trộn định mức.`
-        );
-      } else {
-        console.error('Supabase phieu_xuat_nhap_kho_lenh_sx insert error:', error);
-      }
-    }
-  } catch (err) {
-    console.error('replaceWarehouseLenhSxLinks unexpected error:', err);
-  }
-}
-
-/**
- * Lưu vết 1 lần SỬA phiếu xuất kho NVL (best-effort, không chặn luồng PUT).
- * Snapshot cũ = toàn bộ dòng trước khi sửa, snapshot mới = toàn bộ dòng sau khi sửa.
- */
-async function insertWarehouseSlipHistory(entry: {
-  maPhieu: string;
-  loaiPhieu: string;
-  loaiKho: string;
-  ngayPhieu: string | null;
-  ca: string | null;
-  nguoiSua: string | null;
-  snapshotCu: unknown[];
-  snapshotMoi: unknown[];
-}) {
-  if (!supabase || !entry.maPhieu) return;
-  try {
-    const { error } = await supabase.from(SUPABASE_WAREHOUSE_HISTORY_TABLE).insert({
-      ma_phieu: entry.maPhieu,
-      loai_phieu: entry.loaiPhieu || null,
-      loai_kho: entry.loaiKho || null,
-      ngay_phieu: entry.ngayPhieu,
-      ca: entry.ca,
-      nguoi_sua: entry.nguoiSua,
-      snapshot_cu: entry.snapshotCu,
-      snapshot_moi: entry.snapshotMoi
-    });
-    if (error) {
-      if (isMissingTableError(error)) {
-        console.warn(
-          `Bảng ${SUPABASE_WAREHOUSE_HISTORY_TABLE} chưa tồn tại. Hãy chạy supabase-phieu-xuat-nhap-kho-lich-su.sql để bật lịch sử sửa phiếu xuất kho NVL.`
-        );
-      } else {
-        console.error('Supabase phieu_xuat_nhap_kho_lich_su insert error:', error);
-      }
-    }
-  } catch (err) {
-    console.error('insertWarehouseSlipHistory unexpected error:', err);
-  }
+/** Thay toàn bộ liên kết phiếu trộn định mức của 1 phiếu xuất kho NVL, cùng transaction với phiếu. */
+function replaceWarehouseLenhSxLinks(tx: SlipTransaction, maPhieu: string, items: WarehouseSlipLenhSxRef[]) {
+  tx.deleteSlip([SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE], maPhieu);
+  tx.insert(
+    SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE,
+    items.map(item => ({
+      ma_phieu: maPhieu,
+      dinh_muc_id: item.dinh_muc_id,
+      ten_phieu: item.ten_phieu || '',
+      ma_lenh_sx: item.ma_lenh_sx,
+      ngay: item.ngay,
+      ca: item.ca
+    })),
+    { optional: ['dinh_muc_id', 'ten_phieu'], skip_missing_table: true }
+  );
 }
 
 async function syncMaterialInventoryFromMovements(maNpl: string) {
@@ -7868,46 +7744,36 @@ const WAREHOUSE_SLIP_CHI_PHI_COLUMNS = ['chi_phi_kem_theo'];
 /** Id danh mục — strip nếu DB chưa chạy supabase-phieu-nhap-xuat-id-danh-muc.sql. */
 const WAREHOUSE_SLIP_CATALOG_REF_COLUMNS = ['id_danh_muc', 'loai_danh_muc'];
 
-async function insertWarehouseSlipRecordsResilient(
-  table: string,
-  records: Record<string, unknown>[]
-): Promise<{ data: any[] | null; error: { code?: string; message?: string; details?: string } | null }> {
-  if (!supabase) {
-    return { data: null, error: { message: 'Supabase chưa được cấu hình.' } };
-  }
-  const optionalColumnGroups = [
-    WAREHOUSE_SLIP_CHI_PHI_COLUMNS,
-    WAREHOUSE_SLIP_CATALOG_REF_COLUMNS,
-    WAREHOUSE_SLIP_THANH_PHAM_COLUMNS,
-    WAREHOUSE_SLIP_TEN_SX_COLUMNS,
-    WAREHOUSE_SLIP_SALES_STAFF_COLUMNS,
-    WAREHOUSE_SLIP_BATCH_COLUMNS,
-    WAREHOUSE_SLIP_MODULE1_COLUMNS
-  ];
-  let attempt = records;
-  for (let round = 0; round < optionalColumnGroups.length + 1; round += 1) {
-    const { data, error } = await supabase
-      .from(table)
-      .insert(attempt)
-      .select('*');
-    if (!error) return { data: (data as any[]) || [], error: null };
-    const message = String(error.message || '');
-    const stripCols = optionalColumnGroups.find(cols => cols.some(col => message.includes(col)));
-    if (isMissingColumnError(error) && stripCols && round < optionalColumnGroups.length) {
-      console.warn(
-        `Bảng ${table} thiếu cột (${error.message}). Strip ${stripCols.join(', ')} rồi thử lại.`
-      );
-      attempt = attempt.map(row => {
-        const clone: Record<string, unknown> = { ...row };
-        for (const key of stripCols) delete clone[key];
-        return clone;
-      });
-      continue;
-    }
-    return { data: null, error };
-  }
-  return { data: null, error: { message: 'Không thể lưu phiếu xuất nhập kho.' } };
+const WAREHOUSE_SLIP_OPTIONAL_COLUMNS = [
+  ...WAREHOUSE_SLIP_CHI_PHI_COLUMNS,
+  ...WAREHOUSE_SLIP_CATALOG_REF_COLUMNS,
+  ...WAREHOUSE_SLIP_THANH_PHAM_COLUMNS,
+  ...WAREHOUSE_SLIP_TEN_SX_COLUMNS,
+  ...WAREHOUSE_SLIP_SALES_STAFF_COLUMNS,
+  ...WAREHOUSE_SLIP_BATCH_COLUMNS,
+  ...WAREHOUSE_SLIP_MODULE1_COLUMNS
+];
+
+/** Mọi bảng có thể chứa dòng phiếu (tách mới + cũ). */
+const WAREHOUSE_SLIP_TABLES = [
+  SUPABASE_WAREHOUSE_NHAP_TABLE,
+  SUPABASE_WAREHOUSE_XUAT_TABLE,
+  SUPABASE_WAREHOUSE_MOVEMENTS_TABLE
+];
+
+/** Ghi mọi bảng của một phiếu trong một transaction: hoặc đủ, hoặc không ghi gì. */
+async function commitWarehouseSlips(key: string, ops: SlipOp[]) {
+  if (!supabase) throw new Error('Supabase chưa được cấu hình.');
+  return commitSlipTransaction(supabase, key, ops);
 }
+
+/** Kết quả ghi sổ nhap_kho / xuat_kho để màn hình báo; bảng chưa có thì cảnh báo như trước. */
+const slipLedgerResult = (table: string, expected: number, count: number): { saved: boolean; count: number; error?: string } =>
+  count > 0 || expected === 0
+    ? { saved: count > 0, count }
+    : { saved: false, count: 0, error: `Bảng ${table} chưa sẵn sàng.` };
+
+const slipErrorStatus = (err: unknown) => (err instanceof SlipConflictError ? 409 : 500);
 
 /**
  * Liet ke toan bo dong cua 1 phieu tren TAT CA bang (moi + cu), dedupe theo id.
@@ -7934,35 +7800,6 @@ async function listWarehouseSlipRowsEverywhere(slipCode: string, selectCols = '*
     lists.push((data || []) as any[]);
   }
   return mergeWarehouseMovementRows(...lists);
-}
-
-/**
- * Xoa phieu khoi TAT CA bang chua no (moi + cu). Can thiet vi backfill giu nguyen
- * ma_phieu o ca 2 noi: PUT (delete+insert sinh id moi) phai don ca ban legacy,
- * neu khong doc gop se hien 2 ban (id khac nhau).
- */
-async function deleteWarehouseSlipEverywhere(
-  slipCode: string
-): Promise<{ tables: string[]; error?: { message?: string } }> {
-  const touched: string[] = [];
-  if (!supabase) return { tables: touched };
-  const tables = [
-    SUPABASE_WAREHOUSE_NHAP_TABLE,
-    SUPABASE_WAREHOUSE_XUAT_TABLE,
-    SUPABASE_WAREHOUSE_MOVEMENTS_TABLE
-  ];
-  for (const table of tables) {
-    if (table !== SUPABASE_WAREHOUSE_MOVEMENTS_TABLE && !(await warehouseSplitTableExists(table))) {
-      continue;
-    }
-    const { data, error } = await supabase.from(table).delete().eq('ma_phieu', slipCode).select('id');
-    if (error) {
-      if (isMissingTableError(error)) continue;
-      return { tables: touched, error: { message: error.message } };
-    }
-    if (Array.isArray(data) && data.length > 0) touched.push(table);
-  }
-  return { tables: touched };
 }
 
 type NhapKhoOrderSpecs = {
@@ -8095,29 +7932,18 @@ async function loadOrderSpecsByProductionOrders(codes: string[]): Promise<Map<st
 }
 
 /**
-  * Sau phiếu nhập kho: ghi sổ hàng vào nhap_kho (sổ tồn chung mọi loại hàng,
- *  phân biệt bằng loai_kho + ten_kho). TP giữ hệ số 1 SP; NVL: ma_sp = ma_npl,
- *  ten_sp = ten_npl, ten_san_xuat = tên NVL sản xuất.
- *  Trả về số dòng đã ghi — caller có thể báo cảnh báo nếu lỗi (không chặn lưu phiếu).
-  */
-async function insertSanPhamKhoLedgerRows(
-  ledger: 'nhap' | 'xuat',
-  parsed: {
-    loaiPhieu: 'nhap' | 'xuat';
-    loaiKho: 'nvl' | 'san_pham';
-    tenKho: string | null;
-    items: WarehouseSlipLineInput[];
-    maLenhSx?: string[];
-  }
-): Promise<{ saved: boolean; count: number; error?: string }> {
-  const table = ledger === 'xuat' ? SUPABASE_XUAT_KHO_TABLE : SUPABASE_NHAP_KHO_TABLE;
-  const sqlFile = ledger === 'xuat' ? 'supabase-xuat-kho.sql' : 'supabase-nhap-kho.sql';
-  if (!supabase) return { saved: false, count: 0, error: 'Supabase chưa cấu hình.' };
-  // NVL kho-only: không ghi sổ SP cho NVL (master nằm ở kho_nvl, tồn tính từ phiếu).
-  if (parsed.loaiKho === 'nvl') return { saved: false, count: 0 };
-  if (parsed.loaiPhieu !== ledger || parsed.loaiKho !== 'san_pham') {
-    return { saved: false, count: 0 };
-  }
+ * Dòng sổ hàng nhap_kho / xuat_kho của phiếu thành phẩm, ghi cùng transaction với phiếu.
+ * NVL không ghi sổ này (master nằm ở kho_nvl, tồn tính từ phiếu).
+ */
+async function buildSanPhamKhoLedgerRows(parsed: {
+  loaiPhieu: 'nhap' | 'xuat';
+  loaiKho: 'nvl' | 'san_pham';
+  tenKho: string | null;
+  items: WarehouseSlipLineInput[];
+  maLenhSx?: string[];
+}): Promise<{ table: string; rows: Array<Record<string, unknown>> }> {
+  const table = parsed.loaiPhieu === 'xuat' ? SUPABASE_XUAT_KHO_TABLE : SUPABASE_NHAP_KHO_TABLE;
+  if (parsed.loaiKho !== 'san_pham') return { table, rows: [] };
   const tenKho = String(parsed.tenKho || '').trim();
   // Mã loại kho tra từ quan_ly_kho (nguồn thật), slug dự phòng khi kho chưa khai báo.
   // Hàm này chỉ còn phục vụ thành phẩm (NVL kho-only, return sớm ở trên).
@@ -8171,71 +7997,7 @@ async function insertSanPhamKhoLedgerRows(
     })
     .filter((row): row is NonNullable<typeof row> => Boolean(row));
 
-  if (rows.length === 0) {
-    return { saved: false, count: 0, error: `Không có dòng SP hợp lệ để ghi ${table}.` };
-  }
-
-  try {
-    let { data, error } = await supabase.from(table).insert(rows).select('id');
-    if (error && isMissingColumnError(error)) {
-      const msg = String(error.message || '');
-      const drop = ['mo_ta_tem', 'ten_san_xuat'].filter(col => msg.includes(col));
-      if (drop.length > 0) {
-        if (msg.includes('mo_ta_tem')) {
-          console.warn(`[nhap_kho] thiếu cột mo_ta_tem — chạy supabase-nhap-kho-mo-ta-tem.sql. Ghi không mô tả tem.`);
-        }
-        if (msg.includes('ten_san_xuat')) {
-          console.warn(`[nhap_kho] thiếu cột ten_san_xuat — chạy supabase-nhap-kho-ten-san-xuat.sql. Ghi không tên SX.`);
-        }
-        const stripped = rows.map(row => {
-          const clone: Record<string, unknown> = { ...row };
-          for (const col of drop) delete clone[col];
-          return clone;
-        });
-        ({ data, error } = await supabase.from(table).insert(stripped).select('id'));
-      }
-    }
-    if (error) {
-      const message = error.message || `Không thể ghi ${table}.`;
-      if (isMissingTableError(error) || isMissingColumnError(error)) {
-        console.warn(`[${table}] bỏ qua ghi sổ SP (chạy ${sqlFile}): ${message}`);
-        return {
-          saved: false,
-          count: 0,
-          error: `Bảng ${table} chưa sẵn sàng. Chạy ${sqlFile}. ${message}`
-        };
-      }
-      console.warn(`[${table}] insert skip:`, message);
-      return { saved: false, count: 0, error: message };
-    }
-    const count = Array.isArray(data) ? data.length : rows.length;
-    console.log(`[${table}] đã ghi ${count} dòng hàng (loai_kho=${loaiKho}).`);
-    return { saved: true, count };
-  } catch (err: any) {
-    const message = err?.message || String(err);
-    console.warn(`[${table}] insert error:`, message);
-    return { saved: false, count: 0, error: message };
-  }
-}
-
-async function insertNhapKhoThanhPhamRows(parsed: {
-  loaiPhieu: 'nhap' | 'xuat';
-  loaiKho: 'nvl' | 'san_pham';
-  tenKho: string | null;
-  items: WarehouseSlipLineInput[];
-  maLenhSx?: string[];
-}) {
-  return insertSanPhamKhoLedgerRows('nhap', parsed);
-}
-
-async function insertXuatKhoThanhPhamRows(parsed: {
-  loaiPhieu: 'nhap' | 'xuat';
-  loaiKho: 'nvl' | 'san_pham';
-  tenKho: string | null;
-  items: WarehouseSlipLineInput[];
-  maLenhSx?: string[];
-}) {
-  return insertSanPhamKhoLedgerRows('xuat', parsed);
+  return { table, rows };
 }
 
 /** Ghi tổng kết tồn (tồn đầu + nhập − xuất) lên san_pham_mb / san_pham_mn. */
@@ -16590,10 +16352,9 @@ export function createApp() {
         parsed.loaiKho === 'nvl' ? 'kho_nvl' : 'kho_thanh_pham'
       );
 
-      const maPhieu = parsed.loaiKho === 'san_pham'
-        ? await allocateThanhPhamSlipCode(parsed.loaiPhieu, parsed.ngayPhieu)
-        : await allocateNvlSlipCode(parsed.loaiPhieu, parsed.ngayPhieu);
-      let records = buildWarehouseSlipInsertRecords(parsed, maPhieu);
+      const tx = new SlipTransaction();
+      const maPhieuTam = tx.reserveCode(parsed.loaiPhieu, parsed.ngayPhieu, parsed.loaiKho);
+      let records = buildWarehouseSlipInsertRecords(parsed, maPhieuTam);
       let khoNvlResult: { ensured: number; skipped: number; error?: string } | undefined;
       if (parsed.loaiKho === 'nvl' && String(parsed.tenKho || '').trim()) {
         const attached = await attachLiveKhoNvlIds(records, parsed.items, parsed.tenKho || '');
@@ -16602,33 +16363,25 @@ export function createApp() {
       }
       const writeTable = await resolveWarehouseWriteTable(parsed.loaiPhieu);
 
-      const { data, error } = await insertWarehouseSlipRecordsResilient(writeTable, records);
-
-      if (error) {
-        console.error(`Supabase ${writeTable} insert error:`, error);
-        await releaseNvlSlipCode(maPhieu);
-        return res.status(500).json({ error: warehouseSlipWriteErrorMessage(error, writeTable) });
+      const slipOp = tx.insert(writeTable, records, { optional: WAREHOUSE_SLIP_OPTIONAL_COLUMNS });
+      const ledger = await buildSanPhamKhoLedgerRows(parsed);
+      const ledgerOp = tx.insert(ledger.table, ledger.rows, { optional: NHAP_KHO_OPTIONAL_COLUMNS, skip_missing_table: true });
+      if (parsed.loaiPhieu === 'xuat' && parsed.loaiKho === 'nvl') {
+        replaceWarehouseLenhSxLinks(tx, maPhieuTam, parsed.lenhSxDaChon);
       }
+      const committed = await tx.commit(commitWarehouseSlips);
+      const maPhieu = committed.resolve(maPhieuTam);
+      const data = committed.rows(slipOp);
 
       if (parsed.loaiKho === 'nvl') {
         const nvlCodes = [...new Set(parsed.items.map(item => item.code.trim()).filter(Boolean))];
         await Promise.all(nvlCodes.map(code => syncMaterialInventoryFromMovements(code)));
       }
 
-      let nhapKhoResult: { saved: boolean; count: number; error?: string } | undefined;
-      let xuatKhoResult: { saved: boolean; count: number; error?: string } | undefined;
-      // NVL kho-only: phiếu NVL không ghi sổ SP (chỉ TP mới ghi nhap_kho / xuat_kho).
-      if (parsed.loaiKho === 'san_pham' && parsed.loaiPhieu === 'nhap') {
-        nhapKhoResult = await insertNhapKhoThanhPhamRows(parsed);
-      }
-      if (parsed.loaiKho === 'san_pham' && parsed.loaiPhieu === 'xuat') {
-        xuatKhoResult = await insertXuatKhoThanhPhamRows(parsed);
-      }
+      const ledgerResult = parsed.loaiKho === 'san_pham' ? slipLedgerResult(ledger.table, ledger.rows.length, committed.rows(ledgerOp).length) : undefined;
+      const nhapKhoResult = parsed.loaiPhieu === 'nhap' ? ledgerResult : undefined;
+      const xuatKhoResult = parsed.loaiPhieu === 'xuat' ? ledgerResult : undefined;
       if (parsed.loaiKho === 'san_pham') await refreshSanPhamMienTonKySafe();
-
-      if (parsed.loaiPhieu === 'xuat' && parsed.loaiKho === 'nvl') {
-        await replaceWarehouseLenhSxLinks(maPhieu, parsed.lenhSxDaChon);
-      }
 
       return res.status(201).json({
         success: true,
@@ -16663,7 +16416,7 @@ export function createApp() {
           : {})
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Lỗi khi tạo phiếu xuất nhập kho.' });
+      return res.status(slipErrorStatus(err)).json({ error: err.message || 'Lỗi khi tạo phiếu xuất nhập kho.' });
     }
   }
 
@@ -16711,23 +16464,16 @@ export function createApp() {
         return res.status(400).json({ error: 'Ca nguồn và ca đích phải khác nhau.' });
       }
 
-      const tables = await resolveWarehouseReadTables(null);
       const updatedIds = new Set<string>();
-      for (const table of tables) {
-        const { data, error } = await supabase
-          .from(table)
-          .update({ ca: toShift })
-          .eq('ca', fromShift)
-          .select('id');
-
-        if (error) {
-          if (isMissingTableError(error)) continue;
-          console.error(`Supabase ${table} remap-shift error:`, error);
-          return res.status(500).json({ error: warehouseSlipWriteErrorMessage(error, table) });
-        }
-        // Dedupe id vi backfill giu nguyen id o ca bang moi + cu.
-        for (const row of (data || []) as any[]) {
-          const id = String((row as any)?.id ?? '').trim();
+      const tx = new SlipTransaction();
+      const remapOps = WAREHOUSE_SLIP_TABLES.map(table =>
+        tx.add({ op: 'update', table, where: { ca: fromShift }, set: { ca: toShift }, skip_missing_table: true })
+      );
+      const remapped = await tx.commit(commitWarehouseSlips);
+      // Dedupe id vi backfill giu nguyen id o ca bang moi + cu.
+      for (const op of remapOps) {
+        for (const row of remapped.rows(op)) {
+          const id = String(row.id ?? '').trim();
           if (id) updatedIds.add(id);
         }
       }
@@ -16819,14 +16565,6 @@ export function createApp() {
         });
       }
 
-      // Xoa phieu cu khoi TAT CA bang (don ca ban legacy trung ma_phieu sau backfill).
-      const { error: deleteError } = await deleteWarehouseSlipEverywhere(slipCode);
-
-      if (deleteError) {
-        console.error('Supabase warehouse delete for update error:', deleteError);
-        return res.status(500).json({ error: `Không thể xóa dữ liệu phiếu cũ. ${deleteError.message}` });
-      }
-
       parsed.maKho = await resolveMaKho(
         parsed.tenKho || '',
         parsed.loaiKho === 'nvl' ? 'kho_nvl' : 'kho_thanh_pham'
@@ -16840,46 +16578,42 @@ export function createApp() {
       }
       const writeTable = await resolveWarehouseWriteTable(parsed.loaiPhieu);
 
-      const { data, error } = await insertWarehouseSlipRecordsResilient(writeTable, records);
-
-      if (error) {
-        console.error(`Supabase ${writeTable} update insert error:`, error);
-        return res.status(500).json({ error: warehouseSlipWriteErrorMessage(error, writeTable) });
+      const tx = new SlipTransaction();
+      tx.deleteSlip(WAREHOUSE_SLIP_TABLES, slipCode);
+      const slipOp = tx.insert(writeTable, records, { optional: WAREHOUSE_SLIP_OPTIONAL_COLUMNS });
+      const ledger = await buildSanPhamKhoLedgerRows(parsed);
+      const ledgerOp = tx.insert(ledger.table, ledger.rows, { optional: NHAP_KHO_OPTIONAL_COLUMNS, skip_missing_table: true });
+      const isNvlExport = parsed.loaiPhieu === 'xuat' && parsed.loaiKho === 'nvl';
+      replaceWarehouseLenhSxLinks(tx, slipCode, isNvlExport ? parsed.lenhSxDaChon : []);
+      // Chỉ lưu lịch sử sửa cho phiếu XUẤT kho NVL.
+      if (isNvlExport) {
+        tx.add({
+          op: 'history',
+          table: SUPABASE_WAREHOUSE_HISTORY_TABLE,
+          skip_missing_table: true,
+          row: {
+            ma_phieu: slipCode,
+            loai_phieu: parsed.loaiPhieu,
+            loai_kho: parsed.loaiKho,
+            ngay_phieu: parsed.ngayPhieu,
+            ca: parsed.ca,
+            nguoi_sua: parsed.nguoiLap,
+            snapshot_cu: snapshotCu
+          },
+          moi: { ma_phieu: slipCode, tables: WAREHOUSE_SLIP_TABLES }
+        });
       }
+      const committed = await tx.commit(commitWarehouseSlips);
+      const data = committed.rows(slipOp);
 
       if (affectedNvlCodes.size > 0) {
         await Promise.all([...affectedNvlCodes].map(code => syncMaterialInventoryFromMovements(code)));
       }
 
-      let nhapKhoResult: { saved: boolean; count: number; error?: string } | undefined;
-      let xuatKhoResult: { saved: boolean; count: number; error?: string } | undefined;
-      // NVL kho-only: phiếu NVL không ghi sổ SP (chỉ TP mới ghi nhap_kho / xuat_kho).
-      if (parsed.loaiKho === 'san_pham' && parsed.loaiPhieu === 'nhap') {
-        nhapKhoResult = await insertNhapKhoThanhPhamRows(parsed);
-      }
-      if (parsed.loaiKho === 'san_pham' && parsed.loaiPhieu === 'xuat') {
-        xuatKhoResult = await insertXuatKhoThanhPhamRows(parsed);
-      }
+      const ledgerResult = parsed.loaiKho === 'san_pham' ? slipLedgerResult(ledger.table, ledger.rows.length, committed.rows(ledgerOp).length) : undefined;
+      const nhapKhoResult = parsed.loaiPhieu === 'nhap' ? ledgerResult : undefined;
+      const xuatKhoResult = parsed.loaiPhieu === 'xuat' ? ledgerResult : undefined;
       if (parsed.loaiKho === 'san_pham') await refreshSanPhamMienTonKySafe();
-
-      await replaceWarehouseLenhSxLinks(
-        slipCode,
-        parsed.loaiPhieu === 'xuat' && parsed.loaiKho === 'nvl' ? parsed.lenhSxDaChon : []
-      );
-
-      // Chỉ lưu lịch sử sửa cho phiếu XUẤT kho NVL.
-      if (parsed.loaiPhieu === 'xuat' && parsed.loaiKho === 'nvl') {
-        await insertWarehouseSlipHistory({
-          maPhieu: slipCode,
-          loaiPhieu: parsed.loaiPhieu,
-          loaiKho: parsed.loaiKho,
-          ngayPhieu: parsed.ngayPhieu,
-          ca: parsed.ca,
-          nguoiSua: parsed.nguoiLap,
-          snapshotCu,
-          snapshotMoi: Array.isArray(data) ? data : []
-        });
-      }
 
       return res.json({
         success: true,
@@ -16914,7 +16648,7 @@ export function createApp() {
           : {})
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Lỗi khi cập nhật phiếu xuất nhập kho.' });
+      return res.status(slipErrorStatus(err)).json({ error: err.message || 'Lỗi khi cập nhật phiếu xuất nhập kho.' });
     }
   }
 
@@ -16957,12 +16691,9 @@ export function createApp() {
         if (code) affectedNvlCodes.add(code);
       });
 
-      const { error: deleteError } = await deleteWarehouseSlipEverywhere(slipCode);
-
-      if (deleteError) {
-        console.error('Supabase warehouse slip delete error:', deleteError);
-        return res.status(500).json({ error: `Không thể xóa phiếu. ${deleteError.message}` });
-      }
+      const tx = new SlipTransaction();
+      tx.deleteSlip([...WAREHOUSE_SLIP_TABLES, SUPABASE_WAREHOUSE_LENH_SX_LINKS_TABLE], slipCode);
+      await tx.commit(commitWarehouseSlips);
 
       if (affectedNvlCodes.size > 0) {
         await Promise.all([...affectedNvlCodes].map(code => syncMaterialInventoryFromMovements(code)));
@@ -16970,8 +16701,6 @@ export function createApp() {
       if (existing.some(row => spListDel.includes(String(row.loai_kho || '').trim()))) {
         await refreshSanPhamMienTonKySafe();
       }
-
-      await deleteWarehouseLenhSxLinks(slipCode);
 
       return res.json({ success: true, deletedCount: existing.length });
     } catch (err: any) {
@@ -23138,18 +22867,14 @@ async function loadKiemKhoLiveTongHopForDot(
       }
       const tableXuat = await resolveWarehouseWriteTable('xuat');
       const tableNhap = await resolveWarehouseWriteTable('nhap');
-      const r1 = await insertWarehouseSlipRecordsResilient(tableXuat, stripChuyenKhoCa(xuatRecords));
-      if (r1.error) return res.status(500).json({ error: `Không ghi được phiếu xuất nguồn. ${r1.error.message}` });
-      const r2 = await insertWarehouseSlipRecordsResilient(tableNhap, stripChuyenKhoCa(nhapRecords));
-      if (r2.error) {
-        await deleteWarehouseSlipEverywhere(maXuat);
-        return res.status(500).json({ error: `Không ghi được phiếu nhập đích. ${r2.error.message}` });
-      }
+      const tx = new SlipTransaction();
+      tx.insert(tableXuat, stripChuyenKhoCa(xuatRecords), { optional: WAREHOUSE_SLIP_OPTIONAL_COLUMNS });
+      tx.insert(tableNhap, stripChuyenKhoCa(nhapRecords), { optional: WAREHOUSE_SLIP_OPTIONAL_COLUMNS });
       // TP → ghi catalog nhap_kho (cùng mã/tên/hệ số + specs để cắt tiếp được).
-      let catResult: { saved: boolean; count: number; error?: string } = { saved: true, count: 0 };
       if (loaiKhoCk !== 'nvl') {
         const khoDichMa = await resolveMaKho(khoDich);
-        catResult = await insertNhapKhoCatalogRows(
+        tx.insert(
+          SUPABASE_NHAP_KHO_TABLE,
           lines.map(line => ({
             ma_sp: String(line.ma_sp || ''),
             ten_sp: String(line.ten_sp || ''),
@@ -23169,36 +22894,29 @@ async function loadKiemKhoLiveTongHopForDot(
             hang_phe: (line.hang_phe as string) || null,
             ma_amis: (line.ma_amis as string) || null,
             mo_ta_tem: (line.mo_ta_tem as string) || null
-          }))
+          })),
+          { optional: NHAP_KHO_OPTIONAL_COLUMNS, skip_missing_table: true }
         );
       }
-      const { data: updated, error: updateError } = await supabase
-        .from(SUPABASE_CHUYEN_KHO_TABLE)
-        .update({ trang_thai: 'hoan_thanh', ma_phieu_xuat: maXuat, ma_phieu_nhap: maNhap })
-        .eq('id', id)
-        .select(CHUYEN_KHO_SELECT);
-      if (updateError) {
-        return res.status(500).json({
-          error: `Đã ghi 2 phiếu (${maXuat}, ${maNhap}) nhưng không cập nhật được phiếu chuyển. ${updateError.message}`,
-          ma_phieu_xuat: maXuat,
-          ma_phieu_nhap: maNhap
-        });
-      }
+      const phieuOp = tx.add({
+        op: 'update',
+        table: SUPABASE_CHUYEN_KHO_TABLE,
+        where: { id },
+        expect: { trang_thai: 'moi' },
+        set: { trang_thai: 'hoan_thanh', ma_phieu_xuat: maXuat, ma_phieu_nhap: maNhap },
+        one: true
+      });
+      const committed = await tx.commit(commitWarehouseSlips);
+      const updatedPhieu = committed.rows(phieuOp)[0] || null;
       return res.json({
         success: true,
-        record: (updated || [])[0] || null,
+        record: updatedPhieu,
         ma_phieu_xuat: maXuat,
         ma_phieu_nhap: maNhap,
-        ...(loaiKhoCk === 'nvl'
-          ? khoNvlResultCk?.error
-            ? { warning: khoNvlResultCk.error }
-            : {}
-          : catResult.saved
-            ? {}
-            : { warning: catResult.error || 'Không ghi được catalog nhap_kho.' })
+        ...(khoNvlResultCk?.error ? { warning: khoNvlResultCk.error } : {})
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Lỗi khi hoàn thành phiếu chuyển kho.' });
+      return res.status(slipErrorStatus(err)).json({ error: err.message || 'Lỗi khi hoàn thành phiếu chuyển kho.' });
     }
   });
 
@@ -23314,16 +23032,14 @@ async function loadKiemKhoLiveTongHopForDot(
       }
       const tableXuat = await resolveWarehouseWriteTable('xuat');
       const tableNhap = await resolveWarehouseWriteTable('nhap');
-      const r1 = await insertWarehouseSlipRecordsResilient(tableXuat, stripChuyenKhoCa(xuatHuyRecords));
-      if (r1.error) return res.status(500).json({ error: `Không ghi được phiếu xuất hủy. ${r1.error.message}` });
-      const r2 = await insertWarehouseSlipRecordsResilient(tableNhap, stripChuyenKhoCa(nhapHuyRecords));
-      if (r2.error) {
-        await deleteWarehouseSlipEverywhere(maXuatHuy);
-        return res.status(500).json({ error: `Không ghi được phiếu nhập hủy. ${r2.error.message}` });
-      }
+      const tx = new SlipTransaction();
+      tx.insert(tableXuat, stripChuyenKhoCa(xuatHuyRecords), { optional: WAREHOUSE_SLIP_OPTIONAL_COLUMNS });
+      tx.insert(tableNhap, stripChuyenKhoCa(nhapHuyRecords), { optional: WAREHOUSE_SLIP_OPTIONAL_COLUMNS });
+      // TP → ghi catalog nhap_kho (cùng mã/tên/hệ số + specs để cắt tiếp được).
       if (loaiKhoCkHuy !== 'nvl') {
         const khoNguonMa = await resolveMaKho(khoNguon);
-        await insertNhapKhoCatalogRows(
+        tx.insert(
+          SUPABASE_NHAP_KHO_TABLE,
           lines.map(line => ({
             ma_sp: String(line.ma_sp || ''),
             ten_sp: String(line.ten_sp || ''),
@@ -23343,33 +23059,28 @@ async function loadKiemKhoLiveTongHopForDot(
             hang_phe: (line.hang_phe as string) || null,
             ma_amis: (line.ma_amis as string) || null,
             mo_ta_tem: (line.mo_ta_tem as string) || null
-          }))
+          })),
+          { optional: NHAP_KHO_OPTIONAL_COLUMNS, skip_missing_table: true }
         );
       }
-      const { data, error } = await supabase
-        .from(SUPABASE_CHUYEN_KHO_TABLE)
-        .update({
-          trang_thai: 'huy',
-          ma_phieu_xuat_huy: maXuatHuy,
-          ma_phieu_nhap_huy: maNhapHuy
-        })
-        .eq('id', id)
-        .select(CHUYEN_KHO_SELECT);
-      if (error) {
-        return res.status(500).json({
-          error: `Đã ghi 2 phiếu hủy (${maXuatHuy}, ${maNhapHuy}) nhưng không cập nhật được phiếu chuyển. ${error.message}`,
-          ma_phieu_xuat_huy: maXuatHuy,
-          ma_phieu_nhap_huy: maNhapHuy
-        });
-      }
+      const phieuOp = tx.add({
+        op: 'update',
+        table: SUPABASE_CHUYEN_KHO_TABLE,
+        where: { id },
+        expect: { trang_thai: 'hoan_thanh' },
+        set: { trang_thai: 'huy', ma_phieu_xuat_huy: maXuatHuy, ma_phieu_nhap_huy: maNhapHuy },
+        one: true
+      });
+      const committed = await tx.commit(commitWarehouseSlips);
+      const updatedPhieu = committed.rows(phieuOp)[0] || null;
       return res.json({
         success: true,
-        record: (data || [])[0] || null,
+        record: updatedPhieu,
         ma_phieu_xuat_huy: maXuatHuy,
         ma_phieu_nhap_huy: maNhapHuy
       });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Lỗi khi hủy phiếu chuyển kho.' });
+      return res.status(slipErrorStatus(err)).json({ error: err.message || 'Lỗi khi hủy phiếu chuyển kho.' });
     }
   });
 
@@ -23388,14 +23099,16 @@ async function loadKiemKhoLiveTongHopForDot(
     isVatTuKho,
     resolveMaKho,
     buildSlipRecords: buildWarehouseSlipInsertRecords,
-    insertSlipRecords: insertWarehouseSlipRecordsResilient,
-    deleteSlip: async code => {
-      const result = await deleteWarehouseSlipEverywhere(code);
-      return { error: result.error || null };
+    commitSlips: commitWarehouseSlips,
+    findCommitted: async key => {
+      const { data } = await supabase!.from('phieu_kho_giao_dich').select('ket_qua').eq('khoa', key).maybeSingle();
+      return (data?.ket_qua as { results: unknown[] } | null) || null;
     },
+    slipTables: WAREHOUSE_SLIP_TABLES,
+    optionalSlipColumns: WAREHOUSE_SLIP_OPTIONAL_COLUMNS,
+    optionalNhapKhoColumns: NHAP_KHO_OPTIONAL_COLUMNS,
     writeTable: resolveWarehouseWriteTable,
     readTables: resolveWarehouseReadTables,
-    insertHistory: insertWarehouseSlipHistory,
     insertNhapKho: insertNhapKhoCatalogRows,
     ensureKhoNvlCatalog: ensureKhoNvlCatalogForNvlLines,
     lookupNvlGroup: async (code, productionName, tenKho) => {
@@ -23410,11 +23123,7 @@ async function loadKiemKhoLiveTongHopForDot(
     slipsHaveCatalogStamp: warehouseSlipsHaveCatalogStamp,
     isMissingTable: isMissingTableError,
     isMissingColumn: isMissingColumnError,
-    newSlipCode: async (loaiPhieu, ngayPhieu, catalog) =>
-      catalog === 'nvl' && ngayPhieu
-        ? await allocateNvlSlipCode(loaiPhieu, ngayPhieu)
-        : generateWarehouseSlipCode(loaiPhieu),
-    releaseSlipCode: releaseNvlSlipCode,
+    newProductSlipCode: generateWarehouseSlipCode,
     normalizeKho: normalizeKhoLabel
   });
 
