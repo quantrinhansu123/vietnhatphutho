@@ -1,6 +1,6 @@
 # phieu_nhap_xuat_tong_hop
 
-**Mã phiếu NVL:** migration `supabase-nvl-slip-number.sql` cấp `NKVT-YYYYMM-NNN` / `XKVT-YYYYMM-NNN` theo tháng ngày phiếu, số tăng riêng theo loại; dùng chung cho phiếu tổng hợp và các dòng nhập/xuất kho NVL. Thành phẩm giữ bộ mã PNTP/PXTP riêng.
+**Mã phiếu NVL:** migration `supabase-nvl-slip-number.sql` cấp `NKVT-YYYYMM-NNN` / `XKVT-YYYYMM-NNN` theo tháng ngày phiếu, số tăng riêng theo loại; dùng chung cho phiếu tổng hợp và các dòng nhập/xuất kho NVL. Thành phẩm giữ bộ mã PNTP/PXTP riêng. **Một phiếu chỉ lấy một số** (`slipLegCode` trong `slipRevision.ts`): kho thứ 2 trở đi mang `-2`, `-3`; vế đối ứng (vd. trừ tồn máy khi nhập lại) mang `-DU`; phiếu đảo khi hủy mang `<mã>-HUY`; hai vế chuyển kho NVL mang `CK-…-X` / `CK-…-N`. Ghi lỗi thì trả lại số vừa cấp (`releaseNvlSlipCode`). Phiếu cũ giữ nguyên mã. Vế máy (`isMachineOnlySlipRow`: có `may`, không `ten_kho`) có `id_danh_muc` nhưng không được tính vào tồn kho, lô nhập hay lịch sử kho.
 
 **Mã hiển thị:** form, cửa sổ xem, bản in và thông báo lỗi hiện mã tổng (`kho_nvl.ma_nhom`) + tên sản xuất, không hiện mã con; các loại NVL chung mã tổng vẫn là dòng riêng. Quy tắc và component dùng chung: [kho_nvl.md](./kho_nvl.md). Thông báo lỗi server dùng `nvlLabel` (`src/utils/nvlServerLabel.ts`, dạng `mã tổng · tên sản xuất`). Bản in xét từng dòng (`isNvl` trong `printSlips.ts`), không dựa vào `warehouseKind` của cả phiếu.
 

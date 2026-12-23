@@ -54,6 +54,7 @@ import {
   RowActionsMenu
 } from '../../components/shared/table';
 import { SlipDetailRows, SlipViewModeToggle, type SlipViewMode } from '../kho-hang/SlipDetailRows';
+import { isMachineOnlySlipRow } from '../xuat-nhap-tong-hop/slipRevision';
 
 type NvlPeriodBalance = {
   ma_npl: string;
@@ -680,6 +681,8 @@ export function parseMaterialMovements(data: unknown): MaterialMovementRow[] {
     .map((entry): MaterialMovementRow | null => {
       if (!entry || typeof entry !== 'object') return null;
       const record = entry as Record<string, unknown>;
+      // Vế máy (vd. trừ tồn máy khi nhập lại) không phải phát sinh của kho.
+      if (isMachineOnlySlipRow(record)) return null;
       const slipTypeRaw = String(record.loai_phieu ?? record.slipType ?? '').trim().toLowerCase();
       const quantity = Number(record.so_luong ?? record.quantity);
       return {
@@ -700,7 +703,7 @@ export function parseMaterialMovements(data: unknown): MaterialMovementRow[] {
         quantity: Number.isFinite(quantity) ? quantity : 0
       };
     })
-    .filter((row): row is MaterialMovementRow => Boolean(row.slipCode || row.quantity));
+    .filter((row): row is MaterialMovementRow => Boolean(row && (row.slipCode || row.quantity)));
 }
 
 export function sumMaterialMovementQuantity(rows: MaterialMovementRow[], slipType: 'nhap' | 'xuat') {

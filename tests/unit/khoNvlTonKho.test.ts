@@ -6,7 +6,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeClosingStock,
-  parseInventoryNumber
+  parseInventoryNumber,
+  parseMaterialMovements
 } from '../../src/features/kho-nvl/index.tsx';
 import {
   filterDuplicateZeroWarehouseRows,
@@ -64,5 +65,17 @@ describe('kho NVL — ẩn dòng 0 trùng mã (view gộp)', () => {
   it('giữ dòng 0 duy nhất của mã', () => {
     const rows = [{ code: 'NVL-B', openingStock: '0', inbound: '0', outbound: '0' }];
     assert.equal(filterDuplicateZeroWarehouseRows(rows).length, 1);
+  });
+});
+
+describe('kho NVL — lịch sử', () => {
+  it('bỏ vế trừ tồn máy của phiếu nhập lại, giữ phiếu xuất kho cho máy', () => {
+    const base = { ma_npl: 'A', so_luong: 950, id_danh_muc: 'a' };
+    const rows = parseMaterialMovements({ movements: [
+      { ...base, ma_phieu: 'N20', loai_phieu: 'nhap', ten_kho: 'Kho NVL chính' },
+      { ...base, ma_phieu: 'X22', loai_phieu: 'xuat', ten_kho: null, may: 'MAY03' },
+      { ...base, ma_phieu: 'X23', loai_phieu: 'xuat', ten_kho: 'Kho NVL chính', may: 'MAY03' }
+    ] });
+    assert.deepEqual(rows.map(row => row.slipCode), ['N20', 'X23']);
   });
 });

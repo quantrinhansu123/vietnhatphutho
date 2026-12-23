@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerXuatNhapTongHopRoutes } from '../../src/features/xuat-nhap-tong-hop/registerRoutes';
-import { matchInboundRows, stockEffectsOf } from '../../src/features/xuat-nhap-tong-hop/slipRevision';
+import { isMachineOnlySlipRow, matchInboundRows, slipLegCode, stockEffectsOf } from '../../src/features/xuat-nhap-tong-hop/slipRevision';
 
 type Row = Record<string, any>;
 const HEADER = 'phieu_nhap_xuat_tong_hop';
@@ -20,6 +20,7 @@ function makeApp() {
   };
   const fail = { insertXuat: false, updateHeader: false, deleteHeader: false };
   const history: Row[] = [];
+  const released: string[] = [];
   let seq = 0;
   const bump = (row: Row, sign: number) => {
     if (row.loai_phieu !== 'xuat' || !row.id_dong_nhap_nguon) return;
@@ -108,6 +109,7 @@ function makeApp() {
     isMissingTable: () => false,
     isMissingColumn: () => false,
     newSlipCode: async (loai: string) => `${loai === 'nhap' ? 'N' : 'X'}${++seq}`,
+    releaseSlipCode: async (code: string) => { released.push(code); },
     normalizeKho
   } as any);
   const call = async (verb: string, path: string, body: any = {}, id = '') => {
@@ -122,7 +124,7 @@ function makeApp() {
     .reduce((sum, effect) => sum + effect.delta, 0);
   const ledger = () => JSON.stringify([...db.nhap, ...db.xuat].sort((a, b) => a.id.localeCompare(b.id))
     .map(row => Object.fromEntries(Object.entries(row).sort(([a], [b]) => a.localeCompare(b)))));
-  return { db, call, ton, ledger, history, fail };
+  return { db, call, ton, ledger, history, fail, released };
 }
 
 const nhapBody = (lines: Row[]) => ({
@@ -243,4 +245,54 @@ test('ghép lô ưu tiên dòng đã xuất và đúng giá', () => {
   const rows = [{ id: '1', ma_npl: 'A', ten_kho: KHO, so_luong: 10, don_gia: 5 }, { id: '2', ma_npl: 'A', ten_kho: KHO, so_luong: 10, don_gia: 7 }];
   const { kept, blocked } = matchInboundRows(rows, [{ ...line, don_gia: 7 }, { ...line, don_gia: 5 }], new Map([['2', 4]]), String);
   assert.deepEqual([kept.map(row => row?.id), blocked], [['2', '1'], null]);
+});
+
+test('một phiếu chỉ dùng một số: kho thứ hai và vế máy mang hậu tố', () => {
+  assert.deepEqual([0, 1, 2].map(i => slipLegCode('NKVT-202612-016', true, i)), ['NKVT-202612-016', 'NKVT-202612-016-2', 'NKVT-202612-016-3']);
+  assert.deepEqual([0, 1].map(i => slipLegCode('NKVT-202612-016', false, i)), ['NKVT-202612-016-DU', 'NKVT-202612-016-DU2']);
+});
+
+test('nhập nhiều kho: các vế chung một số phiếu; sửa lại vẫn giữ số', async () => {
+  const s = makeApp();
+  const body = nhapBody([{ ma_hang: 'A', so_luong: 5 }, { ma_hang: 'B', so_luong: 7, kho_dong: 'Kho PC' }]);
+  const saved = await s.call('post', '', body);
+  assert.equal(saved.status, 201, JSON.stringify(saved.json));
+  const [main, second, ...rest] = s.db[HEADER][0].ma_phieu_nhap.split(',');
+  assert.deepEqual([second, rest, s.db[HEADER][0].ma_phieu_chung], [`${main}-2`, [], main]);
+  s.db[HEADER][0].ma_phieu_nhap = `${main},N999`;
+  s.db.nhap.filter(row => row.ma_phieu === second).forEach(row => { row.ma_phieu = 'N999'; });
+  const edited = await s.call('put', '/:id', body, s.db[HEADER][0].id);
+  assert.equal(edited.status, 200, JSON.stringify(edited.json));
+  assert.equal(s.db[HEADER][0].ma_phieu_nhap, `${main},N999`);
+});
+
+test('ghi phiếu mới thất bại: trả lại số vừa cấp', async () => {
+  const s = await seeded();
+  s.fail.insertXuat = true;
+  const result = await s.call('post', '', xuatBody([{ ma_hang: 'B', so_luong: 1, id_dong_nhap_nguon: s.lot('B').id }]));
+  assert.equal(result.status, 500);
+  assert.equal(s.released.length, 1);
+  assert.match(s.released[0], /^X/);
+});
+
+test('hủy phiếu: phiếu đảo mang số của phiếu bị hủy', async () => {
+  const s = await seeded();
+  const result = await s.call('post', '/:id/huy', {}, s.x.id);
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+  assert.equal(s.db[HEADER][1].ma_phieu_xuat_huy, `${s.x.ma_phieu_chung}-HUY`);
+});
+
+test('chuyển hàng từ máy về kho: vế máy không gắn lô kho', async () => {
+  const s = await seeded();
+  const result = await s.call('post', '', xuatBody([{
+    ma_hang: 'A', so_luong: 10, src_loai: 'may', src_id: 'MAY01', material_id: `A-${KHO}`, id_dong_nhap_nguon: s.lot('A').id,
+    dich_dong_loai: 'kho', dich_dong_id: KHO, kho_dong: KHO
+  }]));
+  assert.equal(result.status, 201, JSON.stringify(result.json));
+  const code = s.db[HEADER][2].ma_phieu_xuat;
+  const leg = s.db.xuat.find(row => row.ma_phieu === code)!;
+  assert.equal(isMachineOnlySlipRow(leg), true);
+  assert.ok(!leg.id_dong_nhap_nguon);
+  assert.equal(s.db[HEADER][2].ma_phieu_nhap, `${code}-DU`);
+  assert.deepEqual([s.ton('MAY01', 'A'), s.ton(KHO, 'A')], [90, 10]);
 });

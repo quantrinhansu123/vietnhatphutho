@@ -15,6 +15,20 @@ export function splitSlipCodes(raw: unknown): string[] {
 }
 
 /** Một dòng sổ làm tồn tăng / giảm ở đâu — cùng quy ước với stockOfMany. */
+/** Vế máy (không có kho): chỉ đổi tồn máy, không bao giờ cộng/trừ tồn kho hay lô nhập. */
+export function isMachineOnlySlipRow(row: LedgerRow) {
+  return !text(row.ten_kho) && Boolean(text(row.may));
+}
+
+/**
+ * Số của từng vế trong một phiếu: vế đầu cùng loại dùng đúng số phiếu, kho thứ 2 trở đi `-2`, `-3`;
+ * vế đối ứng khác loại (vd. trừ tồn máy khi nhập lại) `-DU`, `-DU2`.
+ */
+export function slipLegCode(mainCode: string, sameType: boolean, index: number) {
+  if (sameType) return index ? `${mainCode}-${index + 1}` : mainCode;
+  return `${mainCode}-DU${index ? index + 1 : ''}`;
+}
+
 export function stockEffectsOf(row: LedgerRow, code: string): StockEffect[] {
   const qty = Number(row.so_luong) || 0;
   if (!code || !qty) return [];

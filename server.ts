@@ -39,6 +39,7 @@ import { signSoTronToken, verifySoTronToken } from './src/features/so-tron/soTro
 import { nvlLabel, refreshNvlLabels } from './src/utils/nvlServerLabel';
 import { findRowsByGroupCode, groupCodeForChildCode } from './src/utils/nvlCatalogGuard';
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
+import { isMachineOnlySlipRow } from './src/features/xuat-nhap-tong-hop/slipRevision';
 import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
 import { registerNghiemThuChecklistRoutes } from './src/features/nghiem-thu/checklistRoutes';
@@ -6996,14 +6997,14 @@ async function buildNvlInboundLotsByScan(
 
   // Xuất theo đúng id lô (không lọc theo mã: dòng xuất có thể ghi mã mới sau khi danh mục đổi mã).
   const inboundIds = (inboundRows || []).map(row => String(row.id || '').trim()).filter(Boolean);
-  const outboundRows: Array<{ ma_phieu?: unknown; so_luong?: unknown; id_dong_nhap_nguon?: unknown }> = [];
+  const outboundRows: Array<{ ten_kho?: unknown; may?: unknown; ma_phieu?: unknown; so_luong?: unknown; id_dong_nhap_nguon?: unknown }> = [];
   let outboundError: { message?: string } | null = null;
   for (let start = 0; start < inboundIds.length && !outboundError; start += 100) {
     const chunk = inboundIds.slice(start, start + 100);
     const result = await queryWarehouseSplitRows('xuat', table =>
       supabase
         .from(table)
-        .select('id, ma_phieu, so_luong, id_dong_nhap_nguon, loai_phieu, loai_kho')
+        .select('id, ma_phieu, so_luong, id_dong_nhap_nguon, loai_phieu, loai_kho, ten_kho, may')
         .eq('loai_phieu', 'xuat')
         .in('id_dong_nhap_nguon', chunk)
     );
@@ -7026,7 +7027,8 @@ async function buildNvlInboundLotsByScan(
   const exclude = new Set(String(excludeSlipCode || '').split(',').map(item => item.trim()).filter(Boolean));
   const consumedByLot = new Map<string, number>();
   for (const row of outboundRows || []) {
-    if (exclude.has(String(row.ma_phieu || '').trim())) continue;
+    // Vế máy từng bị gắn nhầm lô kho: không tính là đã xuất khỏi lô.
+    if (exclude.has(String(row.ma_phieu || '').trim()) || isMachineOnlySlipRow(row)) continue;
     const lotId = String(row.id_dong_nhap_nguon || '').trim();
     if (!lotId) continue;
     const qty = Number(row.so_luong);
@@ -7622,6 +7624,19 @@ async function allocateNvlSlipCode(loaiPhieu: 'nhap' | 'xuat', ngayPhieu: string
   return data;
 }
 
+/** Trả lại số phiếu NVL vừa cấp khi ghi phiếu thất bại. Có số cấp sau rồi thì giữ nguyên bộ đếm. */
+async function releaseNvlSlipCode(code: string) {
+  const match = /^((?:NKVT|XKVT)-\d{6})-(\d+)$/.exec(String(code || ''));
+  if (!supabase || !match) return;
+  const [, prefix, digits] = match;
+  const number = Number(digits);
+  const table = supabase.from('nvl_slip_counters');
+  const { error } = number > 1
+    ? await table.update({ last_number: number - 1 }).eq('prefix', prefix).eq('last_number', number)
+    : await table.delete().eq('prefix', prefix).eq('last_number', number);
+  if (error) console.error('Không trả lại được số phiếu NVL:', code, error);
+}
+
 /** Cấp số phiếu chuyển kho theo tháng của ngày chuyển, an toàn khi ghi đồng thời. */
 async function allocateChuyenKhoSlipCode(ngayPhieu: string) {
   if (!supabase) throw new Error('Chưa kết nối cơ sở dữ liệu.');
@@ -7762,7 +7777,7 @@ async function buildMaterialMovementTotals(): Promise<Map<string, { nhap: number
   const { data, error } = await queryWarehouseSplitRows(null, table =>
     supabase
       .from(table)
-      .select('ma_npl, loai_phieu, so_luong')
+      .select('ma_npl, loai_phieu, so_luong, ten_kho, may')
       .or(nvlOrSync)
   );
 
@@ -7773,7 +7788,7 @@ async function buildMaterialMovementTotals(): Promise<Map<string, { nhap: number
 
   for (const row of data || []) {
     const code = String(row.ma_npl ?? '').trim();
-    if (!code) continue;
+    if (!code || isMachineOnlySlipRow(row)) continue;
     const current = totals.get(code) || { nhap: 0, xuat: 0 };
     const qty = Number(row.so_luong);
     if (!Number.isFinite(qty)) continue;
@@ -16591,6 +16606,7 @@ export function createApp() {
 
       if (error) {
         console.error(`Supabase ${writeTable} insert error:`, error);
+        await releaseNvlSlipCode(maPhieu);
         return res.status(500).json({ error: warehouseSlipWriteErrorMessage(error, writeTable) });
       }
 
@@ -20571,7 +20587,7 @@ async function loadKiemKhoLiveTongHopForDot(
           const row = raw as Record<string, unknown>;
           const catalogId = String(row.id_danh_muc ?? '').trim();
           const kind = String(row.loai_danh_muc ?? '').trim();
-          if (kind !== LOAI_DANH_MUC_KHO_NVL || !catalogId) continue;
+          if (kind !== LOAI_DANH_MUC_KHO_NVL || !catalogId || isMachineOnlySlipRow(row)) continue;
           const balance = balancesById.get(catalogId);
           if (!balance) continue;
           addSlipQty(balance, row);
@@ -21105,8 +21121,8 @@ async function loadKiemKhoLiveTongHopForDot(
           .from(table)
           .select(
             stampReady
-              ? 'ma_npl, ten_kho, loai_phieu, so_luong, id_danh_muc, loai_danh_muc'
-              : 'ma_npl, ten_kho, loai_phieu, so_luong'
+              ? 'ma_npl, ten_kho, may, loai_phieu, so_luong, id_danh_muc, loai_danh_muc'
+              : 'ma_npl, ten_kho, may, loai_phieu, so_luong'
           )
           .in('loai_kho', nvlLoaiKhosTonCk)
           .eq('ma_npl', code)
@@ -21116,6 +21132,7 @@ async function loadKiemKhoLiveTongHopForDot(
           return null;
         }
         for (const row of (data || []) as any[]) {
+          if (isMachineOnlySlipRow(row)) continue;
           if (stampReady) {
             const catalogId = String(row?.id_danh_muc ?? '').trim();
             if (String(row?.loai_danh_muc ?? '').trim() !== LOAI_DANH_MUC_KHO_NVL || !liveIds?.has(catalogId)) {
@@ -23049,8 +23066,9 @@ async function loadKiemKhoLiveTongHopForDot(
       if (loaiKhoCk === 'nvl') await attachChuyenKhoPhanLoai(lines, String(phieu.kho_nguon || ''));
       const nguoiLap = String((req.body as any)?.nguoiLap ?? phieu.nguoi_lap ?? '').trim() || null;
       const ngayPhieu = String(phieu.ngay || '').slice(0, 10);
-      const maXuat = loaiKhoCk === 'nvl' ? await allocateNvlSlipCode('xuat', ngayPhieu) : generateWarehouseSlipCode('xuat');
-      const maNhap = loaiKhoCk === 'nvl' ? await allocateNvlSlipCode('nhap', ngayPhieu) : generateWarehouseSlipCode('nhap');
+      // Hai vế chuyển kho NVL mang số phiếu CK, không lấy số trong dãy NKVT/XKVT.
+      const maXuat = loaiKhoCk === 'nvl' ? `${phieu.ma_phieu}-X` : generateWarehouseSlipCode('xuat');
+      const maNhap = loaiKhoCk === 'nvl' ? `${phieu.ma_phieu}-N` : generateWarehouseSlipCode('nhap');
       const lyDo = `Chuyển kho ${String(phieu.ma_phieu || '')}`.trim();
       const maKhoNguonCk = await resolveMaKho(phieu.kho_nguon);
       const maKhoDichCk = await resolveMaKho(phieu.kho_dich);
@@ -23229,8 +23247,8 @@ async function loadKiemKhoLiveTongHopForDot(
       if (loaiKhoCkHuy === 'nvl') await attachChuyenKhoPhanLoai(lines, String(phieu.kho_dich || ''));
       const nguoiLap = String((req.body as any)?.nguoiLap ?? phieu.nguoi_lap ?? '').trim() || null;
       const ngayPhieu = new Date().toISOString().slice(0, 10);
-      const maXuatHuy = loaiKhoCkHuy === 'nvl' ? await allocateNvlSlipCode('xuat', ngayPhieu) : generateWarehouseSlipCode('xuat');
-      const maNhapHuy = loaiKhoCkHuy === 'nvl' ? await allocateNvlSlipCode('nhap', ngayPhieu) : generateWarehouseSlipCode('nhap');
+      const maXuatHuy = loaiKhoCkHuy === 'nvl' ? `${phieu.ma_phieu}-HUY-X` : generateWarehouseSlipCode('xuat');
+      const maNhapHuy = loaiKhoCkHuy === 'nvl' ? `${phieu.ma_phieu}-HUY-N` : generateWarehouseSlipCode('nhap');
       const lyDo = `Hủy chuyển kho ${String(phieu.ma_phieu || '')}`.trim();
       // Đảo chiều: xuất kho đích, nhập kho nguồn.
       const maKhoDichHuy = await resolveMaKho(phieu.kho_dich);
@@ -23396,6 +23414,7 @@ async function loadKiemKhoLiveTongHopForDot(
       catalog === 'nvl' && ngayPhieu
         ? await allocateNvlSlipCode(loaiPhieu, ngayPhieu)
         : generateWarehouseSlipCode(loaiPhieu),
+    releaseSlipCode: releaseNvlSlipCode,
     normalizeKho: normalizeKhoLabel
   });
 
