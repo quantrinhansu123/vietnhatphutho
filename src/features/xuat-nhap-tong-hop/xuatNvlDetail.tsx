@@ -650,12 +650,35 @@ export function XuatNvlDetail({
     }
   }
 
+  // Hai nút thêm NVL hiện cả trên và dưới bảng để phiếu nhiều dòng không phải cuộn lên.
+  const addNvlButtons = viewOnly ? null : (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => addClass('nvl_chinh')}
+        className="flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-extrabold text-blue-700"
+      >
+        <Plus className="h-3.5 w-3.5" />
+        Thêm NVL chính
+      </button>
+      <button
+        type="button"
+        onClick={() => addClass('nvl_phu')}
+        className="flex h-8 items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 text-[11px] font-extrabold text-violet-700"
+      >
+        <Plus className="h-3.5 w-3.5" />
+        Thêm NVL phụ
+      </button>
+    </div>
+  );
+
   return (
     <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Chi tiết NVL</p>
           <p className="mt-0.5 text-[10px] font-semibold text-zinc-500">Chọn giá; lô tồn được tự gắn theo nhập trước – xuất trước và số lượng.</p>
+          {addNvlButtons ? <div className="mt-1.5">{addNvlButtons}</div> : null}
         </div>
         {!viewOnly && (
           <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
@@ -666,22 +689,6 @@ export function XuatNvlDetail({
             >
               <ScanBarcode className="h-3.5 w-3.5" />
               Quét ĐT
-            </button>
-            <button
-              type="button"
-              onClick={() => addClass('nvl_chinh')}
-              className="flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-extrabold text-blue-700"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Thêm NVL chính
-            </button>
-            <button
-              type="button"
-              onClick={() => addClass('nvl_phu')}
-              className="flex h-8 items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 text-[11px] font-extrabold text-violet-700"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Thêm NVL phụ
             </button>
             <button
               type="button"
@@ -951,6 +958,7 @@ export function XuatNvlDetail({
           );
         })}
       </div>
+      {addNvlButtons}
       {uploadError ? <p className="text-xs font-semibold text-rose-600">{uploadError}</p> : null}
       {stockError ? <p className="text-xs font-semibold text-rose-600">{stockError}</p> : null}
       {lotsError ? <p className="text-xs font-semibold text-rose-600">{lotsError}</p> : null}
