@@ -147,11 +147,10 @@ function buildMinutesBodyHtml(items: NghiemThuChecklistItem[], reportDateIso: st
   const summary = summarizeChecklist(items);
   const sorted = sortChecklistItems(items);
   const groupedHtml = (done: boolean) => NGHIEM_THU_DEPARTMENTS.map(dept => {
-    const progress = summary.departments.find(d => d.code === dept.code);
     const rows = sorted.filter(item => item.ma_bo_phan === dept.code && Boolean(item.da_hoan_thanh) === done);
     if (!rows.length) return '';
     const headerRow = `<tr class="dept-row">
-      <td colspan="5"><strong>${dept.order}. ${escapeHtml(dept.name)}</strong> — ${escapeHtml(dept.target)} <span class="dept-stat">(${progress?.done || 0}/${progress?.total || 0} mục · ${progress?.percent || 0}%${progress?.isComplete ? ' · ĐẠT 100%' : ''})</span></td>
+      <td colspan="5"><strong>${dept.order}. ${escapeHtml(dept.name)}</strong> — ${escapeHtml(dept.target)}</td>
     </tr>`;
     if (rows.length === 0) {
       return `${headerRow}<tr><td colspan="5" class="empty-cell">Chưa có hạng mục kiểm tra.</td></tr>`;
@@ -182,7 +181,7 @@ function buildMinutesBodyHtml(items: NghiemThuChecklistItem[], reportDateIso: st
             ${item.mo_ta ? `<div class="item-desc">${escapeHtml(item.mo_ta)}</div>` : ''}
           </td>          <td class="c">${escapeHtml(dateText)}</td>
           <td></td>
-          <td>${escapeHtml(item.ghi_chu || '')}</td>
+          <td class="item-note">${escapeHtml(item.ghi_chu || '')}</td>
         </tr>`;
           })
           .join('\n');
@@ -420,7 +419,7 @@ export function buildNghiemThuPrintHtml({
   table.checklist-table td.c { text-align: center; white-space: nowrap; }
   tr.dept-row td { background: #e5e7eb; font-size: 10.5pt; }
   tr.sub-group-row td { background: #f8fafc; font-size: 9.5pt; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.2px; }
-  .dept-stat { font-weight: 700; }
+  .item-note { white-space: pre-wrap; overflow-wrap: break-word; }
   .item-sub { font-size: 9pt; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 1px; }
   .item-title { font-weight: 700; }
   .item-desc { font-size: 9.5pt; color: #374151; margin-top: 1px; }

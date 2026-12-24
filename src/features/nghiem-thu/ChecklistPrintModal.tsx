@@ -75,13 +75,12 @@ export function ChecklistPrintModal({
       const rows = sorted.filter(item => item.ma_bo_phan === dept.code && Boolean(item.da_hoan_thanh) === status.done);
       return {
         dept,
-        progress: summary.departments.find(d => d.code === dept.code),
         rows,
         subGroups: groupDepartmentPrintRows(rows)
       };
       }).filter(group => group.rows.length > 0)
     })).filter(group => group.departments.length > 0);
-  }, [items, summary]);
+  }, [items]);
 
   const completedDepartmentNames = useMemo(
     () => summary.departments.filter(d => d.isComplete).map(d => d.name),
@@ -369,17 +368,13 @@ export function ChecklistPrintModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {departments.map(({ dept, progress, rows, subGroups }) => {
+                      {departments.map(({ dept, rows, subGroups }) => {
                         let itemSeq = 0;
                         return (
                           <React.Fragment key={dept.code}>
                             <tr className="bg-zinc-200/80">
                               <td colSpan={5} className="border border-zinc-500 px-2.5 py-1.5 text-[12px] font-bold">
-                                {dept.order}. {dept.name} — <span className="font-normal">{dept.target}</span>{' '}
-                                <span className="ml-1 font-bold">
-                                  ({progress?.done || 0}/{progress?.total || 0} mục · {progress?.percent || 0}%
-                                  {progress?.isComplete ? ' · ĐẠT 100%' : ''})
-                                </span>
+                                {dept.order}. {dept.name} — <span className="font-normal">{dept.target}</span>
                               </td>
                             </tr>
                             {rows.length === 0 ? (
@@ -425,7 +420,7 @@ export function ChecklistPrintModal({
                                               : '-'}
                                         </td>
                                         <td className="border border-zinc-500 px-2 py-1.5" />
-                                        <td className="border border-zinc-500 px-2 py-1.5">{item.ghi_chu || ''}</td>
+                                        <td className="whitespace-pre-wrap break-words border border-zinc-500 px-2 py-1.5">{item.ghi_chu || ''}</td>
                                       </tr>
                                     );
                                   })}
