@@ -643,18 +643,12 @@ export function ProductionOrdersPanel({
                 </div>
               </div>
               <div className="hover-scrollbar max-h-[70vh] overflow-auto">
-                <table className="w-full min-w-[1320px] table-fixed border-collapse text-left text-sm">
-                  <colgroup>
-                    <col className="w-[7%]" /><col className="w-[5%]" /><col className="w-[38%]" />
-                    <col className="w-[9%]" /><col className="w-[9%]" /><col className="w-[8%]" />
-                    <col className="w-[9%]" /><col className="w-[9%]" /><col className="w-[6%]" />
-                    <col className="w-[9%]" /><col className="w-[5%]" />
-                  </colgroup>
+                <table className="w-full min-w-[1700px] table-auto border-collapse text-left text-sm">
                   <TableHead>
                     <TableHeadCell>Mã lệnh</TableHeadCell>
                     <TableHeadCell>Ca</TableHeadCell>
-                    <TableHeadCell className="min-w-[420px]">
-                      <div className="grid grid-cols-[minmax(72px,0.75fr)_minmax(110px,1.3fr)_52px_52px_64px] gap-1.5">
+                    <TableHeadCell className="min-w-[650px]">
+                      <div className="grid grid-cols-[minmax(170px,1fr)_minmax(260px,2fr)_52px_52px_64px] gap-1.5">
                         <span>Mã hàng</span>
                         <span>Tên sản xuất</span>
                         <span className="text-right">KH</span>
@@ -677,7 +671,7 @@ export function ProductionOrdersPanel({
                       return (
                       <React.Fragment key={row.id}>
                       <TableRow>
-                        <td className="px-4 py-3 align-top font-black text-zinc-950">{row.code || '-'}</td>
+                        <td className="whitespace-nowrap px-4 py-3 align-top font-black text-zinc-950">{row.code || '-'}</td>
                         <td className="px-4 py-3 align-top text-zinc-700">{row.shift || '-'}</td>
                         <td className="px-4 py-3 align-top">
                           {progressLines.length > 0 || productLines.length > 0 ? (
@@ -687,7 +681,7 @@ export function ProductionOrdersPanel({
                                   {(progressLines.length > 0
                                     ? progressLines.map((product, index) => (
                                         <tr key={`${row.id}-${product.productCode}-${index}`}>
-                                          <td className="w-[22%] px-2 py-1.5 font-black text-zinc-950">
+                                          <td className="min-w-[170px] whitespace-nowrap px-2 py-1.5 font-black text-zinc-950">
                                             {resolveActualProductCode(product.productCode, product.productId, catalogProducts) || product.productCode || '-'}
                                           </td>
                                           <td className="px-2 py-1.5 font-semibold text-zinc-700">
@@ -714,7 +708,7 @@ export function ProductionOrdersPanel({
                                       ))
                                     : productLines.map((product, index) => (
                                         <tr key={`${row.id}-${product.productCode}-${index}`}>
-                                          <td className="w-[28%] px-2.5 py-1.5 font-black text-zinc-950">
+                                          <td className="min-w-[170px] whitespace-nowrap px-2.5 py-1.5 font-black text-zinc-950">
                                             {resolveActualProductCode(product.productCode, product.productId, catalogProducts) || product.productCode || '-'}
                                           </td>
                                           <td className="px-2.5 py-1.5 font-semibold text-zinc-700">
@@ -748,10 +742,10 @@ export function ProductionOrdersPanel({
                           <StatusBadge label={row.status} color="amber" />
                         </td>
                         <td className="px-4 py-3 align-top text-zinc-700">{row.customer}</td>
-                        <td className="px-4 py-3 align-top text-zinc-600">{row.orderRef}</td>
-                        <td className="px-4 py-3 align-top text-zinc-600">{row.startDate}</td>
-                        <td className="px-4 py-3 align-top text-zinc-600">{row.endDate}</td>
-                        <td className="px-4 py-3 align-top text-zinc-600">{row.machine}</td>
+                        <td className="whitespace-nowrap px-4 py-3 align-top text-zinc-600">{row.orderRef}</td>
+                        <td className="whitespace-nowrap px-4 py-3 align-top text-zinc-600">{row.startDate}</td>
+                        <td className="whitespace-nowrap px-4 py-3 align-top text-zinc-600">{row.endDate}</td>
+                        <td className="whitespace-nowrap px-4 py-3 align-top text-zinc-600">{row.machine}</td>
                         <td className="px-4 py-3 align-top text-center">
                           <RowActionsMenu label={`Thao tác ${row.code || 'lệnh sản xuất'}`}>
                             <button
