@@ -848,7 +848,8 @@ export function isTamProduct(unit?: string): boolean {
 
 export function resolveConversionUnit(value: string): ConversionUnit {
   const unit = normalizeConversionUnit(value);
-  if (unit === 'tấm' || unit === 'tam') return 'sheet';
+  // Cây (nẹp) dùng chung cột kg/tấm và mét dài/tấm.
+  if (unit === 'tấm' || unit === 'tam' || unit === 'cây' || unit === 'cay') return 'sheet';
   if (unit === 'cuộn' || unit === 'cuon') return 'roll';
   if (unit === 'm' || unit === 'm dài' || unit === 'mét' || unit === 'met') return 'meter';
   if (unit === 'm2' || unit === 'm 2' || unit === 'mét vuông' || unit === 'met vuong') return 'squareMeter';

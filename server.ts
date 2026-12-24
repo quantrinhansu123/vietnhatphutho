@@ -3462,6 +3462,8 @@ const PRODUCT_VTHH_RULES: Record<string, { group: string; units: string[]; prima
   'tp; px rỗng': { group: 'TP; PX Rỗng', units: ['Tấm'], primaryUnit: 'Tấm', wastePercent: 13 },
   'tp; px đặc': { group: 'TP; PX Đặc', units: ['Tấm', 'Cuộn'], primaryUnit: 'Tấm', wastePercent: 13 },
   'tp; px sóng': { group: 'TP; PX Sóng', units: ['Tấm', 'Cuộn'], primaryUnit: 'Tấm', wastePercent: 2 },
+  'tp; px nẹp': { group: 'TP; PX Nẹp', units: ['Cây'], primaryUnit: 'Cây' },
+  'hh': { group: 'HH', units: [] },
   'tp; nvl': { group: 'TP; NVL', units: [] },
   'nvl': { group: 'NVL', units: [] },
   'khác': { group: 'Khác', units: [] }
@@ -3536,7 +3538,7 @@ function parseProductPatchBody(
   // (xem supabase-san-pham-mau-tcmn-gia-re.sql).
   if (Object.prototype.hasOwnProperty.call(source, 'group') || Object.prototype.hasOwnProperty.call(source, 'nhom_vthh')) {
     const rule = normalizeProductVthhGroup(source.group ?? source.nhom_vthh);
-    if (!rule) return { error: 'Nhóm VTHH phải là TP; PX Rỗng, TP; PX Đặc, TP; PX Sóng, TP; NVL, NVL hoặc Khác.' };
+    if (!rule) return { error: 'Nhóm VTHH phải là TP; PX Rỗng, TP; PX Đặc, TP; PX Sóng, TP; PX Nẹp, HH, TP; NVL, NVL hoặc Khác.' };
     record.nhom_vthh = rule.group;
   }
   if (Object.prototype.hasOwnProperty.call(source, 'unit') || Object.prototype.hasOwnProperty.call(source, 'don_vi')) {
@@ -3562,7 +3564,7 @@ function parseProductPatchBody(
       if (rule?.primaryUnit) {
         record.don_vi = rule.primaryUnit;
       } else {
-        return { error: 'Vui lòng nhập đơn vị tính cho nhóm TP; NVL, NVL hoặc Khác.' };
+        return { error: 'Vui lòng nhập đơn vị tính cho nhóm HH, TP; NVL, NVL hoặc Khác.' };
       }
     }
   }

@@ -19,7 +19,8 @@ export function normalizeProductUnit(value: string): ProductSourceUnit | null {
   const unit = value.trim().toLocaleLowerCase('vi').replace(/\s+/g, ' ').replace('m²', 'm2');
   if (unit === 'm' || unit === 'm dài' || unit === 'mét' || unit === 'met') return 'm';
   if (unit === 'm2' || unit === 'm 2' || unit === 'mét vuông' || unit === 'met vuong') return 'm2';
-  if (unit === 'tấm' || unit === 'tam') return 'Tấm';
+  // Nẹp tính theo cây: kg/cây lưu ở trong_luong_kg_tam, mét dài/cây ở kho_tam_dai.
+  if (unit === 'tấm' || unit === 'tam' || unit === 'cây' || unit === 'cay') return 'Tấm';
   if (unit === 'cuộn' || unit === 'cuon') return 'Cuộn';
   if (unit === 'kg' || unit === 'kilogram') return 'kg';
   return null;

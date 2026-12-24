@@ -2716,6 +2716,8 @@ export const PRODUCT_GROUP_RULES = {
   'TP; PX Rỗng': { units: ['Tấm'], primaryUnit: 'Tấm', wastePercent: '13' },
   'TP; PX Đặc': { units: ['Tấm', 'Cuộn'], primaryUnit: 'Tấm', wastePercent: '13' },
   'TP; PX Sóng': { units: ['Tấm', 'Cuộn'], primaryUnit: 'Tấm', wastePercent: '2' },
+  'TP; PX Nẹp': { units: ['Cây'], primaryUnit: 'Cây', wastePercent: '' },
+  'HH': { units: [], primaryUnit: '', wastePercent: '' },
   'TP; NVL': { units: [], primaryUnit: '', wastePercent: '' },
   'NVL': { units: [], primaryUnit: '', wastePercent: '' },
   'Khác': { units: [], primaryUnit: '', wastePercent: '' }
@@ -3871,7 +3873,7 @@ export function ProductEditModal({
                       ['dienTichM2', 'Khổ diện tích mét vuông (m2)'],
                       ['trongLuongKgMDai', 'Trọng lượng (kg/1 m dài)'],
                       ['trongLuongKgM2', 'Trọng lượng (kg/m2)'],
-                      ['trongLuongKgTam', 'Trọng lượng (kg/Tấm)'],
+                      ['trongLuongKgTam', form.unit.trim().toLocaleLowerCase('vi') === 'cây' ? 'Trọng lượng (kg/Cây)' : 'Trọng lượng (kg/Tấm)'],
                       ['trongLuongKgCuon', 'Trọng lượng (kg/Cuộn)']
                     ] as Array<[keyof ProductConversionForm, string]>
                   ).map(([key, label]) => {

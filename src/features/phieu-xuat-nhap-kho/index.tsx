@@ -829,7 +829,12 @@ function finishedGoodsGroupOfWarehouse(warehouseName: string): 'dac' | 'song' | 
   return 'all';
 }
 
-function productGroupMatchesWarehouse(group: string, warehouseName: string): boolean {
+/** Nhóm VTHH `HH` = hàng mua về bán, chọn ở Kho hàng hóa. */
+export function isGoodsProductGroup(group: string): boolean {
+  return foldWarehouseToken(group).trim() === 'hh';
+}
+
+export function productGroupMatchesWarehouse(group: string, warehouseName: string): boolean {
   const text = foldWarehouseToken(group);
   const kind = finishedGoodsGroupOfWarehouse(warehouseName);
   if (kind === 'dac') return text.includes('dac');
@@ -2518,9 +2523,7 @@ export function WarehouseSlipPanel({
         // Kho hàng hóa cũng dùng danh mục sản phẩm làm mã chuẩn để QR sinh ra
         // luôn giữ đúng `san_pham.ma_sp` (không lấy mã biến thể từ kho NVL).
         if (warehouseKind === 'san_pham' || warehouseKind === 'hang_hoa') {
-          const catalogUrl = warehouseKind === 'hang_hoa'
-            ? '/api/san-pham?format=table'
-            : '/api/san-pham?format=table&mien=Tất%20cả';
+          const catalogUrl = '/api/san-pham?format=table&mien=Tất%20cả';
           const res = await fetch(catalogUrl);
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || 'Không thể tải danh sách sản phẩm.');
@@ -2549,7 +2552,7 @@ export function WarehouseSlipPanel({
           const selectableProducts =
             warehouseKind === 'hang_hoa'
               ? products.filter(
-                  product => isGoodsWarehouseName(product.warehouse) || isGoodsWarehouseName(product.nature)
+                  product => isGoodsProductGroup(product.group) || isGoodsWarehouseName(product.warehouse) || isGoodsWarehouseName(product.nature)
                 )
               : products.filter(product => productGroupMatchesWarehouse(product.group, warehouseName));
           const options = selectableProducts.map(product => {

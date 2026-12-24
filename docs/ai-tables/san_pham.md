@@ -44,6 +44,10 @@ Form sửa SP truyền `doDaiTamTieuChuan` (Mét dài ĐM) vào hàm ghép để
 | `src/features/_shared/` | Helper dùng chung (storage, hr, recordHelpers) |
 
 
+## Nẹp và hàng hóa
+
+Nhóm `TP; PX Nẹp` (ĐVT `Cây`, hiện ở Kho Nẹp) và `HH` (hàng mua về bán, hiện ở Kho hàng hóa). `Cây` quy đổi như `Tấm`: kg/cây lưu ở `trong_luong_kg_tam`, mét dài/cây ở `kho_tam_dai`; không có cột riêng.
+
 ## Cột quan trọng
 
 **Đã kiểm tra trực tiếp DB ngày 21/11/2026:** cả `san_pham`, `san_pham_mb`, `san_pham_mn` không có cột `ten_ghep` (PostgreSQL 42703). Code danh mục/đơn hàng/lệnh SX/phiếu trộn chỉ đọc `ten_san_xuat` (`productionName` nội bộ), không đọc fallback hoặc lưu một tên thứ hai. `supabase-san-pham-ten-ghep.sql` bao phủ cả ba bảng cho các môi trường chưa dọn.
