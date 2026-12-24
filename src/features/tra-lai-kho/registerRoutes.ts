@@ -7,7 +7,7 @@ import { nvlLabel } from '../../utils/nvlServerLabel';
 import type { CreateSlip } from '../xuat-nhap-tong-hop/registerRoutes';
 import {
   LOAI_NHAP_LAI, buildReturnSlipBody, buildReturnSource, resolveRequestLines, returnedByReport,
-  type TraKhoRequest, type TraKhoSourceLine
+  type ReturnLotChoice, type TraKhoRequest, type TraKhoSourceLine
 } from './logic';
 
 type Row = Record<string, unknown>;
@@ -211,15 +211,19 @@ export function registerTraLaiKhoRoutes(app: Express, deps: TraLaiKhoDeps) {
     if (!nguoi) throw new HttpError(400, 'Thiếu người xác nhận.');
     const request = await loadRequest(text(req.params.id));
     if (request.trang_thai !== 'cho_xac_nhan') throw new HttpError(409, 'Yêu cầu này đã được xử lý. Hãy tải lại.');
-    const raw = Array.isArray(req.body?.don_gia) ? req.body.don_gia as unknown[] : [];
-    const prices = request.chi_tiet.map((_line, index) => raw[index]);
-    const missing = prices.findIndex(price => typeof price !== 'number' || !Number.isFinite(price) || price < 0);
+    // Mỗi dòng: lô kho đã chọn, hoặc bỏ trống để tự cộng trả vào lô đã xuất. Giá lấy theo lô.
+    const raw = Array.isArray(req.body?.lo) ? req.body.lo as unknown[] : [];
+    const lots: ReturnLotChoice[] = request.chi_tiet.map((_line, index) => {
+      const item = (raw[index] && typeof raw[index] === 'object' ? raw[index] : {}) as Row;
+      return { id: text(item.id), lo_moi: item.lo_moi === true, don_gia: item.don_gia as number };
+    });
+    const missing = lots.findIndex(lot => lot.lo_moi && (typeof lot.don_gia !== 'number' || !Number.isFinite(lot.don_gia) || lot.don_gia < 0));
     if (missing >= 0) {
       const line = request.chi_tiet[missing];
-      throw new HttpError(400, `${nvlLabel(line.material_id, line.ma_nvl, line.ten_nvl_sx)}: nhập đơn giá trước khi xác nhận.`);
+      throw new HttpError(400, `${nvlLabel(line.material_id, line.ma_nvl, line.ten_nvl_sx)}: nhập đơn giá cho lô mới trước khi xác nhận.`);
     }
     const result = await deps.createSlip(
-      buildReturnSlipBody(request, prices as number[], { ngay: deps.today(), nguoiXacNhan: nguoi }),
+      buildReturnSlipBody(request, lots, { ngay: deps.today(), nguoiXacNhan: nguoi }),
       {
         also: (tx, maPhieu) => tx.add({
           op: 'update',

@@ -26,11 +26,13 @@ export function makeApp(extra: Record<string, Row[]> = {}) {
   let hook = () => {};
   let seq = 0;
   const bump = (row: Row, sign: number) => {
-    if (row.loai_phieu !== 'xuat' || !row.id_dong_nhap_nguon) return;
+    if (!row.id_dong_nhap_nguon) return;
+    // Hàng nhập lại cộng trả vào lô gốc.
+    if (row.loai_phieu === 'nhap') sign = -sign;
     const lot = db.nhap.find(item => item.id === row.id_dong_nhap_nguon);
     if (!lot) return;
     const used = (lot.so_luong_da_xuat || 0) + sign * row.so_luong;
-    if (sign > 0 && used > lot.so_luong + 1e-6) throw new Error('Xuat vuot ton lo');
+    if (row.loai_phieu === 'xuat' && sign > 0 && used > lot.so_luong + 1e-6) throw new Error('Xuat vuot ton lo');
     lot.so_luong_da_xuat = used;
     lot.so_luong_con = lot.so_luong - used;
   };

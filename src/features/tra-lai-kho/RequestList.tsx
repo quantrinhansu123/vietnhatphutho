@@ -35,11 +35,11 @@ export async function callTraKho<T = Record<string, unknown>>(path: string, body
 }
 
 /** Một yêu cầu trả kho: thông tin chung, bảng NVL và phần thao tác của từng bên. */
-export function RequestCard({ request, priceCell, children }: {
+export function RequestCard({ request, lotCell, children }: {
   key?: React.Key;
   request: TraKhoRequest;
-  /** Ô đơn giá, chỉ có ở phía kho. */
-  priceCell?: (line: TraKhoLine, index: number) => React.ReactNode;
+  /** Lô nhận hàng trả, chỉ có ở phía kho. */
+  lotCell?: (line: TraKhoLine, index: number) => React.ReactNode;
   children?: React.ReactNode;
 }) {
   const status = STATUS[request.trang_thai];
@@ -57,7 +57,7 @@ export function RequestCard({ request, priceCell, children }: {
           <thead><tr className="bg-zinc-50 text-left text-zinc-700">
             <th className="px-3 py-2">Mã NVL</th><th className="px-3 py-2">Tên sản xuất</th><th className="px-3 py-2">Trả về kho</th>
             <th className="px-3 py-2 text-right">Số lượng</th><th className="px-3 py-2">ĐVT</th>
-            {priceCell ? <th className="px-3 py-2 text-right">Đơn giá</th> : null}
+            {lotCell ? <th className="px-3 py-2">Cộng trả vào lô</th> : null}
           </tr></thead>
           <tbody>{request.chi_tiet.map((line, index) => (
             <tr key={index} className="border-t border-zinc-100">
@@ -66,7 +66,7 @@ export function RequestCard({ request, priceCell, children }: {
               <td className="px-3 py-2 font-semibold">{line.kho}</td>
               <td className="px-3 py-2 text-right font-bold tabular-nums">{formatKg(line.so_luong)}</td>
               <td className="px-3 py-2">{line.don_vi}</td>
-              {priceCell ? <td className="px-3 py-1.5 text-right">{priceCell(line, index)}</td> : null}
+              {lotCell ? <td className="px-3 py-1.5">{lotCell(line, index)}</td> : null}
             </tr>
           ))}</tbody>
         </table>

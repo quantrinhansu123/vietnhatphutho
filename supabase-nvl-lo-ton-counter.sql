@@ -1,9 +1,10 @@
 -- Chay trong Supabase SQL Editor (idempotent). Chay tren DB test truoc.
 -- Muc tieu: ton tung lo NVL duoc luu san + khoa dong, khong phai quet lai toan bo lich su xuat.
 --
---  * so_luong_da_xuat : tong SL xuat da tru vao lo (trigger tu cap nhat khi them/sua/xoa dong xuat)
+--  * so_luong_da_xuat : tong SL xuat da tru vao lo, tru di SL nhap lai cong tra vao lo (trigger tu cap nhat khi them/sua/xoa dong xuat)
 --  * so_luong_con     : cot sinh san = so_luong - so_luong_da_xuat (index duoc)
 --  * Chong xuat vuot ton: UPDATE khoa dong lo => 2 phieu cung luc se xep hang, phieu sau bi tu choi.
+--  * Dong NHAP co id_dong_nhap_nguon la hang nhap lai tra ve lo do, ban than no khong phai lo.
 --  * Ap dung cho ca bang tach (phieu_nhap_kho / phieu_xuat_kho) lan bang cu (phieu_xuat_nhap_kho).
 
 -- 1. Cot dem tren cac bang co the chua dong nhap (lo)
@@ -35,8 +36,14 @@ with xuat as (
     union all
     select id, id_dong_nhap_nguon, so_luong, 2 as pri from public.phieu_xuat_nhap_kho
       where loai_phieu = 'xuat' and id_dong_nhap_nguon is not null
+    union all
+    select id, id_dong_nhap_nguon, -so_luong, 1 as pri from public.phieu_nhap_kho
+      where loai_phieu = 'nhap' and id_dong_nhap_nguon is not null
+    union all
+    select id, id_dong_nhap_nguon, -so_luong, 2 as pri from public.phieu_xuat_nhap_kho
+      where loai_phieu = 'nhap' and id_dong_nhap_nguon is not null
   ) u
-  where coalesce(so_luong, 0) > 0
+  where coalesce(so_luong, 0) <> 0
   order by id, pri
 ),
 sum_by_lot as (
@@ -55,8 +62,14 @@ with xuat as (
     union all
     select id, id_dong_nhap_nguon, so_luong, 2 as pri from public.phieu_xuat_nhap_kho
       where loai_phieu = 'xuat' and id_dong_nhap_nguon is not null
+    union all
+    select id, id_dong_nhap_nguon, -so_luong, 1 as pri from public.phieu_nhap_kho
+      where loai_phieu = 'nhap' and id_dong_nhap_nguon is not null
+    union all
+    select id, id_dong_nhap_nguon, -so_luong, 2 as pri from public.phieu_xuat_nhap_kho
+      where loai_phieu = 'nhap' and id_dong_nhap_nguon is not null
   ) u
-  where coalesce(so_luong, 0) > 0
+  where coalesce(so_luong, 0) <> 0
   order by id, pri
 ),
 sum_by_lot as (
@@ -125,7 +138,7 @@ declare
 begin
   if to_regclass('public.phieu_nhap_kho') is not null then
     update public.phieu_nhap_kho
-      set so_luong_da_xuat = greatest(0, coalesce(so_luong_da_xuat, 0) + p_delta)
+      set so_luong_da_xuat = coalesce(so_luong_da_xuat, 0) + p_delta
       where id = p_lot
       returning so_luong, so_luong_da_xuat, ma_phieu, ma_npl into r;
     if found then
@@ -139,7 +152,7 @@ begin
   end if;
   if to_regclass('public.phieu_xuat_nhap_kho') is not null then
     update public.phieu_xuat_nhap_kho
-      set so_luong_da_xuat = greatest(0, coalesce(so_luong_da_xuat, 0) + p_delta)
+      set so_luong_da_xuat = coalesce(so_luong_da_xuat, 0) + p_delta
       where id = p_lot
       returning so_luong, so_luong_da_xuat, ma_phieu, ma_npl into r;
     if found then
@@ -166,6 +179,43 @@ begin
   end loop;
 end $$;
 
+-- Nhap lai tu may: cong tra vao lo goc. Khong chan o day vi sua phieu xoa dong cu roi ghi dong moi;
+-- web kiem tra hang tra da xuat tiep truoc khi ghi.
+create or replace function public.trg_nvl_lo_tra_ve_apply()
+returns trigger
+language plpgsql
+as $$
+declare
+  lot uuid; back numeric; t text;
+begin
+  for lot, back in
+    select v.l, v.q from (values
+      (case when tg_op <> 'INSERT' and old.loai_phieu = 'nhap' then old.id_dong_nhap_nguon end, case when tg_op <> 'INSERT' then -old.so_luong end),
+      (case when tg_op <> 'DELETE' and new.loai_phieu = 'nhap' then new.id_dong_nhap_nguon end, case when tg_op <> 'DELETE' then new.so_luong end)
+    ) v(l, q) where v.l is not null and coalesce(v.q, 0) <> 0
+  loop
+    foreach t in array array['phieu_nhap_kho', 'phieu_xuat_nhap_kho'] loop
+      if to_regclass('public.' || t) is not null then
+        execute format('update public.%I set so_luong_da_xuat = coalesce(so_luong_da_xuat, 0) - $1 where id = $2', t) using back, lot;
+      end if;
+    end loop;
+  end loop;
+  return null;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['phieu_nhap_kho', 'phieu_xuat_nhap_kho'] loop
+    if to_regclass('public.' || t) is not null then
+      execute format('drop trigger if exists trg_nvl_lo_tra_ve on public.%I', t);
+      execute format(
+        'create trigger trg_nvl_lo_tra_ve after insert or delete or update of so_luong, id_dong_nhap_nguon, loai_phieu on public.%I
+           for each row execute function public.trg_nvl_lo_tra_ve_apply()', t);
+    end if;
+  end loop;
+end $$;
+
 -- 5. Doi soat: lo nao so_luong_da_xuat lech so voi tinh lai tu lich su (ket qua rong = khop)
 create or replace view public.v_nvl_lo_ton_lech as
 with xuat as (
@@ -176,13 +226,19 @@ with xuat as (
     union all
     select id, id_dong_nhap_nguon, so_luong, 2 as pri from public.phieu_xuat_nhap_kho
       where loai_phieu = 'xuat' and id_dong_nhap_nguon is not null
+    union all
+    select id, id_dong_nhap_nguon, -so_luong, 1 as pri from public.phieu_nhap_kho
+      where loai_phieu = 'nhap' and id_dong_nhap_nguon is not null
+    union all
+    select id, id_dong_nhap_nguon, -so_luong, 2 as pri from public.phieu_xuat_nhap_kho
+      where loai_phieu = 'nhap' and id_dong_nhap_nguon is not null
   ) u
-  where coalesce(so_luong, 0) > 0
+  where coalesce(so_luong, 0) <> 0
   order by id, pri
 ),
 tinh_lai as (select lot_id, sum(so_luong) as da_xuat from xuat group by lot_id)
 select n.id, n.ma_phieu, n.ma_npl, n.so_luong, n.so_luong_da_xuat as luu, coalesce(t.da_xuat, 0) as tinh_lai
 from public.phieu_nhap_kho n
 left join tinh_lai t on t.lot_id = n.id
-where n.loai_phieu = 'nhap'
+where n.loai_phieu = 'nhap' and n.id_dong_nhap_nguon is null
   and abs(n.so_luong_da_xuat - coalesce(t.da_xuat, 0)) > 0.0005;

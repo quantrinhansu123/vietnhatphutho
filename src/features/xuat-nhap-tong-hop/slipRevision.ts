@@ -53,11 +53,11 @@ export function sumEffects(effects: StockEffect[], normalizeKho: (name: unknown)
   return sums;
 }
 
-export type InboundLine = { ma_hang: string; ten_nvl_sx?: string; ten_kho: string; so_luong: number; don_gia: number };
+export type InboundLine = { ma_hang: string; ten_nvl_sx?: string; ten_kho: string; so_luong: number; don_gia: number; /** Dòng trả về lô khác, không tự là lô. */ tra_ve_lo?: boolean };
 
 /**
  * Ghép dòng nhập mới với dòng cũ để giữ id lô: phiếu xuất khác đang trỏ tới id này.
- * `consumed` = SL các phiếu khác đã xuất từ từng lô. Lô đã xuất phải còn dòng cùng mã, tên SX, kho
+ * `consumed` = SL các phiếu khác đã xuất từ từng lô, đã trừ phần trả lại; có mặt trong map là lô đang được phiếu khác dùng. Lô đã xuất phải còn dòng cùng mã, tên SX, kho
  * với SL không nhỏ hơn phần đã xuất; không thì trả `blocked`.
  */
 export function matchInboundRows(
@@ -76,6 +76,7 @@ export function matchInboundRows(
       .map((line, index) => ({ line, index }))
       .filter(({ line, index }) =>
         !kept[index] &&
+        Boolean(line.tra_ve_lo) === Boolean(text(row.id_dong_nhap_nguon)) &&
         line.ma_hang === text(row.ma_npl) &&
         normalizeKho(line.ten_kho) === normalizeKho(row.ten_kho) &&
         (!text(line.ten_nvl_sx) || !text(row.ten_nvl_sx) || fold(line.ten_nvl_sx) === fold(row.ten_nvl_sx)) &&
@@ -86,7 +87,7 @@ export function matchInboundRows(
         Math.abs(a.line.so_luong - (Number(row.so_luong) || 0)) - Math.abs(b.line.so_luong - (Number(row.so_luong) || 0))
       );
     if (candidates.length) kept[candidates[0].index] = row;
-    else if (used > 0) return { kept, blocked: { row, consumed: round3(used) } };
+    else if (consumed.has(text(row.id))) return { kept, blocked: { row, consumed: round3(used) } };
   }
   return { kept, blocked: null };
 }

@@ -207,8 +207,11 @@ export function resolveRequestLines(
   return { lines };
 }
 
+/** Lô nhận hàng trả của một dòng: trống = tự tìm lô đã xuất; lô mới chỉ khi kho xác nhận và nhập giá. */
+export type ReturnLotChoice = { id: string; lo_moi: boolean; don_gia: number };
+
 /** Phiếu nhập lại kho sinh từ yêu cầu; đi qua đúng đường ghi của phiếu tổng hợp. */
-export function buildReturnSlipBody(request: TraKhoRequest, prices: number[], options: { ngay: string; nguoiXacNhan: string }) {
+export function buildReturnSlipBody(request: TraKhoRequest, lots: ReturnLotChoice[], options: { ngay: string; nguoiXacNhan: string }) {
   return {
     loai: 'nhap',
     ngay: options.ngay,
@@ -230,7 +233,10 @@ export function buildReturnSlipBody(request: TraKhoRequest, prices: number[], op
         ten_nvl_sx: line.ten_nvl_sx,
         don_vi: line.don_vi,
         so_luong: qty,
-        don_gia: prices[index],
+        // Có lô thì đường ghi phiếu thay bằng giá của lô.
+        don_gia: lots[index]?.lo_moi ? lots[index].don_gia : 0,
+        ...(lots[index]?.id ? { id_dong_nhap_nguon: lots[index].id } : {}),
+        ...(lots[index]?.lo_moi ? { lo_moi: true } : {}),
         ...(fold(line.don_vi) === 'kg' ? { quy_doi_kg: qty } : {}),
         ...(line.phan_loai_nvl ? { phan_loai_nvl: line.phan_loai_nvl } : {}),
         kho_dong: line.kho,

@@ -41,6 +41,7 @@ import { findRowsByGroupCode, groupCodeForChildCode } from './src/utils/nvlCatal
 import { SlipConflictError, SlipTransaction, commitSlipTransaction, type SlipOp } from './src/features/xuat-nhap-tong-hop/slipTransaction';
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { isMachineOnlySlipRow } from './src/features/xuat-nhap-tong-hop/slipRevision';
+import { isReturnLoaiNhap } from './src/features/xuat-nhap-tong-hop/returnLots';
 import { loadReturnedByReport, registerTraLaiKhoRoutes } from './src/features/tra-lai-kho/registerRoutes';
 import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
@@ -6903,6 +6904,8 @@ async function buildNvlInboundLots(
       withStamp
     )
       .eq('loai_phieu', 'nhap')
+      // Hàng trả về lô cũ (nhập lại) không phải một lô; số trả đã trừ vào so_luong_da_xuat của lô gốc.
+      .is('id_dong_nhap_nguon', null)
       .or(nvlOrFast);
     // Sửa phiếu: lô đã hết có thể hiện lại sau khi trừ phần phiếu này giữ → không lọc theo còn tồn.
     if (!exclude) query = query.gt('so_luong_con', 0);
@@ -6940,7 +6943,7 @@ async function buildNvlInboundLots(
     const so_luong_nhap = roundWarehouseQty(Number(row.so_luong) || 0);
     if (so_luong_nhap <= 0) continue;
     const so_luong_da_xuat = roundWarehouseQty(
-      Math.max(0, (Number(row.so_luong_da_xuat) || 0) - (releasedByLot.get(id) || 0))
+      (Number(row.so_luong_da_xuat) || 0) - (releasedByLot.get(id) || 0)
     );
     const so_luong_con = roundWarehouseQty(so_luong_nhap - so_luong_da_xuat);
     if (so_luong_con <= 0) continue;
@@ -6988,6 +6991,7 @@ async function buildNvlInboundLotsByScan(
       withStamp
     )
       .eq('loai_phieu', 'nhap')
+      .is('id_dong_nhap_nguon', null)
       .or(nvlOrLot)
       .order('ngay_phieu', { ascending: true })
       .order('created_at', { ascending: true })
@@ -7011,8 +7015,21 @@ async function buildNvlInboundLotsByScan(
         .eq('loai_phieu', 'xuat')
         .in('id_dong_nhap_nguon', chunk)
     );
-    if (result.error) outboundError = result.error;
-    else outboundRows.push(...result.data);
+    if (result.error) {
+      outboundError = result.error;
+      break;
+    }
+    outboundRows.push(...result.data);
+    // Hàng nhập lại từ máy cộng trả vào đúng lô đã xuất.
+    const back = await queryWarehouseSplitRows('nhap', table =>
+      supabase
+        .from(table)
+        .select('id, ma_phieu, so_luong, id_dong_nhap_nguon, ten_kho, may')
+        .eq('loai_phieu', 'nhap')
+        .in('id_dong_nhap_nguon', chunk)
+    );
+    if (back.error) outboundError = back.error;
+    else outboundRows.push(...back.data.map(row => ({ ...row, so_luong: -(Number(row.so_luong) || 0) })));
   }
 
   if (outboundError) {
@@ -7035,7 +7052,7 @@ async function buildNvlInboundLotsByScan(
     const lotId = String(row.id_dong_nhap_nguon || '').trim();
     if (!lotId) continue;
     const qty = Number(row.so_luong);
-    if (!Number.isFinite(qty) || qty <= 0) continue;
+    if (!Number.isFinite(qty) || !qty) continue;
     consumedByLot.set(lotId, roundWarehouseQty((consumedByLot.get(lotId) || 0) + qty));
   }
 
@@ -16019,6 +16036,7 @@ export function createApp() {
           .select(selectCols)
           .eq('ma_npl', maNpl)
           .eq('loai_phieu', 'nhap')
+          .is('id_dong_nhap_nguon', null)
           .or(nvlOr)
           .order('ngay_phieu', { ascending: false })
           .limit(2000)
@@ -16327,6 +16345,9 @@ export function createApp() {
             ? 'Endpoint phiếu nhập chỉ tạo được phiếu nhập.'
             : 'Endpoint phiếu xuất chỉ tạo được phiếu xuất.'
         });
+      }
+      if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'nvl' && isReturnLoaiNhap(parsed.loaiNhapKho)) {
+        return res.status(400).json({ error: 'Nhập lại từ máy phải lập ở Phiếu nhập xuất tổng hợp để cộng trả đúng lô đã xuất.' });
       }
       if (parsed.loaiPhieu === 'nhap' && parsed.loaiKho === 'san_pham' && parsed.items.some(item => item.salesEmployee)) {
         const target = await resolveWarehouseWriteTable(parsed.loaiPhieu);
@@ -20271,7 +20292,10 @@ async function loadKiemKhoLiveTongHopForDot(
         if (!Number.isFinite(qty)) return;
         const slipDate = parseWarehouseSlipDate(row.ngay_phieu) ?? '';
         const isExport = String(row.loai_phieu ?? '').trim().toLowerCase() === 'xuat';
-        if (!isExport && qty > 0) {
+        const returnedLot = isExport ? undefined : balance.priceLots.get(String(row.id_dong_nhap_nguon ?? '').trim());
+        if (returnedLot && qty > 0) {
+          returnedLot.so_luong = roundWarehouseQty(returnedLot.so_luong + qty);
+        } else if (!isExport && qty > 0) {
           const lotId = String(row.id ?? '').trim();
           if (lotId) {
             const rawPrice = row.don_gia;

@@ -64,6 +64,8 @@ import {
 } from './nvlProcessRecipes';
 import { emptyXuatNvlFields, XuatNvlDetail, type XuatNvlLine } from './xuatNvlDetail';
 import { NvlPriceSelect } from './NvlPriceSelect';
+import { ReturnLotField, useReturnLots } from './ReturnLotField';
+import { isReturnLoaiNhap, planPrice } from './returnLots';
 import { ChiPhiLineModal } from './ChiPhiLineModal';
 import {
   kemDraftError,
@@ -92,6 +94,8 @@ type Line = XuatNvlLine & {
   /** Liên kết dòng nhập lại trực tiếp từ tab Kiểm tra theo máy. */
   soTronId?: string;
   tonMayNhomKho?: string;
+  /** Nhập lại: xác nhận tạo lô mới vì kho chưa có lô nào của NVL. */
+  loMoi?: boolean;
 };
 
 const emptyLine = (): Line => ({
@@ -419,6 +423,7 @@ export function TongHopPanel({
     return {
       ...line,
       khoId,
+      ...(mode === 'nhap' ? { sourceInboundLineId: '', sourceInboundSlipCode: '', loMoi: false } : {}),
       ton: null
     };
   }
@@ -612,6 +617,7 @@ export function TongHopPanel({
     const tonRef = resolveDefaultTonDauRef(ngay, payloadCaList[0] || '', getProductionShiftOptions(shiftSettings), shiftSettings);
     const payloadLines = mode === 'xuat' ? lines.filter(line => line.maHang.trim()) : lines;
     const dest = mode === 'xuat' ? exportDestination() : { loai: '' as const, id: '' };
+    const isReturn = mode === 'nhap' && isReturnLoaiNhap(loaiNhap);
     return {
       loai: mode,
       ngay,
@@ -647,7 +653,7 @@ export function TongHopPanel({
         ghi_chu_dong: mode === 'nhap' && nguonLoai === 'ncc' ? String(line.lineNote || '').trim() || null : null,
         don_vi: line.donVi,
         so_luong: line.soLuong,
-        don_gia: line.donGia,
+        don_gia: isReturn && !line.donGia.trim() ? '0' : line.donGia,
         quy_doi_kg: lineWeight(line),
         phan_loai_nvl: line.warehouseClass,
         ...(mode === 'xuat'
@@ -675,6 +681,8 @@ export function TongHopPanel({
             ...(line.imagePublicId ? { link_anh_can_thuc_te_public_id: line.imagePublicId } : {})
           }
           : {}),
+        ...(isReturn && line.sourceInboundLineId ? { id_dong_nhap_nguon: line.sourceInboundLineId } : {}),
+        ...(isReturn && line.loMoi ? { lo_moi: true } : {}),
         kho_dong: mode === 'xuat' ? (dest.loai === 'kho' ? dest.id : '') : line.khoId,
         dich_dong_loai: mode === 'xuat' ? dest.loai : '',
         dich_dong_id: mode === 'xuat' ? dest.id : '',
@@ -699,7 +707,9 @@ export function TongHopPanel({
       return;
     }
     if (linkedMachineReturn) {
-      const invalidPriceLine = lines.find(line => {
+      // Dòng trả về lô lấy giá của lô; chỉ lô mới và dòng phiếu cũ mới cần tự nhập giá.
+      const invalidPriceLine = lines.find((line, index) => {
+        if (returnLots.lines[index]?.plan?.allocs.length) return false;
         const price = parseNvlPrice(line.donGia);
         return !line.donGia.trim() || !Number.isFinite(price) || price < 0;
       });
@@ -711,6 +721,22 @@ export function TongHopPanel({
     if (!isSupplierInbound && cas.length && shiftError) {
       setError(shiftError);
       return;
+    }
+    if (returnActive && returnLots.loading) {
+      setError('Đang tìm lô đã xuất cho máy, chờ một chút rồi lưu lại.');
+      return;
+    }
+    if (returnActive) {
+      const unresolved = lines.findIndex((line, index) => !keepsOwnLot(line) && returnLots.lines[index]?.plan?.problem);
+      if (unresolved >= 0) {
+        setError(`${lineLabel(lines[unresolved])}: chọn lô nhận hàng trả trước khi lưu.`);
+        return;
+      }
+      const newLot = lines.find(line => line.loMoi && !line.donGia.trim());
+      if (newLot) {
+        setError(`${lineLabel(newLot)}: nhập đơn giá cho lô mới.`);
+        return;
+      }
     }
     if (mode === 'nhap' && isSxRelatedLoaiNhap(loaiNhap) && nguonLoai === 'kho') {
       setError('Loại nhập này lấy hàng từ máy: đặt Nguồn nhập = Máy và chọn máy nguồn.');
@@ -996,6 +1022,7 @@ export function TongHopPanel({
             sourceInboundSlipCode: String(item.ma_phieu_nhap_nguon || item.sourceInboundSlipCode || ''),
             savedWithoutLot: !(item.id_dong_nhap_nguon || item.sourceInboundLineId),
             lotTonCon: null,
+            loMoi: item.lo_moi === true,
             soTronId: String(item.so_tron_id || ''),
             tonMayNhomKho: String(item.ton_may_nhom_kho || ''),
             chiPhiKemTheo: kemDraftFromStored(item.chi_phi_kem_theo)
@@ -1081,6 +1108,40 @@ export function TongHopPanel({
     const row = takePendingTongHopView();
     if (row) loadRecord(row);
   }, [viewOnly]);
+
+  /** Nhập lại từ máy: mỗi dòng cộng trả vào lô đã xuất cho máy đó. */
+  const returnActive = mode === 'nhap' && !viewOnly && nguonLoai === 'may' && Boolean(nguonId) && isReturnLoaiNhap(loaiNhap);
+  /** Dòng của phiếu đã lưu không gắn lô (phiếu cũ, hoặc lô mới đã xác nhận): giữ lô riêng của nó. */
+  const keepsOwnLot = (line: Line) => Boolean(editingId && line.savedWithoutLot && !line.sourceInboundLineId);
+  const returnLots = useReturnLots(returnActive ? nguonId : '', lines.map(line => ({
+    code: keepsOwnLot(line) ? '' : line.maHang,
+    productionName: line.tenSanXuat,
+    warehouse: line.khoId,
+    qty: parseLocalizedNumber(line.soLuong) || 0,
+    lotId: line.sourceInboundLineId,
+    newLot: Boolean(line.loMoi),
+    price: ''
+  })), editingId || '', stockRev);
+  const returnPrices = returnActive
+    ? lines.map((_line, index) => {
+      const plan = returnLots.lines[index]?.plan;
+      return plan ? planPrice(plan) : null;
+    })
+    : [];
+  const returnPriceKey = JSON.stringify(returnPrices);
+  useEffect(() => {
+    if (!returnActive) return;
+    setLines(current => {
+      let changed = false;
+      const next = current.map((line, index) => {
+        const price = returnPrices[index];
+        if (price == null || (line.donGia.trim() && parseNvlPrice(line.donGia) === price)) return line;
+        changed = true;
+        return { ...line, donGia: formatMoneyExact(price) };
+      });
+      return changed ? next : current;
+    });
+  }, [returnActive, returnPriceKey]);
 
   const nhapKho = warehouses.find(item => item.id === nguonId) || null;
 
@@ -2436,7 +2497,10 @@ export function TongHopPanel({
                     tenSanXuat: String(item.productionName || '').trim(),
                     warehouseClass: warehouseClassFromPhanLoai(String(item.phanLoai || '')),
                     tonDau: null,
-                    tonDauDirty: false
+                    tonDauDirty: false,
+                    sourceInboundLineId: '',
+                    sourceInboundSlipCode: '',
+                    loMoi: false
                   };
                   patchLine(index, next);
                   void refreshTon(index, next);
@@ -2447,9 +2511,9 @@ export function TongHopPanel({
                   ? null
                   : roundKem((ttLine || 0) + kemLine);
                 return (
+                  <React.Fragment key={line.key}>
                   <div
-                    key={line.key}
-                     className="grid items-center gap-1 border-b border-zinc-100 px-2 py-1 last:border-b-0"
+                     className={`grid items-center gap-1 px-2 py-1 ${returnActive ? '' : 'border-b border-zinc-100 last:border-b-0'}`}
                      style={{ gridTemplateColumns: inboundGridTemplate }}
                   >
                     <div className="text-center text-[11px] font-bold text-zinc-500">{index + 1}</div>
@@ -2583,7 +2647,7 @@ export function TongHopPanel({
                       maHang={line.maHang}
                       value={line.donGia}
                       onChange={next => patchLine(index, { donGia: next, khoId })}
-                      disabled={viewOnly}
+                      disabled={viewOnly || (returnActive && returnPrices[index] != null)}
                       inputClassName={fieldClass}
                     />
                     <div className={`${fieldClass} flex items-center justify-end bg-emerald-50/60 font-mono text-[11px] font-bold text-emerald-800`}>
@@ -2617,6 +2681,25 @@ export function TongHopPanel({
                       ) : null}
                     </div>
                   </div>
+                  {returnActive ? (
+                    <div className="flex items-start gap-2 border-b border-zinc-100 pb-2 pl-10 pr-2 text-xs last:border-b-0">
+                      <span className="shrink-0 pt-1 font-bold text-zinc-700">Cộng trả vào lô</span>
+                      {keepsOwnLot(line) ? (
+                        <span className="pt-1 text-zinc-700">Giữ lô riêng đã lập trên phiếu này.</span>
+                      ) : (
+                        <ReturnLotField
+                          label={line.tenSanXuat || `dòng ${index + 1}`}
+                          state={returnLots.lines[index]}
+                          loading={returnLots.loading}
+                          error={returnLots.error}
+                          onRetry={returnLots.reload}
+                          pick={{ lotId: line.sourceInboundLineId, newLot: Boolean(line.loMoi), price: '' }}
+                          onChange={pick => patchLine(index, { sourceInboundLineId: pick.lotId, sourceInboundSlipCode: '', loMoi: pick.newLot })}
+                        />
+                      )}
+                    </div>
+                  ) : null}
+                  </React.Fragment>
                 );
               })}
             </div>

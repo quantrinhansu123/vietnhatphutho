@@ -46,6 +46,14 @@ API tests: `tests/api/nvlWarehouseFlow.test.ts` (opt-in integration test, 10 mã
 - `server.ts` `buildNvlInboundLots`: đường nhanh đọc cột counter; thiếu cột → `buildNvlInboundLotsByScan` (cách cũ).
 - UI: `lotAllocation.ts` (FIFO + giá bình quân), dòng vắt nhiều lô được tách theo lô khi lưu (`splitLinesByLot`).
 
+### Nhập lại về đúng lô
+
+- Áp dụng cho mọi loại nhập bắt đầu bằng «Nhập lại» (nhập tay và xác nhận trả kho). Dòng `phieu_nhap_kho` có `id_dong_nhap_nguon` là hàng trả về lô đó, **bản thân nó không phải một lô**: chỗ nào liệt kê lô phải lọc `id_dong_nhap_nguon is null`, tồn lô = nhập − xuất + trả về.
+- Phần tính thuần: `returnLots.ts` (lấy phiếu xuất gần nhất cho máy trước, trong phiếu thì lô mới nhất trước; giá luôn theo lô). UI: `ReturnLotField.tsx`. Server: `assignReturnLots` trong `registerRoutes.ts`; tra lô: POST `/api/xuat-nhap-tong-hop/lo-nhap-lai`.
+- Không đủ căn cứ thì báo lỗi bắt chọn lô. Chỉ tạo lô mới (`lo_moi`) khi người dùng tích và kho chưa có lô nào của NVL.
+- Hủy phiếu xuất cũng trả hàng về lô gốc. Phiếu nhập lại đã có hàng xuất tiếp từ lô thì không sửa giảm / hủy / xóa được. API phiếu nhập kho cũ từ chối loại «Nhập lại».
+- Test: `tests/unit/returnLots.test.ts`.
+
 ## Sửa / xóa phiếu và tồn
 
 - Phần tính thuần: `slipRevision.ts`; test `tests/unit/slipRevision.test.ts` chạy route thật với database giả.

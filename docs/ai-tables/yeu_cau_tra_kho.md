@@ -17,7 +17,7 @@ Sản xuất gửi yêu cầu trả NVL còn tại máy → kho xác nhận → 
 | POST | `/api/yeu-cau-tra-kho` | Gửi yêu cầu, chưa đổi tồn |
 | POST | `/api/yeu-cau-tra-kho/:id/huy` | Sản xuất rút yêu cầu |
 | POST | `/api/yeu-cau-tra-kho/:id/tu-choi` | Kho từ chối, bắt buộc `ly_do` |
-| POST | `/api/yeu-cau-tra-kho/:id/xac-nhan` | Sinh phiếu nhập qua `createSlip`; phiếu và trạng thái yêu cầu ghi cùng một transaction |
+| POST | `/api/yeu-cau-tra-kho/:id/xac-nhan` | Body `{nguoi, lo: [{id?, lo_moi?, don_gia?}]}` theo thứ tự dòng, bỏ trống thì tự tìm lô; sinh phiếu nhập qua `createSlip`; phiếu và trạng thái yêu cầu ghi cùng một transaction |
 
 ## Frontend
 
@@ -34,7 +34,7 @@ Sản xuất gửi yêu cầu trả NVL còn tại máy → kho xác nhận → 
 
 - Còn trả được = `ton_cuoi_ca` của Sổ trộn − đã nhập lại − đang chờ kho.
 - Kho trả về chỉ gồm kho đã xuất NVL đó cho máy; chưa có phiếu xuất thì lấy kho của dòng danh mục trên Sổ trộn.
-- Đơn giá điền sẵn theo lần xuất gần nhất từ kho đó, kho sửa được khi xác nhận.
+- Hàng trả cộng vào đúng lô đã xuất, giá theo lô; không tìm được thì kho phải chọn lô. Quy tắc: mục «Nhập lại về đúng lô» trong [xuat_nhap_tong_hop.md](./xuat_nhap_tong_hop.md).
 - `GET /api/so-tron` gắn `tra_kho` vào từng phiếu; tồn đầu ca sau lấy `tonSauTraKho` (`src/utils/soTronTraKho.ts`).
 - Lượng đã trộn (`tong_su_dung`) không đổi khi trả kho, chỉ tồn máy giảm.
 - Test: `tests/unit/traLaiKho.test.ts`, `tests/integration/phieuKhoTransactionSql.mjs`.

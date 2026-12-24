@@ -23,7 +23,7 @@ async function setup() {
   });
   const xuat = (ngay: string, code: string, qty: number, kho: string, gia: number, may = 'MAY01') => s.call('post', '', {
     loai: 'xuat', ngay, loai_xuat: 'Xuất khác', phan_xuong: 'Đặc',
-    lines: [{ ma_hang: code, so_luong: qty, don_vi: 'kg', don_gia: gia, src_loai: 'kho', src_id: kho, src_ten: kho, dich_dong_loai: 'may', dich_dong_id: may, ten_nvl_sx: `SX ${code}` }]
+    lines: [{ ma_hang: code, so_luong: qty, don_vi: 'kg', don_gia: gia, id_dong_nhap_nguon: s.db.nhap.find(row => row.ma_npl === code && row.ten_kho === kho)!.id, src_loai: 'kho', src_id: kho, src_ten: kho, dich_dong_loai: 'may', dich_dong_id: may, ten_nvl_sx: `SX ${code}` }]
   });
   for (const result of [
     await nhap('A', 100, KHO), await nhap('A', 100, 'Kho PC'), await nhap('B', 300, KHO),
@@ -48,7 +48,7 @@ async function setup() {
     if (result.status === 201) Object.assign(saved!, { id: `33333333-3333-4333-8333-33333333333${s.db.yeu_cau_tra_kho.length}`, trang_thai: 'cho_xac_nhan' });
     return { ...result, id: saved?.id as string };
   };
-  const confirm = (id: string, don_gia: unknown[]) => api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho', don_gia }, { id });
+  const confirm = (id: string, lo: unknown[] = []) => api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho', lo }, { id });
   const source = async () => (await api('get', '/nguon', {}, {}, { ma_may: 'MAY01' })).json;
   return { ...s, api, send, confirm, source };
 }
@@ -71,13 +71,17 @@ test('gửi yêu cầu chưa đổi tồn; kho xác nhận thì nhập đúng kh
   assert.equal(sent.status, 201, JSON.stringify(sent.json));
   assert.deepEqual([s.ton(KHO, 'A'), s.ton('Kho PC', 'A'), s.ton('MAY01', 'A'), s.ton(KHO, 'B'), s.ton('MAY01', 'B')], before);
 
-  const done = await s.confirm(sent.id, [12, 13]);
+  const done = await s.confirm(sent.id);
   assert.equal(done.status, 201, JSON.stringify(done.json));
   assert.deepEqual([s.ton(KHO, 'A'), s.ton('Kho PC', 'A'), s.ton('MAY01', 'A'), s.ton(KHO, 'B'), s.ton('MAY01', 'B')], [60, 85, 55, 220.125, 79.875]);
   const request = s.db.yeu_cau_tra_kho[0];
   const slip = s.db[HEADER].at(-1)!;
   assert.equal(request.trang_thai, 'da_xac_nhan');
   assert.equal(request.ma_phieu_nhap, slip.ma_phieu_chung);
+  // Cộng trả vào đúng lô đã xuất từ từng kho, giá theo lô, không sinh lô mới.
+  assert.deepEqual(slip.chi_tiet.map((item: Row) => [item.id_dong_nhap_nguon, item.don_gia]), [['A', 'Kho PC'], ['B', KHO]]
+    .map(([code, kho]) => [s.db.nhap.find(row => row.ma_npl === code && row.ten_kho === kho && !row.id_dong_nhap_nguon)!.id, 10]));
+  assert.equal(s.db.nhap.filter(row => row.ten_kho && !row.id_dong_nhap_nguon).length, 3);
   assert.equal(slip.loai_nhap, 'Nhập lại từ máy cuối đợt');
   assert.equal(String(slip.ngay).slice(0, 10), '2026-12-04');
 
@@ -98,7 +102,7 @@ test('không gửi quá phần còn lại, tính cả yêu cầu đang chờ; r�
   assert.match(over.json.error, /chỉ còn 10/);
   assert.equal((await s.api('post', '/:id/huy', { nguoi: 'Trưởng ca' }, { id: first.id })).status, 200);
   assert.equal(byCode(await s.source(), 'A').con_lai, 30);
-  assert.equal((await s.confirm(first.id, [10])).status, 409);
+  assert.equal((await s.confirm(first.id)).status, 409);
 });
 
 test('từ chối kho không xuất NVL đó, SL không hợp lệ và Sổ trộn cũ', async () => {
@@ -111,14 +115,20 @@ test('từ chối kho không xuất NVL đó, SL không hợp lệ và Sổ tr�
   assert.equal(s.db.yeu_cau_tra_kho.length, 0);
 });
 
-test('thiếu giá thì không xác nhận; bấm hai lần chỉ sinh một phiếu', async () => {
+test('không tìm được lô đã xuất thì bắt chọn; bấm hai lần chỉ sinh một phiếu', async () => {
   const s = await setup();
   const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }]);
   const slips = s.db[HEADER].length;
-  assert.equal((await s.confirm(sent.id, [null])).status, 400);
+  s.db.xuat.forEach(row => { row.id_dong_nhap_nguon = null; });
+  const refused = await s.confirm(sent.id);
+  assert.equal(refused.status, 400);
+  assert.match(refused.json.error, /chọn lô/i);
+  assert.equal((await s.confirm(sent.id, [{ lo_moi: true }])).status, 400);
   assert.equal(s.db[HEADER].length, slips);
-  assert.equal((await s.confirm(sent.id, [11])).status, 201);
-  assert.equal((await s.confirm(sent.id, [11])).status, 409);
+  const id = s.db.nhap.find(row => row.ma_npl === 'A' && row.ten_kho === KHO)!.id;
+  assert.equal((await s.confirm(sent.id, [{ id }])).status, 201);
+  assert.equal(s.db[HEADER].at(-1)!.chi_tiet[0].id_dong_nhap_nguon, id);
+  assert.equal((await s.confirm(sent.id, [{ id }])).status, 409);
   assert.equal(s.db[HEADER].length, slips + 1);
 });
 
@@ -127,7 +137,7 @@ test('hai người xác nhận cùng lúc: phiếu của người sau bị hủy
   const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }]);
   const slips = s.db[HEADER].length;
   s.beforeCommit(() => { s.db.yeu_cau_tra_kho[0].trang_thai = 'da_xac_nhan'; });
-  assert.equal((await s.confirm(sent.id, [11])).status, 409);
+  assert.equal((await s.confirm(sent.id)).status, 409);
   assert.equal(s.db[HEADER].length, slips);
   assert.equal(s.ton('MAY01', 'A'), 60);
 });
@@ -144,7 +154,7 @@ test('kho từ chối phải có lý do và không đổi tồn', async () => {
 test('tồn đầu ca sau trừ phần đã nhập lại; hủy phiếu nhập thì tính lại như cũ', async () => {
   const s = await setup();
   const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }]);
-  await s.confirm(sent.id, [11]);
+  await s.confirm(sent.id);
   const carried = async () => {
     const returned = await loadReturnedByReport(s.supabase, HEADER, () => false);
     return tonSauTraKho({ tra_kho: Object.fromEntries(returned.get(R1) || []) }, { ma_nvl: 'A', ton_cuoi_ca: 30 });

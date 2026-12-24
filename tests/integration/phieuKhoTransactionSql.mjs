@@ -106,5 +106,24 @@ for (const role of ['anon', 'authenticated']) {
   await assert.rejects(write([code]), /permission denied/);
   await db.exec('reset role');
 }
+// Nhập lại: cộng trả vào lô gốc; sửa (xóa rồi ghi lại) và xóa đều khớp; view đối soát rỗng.
+{
+  const goc = randomUUID(); const tra = randomUUID(); const x = randomUUID();
+  const con = async () => Number((await db.query('select so_luong_con as c from phieu_nhap_kho where id=$1', [goc])).rows[0].c);
+  const lech = async () => (await db.query('select * from v_nvl_lo_ton_lech where id=$1', [goc])).rows.length;
+  const xuat = { op: 'insert', table: 'phieu_xuat_kho', rows: [{ id: x, ma_phieu: 'XR', loai_phieu: 'xuat', ma_npl: 'R', so_luong: 100, id_dong_nhap_nguon: goc }] };
+  const nhapLai = qty => ({ op: 'insert', table: 'phieu_nhap_kho', rows: [{ id: tra, ma_phieu: 'NR', loai_phieu: 'nhap', ma_npl: 'R', so_luong: qty, id_dong_nhap_nguon: goc }] });
+  await write([{ op: 'insert', table: 'phieu_nhap_kho', rows: [{ id: goc, ma_phieu: 'NG', loai_phieu: 'nhap', ma_npl: 'R', so_luong: 100 }] }, xuat, nhapLai(40)]);
+  assert.deepEqual([await con(), await lech()], [40, 0]);
+  await write([{ op: 'delete', table: 'phieu_xuat_kho', where: { ma_phieu: 'XR' } }, xuat]);
+  assert.deepEqual([await con(), await lech()], [40, 0]);
+  await write([{ op: 'delete', table: 'phieu_nhap_kho', where: { ma_phieu: 'NR' } }, nhapLai(25)]);
+  assert.deepEqual([await con(), await lech()], [25, 0]);
+  await db.exec(await sql('supabase-nvl-lo-ton-counter.sql'));
+  assert.deepEqual([await con(), await lech()], [25, 0]);
+  await write([{ op: 'delete', table: 'phieu_nhap_kho', where: { ma_phieu: 'NR' } }]);
+  assert.deepEqual([await con(), await lech()], [0, 0]);
+}
+
 console.log('phieu kho transaction SQL: OK');
 process.exit(0);

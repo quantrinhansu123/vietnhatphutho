@@ -1,9 +1,36 @@
 import React, { useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { showAppToast } from '../../lib/appToast';
-import { formatNvlPriceValue, parseNvlPrice } from '../xuat-nhap-tong-hop/model';
+import { parseNvlPrice } from '../xuat-nhap-tong-hop/model';
+import { ReturnLotField, useReturnLots, type ReturnLotPick } from '../xuat-nhap-tong-hop/ReturnLotField';
 import { callTraKho, RequestCard } from './RequestList';
 import type { TraKhoRequest } from './logic';
+
+const emptyPick: ReturnLotPick = { lotId: '', newLot: false, price: '' };
+
+/** Yêu cầu đang chờ kèm lô nhận hàng trả của từng dòng; mặc định là lô đã xuất cho máy. */
+function PendingCard({ request, canEdit, children }: {
+  key?: React.Key;
+  request: TraKhoRequest;
+  canEdit: boolean;
+  children: (picks: ReturnLotPick[]) => React.ReactNode;
+}) {
+  const [edited, setEdited] = useState<Record<number, ReturnLotPick>>({});
+  const picks = request.chi_tiet.map((_line, index) => edited[index] || emptyPick);
+  const lots = useReturnLots(request.ma_may, request.chi_tiet.map((line, index) => ({
+    code: line.ma_nvl, productionName: line.ten_nvl_sx, warehouse: line.kho, qty: line.so_luong, ...picks[index]
+  })));
+  return (
+    <RequestCard
+      request={request}
+      lotCell={(line, index) => <ReturnLotField
+        label={line.ten_nvl_sx} state={lots.lines[index]} loading={lots.loading} error={lots.error} onRetry={lots.reload}
+        pick={picks[index]} disabled={!canEdit} showPrice
+        onChange={pick => setEdited(current => ({ ...current, [index]: pick }))}
+      />}
+    >{children(picks)}</RequestCard>
+  );
+}
 
 /** Phía kho: xác nhận yêu cầu trả NVL (sinh phiếu nhập lại đúng kho đã xuất) hoặc từ chối. */
 export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, onReload, onConfirmed }: {
@@ -15,15 +42,11 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
   onReload: () => Promise<void>;
   onConfirmed: () => void;
 }) {
-  const [prices, setPrices] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState('');
   const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
   const pending = requests.filter(item => item.trang_thai === 'cho_xac_nhan');
   const done = requests.filter(item => item.trang_thai !== 'cho_xac_nhan');
-
-  const priceOf = (request: TraKhoRequest, index: number) =>
-    prices[`${request.id}|${index}`] ?? (request.chi_tiet[index].don_gia == null ? '' : formatNvlPriceValue(request.chi_tiet[index].don_gia));
 
   async function run(request: TraKhoRequest, action: () => Promise<void>) {
     if (busyId) return;
@@ -39,11 +62,11 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
     }
   }
 
-  const confirm = (request: TraKhoRequest) => run(request, async () => {
-    const values = request.chi_tiet.map((_line, index) => parseNvlPrice(priceOf(request, index)));
-    const missing = values.findIndex(value => !Number.isFinite(value) || value < 0);
-    if (missing >= 0) throw new Error(`${request.chi_tiet[missing].ten_nvl_sx}: nhập đơn giá trước khi xác nhận.`);
-    const data = await callTraKho<{ record: { ma_phieu_chung?: string } | null }>(`/${request.id}/xac-nhan`, { nguoi: userName, don_gia: values });
+  const confirm = (request: TraKhoRequest, picks: ReturnLotPick[]) => run(request, async () => {
+    const lo = picks.map(pick => ({ id: pick.lotId, lo_moi: pick.newLot, ...(pick.newLot ? { don_gia: parseNvlPrice(pick.price) } : {}) }));
+    const missing = lo.findIndex(item => item.lo_moi && (!Number.isFinite(item.don_gia) || item.don_gia! < 0));
+    if (missing >= 0) throw new Error(`${request.chi_tiet[missing].ten_nvl_sx}: nhập đơn giá cho lô mới trước khi xác nhận.`);
+    const data = await callTraKho<{ record: { ma_phieu_chung?: string } | null }>(`/${request.id}/xac-nhan`, { nguoi: userName, lo });
     showAppToast(`Đã tạo phiếu nhập lại kho ${data.record?.ma_phieu_chung || ''}.`);
     onConfirmed();
   });
@@ -60,13 +83,7 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
       {!loading && !error && !pending.length ? <p className="rounded-lg border border-dashed border-zinc-300 bg-white px-4 py-8 text-center text-sm text-zinc-600">Không có yêu cầu trả kho nào đang chờ.</p> : null}
 
       {pending.map(request => (
-        <RequestCard
-          key={request.id}
-          request={request}
-          priceCell={(line, index) => <input inputMode="decimal" aria-label={`Đơn giá ${line.ten_nvl_sx}`} disabled={!canEdit} value={priceOf(request, index)}
-            onChange={event => setPrices(current => ({ ...current, [`${request.id}|${index}`]: event.target.value }))}
-            className="h-9 w-32 rounded-md border border-zinc-300 px-2 text-right font-bold tabular-nums" />}
-        >
+        <PendingCard key={request.id} request={request} canEdit={canEdit}>{picks => <>
           {failure?.id === request.id ? <p role="alert" className="mr-auto text-xs font-bold text-rose-700">{failure.message}</p> : null}
           {!canEdit ? null : rejecting?.id === request.id ? <>
             <input autoFocus value={rejecting.reason} onChange={event => setRejecting({ id: request.id, reason: event.target.value })} placeholder="Lý do từ chối" aria-label="Lý do từ chối" className="h-9 min-w-0 flex-1 basis-52 rounded-lg border border-zinc-300 px-2 text-sm" />
@@ -74,11 +91,11 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
             <button type="button" disabled={Boolean(busyId) || !rejecting.reason.trim()} onClick={() => void reject(request)} className="h-9 rounded-lg bg-zinc-900 px-3 text-xs font-bold text-white disabled:opacity-50">Gửi từ chối</button>
           </> : <>
             <button type="button" disabled={Boolean(busyId)} onClick={() => setRejecting({ id: request.id, reason: '' })} className="h-9 rounded-lg border border-zinc-300 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-50">Từ chối</button>
-            <button type="button" disabled={Boolean(busyId)} onClick={() => void confirm(request)} className="flex h-9 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-3 text-xs font-extrabold text-white disabled:opacity-50">
+            <button type="button" disabled={Boolean(busyId)} onClick={() => void confirm(request, picks)} className="flex h-9 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-3 text-xs font-extrabold text-white disabled:opacity-50">
               {busyId === request.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Xác nhận nhập kho
             </button>
           </>}
-        </RequestCard>
+        </>}</PendingCard>
       ))}
 
       {done.length ? <section className="space-y-3">
