@@ -389,6 +389,7 @@ export function normalizeOrders(data: unknown): OrderRow[] {
         note: pickText(record, ['ghi_chu', 'note'], ''),
         deliveryDate: pickText(record, ['ngay_giao_hang', 'deliveryDate', 'delivery_date'], ''),
         productionOrder: pickText(record, ['lenh_sx', 'production_order', 'productionOrder'], '-'),
+        maHt: pickText(record, ['ma_ht'], ''),
         khu_vuc: resolveOrderRegion(orderType, pickText(record, ['khu_vuc', 'khu_vuc_xuat'], '')),
         orderDate: (() => {
           const raw =
@@ -4462,6 +4463,7 @@ export function OrdersPanel({
               {(() => {
                 const fields: Array<[string, string | undefined | null]> = [
                   ['Mã đơn', viewingOrder.orderCode],
+                  ...(viewingOrder.maHt ? [['Mã HT', viewingOrder.maHt] as [string, string]] : []),
                   ['Ngày tạo', formatOrderCreatedAt(viewingOrder.createdAt)],
                   ['Ngày giao hàng', viewingOrder.deliveryDate ? formatOrderCreatedAt(viewingOrder.deliveryDate) : '-'],
                   ['Miền', resolveOrderRegion(viewingOrder.orderType, viewingOrder.khu_vuc)],
@@ -4776,7 +4778,10 @@ export function OrdersPanel({
                 <TableRow key={`${order.id}-line-${index}`} className={`${orderBandClass} hover:bg-red-50/40`}>
                   {index === 0 ? (
                     <>
-                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-black text-zinc-950">{order.orderCode || '-'}</td>
+                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-black text-zinc-950">
+                    {order.orderCode || "-"}
+                    {order.maHt ? <div className="mt-0.5 font-mono text-[11px] font-semibold text-zinc-500">{order.maHt}</div> : null}
+                  </td>
                   <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-mono text-xs font-semibold text-zinc-600">
                     {formatOrderCreatedAt(order.createdAt)}
                   </td>

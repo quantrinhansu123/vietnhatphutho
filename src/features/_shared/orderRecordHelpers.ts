@@ -33,6 +33,7 @@ export function withNormalizedProductStt<T extends { stt?: number }>(lines: T[])
 }
 
 export interface OrderRow {
+  maHt?: string;
   id: string;
   orderCode: string;
   orderType: string;

@@ -9791,6 +9791,37 @@ function generateNextOrderCode(existingCodes: Iterable<string>, prefix = 'DH') {
   return `${normalizedPrefix}${String(next).padStart(width, '0')}`;
 }
 
+function removeVietnameseDiacritics(text: string) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
+/** Mã HT = ddmmyy + TÊN CUỐI NV kinh doanh (không dấu, in hoa) + _STT (đếm theo ngày + tên). */
+async function generateOrderHtCode(staffName: string) {
+  const lastName = removeVietnameseDiacritics(extractLastName(staffName)).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (!lastName) return '';
+  const vn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  const prefix = `${vn.slice(8, 10)}${vn.slice(5, 7)}${vn.slice(2, 4)}${lastName}`;
+  if (!supabase) return `${prefix}_01`;
+  const { data, error } = await supabase
+    .from(SUPABASE_ORDERS_TABLE)
+    .select('ma_ht')
+    .like('ma_ht', `${prefix}\\_%`);
+  if (error) {
+    if (!isMissingColumnError(error)) console.error('Supabase don_hang ma_ht query error:', error);
+    return '';
+  }
+  let max = 0;
+  for (const row of data || []) {
+    const m = String((row as { ma_ht?: string }).ma_ht || '').match(/_(\d+)$/);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `${prefix}_${String(max + 1).padStart(2, '0')}`;
+}
+
 async function generateNextOrderCodeFromDb(orderType = '') {
   const prefix = isRetailCutOrderTypeServer(orderType) ? 'DHCL' : 'DH';
   if (!supabase) return `${prefix}001`;
@@ -12574,7 +12605,12 @@ export function createApp() {
 
       parsed.record.san_pham = await withOrderProductWaste(parsed.record.san_pham as OrderProductRecord[]);
       const requestedOrderCode = String(parsed.record.ma_don_hang ?? source.orderCode ?? '').trim();
-      const insertResult = await insertOrderWithAutoCodeRetry(parsed.record, requestedOrderCode);
+      const maHt = await generateOrderHtCode(String(parsed.record.nhan_vien ?? ''));
+      let insertResult = await insertOrderWithAutoCodeRetry(maHt ? ({ ...parsed.record, ma_ht: maHt } as typeof parsed.record) : parsed.record, requestedOrderCode);
+      if ('error' in insertResult && maHt && isMissingColumnError(insertResult.error || {})) {
+        insertResult = await insertOrderWithAutoCodeRetry(parsed.record, requestedOrderCode);
+      }
+
 
       if ('error' in insertResult) {
         console.error('Supabase don_hang insert error:', insertResult.error);
