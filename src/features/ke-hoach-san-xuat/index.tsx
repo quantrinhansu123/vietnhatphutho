@@ -8764,6 +8764,7 @@ export function AddProductionOrderModal({
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-black text-zinc-950">{order.orderCode || '-'}</span>
+                                {order.maHt ? <span className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-700">{order.maHt}</span> : null}
                                 <span className="rounded-full border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-black text-zinc-600">
                                   {productLines.length} sản phẩm
                                 </span>
