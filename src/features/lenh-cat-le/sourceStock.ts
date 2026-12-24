@@ -2,6 +2,7 @@ import { parseMeterLabel } from './logic';
 import { cutStockKey, type CutStockRow } from './stockSuggestions';
 import { buildMienCatalogIndex, computeMienStock, matchMienMovement, type KhoHangRegion, type MienCatalogIndex, type MienCatalogProduct, type MienMovement } from '../kho-hang/mienStock';
 import { parseThanhPhamNumber } from '../phieu-xuat-nhap-kho/thanhPham';
+import { seedProductionSpecs } from '../../utils/productProductionName';
 
 export interface SourceStockItem {
   region?: KhoHangRegion;
@@ -415,4 +416,65 @@ export async function fetchSourceStockPeriod(
     from,
     to
   };
+}
+
+/** Kho có sổ tồn riêng dùng số dư theo kho, kể cả biến thể chưa ghép được danh mục miền. */
+export async function fetchCutSuggestionStock(
+  params: { from: string; to: string },
+  request: typeof fetch = fetch
+): Promise<SourceStockItem[]> {
+  const warehouseGroups = [
+    ['Kho Đặc', 'TP; PX Đặc'],
+    ['Kho Rỗng', 'TP; PX Rỗng'],
+    ['Kho Sóng', 'TP; PX Sóng']
+  ] as const;
+  const [regional, warehouseStocks] = await Promise.all([
+    fetchRegionalSourceStockPeriod(params, request),
+    Promise.all(warehouseGroups.map(async ([tenKho, group]) => ({
+      group,
+      rows: (await fetchSourceStockPeriod({ ...params, tenKho }, request)).rows
+    })))
+  ]);
+  const dedicated = new Set(warehouseGroups.map(([name]) => normalizeKhoText(name)));
+  const regionalByIdentity = new Map<string, SourceStockItem[]>();
+  const identity = (item: SourceStockItem) => JSON.stringify([
+    item.tenKho, item.maSp, item.productionName, item.donVi
+  ].map(value => String(value ?? '').normalize('NFC').trim().toLocaleLowerCase('vi')));
+  for (const item of regional.rows) {
+    if (!dedicated.has(normalizeKhoText(item.tenKho))) continue;
+    const key = identity(item);
+    const matches = regionalByIdentity.get(key) ?? [];
+    matches.push(item);
+    regionalByIdentity.set(key, matches);
+  }
+  const physical = warehouseStocks.flatMap(({ group, rows }) => rows
+    .filter(item => item.tonCuoiSl > 0)
+    .map(item => {
+      const productionName = String(item.raw.ten_san_xuat || item.tenSp).trim();
+      const nhomVthh = item.nhomVthh || group;
+      const specs = seedProductionSpecs({ tenSanXuat: productionName, maAmis: item.maAmis || item.maSp, nhomVthh });
+      const matches = regionalByIdentity.get(identity({ ...item, productionName })) ?? [];
+      return {
+        ...item,
+        key: JSON.stringify([item.key, productionName]),
+        productionName,
+        nhomVthh,
+        ...(matches.length === 1 ? { region: matches[0].region } : {}),
+        raw: {
+          ...item.raw,
+          nhom_vthh: nhomVthh,
+          ten_goc: item.raw.ten_goc || specs.tenGoc,
+          do_li: item.raw.do_li || specs.doLi,
+          do_li_dm: item.raw.do_li_dm || specs.doLiDm,
+          do_day_m: item.raw.do_day_m || specs.doDayM,
+          do_dai_m: item.raw.do_dai_m || specs.doDaiM,
+          mang: item.raw.mang || specs.mang,
+          hang_phe: item.raw.hang_phe || specs.hangPhe
+        }
+      };
+    }));
+  return [
+    ...regional.rows.filter(item => !dedicated.has(normalizeKhoText(item.tenKho))),
+    ...physical
+  ];
 }

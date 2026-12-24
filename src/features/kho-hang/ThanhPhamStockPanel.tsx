@@ -1,7 +1,7 @@
 import { StockMovementTable, type StockLedgerColumn } from './StockMovementTable';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
-import { formatQty as formatQtyUs, formatMoney } from '../../utils';
+import { formatQtyVN, formatMoney } from '../../utils';
 import { resolveSlipRoute } from './slipRoute';
 
 export type ThanhPhamStockMetric = {
@@ -56,14 +56,15 @@ export type ThanhPhamStockRow = {
   }>;
 };
 
-function formatQty(value: number | undefined) {
-  if (!Number.isFinite(value)) return '—';
-  return formatQtyUs(value as number);
-}
+const stockFourDecimalFormat = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+  ...{ roundingMode: 'trunc' as const }
+});
 
-function formatKg(value: number | undefined) {
-  if (!Number.isFinite(value)) return '—';
-  return formatQtyUs(value as number);
+function formatQty(value: number | undefined, unit?: string) {
+  if (value === undefined || !Number.isFinite(value)) return '—';
+  return unit === 'kg' || unit === 'm²' ? stockFourDecimalFormat.format(value) : formatQtyVN(value);
 }
 
 function formatTien(value: number | undefined) {
@@ -491,9 +492,9 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
   const dataMetricCells = (metric: ThanhPhamStockMetric | undefined, row: ThanhPhamStockRow, key: string, type?: 'nhap' | 'xuat') => [
     ...selectedDataUnits.map(unit => {
       const value = dataUnitMetric(metric, row, unit);
-      return <td key={`${key}-${unit}`} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{type ? <button type="button" onClick={() => openProductMovements(row, type)} className="rounded px-1 font-semibold text-sky-700 underline decoration-sky-300 underline-offset-2 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600" aria-label={`Xem phiếu ${type === 'nhap' ? 'nhập' : 'xuất'} của ${row.ma_sp}`}>{formatQty(value)}</button> : formatQty(value)}</td>;
+      return <td key={`${key}-${unit}`} className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums">{type ? <button type="button" onClick={() => openProductMovements(row, type)} className="rounded px-1 font-semibold text-sky-700 underline decoration-sky-300 underline-offset-2 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600" aria-label={`Xem phiếu ${type === 'nhap' ? 'nhập' : 'xuất'} của ${row.ma_sp}`}>{formatQty(value, unit)}</button> : formatQty(value, unit)}</td>;
     }),
-    <td key={`${key}-value`} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{type ? <button type="button" onClick={() => openProductMovements(row, type)} className="rounded px-1 font-semibold text-sky-700 underline decoration-sky-300 underline-offset-2 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600" aria-label={`Xem phiếu ${type === 'nhap' ? 'nhập' : 'xuất'} của ${row.ma_sp}`}>{formatTien(metric?.tien)}</button> : formatTien(metric?.tien)}</td>
+    <td key={`${key}-value`} className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums">{type ? <button type="button" onClick={() => openProductMovements(row, type)} className="rounded px-1 font-semibold text-sky-700 underline decoration-sky-300 underline-offset-2 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600" aria-label={`Xem phiếu ${type === 'nhap' ? 'nhập' : 'xuất'} của ${row.ma_sp}`}>{formatTien(metric?.tien)}</button> : formatTien(metric?.tien)}</td>
   ];
   const draftDetailColumnCount = Object.values(draftDataDetailColumns).reduce((total, indexes) => total + indexes.length, 0);
   const dataDetailColumnCount = 8 + selectedDataUnits.length * 2
@@ -790,7 +791,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           type="button"
           onClick={() => setDisplayMode('data')}
           aria-pressed={displayMode === 'data'}
-          className={`rounded-lg border px-4 py-2 text-xs font-black uppercase tracking-wide transition ${displayMode === 'data' ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'}`}
+          className={`rounded-lg border px-4 py-2 text-sm font-black uppercase tracking-wide transition ${displayMode === 'data' ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'}`}
         >
           Dữ liệu
         </button>
@@ -798,7 +799,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           type="button"
           onClick={() => setDisplayMode('statistics')}
           aria-pressed={displayMode === 'statistics'}
-          className={`rounded-lg border px-4 py-2 text-xs font-black uppercase tracking-wide transition ${displayMode === 'statistics' ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'}`}
+          className={`rounded-lg border px-4 py-2 text-sm font-black uppercase tracking-wide transition ${displayMode === 'statistics' ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white' : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'}`}
         >
           Thống kê
         </button>
@@ -807,7 +808,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           type="button"
           onClick={() => void exportExcel()}
           disabled={!hasLoaded || loading || exportRowCount === 0 || exportProgress !== null}
-          className="rounded-lg border border-emerald-700 bg-emerald-600 px-4 py-2 text-xs font-black uppercase tracking-wide text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-lg border border-emerald-700 bg-emerald-600 px-4 py-2 text-sm font-black uppercase tracking-wide text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Xuất Excel{exportRowCount ? ` (${exportRowCount.toLocaleString('vi-VN')} dòng)` : ''}
         </button>
@@ -830,11 +831,11 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
       <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
         <div className="flex items-end gap-3">
           <label className="min-w-[200px] flex-1 space-y-1">
-            <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Tìm SP</span>
+            <span className="text-sm font-black uppercase tracking-wide text-zinc-700">Tìm SP</span>
             <input
               value={keyword}
               onChange={e => setKeyword(e.target.value)}
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d]"
+              className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-base font-bold text-zinc-900 outline-none focus:border-[#ef1b2d]"
               placeholder="Mã / QR / tên / tính chất / nhóm"
             />
           </label>
@@ -855,18 +856,18 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
         <div key="warehouse-statistics-view" className="space-y-3">
           {statisticsView === 'summary' ? (
             <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white shadow-sm">
-              <table className="w-full min-w-[1600px] text-left text-[12px]">
+              <table className="w-full min-w-[1600px] text-left text-base font-bold leading-snug text-zinc-900">
                 <thead>
-                  <tr className="border-b border-zinc-200 bg-zinc-100 text-center text-[11px] font-black uppercase tracking-wide text-zinc-600">
-                    <th rowSpan={2} className="sticky left-0 z-20 min-w-[180px] border-r bg-zinc-100 px-3 py-2 text-left">Mã sản phẩm</th>
-                    <th rowSpan={2} className="sticky left-[180px] z-20 min-w-[300px] border-r bg-zinc-100 px-3 py-2 text-left">Tên sản xuất</th>
+                  <tr className="border-b border-zinc-200 bg-zinc-100 text-center text-sm font-black uppercase tracking-wide text-zinc-800">
+                    <th rowSpan={2} className="sticky left-0 z-20 w-[200px] min-w-[200px] max-w-[200px] break-words border-r bg-zinc-100 px-3 py-2 text-left">Mã sản phẩm</th>
+                    <th rowSpan={2} className="sticky left-[200px] z-20 min-w-[300px] border-r bg-zinc-100 px-3 py-2 text-left">Tên sản xuất</th>
                     <th rowSpan={2} className="min-w-[90px] border-r px-2 py-2">ĐVT</th>
                     <th colSpan={selectedDataUnits.length + 1} className="border-r px-2 py-2">Đầu kỳ</th>
                     <th colSpan={selectedDataUnits.length + 1} className="border-r px-2 py-2">Nhập</th>
                     <th colSpan={selectedDataUnits.length + 1} className="border-r px-2 py-2">Xuất</th>
                     <th colSpan={selectedDataUnits.length + 1} className="px-2 py-2">Tồn</th>
                   </tr>
-                  <tr className="border-b border-zinc-200 bg-zinc-50 text-center text-[10px] font-bold text-zinc-500">
+                  <tr className="border-b border-zinc-200 bg-zinc-50 text-center text-[13px] font-extrabold text-zinc-700">
                     {Array.from({ length: 4 }, (_, period) => [...selectedDataUnits.map(unit => `SL ${unit}`), 'Giá trị']).flat().map((label, index) => (
                       <th key={`summary-${index}`} className="min-w-[110px] border-r border-zinc-100 px-2 py-2">{label}</th>
                     ))}
@@ -883,8 +884,8 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                     <tr><td colSpan={3 + 4 * (selectedDataUnits.length + 1)} className="px-3 py-8 text-center font-semibold text-zinc-400">Không có sản phẩm trong kỳ (hoặc không khớp tìm kiếm).</td></tr>
                   ) : statisticsRows.map((row, index) => (
                     <tr key={`summary-${row.ma_sp_full || row.ma_sp}||${row.ten_san_xuat || row.ten_sp}||${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
-                      <td className="sticky left-0 z-10 min-w-[180px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-[10px] font-semibold text-zinc-500">Xem phát sinh dòng này</span></button></td>
-                      <td className="sticky left-[180px] z-10 min-w-[300px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-semibold text-zinc-800">{row.ten_san_xuat || '—'}</td>
+                      <td className="sticky left-0 z-10 w-[200px] min-w-[200px] max-w-[200px] break-words border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-xs font-bold text-zinc-600">Xem phát sinh dòng này</span></button></td>
+                      <td className="sticky left-[200px] z-10 min-w-[300px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-semibold text-zinc-800">{row.ten_san_xuat || '—'}</td>
                       <td className="border-r border-zinc-100 px-2 py-2 text-center font-semibold">{row.don_vi || '—'}</td>
                       {[row.ton_dau, row.nhap, row.xuat, row.ton_cuoi].flatMap((metric, metricIndex) => dataMetricCells(metric, row, `statistics-summary-${metricIndex}`, metricIndex === 1 ? 'nhap' : metricIndex === 2 ? 'xuat' : undefined))}
                     </tr>
@@ -897,11 +898,11 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
             </div>
           ) : (
           <div key="warehouse-statistics-detail" className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white shadow-sm">
-          <table className="w-full min-w-[3000px] text-left text-[12px]">
+          <table className="w-full min-w-[3000px] text-left text-base font-bold leading-snug text-zinc-900">
             <thead>
-              <tr className="border-b border-zinc-200 bg-zinc-100 text-center text-[11px] font-black uppercase tracking-wide text-zinc-600">
-                <th rowSpan={2} className="sticky left-0 z-20 min-w-[180px] border-r bg-zinc-100 px-3 py-2 text-left">Mã sản phẩm</th>
-                <th rowSpan={2} className="sticky left-[180px] z-20 min-w-[300px] border-r bg-zinc-100 px-3 py-2 text-left">Tên sản xuất</th>
+              <tr className="border-b border-zinc-200 bg-zinc-100 text-center text-sm font-black uppercase tracking-wide text-zinc-800">
+                <th rowSpan={2} className="sticky left-0 z-20 w-[200px] min-w-[200px] max-w-[200px] break-words border-r bg-zinc-100 px-3 py-2 text-left">Mã sản phẩm</th>
+                <th rowSpan={2} className="sticky left-[200px] z-20 min-w-[300px] border-r bg-zinc-100 px-3 py-2 text-left">Tên sản xuất</th>
                 <th rowSpan={2} className="min-w-[70px] border-r px-2 py-2">ĐVT</th>
                 <th colSpan={selectedDataUnits.length + 1} className="border-r px-2 py-2">Đầu kỳ</th>
                 {selectedDataUnits.map(unit => selectedDataDetailColumns.inboundQty.length ? <th key={`in-${unit}`} colSpan={selectedDataDetailColumns.inboundQty.length} className="border-r px-2 py-2">Số lượng nhập ({unit})</th> : null)}
@@ -910,7 +911,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 {selectedDataDetailColumns.outboundValue.length ? <th colSpan={selectedDataDetailColumns.outboundValue.length} className="border-r px-2 py-2">Giá trị xuất</th> : null}
                 <th colSpan={selectedDataUnits.length + 1} className="px-2 py-2">Cuối kỳ</th>
               </tr>
-              <tr className="border-b border-zinc-200 bg-zinc-50 text-center text-[10px] font-bold text-zinc-500">
+              <tr className="border-b border-zinc-200 bg-zinc-50 text-center text-[13px] font-extrabold text-zinc-700">
                 {[
                   ...selectedDataUnits.map(unit => `SL ${unit}`), 'Giá trị',
                   ...selectedDataUnits.flatMap(unit => selectedDataDetailColumns.inboundQty.map(index => `${DATA_DETAIL_COLUMN_OPTIONS.inboundQty[index]} · ${unit}`)),
@@ -935,21 +936,21 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
               ) : statisticsRows.map((row, index) => {
                 const statsByUnit = selectedDataUnits.map(unit => ({ unit, stats: stockStatistics(row, unit) }));
                 const valueStats = stockStatistics(row, 'kg');
-                const qtyCell = (value: number | undefined, bold = false, key?: string) => <td key={key} className={`border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums ${bold ? 'font-black' : ''}`}>{formatQty(value)}</td>;
-                const valueCell = (value: number, key?: string) => <td key={key} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{formatTien(value)}</td>;
+                const qtyCell = (value: number | undefined, bold = false, key?: string, unit?: DataUnitOption) => <td key={key} className={`border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums ${bold ? 'font-black' : ''}`}>{formatQty(value, unit)}</td>;
+                const valueCell = (value: number, key?: string) => <td key={key} className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums">{formatTien(value)}</td>;
                 return (
                   <tr key={`${row.ma_sp_full || row.ma_sp}||${row.ten_san_xuat || row.ten_sp}||${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
-                    <td className="sticky left-0 z-10 min-w-[180px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-[10px] font-semibold text-zinc-500">Xem phát sinh dòng này</span></button></td>
-                    <td className="sticky left-[180px] z-10 min-w-[300px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-semibold text-zinc-800">{row.ten_san_xuat || '—'}</td>
+                    <td className="sticky left-0 z-10 w-[200px] min-w-[200px] max-w-[200px] break-words border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-xs font-bold text-zinc-600">Xem phát sinh dòng này</span></button></td>
+                    <td className="sticky left-[200px] z-10 min-w-[300px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-semibold text-zinc-800">{row.ten_san_xuat || '—'}</td>
                     <td className="border-r border-zinc-100 px-2 py-2 text-center font-bold">kg</td>
-                    {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_dau, row, unit), false, `stats-opening-${unit}`))}
-                    <td className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums text-zinc-400">—</td>
-                    {statsByUnit.flatMap(({ unit, stats }) => selectedDataDetailColumns.inboundQty.map(i => qtyCell(dataUnitMetric(row.nhap, row, unit) === undefined ? undefined : stats.inboundQty[i], i === 7, `inbound-${unit}-${i}`)))}
-                    {selectedDataDetailColumns.inboundValue.map(i => valueCell(valueStats.inboundValue[i], `inbound-value-${i}`))}
-                    {statsByUnit.flatMap(({ unit, stats }) => selectedDataDetailColumns.outboundQty.map(i => qtyCell(dataUnitMetric(row.xuat, row, unit) === undefined ? undefined : stats.outboundQty[i], i === 7, `outbound-${unit}-${i}`)))}
-                    {selectedDataDetailColumns.outboundValue.map(i => valueCell(valueStats.outboundValue[i], `outbound-value-${i}`))}
-                    {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_cuoi, row, unit), true, `stats-ending-${unit}`))}
-                    <td className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums text-zinc-400">—</td>
+                    {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_dau, row, unit), false, `stats-opening-${unit}`, unit))}
+                    <td className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums text-zinc-400">—</td>
+                    {statsByUnit.flatMap(({ unit, stats }) => selectedDataDetailColumns.inboundQty.map(i => qtyCell(dataUnitMetric(row.nhap, row, unit) === undefined ? undefined : stats.inboundQty[i], i === 7, `inbound-${unit}-${i}`, unit)))}
+                    {selectedDataDetailColumns.inboundValue.map(i => valueCell(valueStats.inboundValue[i], `inbound-value-${i}`, unit))}
+                    {statsByUnit.flatMap(({ unit, stats }) => selectedDataDetailColumns.outboundQty.map(i => qtyCell(dataUnitMetric(row.xuat, row, unit) === undefined ? undefined : stats.outboundQty[i], i === 7, `outbound-${unit}-${i}`, unit)))}
+                    {selectedDataDetailColumns.outboundValue.map(i => valueCell(valueStats.outboundValue[i], `outbound-value-${i}`, unit))}
+                    {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_cuoi, row, unit), true, `stats-ending-${unit}`, unit))}
+                    <td className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums text-zinc-400">—</td>
                   </tr>
                 );
               })}
@@ -964,11 +965,11 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
       ) : <div className="space-y-3">
         {dataView === 'summary' ? (
           <div key="warehouse-data-summary" className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white shadow-sm">
-            <table className="w-full min-w-[1600px] text-left text-[12px]">
+            <table className="w-full min-w-[1600px] text-left text-base font-bold leading-snug text-zinc-900">
               <thead>
-                <tr className="border-b border-zinc-200 bg-zinc-100 text-center text-[11px] font-black uppercase tracking-wide text-zinc-600">
-                  <th rowSpan={2} className="sticky left-0 z-20 min-w-[160px] border-r bg-zinc-100 px-3 py-2 text-left">Mã sản phẩm</th>
-                  <th rowSpan={2} className="sticky left-[160px] z-20 min-w-[260px] border-r bg-zinc-100 px-2 py-2 text-left">Tên sản xuất</th>
+                <tr className="border-b border-zinc-200 bg-zinc-100 text-center text-sm font-black uppercase tracking-wide text-zinc-800">
+                  <th rowSpan={2} className="sticky left-0 z-20 w-[180px] min-w-[180px] max-w-[180px] break-words border-r bg-zinc-100 px-3 py-2 text-left">Mã sản phẩm</th>
+                  <th rowSpan={2} className="sticky left-[180px] z-20 min-w-[260px] border-r bg-zinc-100 px-2 py-2 text-left">Tên sản xuất</th>
                   <th rowSpan={2} className="min-w-[110px] border-r px-2 py-2">Ngày nhập</th>
                   <th rowSpan={2} className="min-w-[170px] border-r px-2 py-2">Nhân viên kinh doanh</th>
                   <th rowSpan={2} className="min-w-[180px] border-r px-2 py-2">Khách hàng</th>
@@ -978,7 +979,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                   <th colSpan={selectedDataUnits.length + 1} className="border-r px-2 py-2">Xuất</th>
                   <th colSpan={selectedDataUnits.length + 1} className="px-2 py-2">Tồn</th>
                 </tr>
-                <tr className="border-b border-zinc-200 bg-zinc-50 text-center text-[10px] font-bold text-zinc-500">
+                <tr className="border-b border-zinc-200 bg-zinc-50 text-center text-[13px] font-extrabold text-zinc-700">
                   {Array.from({ length: 4 }, (_, period) => [...selectedDataUnits, 'Giá trị'].map((unit, unitIndex) => <th key={`data-summary-${period}-${unitIndex}`} className="min-w-[105px] border-r border-zinc-100 px-2 py-2">{unit === 'Giá trị' ? unit : `SL ${unit}`}</th>))}
                 </tr>
               </thead>
@@ -988,8 +989,8 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 ) : filtered.map((row, index) => {
                   const { date, staff, customer } = getDataIdentity(row);
                   return <tr key={`data-summary-${row.ma_sp_full || row.ma_sp}-${row.ten_sp}-${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
-                    <td className="sticky left-0 z-10 min-w-[160px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-[10px] font-semibold text-zinc-500">Xem phát sinh dòng này</span></button></td>
-                    <td className="sticky left-[160px] z-10 min-w-[260px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-semibold">{row.ten_san_xuat || '—'}</td>
+                    <td className="sticky left-0 z-10 w-[180px] min-w-[180px] max-w-[180px] break-words border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-xs font-bold text-zinc-600">Xem phát sinh dòng này</span></button></td>
+                    <td className="sticky left-[180px] z-10 min-w-[260px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-bold">{row.ten_san_xuat || '—'}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5 text-center">{date}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5">{staff}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5">{customer}</td>
@@ -1002,11 +1003,11 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
             <p className="border-t border-zinc-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Mỗi dòng vẫn giữ riêng theo tấm; bảng không gộp sản phẩm.</p>
           </div>
         ) : <div key="warehouse-data-detail" className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white shadow-sm">
-          <table className="w-full min-w-[3200px] text-left text-[12px]">
+          <table className="w-full min-w-[3200px] text-left text-base font-bold leading-snug text-zinc-900">
             <thead>
-              <tr className="border-b border-zinc-200 bg-zinc-100 text-center text-[11px] font-black uppercase tracking-wide text-zinc-600">
-                <th rowSpan={2} className="sticky left-0 z-20 min-w-[170px] border-r bg-zinc-100 px-3 py-2 text-left">Mã sản phẩm</th>
-                <th rowSpan={2} className="sticky left-[170px] z-20 min-w-[280px] border-r bg-zinc-100 px-2 py-2 text-left">Tên sản xuất</th>
+              <tr className="border-b border-zinc-200 bg-zinc-100 text-center text-sm font-black uppercase tracking-wide text-zinc-800">
+                <th rowSpan={2} className="sticky left-0 z-20 w-[190px] min-w-[190px] max-w-[190px] break-words border-r bg-zinc-100 px-3 py-2 text-left">Mã sản phẩm</th>
+                <th rowSpan={2} className="sticky left-[190px] z-20 min-w-[280px] border-r bg-zinc-100 px-2 py-2 text-left">Tên sản xuất</th>
                 <th rowSpan={2} className="min-w-[110px] border-r px-2 py-2">Ngày nhập</th>
                 <th rowSpan={2} className="min-w-[170px] border-r px-2 py-2">Nhân viên kinh doanh</th>
                 <th rowSpan={2} className="min-w-[180px] border-r px-2 py-2">Khách hàng</th>
@@ -1018,7 +1019,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 {selectedDataDetailColumns.outboundValue.length ? <th colSpan={selectedDataDetailColumns.outboundValue.length} className="border-r px-2 py-2">Giá trị xuất</th> : null}
                 <th colSpan={selectedDataUnits.length + 1} className="px-2 py-2">Cuối kỳ</th>
               </tr>
-              <tr className="border-b border-zinc-200 bg-zinc-50 text-center text-[10px] font-bold text-zinc-500">
+              <tr className="border-b border-zinc-200 bg-zinc-50 text-center text-[13px] font-extrabold text-zinc-700">
                 {[
                   ...selectedDataUnits.map(unit => `SL ${unit}`), 'Giá trị',
                   ...selectedDataUnits.flatMap(unit => selectedDataDetailColumns.inboundQty.map(index => `${DATA_DETAIL_COLUMN_OPTIONS.inboundQty[index]} · ${unit}`)),
@@ -1036,23 +1037,23 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 const { date, staff, customer } = getDataIdentity(row);
                 const statsByUnit = selectedDataUnits.map(unit => ({ unit, stats: stockStatistics(row, unit) }));
                 const valueStats = stockStatistics(row, 'kg');
-                const qtyCell = (value: number | undefined, bold = false, key?: string) => <td key={key} className={`border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums ${bold ? 'font-black' : ''}`}>{formatQty(value)}</td>;
-                const valueCell = (value: number, key?: string) => <td key={key} className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums">{formatTien(value)}</td>;
+                const qtyCell = (value: number | undefined, bold = false, key?: string, unit?: DataUnitOption) => <td key={key} className={`border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums ${bold ? 'font-black' : ''}`}>{formatQty(value, unit)}</td>;
+                const valueCell = (value: number, key?: string) => <td key={key} className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums">{formatTien(value)}</td>;
                 return <tr key={`data-detail-${row.ma_sp_full || row.ma_sp}-${row.ten_sp}-${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
-                  <td className="sticky left-0 z-10 min-w-[170px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-[10px] font-semibold text-zinc-500">Xem phát sinh dòng này</span></button></td>
-                  <td className="sticky left-[170px] z-10 min-w-[280px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-semibold">{row.ten_san_xuat || '—'}</td>
+                  <td className="sticky left-0 z-10 w-[190px] min-w-[190px] max-w-[190px] break-words border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-xs font-bold text-zinc-600">Xem phát sinh dòng này</span></button></td>
+                  <td className="sticky left-[190px] z-10 min-w-[280px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-bold">{row.ten_san_xuat || '—'}</td>
                   <td className="border-r border-zinc-100 px-2 py-2.5 text-center">{date}</td>
                   <td className="border-r border-zinc-100 px-2 py-2.5">{staff}</td>
                   <td className="border-r border-zinc-100 px-2 py-2.5">{customer}</td>
                   <td className="border-r border-zinc-100 px-2 py-2 text-center font-bold">{row.don_vi || '—'}</td>
-                  {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_dau, row, unit), false, `opening-${unit}`))}
-                  <td className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums text-zinc-400">—</td>
-                  {statsByUnit.flatMap(({ unit, stats }) => selectedDataDetailColumns.inboundQty.map(i => qtyCell(dataUnitMetric(row.nhap, row, unit) === undefined ? undefined : stats.inboundQty[i], i === 7, `data-in-${unit}-${i}`)))}
-                  {selectedDataDetailColumns.inboundValue.map(i => valueCell(valueStats.inboundValue[i], `data-in-value-${i}`))}
-                  {statsByUnit.flatMap(({ unit, stats }) => selectedDataDetailColumns.outboundQty.map(i => qtyCell(dataUnitMetric(row.xuat, row, unit) === undefined ? undefined : stats.outboundQty[i], i === 7, `data-out-${unit}-${i}`)))}
-                  {selectedDataDetailColumns.outboundValue.map(i => valueCell(valueStats.outboundValue[i], `data-out-value-${i}`))}
-                  {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_cuoi, row, unit), true, `ending-${unit}`))}
-                  <td className="border-r border-zinc-100 px-2 py-2 text-right font-mono tabular-nums text-zinc-400">—</td>
+                  {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_dau, row, unit), false, `opening-${unit}`, unit))}
+                  <td className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums text-zinc-400">—</td>
+                  {statsByUnit.flatMap(({ unit, stats }) => selectedDataDetailColumns.inboundQty.map(i => qtyCell(dataUnitMetric(row.nhap, row, unit) === undefined ? undefined : stats.inboundQty[i], i === 7, `data-in-${unit}-${i}`, unit)))}
+                  {selectedDataDetailColumns.inboundValue.map(i => valueCell(valueStats.inboundValue[i], `data-in-value-${i}`, unit))}
+                  {statsByUnit.flatMap(({ unit, stats }) => selectedDataDetailColumns.outboundQty.map(i => qtyCell(dataUnitMetric(row.xuat, row, unit) === undefined ? undefined : stats.outboundQty[i], i === 7, `data-out-${unit}-${i}`, unit)))}
+                  {selectedDataDetailColumns.outboundValue.map(i => valueCell(valueStats.outboundValue[i], `data-out-value-${i}`, unit))}
+                  {selectedDataUnits.map(unit => qtyCell(dataUnitMetric(row.ton_cuoi, row, unit), true, `ending-${unit}`, unit))}
+                  <td className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums text-zinc-400">—</td>
                 </tr>;
               })}
             </tbody>

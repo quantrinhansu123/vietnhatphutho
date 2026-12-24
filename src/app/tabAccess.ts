@@ -28,6 +28,7 @@ export const TAB_ACCESS_ALIASES: Record<string, string> = {
   /** Trang chi tiết lệnh SX (mở tab mới) dùng chung quyền với danh sách lệnh SX. */
   'production-order-detail': 'production-orders',
   'danh-sach-don-cat-le': 'orders',
+  quy_trinh_cat_le: 'cat-le',
   /** Trang chi tiết đơn hàng (mở tab mới) dùng chung quyền với danh sách đơn hàng. */
   'orders-detail': 'orders',
   /** Sắp xếp lịch làm việc đã tích hợp vào tab 3 của Kế hoạch sản xuất. */

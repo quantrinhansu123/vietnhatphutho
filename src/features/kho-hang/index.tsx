@@ -85,7 +85,7 @@ export function matchesWarehouseFilter(
 }
 
 const pillClass = (active: boolean) =>
-  `rounded-lg border px-3 py-1.5 text-xs font-black uppercase tracking-wide transition ${
+  `rounded-lg border px-3 py-1.5 text-sm font-black uppercase tracking-wide transition ${
     active
       ? 'border-[#ef1b2d] bg-[#ef1b2d] text-white shadow-sm'
       : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50'
@@ -170,7 +170,7 @@ export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
       <div className="space-y-2.5 rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm">
         {tabGroups.mienTabs.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-[140px] text-[11px] font-black uppercase tracking-wider text-zinc-400">
+            <span className="min-w-[150px] text-sm font-black uppercase tracking-wide text-zinc-600">
               Tên SP
             </span>
             {tabGroups.mienTabs.map(tab => {
@@ -196,7 +196,7 @@ export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
 
         {tabGroups.nvlWarehouses.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2.5">
-            <span className="min-w-[140px] text-[11px] font-black uppercase tracking-wider text-zinc-400">
+            <span className="min-w-[150px] text-sm font-black uppercase tracking-wide text-zinc-600">
               Kho NVL
             </span>
             {tabGroups.nvlWarehouses.map(name => {
@@ -217,7 +217,7 @@ export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {
 
         {tabGroups.productWarehouses.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2.5">
-            <span className="min-w-[140px] text-[11px] font-black uppercase tracking-wider text-zinc-400">
+            <span className="min-w-[150px] text-sm font-black uppercase tracking-wide text-zinc-600">
               Kho TP &amp; kho khác
             </span>
             {tabGroups.productWarehouses.map(name => {

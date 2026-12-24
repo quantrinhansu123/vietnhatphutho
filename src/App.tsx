@@ -72,6 +72,7 @@ import { MachinesPanel } from './features/danh-sach-may';
 import { MaterialsCatalogPage } from './features/kho-nvl';
 import { WarehouseSlipPanel, WarehouseHistoryPanel } from './features/phieu-xuat-nhap-kho';
 import { LenCatLePanel } from './features/lenh-cat-le';
+import { CatLeWorkflow } from './features/lenh-cat-le/CatLeWorkflow';
 import { BaoCaoDonCatLePanel } from './features/bao-cao-don-cat-le';
 import { TheoDoiCatLePanel } from './features/theo-doi-cat-le';
 import { ChuyenKhoPanel } from './features/chuyen-kho';
@@ -1131,6 +1132,13 @@ export default function App() {
               >
                 <MenuPageHeader title="Cắt lẻ" desc="Lệnh cắt lẻ, báo cáo đơn cắt lẻ và theo dõi cắt lẻ theo mã AMIS." />
                 <MenuCardGrid items={filterMenuItems(CAT_LE_MENU_ITEMS)} onNavigate={navigateToTab} />
+              </motion.div>
+            ) : activeTab === 'quy_trinh_cat_le' ? (
+              <motion.div key="quy_trinh_cat_le" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3">
+                <button type="button" onClick={() => navigateToTab('cat-le')} className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-bold text-zinc-800 hover:bg-zinc-50">
+                  Quay lại Cắt lẻ
+                </button>
+                <CatLeWorkflow />
               </motion.div>
             ) : activeTab === 'form' ? (
               <motion.div

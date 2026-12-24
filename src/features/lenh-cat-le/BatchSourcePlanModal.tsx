@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Loader2, X } from 'lucide-react';
 import { planAllCutSources, type BatchLineInput, type CutTier } from './batchSourcePlan';
 import { packCutSheets, packPlanFromBatch, type PackGroup, type PackPlan } from './sheetPacking';
-import { fetchRegionalSourceStockPeriod, type SourceStockItem } from './sourceStock';
+import { fetchCutSuggestionStock, type SourceStockItem } from './sourceStock';
 import { formatMeterNumber } from './meterSummary';
 import { parseMeterInput } from './logic';
 import { formatDateVN } from '../so-che-do-may';
@@ -113,8 +113,8 @@ export function BatchSourcePlanModal({
     let cancelled = false;
     const today = todayLocalISO();
     setLoading(true);
-    fetchRegionalSourceStockPeriod({ from: `${today.slice(0, 7)}-01`, to: today, tenKho: '' })
-      .then(result => { if (!cancelled) setItems(result.rows); })
+    fetchCutSuggestionStock({ from: `${today.slice(0, 7)}-01`, to: today })
+      .then(rows => { if (!cancelled) setItems(rows); })
       .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Không tải được tồn kho.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };

@@ -7496,13 +7496,34 @@ export function AddProductionOrderModal({
     if (label) setForm(prev => (prev.machine ? prev : { ...prev, machine: label }));
   }, [open, availableMachines, form.machine]);
 
-  const autofillOrderOptions = useMemo(() => {
+  const productionCodesByOrder = useMemo(() => {
+    const byOrder = new Map<string, Set<string>>();
+    for (const production of productionOrders) {
+      const refs = new Set([
+        ...splitProductionOrderRefs(production.orderRef),
+        ...getProductionOrderProductLines(production).flatMap(line => splitProductionOrderRefs(line.orderRef ?? ''))
+      ]);
+      for (const ref of refs) {
+        const codes = byOrder.get(ref) ?? new Set<string>();
+        if (production.code && production.code !== '-') codes.add(production.code);
+        byOrder.set(ref, codes);
+      }
+    }
+    return byOrder;
+  }, [productionOrders]);
+
+  const remainingAutofillOrderCodes = useMemo(
+    () => new Set(modalOrdersWithRemaining.map(order => order.orderCode)),
+    [modalOrdersWithRemaining]
+  );
+
+  const { unplannedAutofillOrders, plannedAutofillOrders } = useMemo(() => {
     const normalized = autofillSearch.trim().toLowerCase();
-    return modalOrdersWithRemaining
-      .filter(order => getOrderProductLines(order).length > 0)
+    const matching = ordersForAutofillDate
       .filter(order => {
         if (!normalized) return true;
-        return `${order.orderCode} ${order.customer} ${formatOrderProductsSummary(getOrderProductLines(order))}`
+        const productionCodes = [...(productionCodesByOrder.get(order.orderCode) ?? [])].join(' ');
+        return `${order.orderCode} ${order.customer} ${formatOrderProductsSummary(getOrderProductLines(order))} ${productionCodes}`
           .toLowerCase()
           .includes(normalized);
       })
@@ -7511,7 +7532,13 @@ export function AddProductionOrderModal({
           getOrderCreatedAtTimestamp(b.createdAt) - getOrderCreatedAtTimestamp(a.createdAt);
         return createdAtDiff || compareOrderCodesNewestFirst(a.orderCode, b.orderCode);
       });
-  }, [autofillSearch, modalOrdersWithRemaining]);
+    return {
+      unplannedAutofillOrders: matching.filter(order => remainingAutofillOrderCodes.has(order.orderCode)),
+      plannedAutofillOrders: matching.filter(order =>
+        productionCodesByOrder.has(order.orderCode) && !remainingAutofillOrderCodes.has(order.orderCode)
+      )
+    };
+  }, [autofillSearch, ordersForAutofillDate, productionCodesByOrder, remainingAutofillOrderCodes]);
 
   const sortedSelectedOrderCodes = useMemo(
     () => sortOrderCodesNewestFirst(selectedAutofillOrderCodes, orders),
@@ -8674,11 +8701,11 @@ export function AddProductionOrderModal({
       </div>
 
       {showAutofillOrders && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-zinc-950/50 p-2 sm:p-4 backdrop-blur-sm">
-          <div className="flex h-[90dvh] max-h-[90dvh] w-[90vw] max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
+        <div className="fixed inset-0 z-[60] bg-white">
+          <div role="dialog" aria-modal="true" aria-labelledby="autofill-orders-title" className="flex h-full w-full flex-col overflow-hidden bg-white">
             <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3">
               <div>
-                <h4 className="text-sm font-black uppercase tracking-wider text-zinc-950">Tự điền từ đơn hàng</h4>
+                <h4 id="autofill-orders-title" className="text-sm font-black uppercase tracking-wider text-zinc-950">Tự điền từ đơn hàng</h4>
                 <p className="mt-0.5 text-xs font-semibold text-zinc-500">
                   Tick đơn chưa sản xuất / còn số lượng chưa lập lệnh, sau đó tick sản phẩm cần lập lệnh SX.
                 </p>
@@ -8704,17 +8731,22 @@ export function AddProductionOrderModal({
               </label>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,2fr)_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(240px,25%)] md:grid-rows-1">
+            <section aria-labelledby="autofill-unplanned-title" className="min-h-0 overflow-y-auto overscroll-contain">
+              <h5 id="autofill-unplanned-title" className="sticky top-0 z-10 border-b border-zinc-200 bg-white px-4 py-3 text-sm font-extrabold text-zinc-900">
+                Đơn cần lập lệnh ({unplannedAutofillOrders.length})
+              </h5>
               <div className="p-4">
-                {autofillOrderOptions.length === 0 ? (
+                {unplannedAutofillOrders.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-zinc-200 px-4 py-8 text-center text-sm font-bold text-zinc-400">
-                    Không còn đơn nào chưa sản xuất (mọi đơn đã đủ lệnh SX).
+                    Không có đơn còn số lượng cần lập lệnh phù hợp.
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {autofillOrderOptions.map(order => {
+                    {unplannedAutofillOrders.map(order => {
                       const checked = selectedAutofillOrderCodes.includes(order.orderCode);
                       const productLines = getOrderProductLines(order);
+                      const productionCodes = [...(productionCodesByOrder.get(order.orderCode) ?? [])];
                       return (
                         <label
                           key={order.id}
@@ -8740,6 +8772,11 @@ export function AddProductionOrderModal({
                               <p className="mt-1 text-xs font-semibold leading-5 text-zinc-600">
                                 {formatOrderProductsSummary(productLines)}
                               </p>
+                              {productionCodes.length > 0 && (
+                                <p className="mt-1 text-xs font-semibold text-zinc-600">
+                                  Còn số lượng chưa lập lệnh · Lệnh SX {productionCodes.join(', ')}
+                                </p>
+                              )}
                             </div>
                           </div>
                         </label>
@@ -8842,6 +8879,29 @@ export function AddProductionOrderModal({
                   </div>
                 </div>
               )}
+            </section>
+            <aside aria-labelledby="autofill-planned-title" className="min-h-0 overflow-y-auto overscroll-contain border-t border-zinc-200 bg-zinc-50 md:border-l md:border-t-0">
+              <h5 id="autofill-planned-title" className="sticky top-0 z-10 border-b border-zinc-200 bg-zinc-50 px-4 py-3 text-sm font-extrabold text-zinc-900">
+                Đơn đã đủ lệnh ({plannedAutofillOrders.length})
+              </h5>
+              <div className="space-y-2 p-3">
+                {plannedAutofillOrders.length === 0 && (
+                  <p className="px-2 py-4 text-sm text-zinc-500">Không có đơn đã đủ lệnh phù hợp.</p>
+                )}
+                {plannedAutofillOrders.map(order => {
+                  const productionCodes = [...(productionCodesByOrder.get(order.orderCode) ?? [])];
+                  return (
+                    <div key={order.id} className="rounded-xl border border-zinc-200 bg-white p-3">
+                      <p className="text-sm font-black text-zinc-950">{order.orderCode}</p>
+                      {order.customer && <p className="mt-1 break-words text-xs text-zinc-600">{order.customer}</p>}
+                      {productionCodes.length > 0 && (
+                        <p className="mt-1 break-words text-xs font-semibold text-zinc-700">Lệnh SX {productionCodes.join(', ')}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </aside>
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-zinc-100 bg-zinc-50 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">

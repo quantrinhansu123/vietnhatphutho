@@ -71,6 +71,7 @@ import {
   resolveOrderRegion
 } from './src/utils/orderScope';
 import { attachOrderProductWaste } from './src/utils/orderProductWaste';
+import { registerCutWorkflowRoutes } from './src/features/lenh-cat-le/workflowRoutes';
 import { readProductActor, type ProductActor } from './src/utils/productActor';
 import {
   aggregateNhapKhoProducts,
@@ -8318,6 +8319,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
       ? normalizeKhoLabelForMatch(row.ten_kho)
       : String(row.ten_kho ?? '').trim() || displayKho,
     loai_phieu: String(row.loai_phieu ?? '').trim(),
+    isOpeningStock: row.loai_phieu === 'nhap' && row.loai_nhap_kho === 'Tồn đầu kỳ',
     ngay_phieu: String(row.ngay_phieu ?? '').slice(0, 10),
     so_luong: Number(row.so_luong) || 0,
     trong_luong_kg: Number(row.trong_luong_kg) || 0,
@@ -8433,6 +8435,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
   const pendingDetails: Array<{ key: string; detail: Record<string, unknown> }> = [];
   const periodSlipCodes: string[] = [];
   mapped.forEach((movement, index) => {
+    if (movement.isOpeningStock) return;
     const day = String(movement.ngay_phieu || '').slice(0, 10);
     if (day < tuNgay || day > denNgay) return;
     const balance = computeThanhPhamPeriodBalances([movement], { from: tuNgay, to: denNgay, ...(strictKho ? { tenKho: normKhoFilter } : {}), catalog: detailCatalog.get(thanhPhamMergeKey(movement.ma_sp, movement.ten_sp)) || [] })[0];
@@ -21604,6 +21607,8 @@ async function loadKiemKhoLiveTongHopForDot(
       }
     };
   }
+
+  if (supabase) registerCutWorkflowRoutes(app, supabase);
 
   app.get('/api/lenh-cat-le', async (req, res) => {
     if (!supabase) return res.json({ records: [], total: 0, source: 'local' });
