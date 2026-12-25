@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Eye, Loader2, Pencil, Plus, Save, Search, Trash2, X } from 'lucide-react';
-import { generateNextOrderCode, getOrderProductLines, normalizeOrders, type OrderRow } from '../don-hang';
+import { orderLockedMessage } from '../../utils/orderLenhLock';
+import { generateNextOrderCode, getOrderProductLines, normalizeOrders, orderHasProductionOrder, type OrderRow } from '../don-hang';
 import { normalizeProducts, type ProductRow } from '../san-pham';
 import {
   calculateOrderConversion,
@@ -627,8 +628,9 @@ export function InventoryAlertPanel({ onBack }: { onBack: () => void }) {
                           <button
                             type="button"
                             onClick={() => openEdit(order)}
-                            className="rounded-md border border-slate-200 p-2 text-blue-700 hover:bg-blue-50"
-                            title="Sửa"
+                            disabled={orderHasProductionOrder(order)}
+                            className="rounded-md border border-slate-200 p-2 text-blue-700 hover:bg-blue-50 disabled:opacity-40"
+                            title={orderHasProductionOrder(order) ? orderLockedMessage(order.lenhCodes) : 'Sửa'}
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -1032,7 +1034,9 @@ export function InventoryAlertPanel({ onBack }: { onBack: () => void }) {
                     setViewingOrder(null);
                     openEdit(o);
                   }}
-                  className="flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100"
+                  disabled={orderHasProductionOrder(viewingOrder)}
+                  title={orderHasProductionOrder(viewingOrder) ? orderLockedMessage(viewingOrder.lenhCodes) : undefined}
+                  className="flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 disabled:opacity-40"
                 >
                   <Pencil className="h-4 w-4" /> Sửa đơn
                 </button>

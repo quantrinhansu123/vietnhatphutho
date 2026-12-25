@@ -15,6 +15,12 @@
 
 **Hao hụt trên dòng SP:** khi tạo/sửa, server ghi `ty_le_hao_hut` vào từng dòng JSON `san_pham` (`src/utils/orderProductWaste.ts`, tra `san_pham_mb` + `san_pham_mn` theo ID; không tra được thì giữ mức đã lưu, không có thì để trống). Phiếu trộn định mức đọc trực tiếp mức này.
 
+### Khóa đơn đã có lệnh SX
+
+- `PATCH` và `DELETE` (cả `?hard=1`) trả 409 khi có lệnh trong `lenh_sx` trỏ tới mã đơn (đầu lệnh hoặc dòng `san_pham`). Kiểm tra trực tiếp `lenh_sx`, quy tắc ở `src/utils/orderLenhLock.ts`.
+- Cột `da_co_lenh` (`supabase-don-hang-da-co-lenh.sql`): trigger trên `lenh_sx` tự bật/tắt khi tạo, sửa, xóa lệnh. `GET /api/don-hang` trả `da_co_lenh` + `ds_ma_lenh` tính trực tiếp nên chạy được cả khi chưa có cột.
+- Lệnh cắt lẻ (`lenh_cat_le`) không lưu mã đơn nên chưa khóa được đơn cắt lẻ.
+
 ### Xóa mềm (soft delete)
 
 - Cột `deleted_at` (+ `deleted_by`, migration `supabase-don-hang-soft-delete.sql`).

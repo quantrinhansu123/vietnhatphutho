@@ -51,6 +51,9 @@ export interface OrderRow {
   createdAt: string;
   updatedAt?: string;
   productionOrder?: string;
+  /** Đơn đã có lệnh SX → khóa sửa/xóa. */
+  hasLenh?: boolean;
+  lenhCodes?: string[];
   khu_vuc?: string;
   /** Soft delete: có giá trị = đã xóa (ẩn khỏi danh sách, xem lại ở thùng rác). */
   deletedAt?: string | null;

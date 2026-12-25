@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, ArrowDown, ArrowUp, Archive, Eye, GripVertical, Loader2, PackagePlus, Pencil, Plus, Printer, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
+import { orderLockedMessage } from '../../utils/orderLenhLock';
 import { formatNumber, formatMoney, formatPercent, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
 import { convertProductQuantity } from '../../utils/productUnitConversion';
 import { retailCutDestinationLead } from '../../utils/cutTarget';
@@ -392,6 +393,8 @@ export function normalizeOrders(data: unknown): OrderRow[] {
         note: pickText(record, ['ghi_chu', 'note'], ''),
         deliveryDate: pickText(record, ['ngay_giao_hang', 'deliveryDate', 'delivery_date'], ''),
         productionOrder: pickText(record, ['lenh_sx', 'production_order', 'productionOrder'], '-'),
+        hasLenh: typeof record.da_co_lenh === 'boolean' ? record.da_co_lenh : undefined,
+        lenhCodes: Array.isArray(record.ds_ma_lenh) ? record.ds_ma_lenh.map(String) : [],
         maHt: pickText(record, ['ma_ht'], ''),
         khu_vuc: resolveOrderRegion(orderType, pickText(record, ['khu_vuc', 'khu_vuc_xuat'], '')),
         orderDate: (() => {
@@ -1652,7 +1655,7 @@ export function orderCellToInput(value: string) {
 }
 
 export function orderHasProductionOrder(order: OrderRow) {
-  return Boolean(order.productionOrder && order.productionOrder !== '-');
+  return Boolean(order.hasLenh || (order.productionOrder && order.productionOrder !== '-'));
 }
 
 export function orderToForm(order: OrderRow): OrderFormState {
@@ -2080,6 +2083,10 @@ export function OrdersPanel({
 
   const openEditForm = (order: OrderRow) => {
     if (!canEdit) return;
+    if (orderHasProductionOrder(order)) {
+      setOrdersError(orderLockedMessage(order.lenhCodes));
+      return;
+    }
     setFormError('');
     setActionMessage('');
     setProductSyncMessage('');
@@ -3182,6 +3189,10 @@ export function OrdersPanel({
   const handleDeleteOrder = async (order: OrderRow, hard = false) => {
     if (!order.id) {
       setOrdersError('Không tìm thấy ID để xóa.');
+      return;
+    }
+    if (orderHasProductionOrder(order)) {
+      setOrdersError(orderLockedMessage(order.lenhCodes));
       return;
     }
 
@@ -4719,7 +4730,10 @@ export function OrdersPanel({
                   In phiếu
                 </button>
               ) : null}
-              {canEdit && !viewingOrder.isDeleted ? (
+              {orderHasProductionOrder(viewingOrder) ? (
+                <p className="mr-auto max-w-2xl text-xs font-bold text-amber-800">{orderLockedMessage(viewingOrder.lenhCodes)}</p>
+              ) : null}
+              {canEdit && !viewingOrder.isDeleted && !orderHasProductionOrder(viewingOrder) ? (
                 <button type="button" onClick={() => openEditForm(viewingOrder)} className="flex h-10 items-center gap-1.5 rounded-lg border border-[#ef1b2d]/20 bg-red-50 px-4 text-xs font-extrabold text-[#ef1b2d] transition hover:bg-red-100">
                   <Pencil className="h-4 w-4" />
                   Sửa
@@ -4736,7 +4750,7 @@ export function OrdersPanel({
                   Khôi phục
                 </button>
               ) : null}
-              {canDelete && !viewingOrder.isDeleted ? (
+              {canDelete && !viewingOrder.isDeleted && !orderHasProductionOrder(viewingOrder) ? (
                 <button
                   type="button"
                   onClick={() => handleDeleteOrder(viewingOrder)}
@@ -4836,24 +4850,26 @@ export function OrdersPanel({
           />
         </TableToolbar>
 
-        <TableShell minWidthClassName="min-w-[1560px] table-fixed">
+        <TableShell minWidthClassName="min-w-[1680px] table-fixed">
           <colgroup>
             <col className="w-[4.5%]" />
             <col className="w-[7%]" />
-            <col className="w-[9.5%]" />
-            <col className="w-[6%]" />
-            <col className="w-[7%]" />
-            <col className="w-[8.5%]" />
-            <col className="w-[8%]" />
-            <col className="w-[36%]" />
+            <col className="w-[9%]" />
+            <col className="w-[5.5%]" />
             <col className="w-[7.5%]" />
-            <col className="w-[6%]" />
+            <col className="w-[6.5%]" />
+            <col className="w-[7.5%]" />
+            <col className="w-[7.5%]" />
+            <col className="w-[33%]" />
+            <col className="w-[6.5%]" />
+            <col className="w-[5.5%]" />
           </colgroup>
           <TableHead>
             <TableHeadCell>Mã đơn</TableHeadCell>
             <TableHeadCell className="whitespace-nowrap">Ngày tạo</TableHeadCell>
             <TableHeadCell className="whitespace-nowrap">Loại đơn</TableHeadCell>
             <TableHeadCell>Trạng thái</TableHeadCell>
+            <TableHeadCell className="whitespace-nowrap">Lệnh SX</TableHeadCell>
             <TableHeadCell>Ghi chú chung</TableHeadCell>
             <TableHeadCell>Nhân viên</TableHeadCell>
             <TableHeadCell>Khách hàng</TableHeadCell>
@@ -4917,6 +4933,18 @@ export function OrdersPanel({
                   </td>
                   <td rowSpan={rowSpan} className="overflow-hidden whitespace-nowrap px-3 py-2.5 align-top">
                     <StatusBadge label={order.status} color="amber" truncate />
+                  </td>
+                  <td rowSpan={rowSpan} className="overflow-hidden px-3 py-2.5 align-top">
+                    {orderHasProductionOrder(order) ? (
+                      <div title={orderLockedMessage(order.lenhCodes)}>
+                        <StatusBadge label="Đã có lệnh" color="emerald" truncate />
+                        {order.lenhCodes?.length ? (
+                          <div className="mt-0.5 break-words font-mono text-[11px] font-semibold text-zinc-500">{order.lenhCodes.join(', ')}</div>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="whitespace-nowrap text-xs font-semibold text-zinc-400">{order.hasLenh === undefined ? '-' : 'Chưa có lệnh'}</span>
+                    )}
                   </td>
                   <td
                     rowSpan={rowSpan}
@@ -5027,7 +5055,7 @@ export function OrdersPanel({
                       >
                         <Eye className="h-4 w-4" />
                       </button>
-                      {canEdit && !showDeleted ? (
+                      {canEdit && !showDeleted && !orderHasProductionOrder(order) ? (
                         <button
                           type="button"
                           onClick={() => openEditForm(order)}
@@ -5037,7 +5065,7 @@ export function OrdersPanel({
                           <Pencil className="h-4 w-4" />
                         </button>
                       ) : null}
-                      {canDelete && !showDeleted ? (
+                      {canDelete && !showDeleted && !orderHasProductionOrder(order) ? (
                         <button
                           type="button"
                           onClick={() => handleDeleteOrder(order)}
@@ -5067,7 +5095,7 @@ export function OrdersPanel({
                           )}
                         </button>
                       ) : null}
-                      {showDeleted ? (
+                      {showDeleted && !orderHasProductionOrder(order) ? (
                         <button
                           type="button"
                           onClick={() => handleDeleteOrder(order, true)}
@@ -5095,7 +5123,7 @@ export function OrdersPanel({
             })}
 
             {!isLoadingOrders && filteredOrders.length === 0 && (
-              <TableEmptyRow colSpan={10}>
+              <TableEmptyRow colSpan={11}>
                 {showDeleted
                   ? 'Không có đơn hàng đã xóa.'
                   : 'Bảng don_hang chưa có dữ liệu hoặc không có đơn phù hợp bộ lọc.'}

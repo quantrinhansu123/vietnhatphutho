@@ -96,6 +96,7 @@ import {
 } from './src/utils/mixingNormAuxiliary';
 import { buildCutAmisCodeFull, doLiDmWeightScale, buildMaAmisMoi, buildOrderProductionName, calculateDoLiDm, classifyProductPxGroup, extractSoSong, extractZemToken, isDiscontinuedWhiteSuProduct, normalizeDinhMucKg, parseProductionNameParts, stripTrailingDuplicateCutAfterTem } from './src/utils/productProductionName';
 import { buildCatLeSanPhamLine, KHO_THANH_PHAM, inferKhoChinhTuNhom, isRetiredCatLeKho, normalizeCatLeSanPhamList, resolveCatLeNhomVthh, type CatLeSanPhamLine } from './src/features/lenh-cat-le/logic';
+import { buildLenhCodesByOrder, orderCodeKey, orderLockedMessage } from './src/utils/orderLenhLock';
 import { KHO_HANG_MIEN_TABS, computeMienStock, buildMienCatalogIndex, matchMienMovement, type KhoHangRegion, type MienCatalogProduct, type MienMovement } from './src/features/kho-hang/mienStock';
 import { pendingCatLeStock, pendingCatLeExports, resolveImportWarehouseMap, catLeStockQty, type CatLeStockKind, type CatLeStockActions } from './src/features/lenh-cat-le/stockActions';
 
@@ -12499,6 +12500,44 @@ export function createApp() {
     return { status: 403, error: 'Chỉ Quản trị viên được thao tác với đơn hàng đã xóa.' };
   }
 
+  /** Đọc trực tiếp lenh_sx: mã đơn → các mã lệnh. Là căn cứ khóa đơn, không phụ thuộc cột da_co_lenh. */
+  async function loadLenhCodesByOrder(): Promise<Map<string, string[]>> {
+    const rows: Record<string, unknown>[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase!
+        .from(SUPABASE_PRODUCTION_ORDERS_TABLE)
+        .select('id, ma_lenh_sx, ma_don_hang, san_pham')
+        .order('id', { ascending: true })
+        .range(from, from + 999);
+      if (error) throw new Error(`Không kiểm tra được lệnh sản xuất của đơn hàng. ${error.message}`);
+      rows.push(...((data || []) as Record<string, unknown>[]));
+      if ((data || []).length < 1000) return buildLenhCodesByOrder(rows);
+    }
+  }
+
+  /** Gắn da_co_lenh + ds_ma_lenh vào danh sách đơn. Không đọc được lệnh (null) thì giữ nguyên danh sách. */
+  function withOrderLenhState(orders: Record<string, unknown>[], lenhCodesByOrder: Map<string, string[]> | null) {
+    if (!lenhCodesByOrder) return orders;
+    return orders.map(order => {
+      const codes = lenhCodesByOrder.get(orderCodeKey(order.ma_don_hang)) ?? [];
+      return { ...order, da_co_lenh: codes.length > 0, ds_ma_lenh: codes };
+    });
+  }
+
+  /** Đơn đã có lệnh SX → trả thông báo chặn sửa/xóa; chưa có → null. */
+  async function orderLockedByLenhError(id: string): Promise<string | null> {
+    const { data, error } = await supabase!
+      .from(SUPABASE_ORDERS_TABLE)
+      .select('ma_don_hang')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw new Error(`Không đọc được đơn hàng. ${error.message}`);
+    const key = orderCodeKey(data?.ma_don_hang);
+    if (!key) return null;
+    const codes = (await loadLenhCodesByOrder()).get(key);
+    return codes ? orderLockedMessage(codes) : null;
+  }
+
   app.get('/api/don-hang', async (req, res) => {
     if (!supabase) {
       return res.json({ orders: [], total: 0, source: 'local' });
@@ -12506,6 +12545,11 @@ export function createApp() {
 
     try {
       const includeDeleted = shouldIncludeDeletedOrders(req);
+      // Đọc song song với danh sách đơn để không làm chậm màn hình.
+      const lenhCodesPromise = loadLenhCodesByOrder().catch(err => {
+        console.error('Supabase lenh_sx order lock read error:', err);
+        return null;
+      });
       if (req.query.all === '1') {
         const rows: Record<string, unknown>[] = [];
         let useSoftDelete = !includeDeleted;
@@ -12525,7 +12569,7 @@ export function createApp() {
           if ((result.data || []).length < 1000) break;
         }
         const orders = includeDeleted ? rows : rows.filter(row => !isOrderDeletedRow(row));
-        return res.json({ orders, total: orders.length, source: 'supabase' });
+        return res.json({ orders: withOrderLenhState(orders, await lenhCodesPromise), total: orders.length, source: 'supabase' });
       }
       let query = supabase
         .from(SUPABASE_ORDERS_TABLE)
@@ -12556,7 +12600,7 @@ export function createApp() {
       }
 
       return res.json({
-        orders,
+        orders: withOrderLenhState(orders as Record<string, unknown>[], await lenhCodesPromise),
         total: orders?.length || 0,
         source: 'supabase'
       });
@@ -12640,6 +12684,9 @@ export function createApp() {
         return res.status(400).json({ error: 'Thiếu ID đơn hàng.' });
       }
 
+      const lockedError = await orderLockedByLenhError(id);
+      if (lockedError) return res.status(409).json({ error: lockedError });
+
       const source = req.body && typeof req.body === 'object' ? { ...(req.body as Record<string, unknown>) } : {};
       let orderType = String(source.orderType ?? '').trim();
       if (!orderType) {
@@ -12722,7 +12769,12 @@ export function createApp() {
       if (hard) {
         const denied = await denyUnlessOrderAdmin(req);
         if (denied) return res.status(denied.status).json({ error: denied.error });
+      }
 
+      const lockedError = await orderLockedByLenhError(id);
+      if (lockedError) return res.status(409).json({ error: lockedError });
+
+      if (hard) {
         const { data, error } = await supabase
           .from(SUPABASE_ORDERS_TABLE)
           .delete()
