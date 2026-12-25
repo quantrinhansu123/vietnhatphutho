@@ -37,6 +37,7 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 - **Trọng lượng 1 SP (đơn thường):** khi có Tổng KG và SL hiện tại, hiển thị Tổng KG / SL (cắt 4 số lẻ), kể cả KG nhập tay; không ưu tiên `tl_tam` cũ. Khi tính lại mà chưa có SL, lấy trọng lượng danh mục theo ĐVT. Đổi sản phẩm xóa cache `tlTam` / `tlCuon` / `kg1Sp` của sản phẩm trước.
 - **Tên sản xuất theo định mức (đơn miền Nam):** ô Độ dài tấm tiêu chuẩn chỉ đọc; Định mức tiêu chuẩn (kg) chỉ hàng sóng sửa được. Sửa định mức thì số kg trong tên đổi theo, quy về mét ghi trong tên (`4.25 kg` tấm 3m → `8.5 kg/6m`), qua `southStandardProductionName` (`southWeight.ts`). Dòng chưa sửa định mức giữ tên cũ. Lệnh SX đã tạo không đổi.
+- **Định mức tiêu chuẩn ở đơn theo quy cách của khách:** hàng sóng dùng Độ dài tấm tiêu chuẩn (chỉ đọc, lấy từ tên) + Định mức tiêu chuẩn (kg) thay cho Định mức KG; kg mỗi tấm = định mức ÷ độ dài chuẩn × Dài (`customSongStandard`). Chưa nhập thì tính theo danh mục như cũ. Đặc/Rỗng giữ ô Định mức KG.
 
 - **Form tạo đơn:** ẩn ô Tên sản phẩm ở mọi loại đơn; vẫn lấy `productName` từ sản phẩm đã chọn và lưu `ten_sp` trong JSON như trước. Tên sản xuất vẫn hiển thị. Form sửa giữ ô Tên sản phẩm.
 - **Màng:** ẩn ô Màng khi dòng thuộc nhóm nhựa sóng (`classifyProductPxGroup === 'song'`); giá trị `mang` vẫn giữ/lưu nếu đã có. Đặc / rỗng vẫn hiện ô Màng.

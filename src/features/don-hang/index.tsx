@@ -83,6 +83,8 @@ import {
   southDinhMucKgTotal,
   southOrderKgPerMeter,
   southStandardProductionName,
+  nameStandardWeight,
+  standardKgPerUnit,
   southOrderTlAndTotal,
   southFallbackTlAndTotal,
   southKhoScale,
@@ -506,19 +508,47 @@ function resolveOrderLineProduct(products: OrderProductOption[], line: Pick<Orde
   return null;
 }
 
-/** Tên sản xuất của dòng đơn miền nam sau khi đổi số kg theo Định mức tiêu chuẩn (kg). */
+/**
+ * Đơn đặt sản xuất theo quy cách của khách, hàng sóng: nhập Định mức tiêu chuẩn (vd 8.5 kg/6m) thay cho Định mức KG của tấm.
+ * Chưa nhập thì hiện số ghi trong tên và trọng lượng vẫn lấy theo danh mục.
+ */
+function customSongStandard(line: OrderProductFormLine) {
+  const inName = nameStandardWeight(line.productionName);
+  const lengthM = inName?.lengthM ?? 6;
+  const typed = String(line.dinhMucTieuChuanKg ?? '');
+  const typedLength = parsePercentInput(String(line.doDaiTamTieuChuan ?? ''));
+  // Dòng chuyển từ đơn miền nam mang kg theo mét của tấm: quy về mét ghi trong tên.
+  const converted = typedLength > 0 && Math.abs(typedLength - lengthM) > 1e-9
+    ? standardKgPerUnit(typed, typedLength, lengthM)
+    : null;
+  return {
+    lengthM,
+    kgText: converted !== null
+      ? String(Math.round(converted * 100) / 100)
+      : typed !== '' ? typed.trim() : inName ? String(inName.kg) : '',
+    kgPerUnit: standardKgPerUnit(typed, line.doDaiTamTieuChuan, line.daiM)
+  };
+}
+
+/** Tên sản xuất của dòng (đơn miền nam / theo quy cách của khách) sau khi đổi số kg theo Định mức tiêu chuẩn (kg). */
 function southLineProductionName(
   line: OrderProductFormLine,
   product: OrderProductOption | null | undefined,
-  conversion: OrderProductConversion | undefined
+  conversion: OrderProductConversion | undefined,
+  isCustomSpec = false
 ): string {
   // Chỉ hàng sóng được sửa định mức kg, nên chỉ tên hàng sóng đổi theo.
   const group = product?.group || String(line.sourceProduct?.nhom_vthh || '');
   if (classifyProductPxGroup(group) !== 'song') return line.productionName;
+  // Đơn theo quy cách của khách: xóa định mức đã lưu thì trọng lượng về danh mục, tên cũng về số của danh mục.
+  const cleared = isCustomSpec && parseSouthDinhMucKg(line.dinhMucTieuChuanKg) === null
+    && line.sourceProduct?.dinh_muc_tieu_chuan_kg
+    ? nameStandardWeight(product?.productionName)
+    : null;
   return southStandardProductionName({
     productionName: line.productionName,
-    standardKg: line.dinhMucTieuChuanKg,
-    standardLengthM: line.doDaiTamTieuChuan,
+    standardKg: cleared ? cleared.kg : line.dinhMucTieuChuanKg,
+    standardLengthM: cleared ? cleared.lengthM : line.doDaiTamTieuChuan,
     savedStandardKg: line.sourceProduct?.dinh_muc_tieu_chuan_kg,
     savedStandardLengthM: line.sourceProduct?.do_dai_tam_tieu_chuan,
     catalogProductionName: product?.productionName,
@@ -1144,13 +1174,16 @@ export function orderProductLinesToPayload(
         ? String(alignedStandardKg)
         : String(line.dinhMucTieuChuanKg ?? '');
       // Đơn miền nam: sửa Định mức tiêu chuẩn (kg) thì số kg trong tên sản xuất đổi theo.
-      const lineProductionName = isSouthOrder
+      const isCustomSongLine = isCustomSpecOrderType(orderType) && classifyProductPxGroup(productGroup) === 'song';
+      const lineProductionName = isSouthOrder || isCustomSongLine
         ? southLineProductionName(
             { ...line, dinhMucTieuChuanKg: effectiveDinhMucTieuChuanKg },
             weightCatalogProduct,
-            lineConversion
+            lineConversion,
+            isCustomSongLine
           )
         : line.productionName;
+      const customStandardKg = isCustomSongLine ? parseSouthDinhMucKg(line.dinhMucTieuChuanKg) : null;
       // Sóng định mức là kg, không ghi `(Dán Tem …)` vào tên. Chỉ giữ màu và 2 Đầu.
       const isSongGroup = classifyProductPxGroup(productGroup) === 'song';
       const temSuffixOptions = { omitTemLabel: temReplacesDoLi || isSongGroup };
@@ -1175,7 +1208,15 @@ export function orderProductLinesToPayload(
                   do_dai_tam_tieu_chuan: parsePercentInput(String(line.doDaiTamTieuChuan ?? '')) || undefined,
                   dinh_muc_tieu_chuan_kg: parsePercentInput(effectiveDinhMucTieuChuanKg) || undefined
                 }
-              : trimmedMang ? { mang: trimmedMang } : {})
+              : trimmedMang ? { mang: trimmedMang } : {}),
+            ...(isCustomSongLine
+              ? {
+                  do_dai_tam_tieu_chuan: customStandardKg !== null
+                    ? parsePercentInput(String(line.doDaiTamTieuChuan ?? '')) || undefined
+                    : undefined,
+                  dinh_muc_tieu_chuan_kg: customStandardKg ?? undefined
+                }
+              : {})
           }
         : isSouthProductionProduct
           ? {
@@ -1416,7 +1457,9 @@ export function orderProductLinesToPayload(
         : null;
       // Đơn cắt lẻ: số nhập tay ưu tiên — Tổng KG = số đã nhập.
       // Đơn miền nam: lấy KG/1m danh mục; chỉ chia khi thiếu hoặc người dùng sửa chuẩn.
-      const dinhMucKgPerUnit = isCutLikeOrder && !isSouthOrder ? parseSouthDinhMucKg(line.dinhMucKg) : null;
+      const dinhMucKgPerUnit = isCutLikeOrder && !isSouthOrder 
+        ? (isCustomSongLine ? customSongStandard(line).kgPerUnit : null) ?? parseSouthDinhMucKg(line.dinhMucKg)
+        : null;
       const southKgPerMeter = isSouthOrder
         ? southOrderKgPerMeter(
             effectiveDinhMucTieuChuanKg,
@@ -2153,6 +2196,8 @@ export function OrdersPanel({
               // Đổi SP/Dài tự fill → tính lại Tổng KG, không giữ số cũ.
               tongKg: '',
               dinhMucKg: '',
+              doDaiTamTieuChuan: '',
+              dinhMucTieuChuanKg: '',
               manualTongKg: false
             };
           }
@@ -2222,8 +2267,13 @@ export function OrdersPanel({
       && (selectedRegion === 'Miền Nam' || selectedRegion === 'Miền Bắc');
     // Danh sách chọn vẫn hiện tên danh mục; chỉ ô đang chọn hiện tên đã đổi kg.
     const nameProduct = catalogProduct ?? findOrderProductById(productOptions, line.productId);
-    const displayName = formatOrderWaveProductionName(isSouthOrderType(orderForm.orderType)
-      ? southLineProductionName(line, nameProduct, productConversions.find(item => item.sanPhamId === nameProduct?.id))
+    const displayName = formatOrderWaveProductionName(isSouthOrderType(orderForm.orderType) || isCustomSpecOrderType(orderForm.orderType)
+      ? southLineProductionName(
+          line,
+          nameProduct,
+          productConversions.find(item => item.sanPhamId === nameProduct?.id),
+          isCustomSpecOrderType(orderForm.orderType)
+        )
       : line.productionName);
     const regionTag = selectedRegion === 'Miền Nam' ? 'MN' : selectedRegion === 'Miền Bắc' ? 'MB' : '';
     return (
@@ -2591,7 +2641,7 @@ export function OrdersPanel({
         tem: autoTem,
         mauTem: autoMauTem,
         danTem2Dau: Boolean(parsedTem?.danTem2Dau)
-      } : {})
+      } : { doDaiTamTieuChuan: '', dinhMucTieuChuanKg: '' })
     });
   };
 
@@ -2737,7 +2787,8 @@ export function OrdersPanel({
           doLi: line.doLi || source.product.doLi || '',
           doLiDm: line.doLiDm || source.product.doLiDm || '',
           mang: line.mang ?? source.product.mang ?? '',
-          tem: line.tem || '', mauTem: line.mauTem || '', danTem2Dau: Boolean(line.danTem2Dau), kgPerSheet: line.dinhMucKg || '' }
+          tem: line.tem || '', mauTem: line.mauTem || '', danTem2Dau: Boolean(line.danTem2Dau), 
+          kgPerSheet: line.dinhMucKg || (isCustomSpecOrderType(orderForm.orderType) ? String(customSongStandard(line).kgPerUnit ?? '') : '') }
       });
     } catch (error: any) {
       if (selectedSource) throw error;
@@ -2806,7 +2857,9 @@ export function OrdersPanel({
       daiM: String(conversion?.khoTamDaiM || product.doDaiM || ''), kho: String(conversion?.khoTamRongM || product.doDayM || ''),
       doLi: product.doLi || '', doLiDm: orderDoLiDmLiNumber(product.doLiDm), mang: product.mang || '',
       tem: tem?.tem || '', mauTem: tem?.mauTem || '', danTem2Dau: Boolean(tem?.danTem2Dau),
-      dinhMucKg: '', doDaiTamTieuChuan: String(conversion?.khoTamDaiM || ''), dinhMucTieuChuanKg: String(conversion?.trongLuongKgTam || ''),
+      dinhMucKg: '',
+      doDaiTamTieuChuan: isCustomSpecOrderType(prev.orderType) ? '' : String(conversion?.khoTamDaiM || ''),
+      dinhMucTieuChuanKg: isCustomSpecOrderType(prev.orderType) ? '' : String(conversion?.trongLuongKgTam || ''),
       sourceProduct: undefined, manualFromSaved: false, shouldRecalculateConversion: true,
       manualTongKg: Boolean(line.manualTongKg && !line.manualFromSaved),
       tongKg: line.manualTongKg && !line.manualFromSaved ? line.tongKg : '',
@@ -2868,6 +2921,11 @@ export function OrdersPanel({
     }
     if (isCutLikeOrder && !isSouthOrder) {
       for (const line of activeProductLines) {
+        if (isCustomSpecOrderType(orderForm.orderType) && String(line.dinhMucTieuChuanKg ?? '').trim() !== ''
+          && parseSouthDinhMucKg(line.dinhMucTieuChuanKg) === null) {
+          setFormError(`Định mức tiêu chuẩn (kg) phải lớn hơn 0 cho sản phẩm ${line.productCode || line.productName}.`);
+          return;
+        }
         if (String(line.dinhMucKg ?? '').trim() === '') continue;
         if (parseSouthDinhMucKg(line.dinhMucKg) === null) {
           setFormError(`Định mức KG phải lớn hơn 0 cho sản phẩm ${line.productCode || line.productName}.`);
@@ -3669,6 +3727,11 @@ export function OrdersPanel({
                         || (isFormSouthOrder && lineHasZem && temGroup !== 'dac');
                       const disableTemSelection = isFormSouthOrder && lineHasZem && temGroup === 'dac';
                       const weightCatalogProduct = matchedLineProduct ?? findOrderProductById(productOptions, line.productId);
+                      // Đơn theo quy cách của khách, hàng sóng: chỉ nhập Định mức tiêu chuẩn, kg mỗi tấm tự tính.
+                      const songStandard = isCustomSpecOrderType(orderForm.orderType) && temGroup === 'song'
+                        ? customSongStandard(line)
+                        : null;
+                      const unitNormKg = songStandard?.kgPerUnit ?? line.dinhMucKg;
                       const cutWeight = line.shouldRecalculateConversion
                         ? calculateCutOrderWeight(line.daiM, cutEffectiveQty, matchedConversion, cutEffectiveUnit, line.productCode, matchedLineProduct?.name || line.productName, isSongOrderLine ? '' : (line.kho || ''), doLiDmWeightScale(line.doLiDm, catalogWeightLi(weightCatalogProduct)))
                         : null;
@@ -3704,7 +3767,7 @@ export function OrdersPanel({
                       const southScaledTotal = southQty > 0 ? southWeight?.total ?? null : null;
                       const southDinhMucTotal = isFormSouthOrder
                         ? southScaledTotal
-                        : southDinhMucKgTotal(line.dinhMucKg, cutEffectiveQty);
+                        : southDinhMucKgTotal(unitNormKg, cutEffectiveQty);
                       // Số nhập tay luôn ưu tiên hiển thị (kể cả đơn miền nam đã cho sửa Tổng KG).
                       // Dòng cũ chưa chạm (shouldRecalculateConversion=false) vẫn hiện số đã lưu.
                       const displayedCutWeight = !line.shouldRecalculateConversion
@@ -3732,7 +3795,7 @@ export function OrdersPanel({
                       if (!line.shouldRecalculateConversion && displayedCutWeight !== null && cutRegionTotal !== null && cutRegionTotal > 0) {
                         cutWeightPerSp = displayedCutWeight / cutRegionTotal;
                       } else if (line.shouldRecalculateConversion && !line.manualTongKg) {
-                        const normPerSp = isFormSouthOrder ? southWeight?.tl : parseSouthDinhMucKg(line.dinhMucKg);
+                        const normPerSp = isFormSouthOrder ? southWeight?.tl : parseSouthDinhMucKg(unitNormKg);
                         cutWeightPerSp = normPerSp ?? autoDinhMucKg;
                       }
                       const destinationLead = isRetailCutOrderType(orderForm.orderType)
@@ -3797,7 +3860,7 @@ export function OrdersPanel({
                           </OrderLineField>
                         </>,
                         <div className="space-y-2">
-                          <div className={`grid items-start gap-2 ${isFormSouthOrder ? 'grid-cols-7' : 'grid-cols-5'}`}>
+                          <div className={`grid items-start gap-2 ${isFormSouthOrder ? 'grid-cols-7' : songStandard ? 'grid-cols-6' : 'grid-cols-5'}`}>
                             <OrderLineField label="ĐVT">
                           {unitProduct && cutAllowedUnits.length > 1 ? (
                             <select
@@ -3854,7 +3917,32 @@ export function OrdersPanel({
                           />
                             </OrderLineField>
                             </div>
-                            {!isFormSouthOrder ? (
+                            {songStandard ? (
+                              <>
+                              <OrderLineField label="Độ dài tấm tiêu chuẩn">
+                              <input
+                                value={String(songStandard.lengthM)}
+                                readOnly
+                                title="Độ dài tấm tiêu chuẩn (m) ghi trong tên sản xuất, không sửa trên đơn."
+                                className={`${orderFieldClass} bg-zinc-50 text-right`}
+                              />
+                              </OrderLineField>
+                              <OrderLineField label="Định mức tiêu chuẩn (kg)">
+                              <OrderNumberInput
+                                // " " (1 dấu cách) = vừa xóa trống để gõ số mới; bỏ trống thì tính theo danh mục.
+                                value={songStandard.kgText}
+                                onChange={e => updateConversionProductLine(line.key, {
+                                  dinhMucTieuChuanKg: e.target.value === '' ? ' ' : e.target.value,
+                                  doDaiTamTieuChuan: String(songStandard.lengthM),
+                                  dinhMucKg: ''
+                                })}
+                                title={`Kg của tấm chuẩn ${songStandard.lengthM}m. Kg mỗi tấm = số này ÷ ${songStandard.lengthM} × Dài (m), xem ở ô trọng lượng. Tên sản xuất đổi theo.`}
+                                className={`${orderFieldClass} bg-white text-right`}
+                                placeholder="kg"
+                              />
+                              </OrderLineField>
+                              </>
+                            ) : !isFormSouthOrder ? (
                               <OrderLineField label="Định mức KG">
                             <OrderNumberInput
                               // Tự fill TL/Tấm hoặc TL/Cuộn theo ĐVT đã chọn; nhập số để ghi đè (Tổng KG = số nhập × SL).

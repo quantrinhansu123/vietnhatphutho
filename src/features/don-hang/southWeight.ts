@@ -295,3 +295,22 @@ export function southStandardProductionName(input: {
   if (Number(token[1].replace(',', '.')) === Number(nextText)) return name;
   return name.replace(NAME_STANDARD_KG_RE, (_match, _kg: string, rest: string) => `${nextText}${rest}`);
 }
+
+/** Số kg và mét tiêu chuẩn ghi trong tên sóng: `(đm 9.5 kg/6m)` → 9.5 và 6. Tên không ghi mét thì là 6m. */
+export function nameStandardWeight(productionName: string | null | undefined): { kg: number; lengthM: number } | null {
+  const token = String(productionName || '').match(NAME_STANDARD_KG_RE);
+  if (!token) return null;
+  const kg = Number(token[1].replace(',', '.'));
+  const lengthM = Number(String(token[3] || 6).replace(',', '.'));
+  return kg > 0 && lengthM > 0 ? { kg, lengthM } : null;
+}
+
+/** Kg của 1 tấm/cuộn dài `daiM` theo định mức tiêu chuẩn: 8.5 kg/6m, tấm 3m → 4.25. Thiếu số → null. */
+export function standardKgPerUnit(standardKg: unknown, standardLengthM: unknown, daiM: unknown): number | null {
+  const kg = parseSouthDinhMucKg(standardKg);
+  const standardLength = parsePercentInput(String(standardLengthM ?? ''));
+  const length = parsePercentInput(String(daiM ?? ''));
+  if (kg === null || !(standardLength > 0) || !(length > 0)) return null;
+  const perUnit = truncateTo4Decimals((kg * length) / standardLength);
+  return perUnit > 0 ? perUnit : null;
+}

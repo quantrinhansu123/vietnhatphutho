@@ -90,3 +90,33 @@ test('hàng không phải sóng không đổi số kg trong tên', async () => {
   const [saved] = orderProductLinesToPayload([{ ...line, productionName: flat.productionName, dinhMucTieuChuanKg: '8.5' }], [flat], SOUTH_ORDER_TYPE, [conversion]) as any[];
   assert.match(saved.ten_san_xuat, /đm 10 kg/);
 });
+
+const CUSTOM_ORDER_TYPE = 'Đơn đặt sản xuất theo quy cách của khách';
+const customLine = { ...line, slNam: '', slBac: '10', daiM: '3', doDaiTamTieuChuan: '', dinhMucTieuChuanKg: '' };
+
+test('đơn theo quy cách của khách, hàng sóng: nhập 8.5 kg/6m, tấm 3m tự ra 4.25 kg', async () => {
+  const orderProductLinesToPayload = await loadPayload();
+  const save = (patch: object, item = product) =>
+    orderProductLinesToPayload([{ ...customLine, ...patch }], [item], CUSTOM_ORDER_TYPE, [conversion])[0] as any;
+  const untouched = save({});
+  assert.match(untouched.ten_san_xuat, /đm 9\.5 kg\/6m/);
+  assert.equal(untouched.dinh_muc_tieu_chuan_kg, undefined);
+
+  const typed = { dinhMucTieuChuanKg: '8.5', doDaiTamTieuChuan: '6' };
+  const after = save(typed);
+  assert.match(after.ten_san_xuat, /\(đm 8\.5 kg\/6m\)-3m/);
+  assert.deepEqual([after.tl_tam, after.dinh_muc_kg, after.tong_kg], [4.25, 4.25, 42.5]);
+  assert.deepEqual([after.dinh_muc_tieu_chuan_kg, after.do_dai_tam_tieu_chuan], [8.5, 6]);
+  assert.equal(save({ ...typed, daiM: '2.4' }).tl_tam, 3.4);
+
+  // Mở lại, xóa định mức: tên và trọng lượng cùng về danh mục.
+  const cleared = save({ dinhMucTieuChuanKg: ' ', doDaiTamTieuChuan: '6', productionName: after.ten_san_xuat, sourceProduct: after });
+  assert.match(cleared.ten_san_xuat, /đm 9\.5 kg\/6m/);
+  assert.equal(cleared.tong_kg, untouched.tong_kg);
+
+  // Hàng Đặc, Rỗng vẫn theo ô Định mức KG của từng tấm.
+  const hollow = { ...product, group: 'TP; PX Rỗng', productionName: 'Tấm nhựa rỗng màu TRÀ-4.5li (đm 10 kg)-6m-STD' };
+  const other = save({ ...typed, productionName: hollow.productionName, dinhMucKg: '7' }, hollow);
+  assert.equal(other.tong_kg, 70);
+  assert.match(other.ten_san_xuat, /đm 10 kg/);
+});
