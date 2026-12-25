@@ -87,6 +87,8 @@ type DetailLine = {
   so_tron_id?: string;
   /** Warehouse/price bucket shown to the operator; no export slip is selected. */
   ton_may_nhom_kho?: string;
+  /** Tồn máy theo Sổ trộn lúc lập phiếu nhập lại (tham chiếu); SL thực nằm ở so_luong. */
+  sl_ton_may?: number;
 };
 
 /** Nguồn từng dòng của phiếu xuất: ưu tiên src_* (kiểu mới), null = dùng nguồn header (kiểu cũ). */
@@ -497,6 +499,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         ...(text(item.ton_may_nhom_kho ?? item.tonMayNhomKho)
           ? { ton_may_nhom_kho: text(item.ton_may_nhom_kho ?? item.tonMayNhomKho) }
           : {}),
+        ...(item.sl_ton_may != null && Number.isFinite(Number(item.sl_ton_may)) ? { sl_ton_may: round3(Number(item.sl_ton_may)) } : {}),
         kho_dong_id: loai === 'nhap' ? khoNhap : loai === 'xuat' && dichDongLoai === 'kho' ? dichDongId : '',
         kho_dong_ten: loai === 'nhap' ? khoNhap : loai === 'xuat' && dichDongLoai === 'kho' ? dichDongId : '',
         kho_dong_ma: null,

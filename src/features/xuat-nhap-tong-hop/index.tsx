@@ -93,6 +93,8 @@ type Line = XuatNvlLine & {
   /** Liên kết dòng nhập lại trực tiếp từ tab Kiểm tra theo máy. */
   soTronId?: string;
   tonMayNhomKho?: string;
+  /** Nhập lại từ máy: tồn máy theo Sổ trộn lúc bấm Nhập lại kho (chỉ tham chiếu, SL thực nằm ở soLuong). */
+  slTonMay?: number | null;
 };
 
 const emptyLine = (): Line => ({
@@ -646,6 +648,7 @@ export function TongHopPanel({
         ...(line.soTronId ? {
           so_tron_id: line.soTronId,
           ...(line.tonMayNhomKho ? { ton_may_nhom_kho: line.tonMayNhomKho } : {}),
+          ...(line.slTonMay != null ? { sl_ton_may: line.slTonMay } : {}),
           ngay_dong: ngay,
           ca_dong: cas[0] || ''
         } : {})
@@ -938,6 +941,7 @@ export function TongHopPanel({
             imagePublicId: String(item.link_anh_can_thuc_te_public_id || ''),
             soTronId: String(item.so_tron_id || ''),
             tonMayNhomKho: String(item.ton_may_nhom_kho || ''),
+            slTonMay: item.sl_ton_may == null || !Number.isFinite(Number(item.sl_ton_may)) ? null : Number(item.sl_ton_may),
             chiPhiKemTheo: kemDraftFromStored(item.chi_phi_kem_theo)
           };
         })
@@ -976,7 +980,7 @@ export function TongHopPanel({
       setLoaiSanXuat('');
       setLyDo('');
       setGhiChu('');
-      setInfo('Đã điền NVL còn tồn theo Sổ trộn. Chọn loại nhập giữa/cuối đợt, Loại sản xuất, kho nhận và điền số lượng trên phiếu.');
+      setInfo('Đã điền NVL còn tồn theo Sổ trộn. Chọn loại nhập giữa/cuối đợt, Loại sản xuất, kho nhận rồi điền SL thực. SL tồn máy đã lấy sẵn theo Sổ trộn.');
       setLines(draft.lines.map((item, index) => ({
         ...emptyLine(),
         key: `machine-return-${draft.reportId}-${index}`,
@@ -992,6 +996,7 @@ export function TongHopPanel({
         donVi: item.unit,
         soLuong: '',
         ton: item.available,
+        slTonMay: item.available,
         soTronId: draft.reportId
       })));
       setProcessId('');
@@ -1801,6 +1806,13 @@ export function TongHopPanel({
     : showInboundLineNote
     ? '2rem minmax(8rem,1fr) minmax(6.5rem,0.9fr) minmax(10rem,1.6fr) minmax(13rem,1.4fr) 4.5rem 8rem 4rem 4.5rem 4.75rem 4.75rem 4.5rem 3.25rem 1.75rem'
     : '2rem minmax(8rem,1fr) minmax(6.5rem,0.9fr) minmax(10rem,1.6fr) 4.5rem 8rem 4rem 4.5rem 4.75rem 4.75rem 4.5rem 3.25rem 1.75rem';
+  /** Phiếu «Nhập lại kho» từ Sổ trộn: tách SL tồn máy (tự lấy) và SL thực (người nhập điền). */
+  const showSlTonMay = mode === 'nhap' && lines.some(line => Boolean(line.soTronId));
+  const inboundGridColumns = showSlTonMay
+    ? hasPrice
+      ? inboundGridTemplate.replace(' 4.5rem 8rem ', ' 6.5rem 6rem 8rem ')
+      : inboundGridTemplate.replace(' 6.5rem 6rem ', ' 6.5rem 6.5rem 6rem ')
+    : inboundGridTemplate;
   const loaiSanXuatField = (
     <label className="block min-w-0 space-y-0.5">
       <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500" title="Đặc / Sóng / Rỗng / Nẹp — gõ tìm hoặc thêm mới">
@@ -2342,13 +2354,14 @@ export function TongHopPanel({
           )}
           <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-sm">
                <div className="min-w-[92rem]">
-               <div className="grid items-center gap-1 bg-[#ef1b2d] px-2 py-1.5 text-[9px] font-black uppercase tracking-wide text-white" style={{ gridTemplateColumns: inboundGridTemplate }}>
+               <div className="grid items-center gap-1 bg-[#ef1b2d] px-2 py-1.5 text-[9px] font-black uppercase tracking-wide text-white" style={{ gridTemplateColumns: inboundGridColumns }}>
                  <span className="text-center">#</span>
                  <span>Kho NVL</span>
                  <span>Mã</span>
                 <span>Tên sản xuất</span>
                 {showInboundLineNote ? <span>Diễn giải</span> : null}
-                <span>SL</span>
+                {showSlTonMay ? <span>SL tồn máy</span> : null}
+                <span>{showSlTonMay ? 'SL thực' : 'SL'}</span>
                 {hasPrice ? <span>Giá</span> : null}
                 <span>Kg</span>
                 {hasPrice ? <span className="text-right">TT</span> : null}
@@ -2378,7 +2391,9 @@ export function TongHopPanel({
                     tenSanXuat: String(item.productionName || '').trim(),
                     warehouseClass: warehouseClassFromPhanLoai(String(item.phanLoai || '')),
                     tonDau: null,
-                    tonDauDirty: false
+                    tonDauDirty: false,
+                    // Đổi sang NVL khác thì tồn máy cũ không còn đúng.
+                    slTonMay: item.code === line.maHang ? line.slTonMay : null
                   };
                   patchLine(index, next);
                   void refreshTon(index, next);
@@ -2392,7 +2407,7 @@ export function TongHopPanel({
                   <div
                     key={line.key}
                      className="grid items-center gap-1 border-b border-zinc-100 px-2 py-1 last:border-b-0"
-                     style={{ gridTemplateColumns: inboundGridTemplate }}
+                     style={{ gridTemplateColumns: inboundGridColumns }}
                   >
                     <div className="text-center text-[11px] font-bold text-zinc-500">{index + 1}</div>
                     <SearchableSelect
@@ -2507,6 +2522,14 @@ export function TongHopPanel({
                         aria-label={`Diễn giải dòng ${index + 1}`}
                       />
                     ) : null}
+                    {showSlTonMay ? (
+                      <div
+                        className={`${fieldClass} flex items-center justify-end bg-zinc-50 font-mono tabular-nums text-zinc-700`}
+                        title="Tồn máy theo Sổ trộn, đã trừ lượng nhập lại trước đó"
+                      >
+                        {line.slTonMay == null ? '—' : formatQty(line.slTonMay)}
+                      </div>
+                    ) : null}
                     <input
                       value={line.soLuong}
                       onChange={viewOnly ? undefined : event => patchLine(index, { soLuong: event.target.value, khoId })}
@@ -2518,7 +2541,7 @@ export function TongHopPanel({
                       disabled={viewOnly}
                       inputMode="decimal"
                       className={fieldClass}
-                      placeholder={line.ton === null ? '0' : `tồn ${formatQty(line.ton)}`}
+                      placeholder={showSlTonMay ? 'Nhập SL' : line.ton === null ? '0' : `tồn ${formatQty(line.ton)}`}
                       title={line.ton === null ? 'Số lượng' : `Tồn ${formatQty(line.ton)}`}
                     />
                     {hasPrice ? (
