@@ -83,3 +83,10 @@ test('payload đơn miền nam: tên và Tổng KG cùng theo 8.5 kg', async () 
   const again = save({ productionName: after.ten_san_xuat, dinhMucTieuChuanKg: '8.5', sourceProduct: after });
   assert.equal(again.ten_san_xuat, after.ten_san_xuat);
 });
+
+test('hàng không phải sóng không đổi số kg trong tên', async () => {
+  const orderProductLinesToPayload = await loadPayload();
+  const flat = { ...product, group: 'TP; PX Rỗng', productionName: 'Tấm nhựa rỗng màu TRÀ-TCMN-4.5li (đm 10 kg)-6m-STD' };
+  const [saved] = orderProductLinesToPayload([{ ...line, productionName: flat.productionName, dinhMucTieuChuanKg: '8.5' }], [flat], SOUTH_ORDER_TYPE, [conversion]) as any[];
+  assert.match(saved.ten_san_xuat, /đm 10 kg/);
+});

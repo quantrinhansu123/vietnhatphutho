@@ -512,6 +512,9 @@ function southLineProductionName(
   product: OrderProductOption | null | undefined,
   conversion: OrderProductConversion | undefined
 ): string {
+  // Chỉ hàng sóng được sửa định mức kg, nên chỉ tên hàng sóng đổi theo.
+  const group = product?.group || String(line.sourceProduct?.nhom_vthh || '');
+  if (classifyProductPxGroup(group) !== 'song') return line.productionName;
   return southStandardProductionName({
     productionName: line.productionName,
     standardKg: line.dinhMucTieuChuanKg,
@@ -3870,18 +3873,22 @@ export function OrdersPanel({
                               <OrderLineField label="Độ dài tấm tiêu chuẩn">
                               <OrderNumberInput
                                 value={line.doDaiTamTieuChuan ?? ''}
-                                onChange={e => updateConversionProductLine(line.key, { doDaiTamTieuChuan: e.target.value })}
-                                title="Độ dài tấm tiêu chuẩn (m). Nhập tay."
-                                className={`${orderFieldClass} bg-white text-right`}
+                                onChange={() => undefined}
+                                readOnly
+                                title="Độ dài tấm tiêu chuẩn (m) theo sản phẩm, không sửa trên đơn."
+                                className={`${orderFieldClass} bg-zinc-50 text-right`}
                                 placeholder="m"
                               />
                               </OrderLineField>
                               <OrderLineField label="Định mức tiêu chuẩn (kg)">
                               <OrderNumberInput
                                 value={line.dinhMucTieuChuanKg ?? ''}
-                                onChange={e => updateConversionProductLine(line.key, { dinhMucTieuChuanKg: e.target.value })}
-                                title="Định mức tiêu chuẩn (kg). KG/1m = số kg này / độ dài tấm tiêu chuẩn."
-                                className={`${orderFieldClass} bg-white text-right`}
+                                onChange={e => { if (temGroup === 'song') updateConversionProductLine(line.key, { dinhMucTieuChuanKg: e.target.value }); }}
+                                readOnly={temGroup !== 'song'}
+                                title={temGroup === 'song'
+                                  ? 'Định mức tiêu chuẩn (kg). KG/1m = số kg này / độ dài tấm tiêu chuẩn.'
+                                  : 'Định mức tiêu chuẩn (kg) theo sản phẩm. Chỉ hàng sóng được sửa.'}
+                                className={`${orderFieldClass} ${temGroup === 'song' ? 'bg-white' : 'bg-zinc-50'} text-right`}
                                 placeholder="kg"
                               />
                               </OrderLineField>
