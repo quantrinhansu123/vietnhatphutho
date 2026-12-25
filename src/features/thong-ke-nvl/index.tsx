@@ -3,7 +3,7 @@ import { isIsoDate } from '../../utils/isoDate';
 import { downloadNvlExcel } from '../../utils/nvlExcel';
 import { movementOf, scopeBalance, type UsageReport } from './stockModel';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Boxes, FileDown, LayoutDashboard, Loader2, Pencil, Search, Trash2, Undo2 } from 'lucide-react';
+import { FileDown, LayoutDashboard, Loader2, Pencil, Search, Trash2, Undo2 } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
 import { showAppToast } from '../../lib/appToast';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
@@ -826,7 +826,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
           {([
             { id: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
             { id: 'movements', label: 'Chứng từ nhập–xuất' },
-            { id: 'balance', label: 'Tồn & sử dụng', icon: Boxes },
+            // Tab 'balance' (Tồn & sử dụng) đang ẩn theo yêu cầu; hiện lại: thêm id này vào đây và vào mảng ids bên dưới.
             { id: 'machine-stock', label: 'Kiểm tra theo máy', icon: Search },
             { id: 'returns', label: 'Xác nhận trả kho', icon: Undo2 }
           ] as const).map(tab => {
@@ -842,7 +842,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
               onKeyDown={event => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                 event.preventDefault();
-                const ids = ['overview', 'movements', 'balance', 'machine-stock', 'returns'] as const;
+                const ids = ['overview', 'movements', 'machine-stock', 'returns'] as const;
                 const current = ids.indexOf(tab.id);
                 const next = event.key === 'Home' ? 0 : event.key === 'End' ? ids.length - 1 :
                   (current + (event.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;

@@ -28,7 +28,7 @@ Chứng từ nhập–xuất: mỗi phiếu một dòng (gom theo id phiếu sau
 
 | File | Nội dung |
 |------|----------|
-| `src/features/thong-ke-nvl/index.tsx` | `ThongKeNvlPanel`: bốn tab Tổng quan, Chứng từ nhập–xuất (tab con Xuất/Nhập, mỗi tab một bảng toàn chiều rộng), Tồn & sử dụng theo chứng từ, Kiểm tra theo máy; thêm tab Xác nhận trả kho (xem `yeu_cau_tra_kho.md`). Bộ lọc chung cho ba tab đầu chỉ áp dụng khi nhấn Xem; CSV dùng cùng snapshot. |
+| `src/features/thong-ke-nvl/index.tsx` | `ThongKeNvlPanel`: ba tab Tổng quan, Chứng từ nhập–xuất (tab con Xuất/Nhập, mỗi tab một bảng toàn chiều rộng), Kiểm tra theo máy (tab Tồn & sử dụng `balance` đang ẩn, code giữ lại); thêm tab Xác nhận trả kho (xem `yeu_cau_tra_kho.md`). Bộ lọc chung cho hai tab đầu chỉ áp dụng khi nhấn Xem; CSV dùng cùng snapshot. |
 | `src/features/thong-ke-nvl/stockModel.ts` | Phân loại nguồn/đích từng dòng, số dư theo phạm vi kho/máy, khử trùng Sổ trộn; test `tests/unit/nvlStockModel.test.ts` |
 | `src/features/thong-ke-nvl/MachineStockTab.tsx` | Cột: Tồn đầu ca, Xuất cho máy (cộng dồn), Đã sử dụng, Tồn máy sau sử dụng, Đã nhập lại, Tồn máy sau khi nhập lại. Phiếu nhập lại cũng hiện «Tồn máy sau khi nhập lại» = SL tồn máy − SL thực (chỉ hiển thị, không lưu). Với một máy, nút Nhập lại kho điền NVL còn tồn theo Sổ trộn. Kho được gợi ý nếu xác định được một kho cấp duy nhất. Người lập chọn nhập lại giữa/cuối đợt, kho nhận và điền số lượng, đơn giá trên phiếu. |
 | `src/features/xuat-nhap-tong-hop/registerRoutes.ts` | Kiểm tra ngày, ca, máy và tổng lượng đã nhập theo Sổ trộn. Đối chiếu lớp giá cấp chỉ áp dụng cho luồng phiếu xuất nhập lại cũ. |
