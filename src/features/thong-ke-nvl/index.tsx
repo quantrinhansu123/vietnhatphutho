@@ -14,7 +14,8 @@ import { formatMoney, formatNumber, formatQty } from '../../utils';
 import { normalizeWarehouseName } from '../kho-hang';
 import { getProductionShiftOptions, normalizeShiftSettings, type ShiftOption } from '../../utils/shiftSettings';
 import { MachineStockTab } from './MachineStockTab';
-import { linkedSlipCodes } from './linkedSlipCodes';
+import { machineDeductionCode, mergedSlipCodes, oldDeductionCodes } from './linkedSlipCodes';
+import { MachineDeductionTable } from './MachineDeductionTable';
 import type { AuthUser } from '../../app/authUser';
 import { XacNhanTraKhoTab } from '../tra-lai-kho/XacNhanTraKhoTab';
 import { callTraKho } from '../tra-lai-kho/RequestList';
@@ -256,6 +257,10 @@ export function matchTokenFilter(
   return false;
 }
 
+type MovementSide = 'xuat' | 'nhap' | 'tru-may';
+const MOVEMENT_SIDES: MovementSide[] = ['xuat', 'nhap', 'tru-may'];
+const MOVEMENT_SIDE_LABEL: Record<MovementSide, string> = { xuat: 'Xuất', nhap: 'Nhập', 'tru-may': 'Trừ tồn máy' };
+
 /** Chứng từ: ngày mới nhất trước, cùng ngày thì số phiếu lớn trước (so theo số, 100 > 99). */
 function newestSlipFirst(a: { ngay: string; maPhieu: string }, b: { ngay: string; maPhieu: string }) {
   return b.ngay.localeCompare(a.ngay) || b.maPhieu.localeCompare(a.maPhieu, 'vi', { numeric: true });
@@ -267,7 +272,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
   const [deletingId, setDeletingId] = useState('');
   const [viewMode, setViewMode] = useState<'overview' | 'movements' | 'balance' | 'machine-stock' | 'returns'>('overview');
   const [returns, setReturns] = useState<{ records: TraKhoRequest[]; loading: boolean; error: string }>({ records: [], loading: true, error: '' });
-  const [movementSide, setMovementSide] = useState<'xuat' | 'nhap'>('xuat');
+  const [movementSide, setMovementSide] = useState<MovementSide>('xuat');
   const [shiftOptions, setShiftOptions] = useState<ShiftOption[]>([]);
   const [from, setFrom] = useState(firstDayOfMonthIso());
   const [to, setTo] = useState(todayIso());
@@ -735,8 +740,19 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
     }]);
   }
 
+  const slipById = useMemo(() => new Map(records.map(slip => [text(slip.id), slip])), [records]);
+  // Phần trừ tồn máy của phiếu nhập từ máy: cùng dòng NVL với phiếu nhập, mang số TTM, không phải phiếu xuất kho.
+  const deductionRows = useMemo(() => rows.flatMap(row => {
+    const slip = slipById.get(row.slipId);
+    const code = row.source && slip ? machineDeductionCode(slip) : '';
+    return code && slip ? [{ ...row, maPhieu: code, receiptCode: text(slip.ma_phieu_chung), oldCodes: oldDeductionCodes(slip) }] : [];
+  }), [rows, slipById]);
+  const sideRowsOf = (side: MovementSide): ReportRow[] => (side === 'tru-may' ? deductionRows : rows.filter(row => row.kind === side));
+
   function exportExcel() {
-    const selected = (viewMode === 'movements' ? rows.filter(row => row.kind === movementSide) : [...rows])
+    const deduction = viewMode === 'movements' && movementSide === 'tru-may';
+    const kindLabel = (kind: ReportRow['kind']) => (deduction ? 'Trừ tồn máy' : kind === 'nhap' ? 'Nhập' : 'Xuất');
+    const selected = (viewMode === 'movements' ? [...sideRowsOf(movementSide)] : [...rows])
       .sort((a, b) => (a.kind === b.kind ? newestSlipFirst(a, b) : a.kind === 'nhap' ? -1 : 1));
     const groups = new Map<string, ReportRow[]>();
     selected.forEach(row => {
@@ -749,15 +765,15 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
       headers: ['Ngày', 'Mã phiếu', 'Loại nhập/xuất', 'Kho', 'Máy', 'Loại SX', 'Đợt', 'Số dòng NVL', 'Tổng tiền'],
       rows: [...groups.values()].map(items => {
         const row = items[0];
-        return [formatDateVN(row.ngay), row.maPhieu, row.kind === 'nhap' ? 'Nhập' : 'Xuất',
+        return [formatDateVN(row.ngay), row.maPhieu, kindLabel(row.kind),
           [...new Set(items.map(item => item.kho).filter(Boolean))].join(', '), [...new Set(items.map(item => machineNameForExcel(item.may)).filter(Boolean))].join(', '),
-          row.loaiSx, row.dot, items.length, items.reduce((sum, item) => sum + (item.kind === 'nhap' ? item.thanhTienNhap : item.thanhTienXuat), 0)];
+          row.loaiSx, row.dot, items.length, deduction ? null : items.reduce((sum, item) => sum + (item.kind === 'nhap' ? item.thanhTienNhap : item.thanhTienXuat), 0)];
       })
     }, {
       name: 'Chi tiet NVL', title: 'CHI TIẾT NVL THEO PHIẾU', context,
       headers: ['Ngày', 'Mã phiếu', 'Loại phiếu', 'Mã NVL', 'Tên NVL sản xuất', 'Kho', 'Máy', 'ĐVT', 'Số lượng', 'Quy đổi kg', 'Đơn giá', 'Thành tiền'],
-      rows: selected.map(row => [formatDateVN(row.ngay), row.maPhieu, row.kind === 'nhap' ? 'Nhập' : 'Xuất', nvlGroupCodeOf('', row.maHang, row.tenSx), row.tenSx, row.kho, machineNameForExcel(row.may), row.unit,
-        row.kind === 'nhap' ? row.slNhap : row.slXuat, row.kg ?? null, row.kind === 'nhap' ? row.donGiaNhap : row.donGiaXuat, row.kind === 'nhap' ? row.thanhTienNhap : row.thanhTienXuat])
+      rows: selected.map(row => [formatDateVN(row.ngay), row.maPhieu, kindLabel(row.kind), nvlGroupCodeOf('', row.maHang, row.tenSx), row.tenSx, row.kho, machineNameForExcel(row.may), row.unit,
+        row.kind === 'nhap' ? row.slNhap : row.slXuat, row.kg ?? null, deduction ? null : row.kind === 'nhap' ? row.donGiaNhap : row.donGiaXuat, deduction ? null : row.kind === 'nhap' ? row.thanhTienNhap : row.thanhTienXuat])
     }]);
   }
 
@@ -956,7 +972,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
 
       {viewMode === 'movements' && (
         <div className="flex gap-1 border-b border-zinc-200" role="tablist" aria-label="Loại chứng từ">
-          {(['xuat', 'nhap'] as const).map(side => (
+          {MOVEMENT_SIDES.map(side => (
             <button key={side} type="button" role="tab" id={`nvl-movement-tab-${side}`}
               aria-controls={`nvl-movement-panel-${side}`} aria-selected={movementSide === side}
               tabIndex={movementSide === side ? 0 : -1}
@@ -964,13 +980,16 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
               onKeyDown={event => {
                 if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
                 event.preventDefault();
-                const next = event.key === 'Home' ? 'xuat' : event.key === 'End' ? 'nhap' : movementSide === 'xuat' ? 'nhap' : 'xuat';
+                const last = MOVEMENT_SIDES.length - 1;
+                const step = event.key === 'ArrowRight' ? 1 : last;
+                const next = event.key === 'Home' ? MOVEMENT_SIDES[0] : event.key === 'End' ? MOVEMENT_SIDES[last]
+                  : MOVEMENT_SIDES[(MOVEMENT_SIDES.indexOf(movementSide) + step) % MOVEMENT_SIDES.length];
                 setMovementSide(next);
                 document.getElementById(`nvl-movement-tab-${next}`)?.focus();
               }}
               className={`min-h-10 border-b-2 px-5 text-sm font-bold ${movementSide === side
                 ? 'border-[#ef1b2d] text-[#b91521]' : 'border-transparent text-zinc-600 hover:bg-zinc-50'}`}
-            >{side === 'xuat' ? 'Xuất' : 'Nhập'}</button>
+            >{MOVEMENT_SIDE_LABEL[side]}</button>
           ))}
         </div>
       )}
@@ -993,11 +1012,11 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
           {viewMode === 'balance' && stockSection}
           {viewMode === 'movements' && <>
             <div className="flex flex-wrap items-end justify-between gap-2">
-              <h3 className="text-base font-black text-zinc-900">Chi tiết chứng từ {movementSide === 'xuat' ? 'xuất' : 'nhập'}</h3>
-              <span className="text-xs text-zinc-600">{new Set(rows.filter(row => row.kind === movementSide).map(row => row.slipId)).size} phiếu</span>
+              <h3 className="text-base font-black text-zinc-900">{movementSide === 'tru-may' ? 'Trừ tồn máy khi nhập lại' : `Chi tiết chứng từ ${movementSide === 'xuat' ? 'xuất' : 'nhập'}`}</h3>
+              <span className="text-xs text-zinc-600">{new Set(sideRowsOf(movementSide).map(row => row.slipId)).size} phiếu</span>
             </div>
           <div role="tabpanel" id={`nvl-movement-panel-${movementSide}`} aria-labelledby={`nvl-movement-tab-${movementSide}`} className="min-w-0">
-            {([movementSide] as const).map(side => {
+            {movementSide === 'tru-may' ? <MachineDeductionTable rows={deductionRows} onOpen={openSlip} sort={newestSlipFirst} /> : ([movementSide] as const).map(side => {
               const nhapTable = side === 'nhap';
               const groups = new Map<string, ReportRow[]>();
               rows.filter(row => row.kind === side).forEach(row => {
@@ -1013,14 +1032,6 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
                   may: [...new Set(items.map(row => row.may).filter(Boolean))].join(', '),
                   amount: items.reduce((sum, row) => sum + (nhapTable ? row.thanhTienNhap : row.thanhTienXuat), 0) };
               }).sort(newestSlipFirst);
-              // Số phiếu cũ đi kèm phiếu khác: chỉ hiện để tra số, không cộng vào số phiếu hay số lượng.
-              const shownIds = new Set(rows.map(row => row.slipId));
-              const linkedRows = records
-                .filter(slip => shownIds.has(text(slip.id)))
-                .flatMap(slip => linkedSlipCodes(slip)
-                  .filter(item => item.kind === side)
-                  .map(item => ({ ...item, linked: true as const, slipId: text(slip.id), ngay: text(slip.ngay).slice(0, 10), parentCode: text(slip.ma_phieu_chung) })));
-              const listRows = [...sideRows.map(row => ({ ...row, linked: false as const })), ...linkedRows].sort(newestSlipFirst);
               const showActions = canEdit || canDelete;
               const columnCount = showActions ? 10 : 9;
               return <section key={side} aria-label={`Chứng từ ${nhapTable ? 'nhập' : 'xuất'}`} className="min-w-0 overflow-hidden rounded-lg border border-zinc-200 bg-white">
@@ -1045,30 +1056,17 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
                 </tr>
               </thead>
               <tbody>
-                {listRows.length === 0 ? (
+                {sideRows.length === 0 ? (
                   <tr>
                     <td colSpan={columnCount} className="border border-zinc-200 px-3 py-8 text-center font-semibold text-zinc-400">
                       Chưa có chứng từ {nhapTable ? 'nhập' : 'xuất'} trong kỳ.
                     </td>
                   </tr>
                 ) : (
-                  listRows.map(row => {
+                  sideRows.map(row => {
                     const cell = 'border-b border-zinc-100 px-2 py-1.5 align-middle';
-                    if (row.linked === true) {
-                      return (
-                        <tr key={`linked-${row.maPhieu}`} className="bg-zinc-50 text-zinc-500">
-                          <td className={`${cell} whitespace-nowrap text-center`}>{formatDateVN(row.ngay)}</td>
-                          <td className={`${cell} whitespace-nowrap font-semibold`}>{row.maPhieu}</td>
-                          <td colSpan={columnCount - 2} className={cell}>
-                            {row.note}{' '}
-                            <button type="button" title="Xem các NVL trong phiếu" onClick={() => openSlip(row.slipId)}
-                              className="cursor-pointer font-semibold text-[#ef1b2d] hover:underline">{row.parentCode}</button>
-                            {' '}· số lượng đã tính ở phiếu đó
-                          </td>
-                        </tr>
-                      );
-                    }
                     const numberCell = `${cell} whitespace-nowrap text-right tabular-nums`;
+                    const merged = mergedSlipCodes(slipById.get(row.slipId));
                     return (
                       <tr key={row.key} className="bg-white hover:bg-zinc-50">
                         <td className={`${cell} whitespace-nowrap text-center`}>{formatDateVN(row.ngay)}</td>
@@ -1081,6 +1079,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
                           >
                             {row.maPhieu}
                           </button>
+                          {merged.length > 0 && <div className="text-[11px] text-zinc-500">Gồm số cũ {merged.join(', ')}</div>}
                         </td>
                         <td className={`${cell} min-w-[180px] max-w-[320px] whitespace-pre-wrap break-words`}>{row.reason || '—'}</td>
                         <td className={`${cell} whitespace-nowrap text-center font-semibold ${nhapTable ? 'text-emerald-800' : 'text-rose-800'}`}>
@@ -1120,7 +1119,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
         <section role="dialog" aria-modal="true" aria-labelledby="nvl-slip-detail-title" className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl">
           <header className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-3">
             <div><h3 id="nvl-slip-detail-title" className="text-lg font-black text-zinc-950">Chi tiết phiếu {detailSlip.ma_phieu_chung}</h3>
-              <p className="mt-1 text-xs text-zinc-600">{formatDateVN(detailSlip.ngay)} · {detailSlip.loai === 'nhap' ? 'Phiếu nhập' : 'Phiếu xuất'} · {detailSlip.chi_tiet.length} dòng NVL</p></div>
+              <p className="mt-1 text-xs text-zinc-600">{formatDateVN(detailSlip.ngay)} · {detailSlip.loai === 'nhap' ? 'Phiếu nhập' : 'Phiếu xuất'} · {detailSlip.chi_tiet.length} dòng NVL{machineDeductionCode(detailSlip) && detailSlip.chi_tiet.some(line => movementOf(detailSlip, line).from.kind === 'may') ? ` · Trừ tồn máy: ${machineDeductionCode(detailSlip)}` : ''}</p></div>
             <div className="flex gap-2"><button type="button" onClick={exportSingleSlip} className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-bold text-zinc-700 hover:bg-zinc-50">Xuất Excel</button><button type="button" onClick={() => setDetailSlip(null)} className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-bold text-zinc-700 hover:bg-zinc-50">Đóng</button></div>
           </header>
           <div className="overflow-auto">
