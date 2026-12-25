@@ -56,6 +56,6 @@ test('đơn thường giữ nguyên tên hiển thị, không chuẩn hóa lại
 
 test('cả hai nhánh payload chỉ lấy tên từ dòng form', () => {
   const payload = source.slice(source.indexOf('export function orderProductLinesToPayload('), source.indexOf('function ', source.indexOf('export function orderProductLinesToPayload(') + 16));
-  assert.equal((payload.match(/const rawTenSanXuat = line\.productionName\.trim\(\);/g) || []).length, 2);
+  assert.equal((payload.match(/const rawTenSanXuat = lineProductionName\.trim\(\);/g) || []).length, 2);
   assert.doesNotMatch(payload, /productionIdName/);
 });

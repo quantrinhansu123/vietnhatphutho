@@ -82,6 +82,7 @@ import {
   truncateTotalKg4,
   southDinhMucKgTotal,
   southOrderKgPerMeter,
+  southStandardProductionName,
   southOrderTlAndTotal,
   southFallbackTlAndTotal,
   southKhoScale,
@@ -503,6 +504,24 @@ function resolveOrderLineProduct(products: OrderProductOption[], line: Pick<Orde
     return byId;
   }
   return null;
+}
+
+/** Tên sản xuất của dòng đơn miền nam sau khi đổi số kg theo Định mức tiêu chuẩn (kg). */
+function southLineProductionName(
+  line: OrderProductFormLine,
+  product: OrderProductOption | null | undefined,
+  conversion: OrderProductConversion | undefined
+): string {
+  return southStandardProductionName({
+    productionName: line.productionName,
+    standardKg: line.dinhMucTieuChuanKg,
+    standardLengthM: line.doDaiTamTieuChuan,
+    savedStandardKg: line.sourceProduct?.dinh_muc_tieu_chuan_kg,
+    savedStandardLengthM: line.sourceProduct?.do_dai_tam_tieu_chuan,
+    catalogProductionName: product?.productionName,
+    catalogSheetKg: conversion?.trongLuongKgTam || product?.totalWeight,
+    catalogSheetLengthM: conversion?.khoTamDaiM || product?.doDaiM
+  });
 }
 
 type OrderProductLookupIndex = {
@@ -1121,6 +1140,14 @@ export function orderProductLinesToPayload(
       const effectiveDinhMucTieuChuanKg = alignedStandardKg !== null
         ? String(alignedStandardKg)
         : String(line.dinhMucTieuChuanKg ?? '');
+      // Đơn miền nam: sửa Định mức tiêu chuẩn (kg) thì số kg trong tên sản xuất đổi theo.
+      const lineProductionName = isSouthOrder
+        ? southLineProductionName(
+            { ...line, dinhMucTieuChuanKg: effectiveDinhMucTieuChuanKg },
+            weightCatalogProduct,
+            lineConversion
+          )
+        : line.productionName;
       // Sóng định mức là kg, không ghi `(Dán Tem …)` vào tên. Chỉ giữ màu và 2 Đầu.
       const isSongGroup = classifyProductPxGroup(productGroup) === 'song';
       const temSuffixOptions = { omitTemLabel: temReplacesDoLi || isSongGroup };
@@ -1220,7 +1247,7 @@ export function orderProductLinesToPayload(
       const variantSpecs =
         isCutLikeOrder && (productCode || selectedProduct)
           ? seedProductionSpecs({
-              tenSanXuat: line.productionName.trim() || catalogProductionName,
+              tenSanXuat: lineProductionName.trim() || catalogProductionName,
               maAmis: selectedProduct?.code || productCode,
               mien: productRegion,
               nhomVthh: productGroup
@@ -1284,7 +1311,7 @@ export function orderProductLinesToPayload(
               tem: temValue || undefined,
               mauTem: mauTemValue || undefined,
               danTem2Dau: danTem2DauValue || undefined,
-              tenSanXuat: line.productionName.trim() || catalogProductionName,
+              tenSanXuat: lineProductionName.trim() || catalogProductionName,
               ngayCat: ngayCat || undefined
             })
           : '';
@@ -1331,7 +1358,7 @@ export function orderProductLinesToPayload(
         const storedConversionResults = line.conversionResults
           ?.filter(result => result.unit && Number.isFinite(result.value))
           .map(result => ({ don_vi: result.unit, gia_tri: result.value }));
-        const rawTenSanXuat = line.productionName.trim();
+        const rawTenSanXuat = lineProductionName.trim();
         // Đơn sản xuất không có ô Dài: không áp mét lẻ từ ô Dài (có thể còn sót từ sản phẩm trước).
         const quyCachMDaiStored = isProductionOrder ? undefined : Number.isFinite(daiM) && daiM > 0
           ? daiM
@@ -1516,7 +1543,7 @@ export function orderProductLinesToPayload(
         cutResults.push({ don_vi: 'm dài', gia_tri: cutMDai });
       }
 
-      const rawTenSanXuat = line.productionName.trim();
+      const rawTenSanXuat = lineProductionName.trim();
       const tenSanXuat = resolveProductionName(rawTenSanXuat, quyCachMDai) || rawTenSanXuat;
       const productionDisplayName = withOrderTem(tenSanXuat);
 
@@ -2190,12 +2217,17 @@ export function OrdersPanel({
     const selectedRegion = catalogProduct?.mien || line.mien || line.sourceProduct?.mien || '';
     const showRegionTag = (orderForm.orderType === PRODUCTION_ORDER_TYPE || isCustomSpecOrderType(orderForm.orderType))
       && (selectedRegion === 'Miền Nam' || selectedRegion === 'Miền Bắc');
+    // Danh sách chọn vẫn hiện tên danh mục; chỉ ô đang chọn hiện tên đã đổi kg.
+    const nameProduct = catalogProduct ?? findOrderProductById(productOptions, line.productId);
+    const displayName = formatOrderWaveProductionName(isSouthOrderType(orderForm.orderType)
+      ? southLineProductionName(line, nameProduct, productConversions.find(item => item.sanPhamId === nameProduct?.id))
+      : line.productionName);
     const regionTag = selectedRegion === 'Miền Nam' ? 'MN' : selectedRegion === 'Miền Bắc' ? 'MB' : '';
     return (
     <div className="relative min-w-0">
     <SearchableSelect
       value={line.productionName}
-      title={formatOrderWaveProductionName(line.productionName) || undefined}
+      title={displayName || undefined}
       onChange={productionName => pickProductionName(line.key, productionName)}
       options={getProductionNameOptions(line.productCode, line.productionName)}
       placeholder={line.productCode.trim() ? 'Chọn tên sản xuất' : 'Chọn mã AMIS trước'}
@@ -2230,7 +2262,7 @@ export function OrdersPanel({
       }}
       inputClassName={`${orderFieldClass} h-auto min-h-[3.25rem] items-start py-1.5 ${showRegionTag ? 'pr-14' : ''}`}
       selectedTextClassName="line-clamp-2 whitespace-normal break-words text-left leading-snug"
-      getLabel={item => formatOrderWaveProductionName(String(item))}
+      getLabel={item => String(item) === line.productionName ? displayName : formatOrderWaveProductionName(String(item))}
       getSearchText={item => String(item)}
       getValue={item => String(item)}
       allowEmpty

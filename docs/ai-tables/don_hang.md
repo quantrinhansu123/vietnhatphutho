@@ -36,6 +36,7 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 - **In đơn cắt lẻ:** cột Tên hàng chỉ hiện tên sản xuất; mỗi dòng sản phẩm được in riêng, kể cả khi tên trùng. Khách hàng theo dòng (hoặc khách chung của đơn) nằm trong cột KH riêng.
 
 - **Trọng lượng 1 SP (đơn thường):** khi có Tổng KG và SL hiện tại, hiển thị Tổng KG / SL (cắt 4 số lẻ), kể cả KG nhập tay; không ưu tiên `tl_tam` cũ. Khi tính lại mà chưa có SL, lấy trọng lượng danh mục theo ĐVT. Đổi sản phẩm xóa cache `tlTam` / `tlCuon` / `kg1Sp` của sản phẩm trước.
+- **Tên sản xuất theo định mức (đơn miền Nam):** sửa Định mức tiêu chuẩn (kg) / Độ dài tấm tiêu chuẩn thì số kg trong tên đổi theo, quy về mét ghi trong tên (`4.25 kg` tấm 3m → `8.5 kg/6m`), qua `southStandardProductionName` (`southWeight.ts`). Dòng chưa sửa định mức giữ tên cũ. Lệnh SX đã tạo không đổi.
 
 - **Form tạo đơn:** ẩn ô Tên sản phẩm ở mọi loại đơn; vẫn lấy `productName` từ sản phẩm đã chọn và lưu `ten_sp` trong JSON như trước. Tên sản xuất vẫn hiển thị. Form sửa giữ ô Tên sản phẩm.
 - **Màng:** ẩn ô Màng khi dòng thuộc nhóm nhựa sóng (`classifyProductPxGroup === 'song'`); giá trị `mang` vẫn giữ/lưu nếu đã có. Đặc / rỗng vẫn hiện ô Màng.

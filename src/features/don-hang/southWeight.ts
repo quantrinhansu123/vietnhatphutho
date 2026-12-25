@@ -250,3 +250,48 @@ export function orderDuplicateDecimalText(value: string): string {
   if (!Number.isFinite(parsed)) return String(value ?? '');
   return formatNumber(parsed, orderDecimalFractionDigits(text));
 }
+
+/** `(đm 9.5 kg/6m)`, `( ĐM 4,8KG/6M )`, `(đm 10 kg)`: số kg và mét tiêu chuẩn (nếu có) ghi trong tên. */
+const NAME_STANDARD_KG_RE = /(\d+(?:[.,]\d+)?)(\s*kg(?:\s*\/\s*(\d+(?:[.,]\d+)?))?)/iu;
+
+/**
+ * Đơn miền nam: số kg trong tên sản xuất đi theo Định mức tiêu chuẩn (kg) / Độ dài tấm tiêu chuẩn của dòng.
+ * - Tên luôn ghi theo mét sẵn có (`/6m`): tấm 3m sửa còn 4.25 kg → `8.5 kg/6m`. Tên không ghi mét thì dùng thẳng số kg.
+ * - Chưa sửa định mức (bằng số đã lưu trên đơn) → giữ tên. Trả về đúng định mức danh mục → lấy lại số kg của tên danh mục
+ *   (hàng Giá rẻ có kg tấm danh mục thấp hơn số ghi trong tên, không được tự tính lại).
+ */
+export function southStandardProductionName(input: {
+  productionName: string;
+  standardKg: unknown;
+  standardLengthM: unknown;
+  savedStandardKg?: unknown;
+  savedStandardLengthM?: unknown;
+  catalogProductionName?: string | null;
+  catalogSheetKg?: unknown;
+  catalogSheetLengthM?: unknown;
+}): string {
+  const name = String(input.productionName || '');
+  const token = name.match(NAME_STANDARD_KG_RE);
+  const kg = parseSouthDinhMucKg(input.standardKg);
+  if (!token || kg === null) return name;
+  const lengthOf = (value: unknown) => {
+    const parsed = parsePercentInput(String(value ?? '').replace(/m\s*$/iu, ''));
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  };
+  const nameLength = lengthOf(token[3]);
+  const kgInName = (sheetKg: number | null, sheetLength: number | null) => {
+    if (sheetKg === null) return null;
+    if (nameLength === null) return Math.round(sheetKg * 100) / 100;
+    // Kg tấm đã cắt 4 số lẻ (3.1666 kg/2m = 9.4998 kg/6m) nên làm tròn 2 số lẻ.
+    return sheetLength === null ? null : Math.round((sheetKg / sheetLength) * nameLength * 100) / 100;
+  };
+  const next = kgInName(kg, lengthOf(input.standardLengthM));
+  if (next === null || !(next > 0)) return name;
+  if (next === kgInName(parseSouthDinhMucKg(input.savedStandardKg), lengthOf(input.savedStandardLengthM))) return name;
+
+  const catalogToken = String(input.catalogProductionName || '').match(NAME_STANDARD_KG_RE);
+  const isCatalogStandard = next === kgInName(parseSouthDinhMucKg(input.catalogSheetKg), lengthOf(input.catalogSheetLengthM));
+  const nextText = isCatalogStandard && catalogToken ? catalogToken[1].replace(',', '.') : String(next);
+  if (Number(token[1].replace(',', '.')) === Number(nextText)) return name;
+  return name.replace(NAME_STANDARD_KG_RE, (_match, _kg: string, rest: string) => `${nextText}${rest}`);
+}
