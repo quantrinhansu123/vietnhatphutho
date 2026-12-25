@@ -34,7 +34,7 @@ Sản xuất gửi yêu cầu trả NVL còn tại máy → kho xác nhận → 
 
 - Còn trả được = `ton_cuoi_ca` của Sổ trộn − đã nhập lại − đang chờ kho.
 - Kho trả về chỉ gồm kho đã xuất NVL đó cho máy; chưa có phiếu xuất thì lấy kho của dòng danh mục trên Sổ trộn.
-- Đơn giá điền sẵn theo lần xuất gần nhất từ kho đó, kho sửa được khi xác nhận.
+- Không có đơn giá: kho chỉ xác nhận, phiếu nhập lại ghi giá 0.
 - `GET /api/so-tron` gắn `tra_kho` vào từng phiếu; tồn đầu ca sau lấy `tonSauTraKho` (`src/utils/soTronTraKho.ts`).
 - Lượng đã trộn (`tong_su_dung`) không đổi khi trả kho, chỉ tồn máy giảm.
 - Test: `tests/unit/traLaiKho.test.ts`, `tests/integration/phieuKhoTransactionSql.mjs`.

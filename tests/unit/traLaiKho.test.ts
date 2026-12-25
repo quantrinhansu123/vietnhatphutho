@@ -48,7 +48,7 @@ async function setup() {
     if (result.status === 201) Object.assign(saved!, { id: `33333333-3333-4333-8333-33333333333${s.db.yeu_cau_tra_kho.length}`, trang_thai: 'cho_xac_nhan' });
     return { ...result, id: saved?.id as string };
   };
-  const confirm = (id: string, don_gia: unknown[]) => api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho', don_gia }, { id });
+  const confirm = (id: string) => api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho' }, { id });
   const source = async () => (await api('get', '/nguon', {}, {}, { ma_may: 'MAY01' })).json;
   return { ...s, api, send, confirm, source };
 }
@@ -71,7 +71,7 @@ test('gửi yêu cầu chưa đổi tồn; kho xác nhận thì nhập đúng kh
   assert.equal(sent.status, 201, JSON.stringify(sent.json));
   assert.deepEqual([s.ton(KHO, 'A'), s.ton('Kho PC', 'A'), s.ton('MAY01', 'A'), s.ton(KHO, 'B'), s.ton('MAY01', 'B')], before);
 
-  const done = await s.confirm(sent.id, [12, 13]);
+  const done = await s.confirm(sent.id);
   assert.equal(done.status, 201, JSON.stringify(done.json));
   assert.deepEqual([s.ton(KHO, 'A'), s.ton('Kho PC', 'A'), s.ton('MAY01', 'A'), s.ton(KHO, 'B'), s.ton('MAY01', 'B')], [60, 85, 55, 220.125, 79.875]);
   const request = s.db.yeu_cau_tra_kho[0];
@@ -98,7 +98,7 @@ test('không gửi quá phần còn lại, tính cả yêu cầu đang chờ; r�
   assert.match(over.json.error, /chỉ còn 10/);
   assert.equal((await s.api('post', '/:id/huy', { nguoi: 'Trưởng ca' }, { id: first.id })).status, 200);
   assert.equal(byCode(await s.source(), 'A').con_lai, 30);
-  assert.equal((await s.confirm(first.id, [10])).status, 409);
+  assert.equal((await s.confirm(first.id)).status, 409);
 });
 
 test('từ chối kho không xuất NVL đó, SL không hợp lệ và Sổ trộn cũ', async () => {
@@ -111,14 +111,13 @@ test('từ chối kho không xuất NVL đó, SL không hợp lệ và Sổ tr�
   assert.equal(s.db.yeu_cau_tra_kho.length, 0);
 });
 
-test('thiếu giá thì không xác nhận; bấm hai lần chỉ sinh một phiếu', async () => {
+test('không cần điền giá và phiếu không ghi giá; bấm hai lần chỉ sinh một phiếu', async () => {
   const s = await setup();
   const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }]);
   const slips = s.db[HEADER].length;
-  assert.equal((await s.confirm(sent.id, [null])).status, 400);
-  assert.equal(s.db[HEADER].length, slips);
-  assert.equal((await s.confirm(sent.id, [11])).status, 201);
-  assert.equal((await s.confirm(sent.id, [11])).status, 409);
+  assert.equal((await s.confirm(sent.id)).status, 201);
+  assert.equal(s.db[HEADER].at(-1)!.chi_tiet[0].don_gia, 0);
+  assert.equal((await s.confirm(sent.id)).status, 409);
   assert.equal(s.db[HEADER].length, slips + 1);
 });
 
@@ -127,7 +126,7 @@ test('hai người xác nhận cùng lúc: phiếu của người sau bị hủy
   const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }]);
   const slips = s.db[HEADER].length;
   s.beforeCommit(() => { s.db.yeu_cau_tra_kho[0].trang_thai = 'da_xac_nhan'; });
-  assert.equal((await s.confirm(sent.id, [11])).status, 409);
+  assert.equal((await s.confirm(sent.id)).status, 409);
   assert.equal(s.db[HEADER].length, slips);
   assert.equal(s.ton('MAY01', 'A'), 60);
 });
@@ -144,7 +143,7 @@ test('kho từ chối phải có lý do và không đổi tồn', async () => {
 test('tồn đầu ca sau trừ phần đã nhập lại; hủy phiếu nhập thì tính lại như cũ', async () => {
   const s = await setup();
   const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }]);
-  await s.confirm(sent.id, [11]);
+  await s.confirm(sent.id);
   const carried = async () => {
     const returned = await loadReturnedByReport(s.supabase, HEADER, () => false);
     return tonSauTraKho({ tra_kho: Object.fromEntries(returned.get(R1) || []) }, { ma_nvl: 'A', ton_cuoi_ca: 30 });

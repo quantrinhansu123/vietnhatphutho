@@ -11,7 +11,7 @@ registerHooks({
     : next(url, context))
 });
 
-test('phiếu xuất NVL không có ô chọn lô', async () => {
+test('phiếu xuất NVL không có ô chọn lô, giá, thành tiền', async () => {
   const { emptyXuatNvlFields, XuatNvlDetail } = await import('../../src/features/xuat-nhap-tong-hop/xuatNvlDetail');
   const line = emptyXuatNvlFields({ srcId: 'Kho NVL chính', maHang: 'A', tenSanXuat: 'SX A', donVi: 'kg', soLuong: '5', donGia: '10' });
   const html = renderToStaticMarkup(React.createElement(XuatNvlDetail as any, {
@@ -21,4 +21,29 @@ test('phiếu xuất NVL không có ô chọn lô', async () => {
   assert.ok(html.includes('Không cần chọn lô'));
   assert.ok(!html.includes('Lô nhập'));
   assert.ok(!html.includes('>Chọn lô<'));
+  assert.ok(!html.includes('>Giá<'));
+  assert.ok(!html.includes('Thành tiền'));
+});
+
+test('bản in: chỉ phiếu nhập từ nhà cung cấp có đơn giá, thành tiền', async () => {
+  const { slipsFromTongHopRecord } = await import('../../src/features/xuat-nhap-tong-hop/printSlips');
+  const { WarehouseSlipPrintSheet } = await import('../../src/components/WarehouseSlipPrintModal');
+  const print = (header: Record<string, unknown>) => {
+    const [data] = slipsFromTongHopRecord({
+      ma_phieu_chung: 'P1', ngay: '2026-12-25', ...header,
+      chi_tiet: [{ ma_hang: 'A', ten_nvl_sx: 'SX A', don_vi: 'kg', so_luong: 5, don_gia: 1234, thanh_tien: 6170, quy_doi_kg: 5, kho_dong_ten: 'Kho NVL chính' }]
+    } as any);
+    return { data, html: renderToStaticMarkup(React.createElement(WarehouseSlipPrintSheet, { data })) };
+  };
+  const supplier = print({ loai: 'nhap', loai_nhap: 'Nhập kho từ Nhà cung cấp', nguon_loai: 'ncc' });
+  assert.equal(supplier.data.totalAmount, 6170);
+  for (const text of ['Đơn giá', 'Thành tiền', '1,234', '6,170', 'Viết bằng chữ']) assert.ok(supplier.html.includes(text), text);
+  for (const header of [
+    { loai: 'nhap', loai_nhap: 'Nhập lại từ máy cuối đợt', nguon_loai: 'may' },
+    { loai: 'xuat', loai_xuat: 'Xuất khác', nguon_loai: 'kho' }
+  ]) {
+    const { data, html } = print(header);
+    assert.equal(data.totalAmount, 0);
+    for (const text of ['Đơn giá', 'Thành tiền', 'thành tiền', '1,234', '6,170', 'Viết bằng chữ']) assert.ok(!html.includes(text), text);
+  }
 });

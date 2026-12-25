@@ -1,7 +1,7 @@
 import type { WarehouseSlipPrintData } from '../../components/WarehouseSlipPrintModal';
 import { parseLocalizedNumber } from '../../utils';
 import { roundKem, sumKemStored } from './chiPhiKemTheo';
-import { formatTongHopDate, isNvlWarehouseName, parseNvlPrice, type TongHopHeader } from './model';
+import { formatTongHopDate, isSupplierInbound, isNvlWarehouseName, parseNvlPrice, type TongHopHeader } from './model';
 
 function uniqueJoined(values: Array<string | null | undefined>) {
   return [...new Set(values.map(item => String(item || '').trim()).filter(Boolean))].join(', ');
@@ -45,7 +45,8 @@ export function slipsFromTongHopRecord(row: TongHopHeader): WarehouseSlipPrintDa
   const detail = Array.isArray(row.chi_tiet) ? row.chi_tiet : [];
   if (!detail.length) return [];
 
-  const lines = mapPrintLines(detail);
+  const hidePrices = !isSupplierInbound(row.loai, row.loai_nhap, row.nguon_loai);
+  const lines = mapPrintLines(detail).map(line => (hidePrices ? { ...line, unitPrice: 0, lineAmount: 0 } : line));
   const totalAmount = lines.reduce((sum, line) => sum + (line.lineAmount || 0), 0);
   const totalKem = roundKem(detail.reduce((sum, line) => sum + sumKemStored(line.chi_phi_kem_theo), 0));
   const totalKg = roundKem(detail.reduce((sum, line) => sum + (parseLocalizedNumber(line.quy_doi_kg ?? '') || 0), 0));
@@ -93,6 +94,7 @@ export function slipsFromTongHopRecord(row: TongHopHeader): WarehouseSlipPrintDa
       createdBy: row.nguoi_lap || '',
       deliverer: row.nguoi_giao || '',
       warehouseLocation: row.dia_diem || '',
+      hidePrices,
       totalAmount,
       totalKem,
       totalCong: roundKem(totalAmount + totalKem),

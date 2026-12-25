@@ -211,15 +211,8 @@ export function registerTraLaiKhoRoutes(app: Express, deps: TraLaiKhoDeps) {
     if (!nguoi) throw new HttpError(400, 'Thiếu người xác nhận.');
     const request = await loadRequest(text(req.params.id));
     if (request.trang_thai !== 'cho_xac_nhan') throw new HttpError(409, 'Yêu cầu này đã được xử lý. Hãy tải lại.');
-    const raw = Array.isArray(req.body?.don_gia) ? req.body.don_gia as unknown[] : [];
-    const prices = request.chi_tiet.map((_line, index) => raw[index]);
-    const missing = prices.findIndex(price => typeof price !== 'number' || !Number.isFinite(price) || price < 0);
-    if (missing >= 0) {
-      const line = request.chi_tiet[missing];
-      throw new HttpError(400, `${nvlLabel(line.material_id, line.ma_nvl, line.ten_nvl_sx)}: nhập đơn giá trước khi xác nhận.`);
-    }
     const result = await deps.createSlip(
-      buildReturnSlipBody(request, prices as number[], { ngay: deps.today(), nguoiXacNhan: nguoi }),
+      buildReturnSlipBody(request, { ngay: deps.today(), nguoiXacNhan: nguoi }),
       {
         also: (tx, maPhieu) => tx.add({
           op: 'update',

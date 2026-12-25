@@ -414,10 +414,6 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       if (!Number.isFinite(qty) || qty <= 0) return { error: `Dòng ${index + 1} (${nvlLineLabel(item)}): số lượng phải lớn hơn 0.` };
       const rawPrice = item.don_gia ?? item.donGia ?? item.unitPrice;
       const price = parseNvlPrice(rawPrice ?? 0);
-      if (loai === 'nhap' && text(item.so_tron_id ?? item.soTronId)
-        && (!text(rawPrice) || !Number.isFinite(price) || price < 0)) {
-        return { error: `Dòng ${index + 1} (${nvlLineLabel(item)}): nhập đơn giá hợp lệ trước khi lưu.` };
-      }
       const donGia = Number.isFinite(price) && price >= 0 ? price : 0;
       const quyDoiRaw = parseLocalizedNumber(item.quy_doi_kg ?? item.quyDoiKg ?? item.weightKg ?? '');
       const quyDoi = Number.isFinite(quyDoiRaw) && quyDoiRaw > 0 ? round3(quyDoiRaw) : null;

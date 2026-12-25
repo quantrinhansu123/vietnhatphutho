@@ -100,8 +100,8 @@ function stockGroupOf(line: XuatNvlLine) {
 }
 
 const gridCols =
-  'grid-cols-[1.75rem_4.5rem_minmax(8.5rem,1.2fr)_minmax(7.5rem,1fr)_minmax(14rem,2.4fr)_2.75rem_minmax(4.5rem,0.8fr)_minmax(4.25rem,0.8fr)_minmax(5.5rem,0.8fr)_minmax(7rem,1.2fr)_minmax(6.5rem,1fr)_4.5rem]';
-const detailMinW = 'min-w-[76rem]';
+  'grid-cols-[1.75rem_4.5rem_minmax(8.5rem,1.2fr)_minmax(7.5rem,1fr)_minmax(14rem,2.4fr)_2.75rem_minmax(4.5rem,0.8fr)_minmax(4.25rem,0.8fr)_minmax(5.5rem,0.8fr)_4.5rem]';
+const detailMinW = 'min-w-[62rem]';
 const headerGrid = `mb-1 grid ${detailMinW} ${gridCols} items-end gap-1.5 rounded-lg bg-[#ef1b2d] px-1.5 py-1.5`;
 const lineGrid = `grid ${detailMinW} ${gridCols} items-center gap-1.5 border-b border-zinc-200/80 px-1.5 py-0.5`;
 const head = 'min-w-0 text-[9px] font-black uppercase leading-tight tracking-wide text-white';
@@ -417,7 +417,7 @@ export function XuatNvlDetail({
     }));
   }
 
-  /** Phân bổ SL FIFO và tự điền giá — không gõ giá tay. */
+  /** Tự gắn lô nhập trước – xuất trước; phiếu xuất không ghi giá. */
   function allocateLine(next: XuatNvlLine[], index: number) {
     const line = next[index];
     const code = line.maHang.trim();
@@ -435,8 +435,7 @@ export function XuatNvlDetail({
         sourceInboundLineId: lot.id,
         sourceInboundSlipCode: lot.ma_phieu || '',
         lotAllocs: [],
-        lotTonCon: Number(lot.so_luong_con) || 0,
-        donGia: formatNvlPriceTyped(String(lot.don_gia || 0))
+        lotTonCon: Number(lot.so_luong_con) || 0
       };
       return;
     }
@@ -455,7 +454,7 @@ export function XuatNvlDetail({
     });
     const result = allocateLots(lots, qty, reserved, undefined);
     if (!result.allocs.length) {
-      next[index] = { ...line, sourceInboundLineId: '', sourceInboundSlipCode: '', lotAllocs: [], lotTonCon: 0, donGia: '' };
+      next[index] = { ...line, sourceInboundLineId: '', sourceInboundSlipCode: '', lotAllocs: [], lotTonCon: 0 };
       return;
     }
     next[index] = {
@@ -463,8 +462,7 @@ export function XuatNvlDetail({
       sourceInboundLineId: result.allocs[0].id,
       sourceInboundSlipCode: result.allocs[0].maPhieu,
       lotAllocs: result.allocs,
-      lotTonCon: result.available,
-      donGia: formatNvlPriceTyped(String(Math.round(result.avgPrice * 100) / 100))
+      lotTonCon: result.available
     };
   }
 
@@ -723,8 +721,6 @@ export function XuatNvlDetail({
           <span className={head}>SL Thực</span>
           <span className={head}>Quy đổi KG</span>
           <span className={head}>Tồn kho</span>
-          <span className={head}>Giá</span>
-          <span className={`${head} text-right`}>Thành tiền</span>
           <span className={`${head} text-center`}>CP</span>
         </div>
         {lines.map((line, index) => {
@@ -735,9 +731,6 @@ export function XuatNvlDetail({
             (lineClass === 'nvl_chinh' || lineClass === 'nvl_phu')
             && (index === 0 || lineClass !== prevClass);
           const qty = parseLocalizedNumber(line.soLuong);
-          const price = parseLocalizedNumber(line.donGia);
-          const amount = Number.isFinite(qty) && Number.isFinite(price) ? Math.round(qty * price * 1000) / 1000 : 0;
-          const amountText = formatMoney(amount, 0);
           const kg = !Number.isFinite(qty) || qty <= 0
             ? 0
             : isWarehouseKgUnit(line.donVi)
@@ -875,15 +868,6 @@ export function XuatNvlDetail({
                   title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : 'Tổng số lượng còn của các lần nhập'}>
                   {needsWarehousePick ? 'Sai kho' : lotStock !== null ? formatNumber(lotStock, 3) : '—'}
                 </div>
-                <div
-                  className={`${field} flex items-center justify-end bg-zinc-50 font-mono text-[11px] font-bold tabular-nums text-zinc-800`}
-                  title={(line.lotAllocs || []).length > 1
-                    ? `FIFO · vắt ${(line.lotAllocs || []).length} lô · giá TB`
-                    : 'Giá FIFO tự động — chi phí kèm mở nút CP'}
-                >
-                  {line.donGia.trim() ? line.donGia : '—'}
-                </div>
-                <div className="min-w-0 truncate text-right font-mono text-[11px] font-bold tabular-nums">{amountText}</div>
                 <div className="flex flex-col items-center justify-center gap-1">
                   <button
                     type="button"

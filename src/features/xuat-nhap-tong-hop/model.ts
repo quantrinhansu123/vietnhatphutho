@@ -352,6 +352,11 @@ export const LOAI_NHAP_OPTIONS = [
   'Nhập khác'
 ];
 
+/** Phiếu nhập mua từ nhà cung cấp: loại phiếu NVL duy nhất có đơn giá và thành tiền. */
+export function isSupplierInbound(loai: unknown, loaiNhap: unknown, nguonLoai: unknown) {
+  return loai === 'nhap' && (nguonLoai === 'ncc' || loaiNhap === LOAI_NHAP_OPTIONS[0]);
+}
+
 export const LOAI_NHAP_THEO_PHAN_XUONG_DEPRECATED = 'Nhập lại theo phân xưởng';
 
 /** Phiếu cần chọn Loại sản xuất khi có máy. */

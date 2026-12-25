@@ -78,8 +78,8 @@ function TongHopCostPrintBlock({ data }: { data: WarehouseSlipPrintData }) {
       ) : null}
       <div className="warehouse-nhap-kho-print-footer">
         <p><span>Tổng trọng lượng:</span> {formatQty(data.totalKg || 0)}</p>
-        <p><span>Tổng chi phí đi kèm:</span> {formatMoney(totalKem, 0)}</p>
-        <p><span>Tổng thành tiền:</span> {formatMoney(totalCong, 0)}</p>
+        {!data.hidePrices || totalKem > 0 ? <p><span>Tổng chi phí đi kèm:</span> {formatMoney(totalKem, 0)}</p> : null}
+        {data.hidePrices ? null : <p><span>Tổng thành tiền:</span> {formatMoney(totalCong, 0)}</p>}
       </div>
     </div>
   );
@@ -118,6 +118,8 @@ export type WarehouseSlipPrintData = {
   note: string;
   createdBy: string;
   totalAmount: number;
+  /** Phiếu không dùng giá: bỏ cột đơn giá, thành tiền và các dòng tổng tiền. */
+  hidePrices?: boolean;
   /** Tổng chi phí kèm theo. Có giá trị (kể cả 0) thì in thêm bảng phụ và 4 tổng. */
   totalKem?: number;
   totalCong?: number;
@@ -537,12 +539,14 @@ function NhapKhoPrintBody({ data }: { data: WarehouseSlipPrintData }) {
               Đơn vị tính
             </th>
             <th colSpan={2}>Số lượng</th>
-            <th rowSpan={2} className="warehouse-nhap-kho-col-price">
-              Đơn giá
-            </th>
-            <th rowSpan={2} className="warehouse-nhap-kho-col-amount">
-              Thành tiền
-            </th>
+            {data.hidePrices ? null : <>
+              <th rowSpan={2} className="warehouse-nhap-kho-col-price">
+                Đơn giá
+              </th>
+              <th rowSpan={2} className="warehouse-nhap-kho-col-amount">
+                Thành tiền
+              </th>
+            </>}
           </tr>
           <tr>
             <th className="warehouse-nhap-kho-col-qty">Yêu cầu</th>
@@ -555,8 +559,7 @@ function NhapKhoPrintBody({ data }: { data: WarehouseSlipPrintData }) {
             <th>D</th>
             <th>1</th>
             <th>2</th>
-            <th />
-            <th />
+            {data.hidePrices ? null : <><th /><th /></>}
           </tr>
         </thead>
         <tbody>
@@ -573,12 +576,14 @@ function NhapKhoPrintBody({ data }: { data: WarehouseSlipPrintData }) {
                   {hasDocQty ? formatPrintQty(docQty, 2) : ''}
                 </td>
                 <td className="warehouse-slip-print-right">{formatPrintQty(line.quantity, 2)}</td>
-                <td className="warehouse-slip-print-right">
-                  {line.unitPrice > 0 ? formatMoneyExact(line.unitPrice) : ''}
-                </td>
-                <td className="warehouse-slip-print-right">
-                  {line.lineAmount > 0 ? formatMoneyExact(line.lineAmount) : ''}
-                </td>
+                {data.hidePrices ? null : <>
+                  <td className="warehouse-slip-print-right">
+                    {line.unitPrice > 0 ? formatMoneyExact(line.unitPrice) : ''}
+                  </td>
+                  <td className="warehouse-slip-print-right">
+                    {line.lineAmount > 0 ? formatMoneyExact(line.lineAmount) : ''}
+                  </td>
+                </>}
               </tr>
             );
           })}
@@ -594,19 +599,21 @@ function NhapKhoPrintBody({ data }: { data: WarehouseSlipPrintData }) {
             <td className="warehouse-slip-print-right warehouse-nhap-kho-total-value">
               {totalActualQty > 0 ? formatQty(totalActualQty) : ''}
             </td>
-            <td />
-            <td className="warehouse-slip-print-right warehouse-nhap-kho-total-value">
-              {data.totalAmount > 0 ? formatMoney(data.totalAmount, 0) : ''}
-            </td>
+            {data.hidePrices ? null : <>
+              <td />
+              <td className="warehouse-slip-print-right warehouse-nhap-kho-total-value">
+                {data.totalAmount > 0 ? formatMoney(data.totalAmount, 0) : ''}
+              </td>
+            </>}
           </tr>
         </tfoot>
       </table>
 
       <div className="warehouse-nhap-kho-print-footer">
-        <p>
+        {data.hidePrices ? null : <p>
           <span>- Tổng số tiền (Viết bằng chữ):</span>{' '}
           {data.totalAmount > 0 ? formatVietnameseMoneyWords(data.totalAmount) : '.................................................................'}
-        </p>
+        </p>}
         <p>
           <span>- Số chứng từ gốc kèm theo:</span> {data.note || '.................................................................'}
         </p>

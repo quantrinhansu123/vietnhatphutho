@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Loader2, Plus, Search } from 'lucide-react';
 import { VnCalendarPicker } from '../so-che-do-may';
 import type { ShiftOption } from '../../utils/shiftSettings';
-import { formatMoney, formatQty } from '../../utils';
+import { formatQty } from '../../utils';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { reconcilePhysicalStock } from './stockModel';
 import type { MachineReturnDraft } from '../xuat-nhap-tong-hop/model';
@@ -43,10 +43,9 @@ type ExportHeader = {
   dich_id: string;
   chi_tiet: ExportLine[];
 };
-type SourcePriceGroup = {
+type SourceGroup = {
   key: string;
   warehouse: string;
-  unitPrice: number;
   issuedQty: number;
   returnedQty: number;
   slipCodes: string[];
@@ -61,7 +60,7 @@ type MachineStockRow = {
   unit: string;
   quantity: number;
   usedQuantity: number;
-  sourceGroups: SourcePriceGroup[];
+  sourceGroups: SourceGroup[];
 };
 const RETURN_KIND = 'Nhập lại từ máy vào kho';
 const MID_RUN_RETURN_KIND = 'Nhập lại từ máy giữa đợt';
@@ -80,10 +79,6 @@ function numberOf(value: unknown) {
 
 function fold(value: unknown) {
   return text(value).toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-}
-
-function priceKey(value: number) {
-  return (Math.round(value * 10000) / 10000).toFixed(4);
 }
 
 function formatDateVN(value: string) {
@@ -122,16 +117,15 @@ export function MachineStockTab({
   const multiMachineMode = selectedMachineIds.length !== 1;
   const selectedReport = reports.find(report => report.id === selectedReportId) || reports[0] || null;
   const sourceHistory = useMemo(() => {
-    const result = new Map<string, Map<string, SourcePriceGroup>>();
+    const result = new Map<string, Map<string, SourceGroup>>();
     if (!selectedReport || !selectedMachine) return result;
 
-    const ensureGroup = (code: string, warehouse: string, unitPrice: number) => {
-      const lineMap = result.get(code) || new Map<string, SourcePriceGroup>();
-      const key = `${warehouse}||${priceKey(unitPrice)}`;
+    const ensureGroup = (code: string, warehouse: string) => {
+      const lineMap = result.get(code) || new Map<string, SourceGroup>();
+      const key = warehouse;
       const group = lineMap.get(key) || {
         key,
         warehouse,
-        unitPrice,
         issuedQty: 0,
         returnedQty: 0,
         slipCodes: []
@@ -141,7 +135,7 @@ export function MachineStockTab({
       return group;
     };
 
-    // Group original machine supply by material + source warehouse + filled unit price.
+    // Group original machine supply by material + source warehouse.
     for (const header of exportHeaders) {
       if (header.loai !== 'xuat' || header.loai_xuat === RETURN_KIND || header.trang_thai === 'huy') continue;
       if (text(header.ngay).slice(0, 10) > selectedReport.ngay) continue;
@@ -159,14 +153,14 @@ export function MachineStockTab({
         if (sourceKind && sourceKind !== 'kho') continue;
         const warehouse = text(line.src_id ?? line.nguon_dong_id ?? header.nguon_id ?? line.src_ten);
         if (!warehouse) continue;
-        const group = ensureGroup(code, warehouse, numberOf(line.don_gia));
+        const group = ensureGroup(code, warehouse);
         group.issuedQty += numberOf(line.so_luong);
         const slipCode = text(header.ma_phieu_chung);
         if (slipCode && !group.slipCodes.includes(slipCode)) group.slipCodes.push(slipCode);
       }
     }
 
-    // Returns made from this exact Sổ trộn report reduce the same material/warehouse/price bucket.
+    // Returns made from this exact Sổ trộn report reduce the same material/warehouse bucket.
     for (const header of returnHeaders) {
       if (header.trang_thai === 'huy') continue;
       for (const line of Array.isArray(header.chi_tiet) ? header.chi_tiet : []) {
@@ -174,7 +168,7 @@ export function MachineStockTab({
         const code = text(line.ma_hang);
         if (!code) continue;
         const sourceWarehouse = text(line.ton_may_nhom_kho);
-        const group = ensureGroup(code, sourceWarehouse, numberOf(line.don_gia));
+        const group = ensureGroup(code, sourceWarehouse);
         group.returnedQty += numberOf(line.so_luong);
       }
     }
@@ -293,14 +287,13 @@ export function MachineStockTab({
       fold(item.label.split('—').slice(1).join('—').trim()) === fold(report.ten_may)
     );
     const machine = selectedMachineOption?.label || report.ten_may || report.ma_may;
-    const sourceGroupsByCode = new Map<string, Map<string, SourcePriceGroup>>();
-    const ensureGroup = (code: string, warehouse: string, unitPrice: number) => {
-      const byKey = sourceGroupsByCode.get(code) || new Map<string, SourcePriceGroup>();
-      const key = `${warehouse}||${priceKey(unitPrice)}`;
+    const sourceGroupsByCode = new Map<string, Map<string, SourceGroup>>();
+    const ensureGroup = (code: string, warehouse: string) => {
+      const byKey = sourceGroupsByCode.get(code) || new Map<string, SourceGroup>();
+      const key = warehouse;
       const group = byKey.get(key) || {
         key,
         warehouse,
-        unitPrice,
         issuedQty: 0,
         returnedQty: 0,
         slipCodes: []
@@ -320,7 +313,7 @@ export function MachineStockTab({
         const sourceKind = fold(line.src_loai ?? line.nguon_dong_loai ?? header.nguon_loai);
         const warehouse = text(line.src_id ?? line.nguon_dong_id ?? header.nguon_id ?? line.src_ten);
         if (!code || (sourceKind && sourceKind !== 'kho') || !warehouse) continue;
-        const group = ensureGroup(code, warehouse, numberOf(line.don_gia));
+        const group = ensureGroup(code, warehouse);
         group.issuedQty += numberOf(line.so_luong);
         const slipCode = text(header.ma_phieu_chung);
         if (slipCode && !group.slipCodes.includes(slipCode)) group.slipCodes.push(slipCode);
@@ -333,7 +326,7 @@ export function MachineStockTab({
         const code = text(line.ma_hang);
         if (!code) continue;
         const sourceWarehouse = text(line.ton_may_nhom_kho);
-        ensureGroup(code, sourceWarehouse, numberOf(line.don_gia)).returnedQty += numberOf(line.so_luong);
+        ensureGroup(code, sourceWarehouse).returnedQty += numberOf(line.so_luong);
       }
     }
     return (Array.isArray(report.bang_ban_giao) ? report.bang_ban_giao : []).map(line => {
@@ -481,7 +474,7 @@ export function MachineStockTab({
                 <th className="px-3 py-2 text-right">Đã sử dụng trong ca</th>
                 <th className="px-3 py-2 text-right">Đã nhập lại</th>
                 <th className="px-3 py-2 text-right">Tồn máy sau sử dụng</th>
-                <th className="px-3 py-2">Kho đã cấp · giá</th>
+                <th className="px-3 py-2">Kho đã cấp</th>
               </tr></thead>
               <tbody>
                 {displayedRows.map((row, index) => {
@@ -501,9 +494,9 @@ export function MachineStockTab({
                       <td className="px-3 py-2">
                         {row.sourceGroups.length ? <div className="space-y-1">{row.sourceGroups.map(group => (
                           <div key={group.key} className="tabular-nums">
-                            <span className="font-bold">{group.warehouse || 'Nhập lại theo Sổ trộn'}</span><span className="text-zinc-500">{group.warehouse ? ` · cấp ${formatQty(group.issuedQty)}` : ''} · đã nhập {formatQty(group.returnedQty)} · {formatMoney(group.unitPrice, 0)}/ĐVT</span>
+                            <span className="font-bold">{group.warehouse || 'Nhập lại theo Sổ trộn'}</span><span className="text-zinc-500">{group.warehouse ? ` · cấp ${formatQty(group.issuedQty)}` : ''} · đã nhập {formatQty(group.returnedQty)}</span>
                           </div>
-                        ))}</div> : <span className="text-zinc-600">Chưa xác định giá cấp</span>}
+                        ))}</div> : <span className="text-zinc-600">Chưa xác định kho cấp</span>}
                       </td>
                     </tr>
                   );

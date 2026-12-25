@@ -43,7 +43,7 @@ import {
   needsLoaiSanXuat,
   isGranulationOrShreddingFlow,
   normalizeDotSo,
-  parseNvlPrice,
+  isSupplierInbound as isSupplierInboundSlip,
   pickNhapCoreWarehouses,
   takePendingTongHopEdit,
   takePendingTongHopMachineReturn,
@@ -63,7 +63,7 @@ import {
   type NvlProcessStep
 } from './nvlProcessRecipes';
 import { emptyXuatNvlFields, XuatNvlDetail, type XuatNvlLine } from './xuatNvlDetail';
-import { formatNvlPriceTyped, NvlPriceSelect } from './NvlPriceSelect';
+import { NvlPriceSelect } from './NvlPriceSelect';
 import { ChiPhiLineModal } from './ChiPhiLineModal';
 import {
   kemDraftError,
@@ -72,7 +72,7 @@ import {
   roundKem,
   sumKemDraft
 } from './chiPhiKemTheo';
-import { formatMoney, formatMoneyExact, formatMoneyVN, formatNumber, formatQty, parseLocalizedNumber } from '../../utils';
+import { formatMoney, formatMoneyExact, formatNumber, formatQty, parseLocalizedNumber } from '../../utils';
 
 type Mode = TongHopMode;
 type Option = { id: string; label: string; kind: 'kho' | 'may' | 'ncc'; vatTu?: boolean; maKho?: string };
@@ -576,19 +576,13 @@ export function TongHopPanel({
   }
 
   /**
-   * Dòng xuất vắt nhiều lô: hiển thị 1 dòng giá trung bình, nhưng lưu tách mỗi lô 1 dòng
-   * (đúng SL + đúng giá lô để trừ tồn theo lô). Tổng tiền bằng SL × giá trung bình.
-   * Nếu người dùng gõ tay giá khác giá trung bình thì giữ giá tay cho mọi dòng tách.
+   * Dòng xuất vắt nhiều lô: hiển thị 1 dòng, nhưng lưu tách mỗi lô 1 dòng để trừ tồn theo lô.
    */
   function splitLinesByLot(source: Line[]): Line[] {
     return source.flatMap(line => {
       const allocs = line.lotAllocs || [];
       if (line.srcLoai === 'may' || allocs.length < 2) return [line];
       const qty = parseLocalizedNumber(line.soLuong);
-      const total = allocs.reduce((sum, item) => sum + item.qty * item.donGia, 0);
-      const allocated = allocs.reduce((sum, item) => sum + item.qty, 0);
-      const avgText = formatMoneyVN(allocated > 0 ? total / allocated : 0, 0);
-      const manual = line.donGia.trim() !== '' && line.donGia.trim() !== avgText;
       const slCt = parseLocalizedNumber(line.slCt);
       return allocs.map((alloc, allocIndex) => ({
         ...line,
@@ -597,7 +591,6 @@ export function TongHopPanel({
         slCt: Number.isFinite(slCt) && Number.isFinite(qty) && qty > 0
           ? String(Math.round(slCt * (alloc.qty / qty) * 1000) / 1000)
           : line.slCt,
-        donGia: manual ? line.donGia : String(alloc.donGia),
         sourceInboundLineId: alloc.id,
         sourceInboundSlipCode: alloc.maPhieu,
         lotAllocs: [],
@@ -605,6 +598,9 @@ export function TongHopPanel({
       }));
     });
   }
+
+  /** Chỉ nhập từ nhà cung cấp mới có lô, đơn giá, thành tiền; phiếu khác không nhập và không tính. */
+  const hasPrice = isSupplierInboundSlip(mode, loaiNhap, nguonLoai);
 
   function buildPayload() {
     const isSupplierInbound = mode === 'nhap' && loaiNhap === 'Nhập kho từ Nhà cung cấp';
@@ -647,7 +643,8 @@ export function TongHopPanel({
         ghi_chu_dong: mode === 'nhap' && nguonLoai === 'ncc' ? String(line.lineNote || '').trim() || null : null,
         don_vi: line.donVi,
         so_luong: line.soLuong,
-        don_gia: line.donGia,
+        // Sửa phiếu cũ giữ nguyên giá đã lưu; phiếu mới ngoài nhập NCC không ghi giá.
+        don_gia: hasPrice || editingId ? line.donGia : '',
         quy_doi_kg: lineWeight(line),
         phan_loai_nvl: line.warehouseClass,
         ...(mode === 'xuat'
@@ -697,16 +694,6 @@ export function TongHopPanel({
     if (linkedMachineReturn && !['Nhập lại từ máy giữa đợt', 'Nhập lại từ máy cuối đợt'].includes(loaiNhap)) {
       setError('Chọn loại nhập lại: Giữa đợt hoặc Cuối đợt.');
       return;
-    }
-    if (linkedMachineReturn) {
-      const invalidPriceLine = lines.find(line => {
-        const price = parseNvlPrice(line.donGia);
-        return !line.donGia.trim() || !Number.isFinite(price) || price < 0;
-      });
-      if (invalidPriceLine) {
-        setError(`Dòng ${lineLabel(invalidPriceLine)}: nhập đơn giá hợp lệ trước khi lưu.`);
-        return;
-      }
     }
     if (!isSupplierInbound && cas.length && shiftError) {
       setError(shiftError);
@@ -1036,7 +1023,7 @@ export function TongHopPanel({
       setLoaiSanXuat('');
       setLyDo('');
       setGhiChu('');
-      setInfo('Đã điền NVL còn tồn theo Sổ trộn. Chọn loại nhập giữa/cuối đợt, Loại sản xuất, kho nhận và điền số lượng, đơn giá trên phiếu.');
+      setInfo('Đã điền NVL còn tồn theo Sổ trộn. Chọn loại nhập giữa/cuối đợt, Loại sản xuất, kho nhận và điền số lượng trên phiếu.');
       setLines(draft.lines.map((item, index) => ({
         ...emptyLine(),
         key: `machine-return-${draft.reportId}-${index}`,
@@ -1150,8 +1137,8 @@ export function TongHopPanel({
       name: line.tenSanXuat,
       unit: line.donVi,
       quantity: parseLocalizedNumber(line.soLuong) || 0,
-      unitPrice: parseLocalizedNumber(line.donGia) || 0,
-      lineAmount: lineAmount(line) || 0,
+      unitPrice: hasPrice ? parseLocalizedNumber(line.donGia) || 0 : 0,
+      lineAmount: hasPrice ? lineAmount(line) || 0 : 0,
       weightKg: lineWeight(line),
       chiPhiKemTheo: kemStoredFromDraft(line.chiPhiKemTheo).map(item => ({
         ten: item.ten,
@@ -1162,12 +1149,13 @@ export function TongHopPanel({
   }
 
   function printCostTotals(group: Line[]) {
-    const totalAmount = group.reduce((sum, line) => sum + (lineAmount(line) || 0), 0);
+    const totalAmount = hasPrice ? group.reduce((sum, line) => sum + (lineAmount(line) || 0), 0) : 0;
     const totalKem = roundKem(
       group.reduce((sum, line) => sum + sumKemDraft(line.chiPhiKemTheo), 0)
     );
     const totalKg = roundKem(group.reduce((sum, line) => sum + (lineWeight(line) || 0), 0));
     return {
+      hidePrices: !hasPrice,
       totalAmount,
       totalKem,
       totalCong: roundKem(totalAmount + totalKem),
@@ -1855,9 +1843,9 @@ export function TongHopPanel({
   // Phiếu nhập: Loại sản xuất nằm cùng hàng với Nguồn nhập; phiếu xuất: giữ ở hàng đầu.
   const loaiSxTrenCung = showLoaiSanXuat && mode !== 'nhap';
   const showInboundLineNote = mode === 'nhap' && nguonLoai === 'ncc';
-  /** Chỉ nhập từ nhà cung cấp mới chọn lô (ngày / giá các lần nhập); phiếu nhập khác chỉ gõ giá. */
-  const showInboundLotPick = mode === 'nhap' && (nguonLoai === 'ncc' || loaiNhap === 'Nhập kho từ Nhà cung cấp');
-  const inboundGridTemplate = showInboundLineNote
+  const inboundGridTemplate = !hasPrice
+    ? '2rem minmax(8rem,1fr) minmax(6.5rem,0.9fr) minmax(10rem,1.6fr) 6.5rem 6rem 5.5rem 3.25rem 1.75rem'
+    : showInboundLineNote
     ? '2rem minmax(8rem,1fr) minmax(6.5rem,0.9fr) minmax(10rem,1.6fr) minmax(13rem,1.4fr) 4.5rem 8rem 4rem 4.5rem 4.75rem 4.75rem 4.5rem 3.25rem 1.75rem'
     : '2rem minmax(8rem,1fr) minmax(6.5rem,0.9fr) minmax(10rem,1.6fr) 4.5rem 8rem 4rem 4.5rem 4.75rem 4.75rem 4.5rem 3.25rem 1.75rem';
   const loaiSanXuatField = (
@@ -2409,12 +2397,12 @@ export function TongHopPanel({
                 <span>Tên sản xuất</span>
                 {showInboundLineNote ? <span>Diễn giải</span> : null}
                 <span>SL</span>
-                <span>Giá</span>
+                {hasPrice ? <span>Giá</span> : null}
                 <span>Kg</span>
-                <span className="text-right">TT</span>
+                {hasPrice ? <span className="text-right">TT</span> : null}
                 <span className="text-right">CP khác</span>
-                <span className="text-right">Tổng CP</span>
-                <span className="text-right">Nhập</span>
+                {hasPrice ? <span className="text-right">Tổng CP</span> : null}
+                {hasPrice ? <span className="text-right">Nhập</span> : null}
                 <span className="text-center">CP</span>
                 <span />
               </div>
@@ -2581,7 +2569,7 @@ export function TongHopPanel({
                       placeholder={line.ton === null ? '0' : `tồn ${formatQty(line.ton)}`}
                       title={line.ton === null ? 'Số lượng' : `Tồn ${formatQty(line.ton)}`}
                     />
-                    {showInboundLotPick ? (
+                    {hasPrice ? (
                       <NvlPriceSelect
                         maHang={line.maHang}
                         value={line.donGia}
@@ -2589,32 +2577,22 @@ export function TongHopPanel({
                         disabled={viewOnly}
                         inputClassName={fieldClass}
                       />
-                    ) : (
-                      <input
-                        value={line.donGia}
-                        onChange={event => patchLine(index, { donGia: formatNvlPriceTyped(event.target.value), khoId })}
-                        disabled={viewOnly || !line.maHang.trim()}
-                        inputMode="decimal"
-                        className={fieldClass}
-                        placeholder="Giá"
-                        aria-label={`Giá dòng ${index + 1}`}
-                      />
-                    )}
+                    ) : null}
                     <div className={`${fieldClass} flex items-center justify-end bg-emerald-50/60 font-mono text-[11px] font-bold text-emerald-800`}>
                       {formatWarehouseWeightKg(lineWeight(line))}
                     </div>
-                    <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-zinc-800">
+                    {hasPrice ? <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-zinc-800">
                       {ttLine === null ? '—' : formatMoney(ttLine, 0)}
-                    </div>
+                    </div> : null}
                     <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-amber-800">
                       {kemLine > 0 ? formatMoney(kemLine, 0) : '—'}
                     </div>
-                    <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-zinc-900">
+                    {hasPrice ? <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-zinc-900">
                       {tongCpLine === null ? '—' : formatMoney(tongCpLine, 0)}
-                    </div>
-                    <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-sky-800">
+                    </div> : null}
+                    {hasPrice ? <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-sky-800">
                       {lineImportAmount(line) === null ? '—' : formatMoney(lineImportAmount(line) as number, 0)}
-                    </div>
+                    </div> : null}
                     <button
                       type="button"
                       onClick={() => setChiPhiLineKey(line.key)}
@@ -2688,9 +2666,9 @@ export function TongHopPanel({
           return (
             <div className="grid grid-cols-2 gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-bold text-zinc-800 sm:grid-cols-3">
               <span>Tổng trọng lượng <strong className="font-mono">{formatQty(tongKgAll)}</strong></span>
-              <span>Tổng thành tiền <strong className="font-mono">{formatMoney(tongHang, 0)}</strong></span>
+              {hasPrice ? <span>Tổng thành tiền <strong className="font-mono">{formatMoney(tongHang, 0)}</strong></span> : null}
               <span>Tổng chi phí kèm <strong className="font-mono">{formatMoney(tongKemAll, 0)}</strong></span>
-              <span>Tổng giá nhập kho <strong className="font-mono">{formatMoney(tongNhapKho, 0)}</strong></span>
+              {hasPrice ? <span>Tổng giá nhập kho <strong className="font-mono">{formatMoney(tongNhapKho, 0)}</strong></span> : null}
             </div>
           );
         })()}

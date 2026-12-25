@@ -57,7 +57,8 @@ export function buildNvlPriceHistoryOptions(
   const options: NvlPriceHistoryOption[] = [];
   for (const row of rows) {
     const donGia = Number(row.don_gia);
-    if (!Number.isFinite(donGia) || donGia < 0) continue;
+    // Phiếu ngoài nhập NCC ghi giá 0 (không dùng giá) nên không phải một lựa chọn giá.
+    if (!Number.isFinite(donGia) || donGia <= 0) continue;
     const ngayPhieu = str(row.ngay_phieu).slice(0, 10);
     const dienGiai = lotDienGiai(row.ly_do, row.ghi_chu);
     const maPhieu = str(row.ma_phieu);

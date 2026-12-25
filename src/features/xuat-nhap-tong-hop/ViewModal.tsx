@@ -2,7 +2,7 @@ import { NvlGroupCode } from '../../components/NvlGroupCode';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Printer, FileText, Warehouse, Truck, MapPin, User, Calendar, Clock, Tag, DollarSign, Scale, Hash, AlertTriangle } from 'lucide-react';
-import { formatNvlPriceValue, parseNvlPrice, takePendingTongHopView, type TongHopHeader } from './model';
+import { isSupplierInbound, formatNvlPriceValue, parseNvlPrice, takePendingTongHopView, type TongHopHeader } from './model';
 import { formatTongHopDate } from './model';
 import { roundKem, sumKemStored } from './chiPhiKemTheo';
 import { formatMoney as formatMoneyUs, formatQty as formatQtyUs, parseLocalizedNumber } from '../../utils';
@@ -59,6 +59,8 @@ export function TongHopViewModal({
 
   const detail = Array.isArray(viewRecord.chi_tiet) ? viewRecord.chi_tiet : [];
   const isNhap = viewRecord.loai === 'nhap';
+  /** Chỉ phiếu nhập từ nhà cung cấp mới có đơn giá, thành tiền. */
+  const hasPrice = isSupplierInbound(viewRecord.loai, viewRecord.loai_nhap, viewRecord.nguon_loai);
 
   const totalAmount = detail.reduce((sum, line) => sum + (parseNvlPrice(line.thanh_tien ?? '') || 0), 0);
   const totalKem = roundKem(detail.reduce((sum, line) => sum + sumKemStored(line.chi_phi_kem_theo), 0));
@@ -222,11 +224,11 @@ export function TongHopViewModal({
               <h3 className="text-xs font-black uppercase tracking-wider text-zinc-700">Chi tiết phiếu</h3>
               <div className="flex items-center gap-3 text-xs font-semibold text-zinc-600">
                 <span className="flex items-center gap-1"><Scale className="h-3.5 w-3.5" /> TL: {formatNumber(totalKg)} kg</span>
-                <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> Hàng: {formatMoney(totalAmount)}</span>
+                {hasPrice ? <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> Hàng: {formatMoney(totalAmount)}</span> : null}
                 <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> Kèm: {formatMoney(totalKem)}</span>
-                <span className="flex items-center gap-1 text-zinc-900"><DollarSign className="h-3.5 w-3.5" /> Cộng: {formatMoney(roundKem(totalAmount + totalKem))}</span>
-                <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> Chi phí đi kèm/1 kg: {formatMoney(kemPerKg)}</span>
-                <span className="flex items-center gap-1 text-sky-800"><DollarSign className="h-3.5 w-3.5" /> Nhập kho: {formatMoney(totalNhapKho)}</span>
+                {hasPrice ? <span className="flex items-center gap-1 text-zinc-900"><DollarSign className="h-3.5 w-3.5" /> Cộng: {formatMoney(roundKem(totalAmount + totalKem))}</span> : null}
+                {hasPrice ? <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> Chi phí đi kèm/1 kg: {formatMoney(kemPerKg)}</span> : null}
+                {hasPrice ? <span className="flex items-center gap-1 text-sky-800"><DollarSign className="h-3.5 w-3.5" /> Nhập kho: {formatMoney(totalNhapKho)}</span> : null}
               </div>
             </div>
             <div className="rounded-lg border border-zinc-200 overflow-hidden">
@@ -241,10 +243,10 @@ export function TongHopViewModal({
                     <th className="px-3 py-2 text-left">Diễn giải</th>
                     <th className="px-3 py-2 text-right">SL Thực</th>
                     <th className="px-3 py-2 text-right">Quy đổi KG</th>
-                    <th className="px-3 py-2 text-right">Giá mua</th>
-                    <th className="px-3 py-2 text-right">Thành tiền</th>
-                    <th className="px-3 py-2 text-right">Giá nhập kho</th>
-                    <th className="px-3 py-2 text-right">Tổng giá nhập kho</th>
+                    {hasPrice ? <th className="px-3 py-2 text-right">Giá mua</th> : null}
+                    {hasPrice ? <th className="px-3 py-2 text-right">Thành tiền</th> : null}
+                    {hasPrice ? <th className="px-3 py-2 text-right">Giá nhập kho</th> : null}
+                    {hasPrice ? <th className="px-3 py-2 text-right">Tổng giá nhập kho</th> : null}
                     {SHOW_NVL_ACTUAL_WEIGHT_IMAGE ? <th className="px-3 py-2 text-center">Ảnh cân</th> : null}
                   </tr>
                 </thead>
@@ -262,10 +264,10 @@ export function TongHopViewModal({
                       <td className="max-w-xs whitespace-pre-wrap px-3 py-2 text-zinc-700">{String(line.ghi_chu_dong ?? line.lineNote ?? line.dien_giai ?? '').trim() || '—'}</td>
                       <td className="px-3 py-2 text-right tabular-nums font-mono text-emerald-700">{formatNumber(String(line.so_luong || ''))}</td>
                       <td className="px-3 py-2 text-right tabular-nums font-mono">{formatNumber(String(line.quy_doi_kg || ''))}</td>
-                      <td className="px-3 py-2 text-right tabular-nums font-mono">{formatNvlPriceValue(line.don_gia ?? '')}</td>
-                      <td className="px-3 py-2 text-right tabular-nums font-mono text-zinc-900">{formatNvlPriceValue(line.thanh_tien ?? '')}</td>
-                      <td className="px-3 py-2 text-right tabular-nums font-mono text-sky-800" title={`Giá mua + Chi phí đi kèm/1kg (${formatNvlPriceValue(kemPerKg)})`}>{importPrice === null ? '—' : formatNvlPriceValue(importPrice)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums font-mono text-sky-800">{importAmount === null ? '—' : formatMoney(importAmount)}</td>
+                      {hasPrice ? <td className="px-3 py-2 text-right tabular-nums font-mono">{formatNvlPriceValue(line.don_gia ?? '')}</td> : null}
+                      {hasPrice ? <td className="px-3 py-2 text-right tabular-nums font-mono text-zinc-900">{formatNvlPriceValue(line.thanh_tien ?? '')}</td> : null}
+                      {hasPrice ? <td className="px-3 py-2 text-right tabular-nums font-mono text-sky-800" title={`Giá mua + Chi phí đi kèm/1kg (${formatNvlPriceValue(kemPerKg)})`}>{importPrice === null ? '—' : formatNvlPriceValue(importPrice)}</td> : null}
+                      {hasPrice ? <td className="px-3 py-2 text-right tabular-nums font-mono text-sky-800">{importAmount === null ? '—' : formatMoney(importAmount)}</td> : null}
                       {SHOW_NVL_ACTUAL_WEIGHT_IMAGE ? (
                         <td className="px-3 py-2 text-center">
                           {line.link_anh_can_thuc_te ? (

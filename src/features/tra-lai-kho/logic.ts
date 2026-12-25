@@ -14,7 +14,7 @@ export type TraKhoLine = {
   don_vi: string;
   so_luong: number;
   kho: string;
-  /** Giá của lần xuất gần nhất từ kho này cho máy; null = chưa rõ, kho phải nhập. */
+  /** Giá của lần xuất gần nhất từ kho này cho máy; chỉ để tham khảo, phiếu nhập lại không ghi giá. */
   don_gia: number | null;
   phan_loai_nvl?: string;
 };
@@ -208,7 +208,7 @@ export function resolveRequestLines(
 }
 
 /** Phiếu nhập lại kho sinh từ yêu cầu; đi qua đúng đường ghi của phiếu tổng hợp. */
-export function buildReturnSlipBody(request: TraKhoRequest, prices: number[], options: { ngay: string; nguoiXacNhan: string }) {
+export function buildReturnSlipBody(request: TraKhoRequest, options: { ngay: string; nguoiXacNhan: string }) {
   return {
     loai: 'nhap',
     ngay: options.ngay,
@@ -221,7 +221,7 @@ export function buildReturnSlipBody(request: TraKhoRequest, prices: number[], op
     ghi_chu: request.ghi_chu || '',
     nguoi_lap: options.nguoiXacNhan,
     nguoi_giao: request.nguoi_yeu_cau,
-    lines: request.chi_tiet.map((line, index) => {
+    lines: request.chi_tiet.map(line => {
       // 4 số lẻ để bộ đọc số không hiểu 120.125 thành 120125.
       const qty = line.so_luong.toFixed(4);
       return {
@@ -230,7 +230,7 @@ export function buildReturnSlipBody(request: TraKhoRequest, prices: number[], op
         ten_nvl_sx: line.ten_nvl_sx,
         don_vi: line.don_vi,
         so_luong: qty,
-        don_gia: prices[index],
+        don_gia: 0,
         ...(fold(line.don_vi) === 'kg' ? { quy_doi_kg: qty } : {}),
         ...(line.phan_loai_nvl ? { phan_loai_nvl: line.phan_loai_nvl } : {}),
         kho_dong: line.kho,

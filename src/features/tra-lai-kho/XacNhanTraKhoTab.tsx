@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { showAppToast } from '../../lib/appToast';
-import { formatNvlPriceValue, parseNvlPrice } from '../xuat-nhap-tong-hop/model';
 import { callTraKho, RequestCard } from './RequestList';
 import type { TraKhoRequest } from './logic';
 
@@ -15,15 +14,11 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
   onReload: () => Promise<void>;
   onConfirmed: () => void;
 }) {
-  const [prices, setPrices] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState('');
   const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
   const pending = requests.filter(item => item.trang_thai === 'cho_xac_nhan');
   const done = requests.filter(item => item.trang_thai !== 'cho_xac_nhan');
-
-  const priceOf = (request: TraKhoRequest, index: number) =>
-    prices[`${request.id}|${index}`] ?? (request.chi_tiet[index].don_gia == null ? '' : formatNvlPriceValue(request.chi_tiet[index].don_gia));
 
   async function run(request: TraKhoRequest, action: () => Promise<void>) {
     if (busyId) return;
@@ -40,10 +35,7 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
   }
 
   const confirm = (request: TraKhoRequest) => run(request, async () => {
-    const values = request.chi_tiet.map((_line, index) => parseNvlPrice(priceOf(request, index)));
-    const missing = values.findIndex(value => !Number.isFinite(value) || value < 0);
-    if (missing >= 0) throw new Error(`${request.chi_tiet[missing].ten_nvl_sx}: nhập đơn giá trước khi xác nhận.`);
-    const data = await callTraKho<{ record: { ma_phieu_chung?: string } | null }>(`/${request.id}/xac-nhan`, { nguoi: userName, don_gia: values });
+    const data = await callTraKho<{ record: { ma_phieu_chung?: string } | null }>(`/${request.id}/xac-nhan`, { nguoi: userName });
     showAppToast(`Đã tạo phiếu nhập lại kho ${data.record?.ma_phieu_chung || ''}.`);
     onConfirmed();
   });
@@ -63,9 +55,6 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
         <RequestCard
           key={request.id}
           request={request}
-          priceCell={(line, index) => <input inputMode="decimal" aria-label={`Đơn giá ${line.ten_nvl_sx}`} disabled={!canEdit} value={priceOf(request, index)}
-            onChange={event => setPrices(current => ({ ...current, [`${request.id}|${index}`]: event.target.value }))}
-            className="h-9 w-32 rounded-md border border-zinc-300 px-2 text-right font-bold tabular-nums" />}
         >
           {failure?.id === request.id ? <p role="alert" className="mr-auto text-xs font-bold text-rose-700">{failure.message}</p> : null}
           {!canEdit ? null : rejecting?.id === request.id ? <>
