@@ -164,6 +164,11 @@ export function FishboneDiagram({
   const [fullscreen, setFullscreen] = useState(false);
   const [collapsedSubs, setCollapsedSubs] = useState<Set<string>>(() => new Set());
   const [detailDeptCode, setDetailDeptCode] = useState<NghiemThuDepartmentCode | null>(null);
+  const [detailStatus, setDetailStatus] = useState<'all' | 'done' | 'pending'>('all');
+  const openDetail = (code: NghiemThuDepartmentCode, status: 'all' | 'done' | 'pending' = 'all') => {
+    setDetailStatus(status);
+    setDetailDeptCode(code);
+  };
 
   const zoom = ZOOM_STEPS[zoomIndex];
 
@@ -251,7 +256,7 @@ export function FishboneDiagram({
               </div>
               <button
                 type="button"
-                onClick={() => setDetailDeptCode(bone.dept.code)}
+                onClick={() => openDetail(bone.dept.code)}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-300/90 bg-white text-zinc-700 shadow-2xs transition hover:border-zinc-900 hover:bg-zinc-900 hover:text-white"
                 title={`Xem danh sách phần phụ & yêu cầu của ${bone.dept.name}`}
                 aria-label={`Xem chi tiết ${bone.dept.name}`}
@@ -276,10 +281,10 @@ export function FishboneDiagram({
             />
           </div>
 
-          <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
             <button
               type="button"
-              onClick={() => setDetailDeptCode(bone.dept.code)}
+              onClick={() => openDetail(bone.dept.code)}
               className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-600 transition hover:text-zinc-950"
             >
               <span>{subCountLabel}</span>
@@ -287,6 +292,24 @@ export function FishboneDiagram({
               <span>{bone.total} yêu cầu</span>
             </button>
 
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => openDetail(bone.dept.code, 'done')}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+                title={`Xem các yêu cầu đã hoàn thành của ${bone.dept.name}`}
+              >
+                <Check className="h-3 w-3" strokeWidth={3} /> Đã hoàn thành ({bone.done})
+              </button>
+              <button
+                type="button"
+                onClick={() => openDetail(bone.dept.code, 'pending')}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-extrabold text-amber-800 transition hover:bg-amber-100"
+                title={`Xem các yêu cầu còn tồn đọng của ${bone.dept.name}`}
+              >
+                Tồn đọng ({bone.total - bone.done})
+              </button>
+            </div>
             {canCreate ? (
               <button
                 type="button"
@@ -374,6 +397,9 @@ export function FishboneDiagram({
 
   const renderDetailModal = () => {
     if (!detailBone) return null;
+    const matchesStatus = (item: NghiemThuChecklistItem) =>
+      detailStatus === 'all' || (detailStatus === 'done' ? item.da_hoan_thanh : !item.da_hoan_thanh);
+    const visibleSubs = detailBone.subBranches.filter(sub => sub.items.some(matchesStatus));
     const palette = detailBone.isComplete
       ? COMPLETE_PALETTE
       : DEPARTMENT_PALETTES[detailBone.dept.code];
@@ -450,9 +476,28 @@ export function FishboneDiagram({
             </div>
           </div>
 
+          <div className="flex flex-wrap gap-1.5 border-b border-zinc-200 bg-white px-4 py-2">
+            {([
+              { id: 'all', label: `Tất cả (${detailBone.total})` },
+              { id: 'done', label: `Đã hoàn thành (${detailBone.done})` },
+              { id: 'pending', label: `Tồn đọng (${detailBone.total - detailBone.done})` }
+            ] as const).map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDetailStatus(opt.id)}
+                className={`h-7 rounded-lg px-3 text-xs font-bold transition ${
+                  detailStatus === opt.id ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           {/* Nội dung danh sách Phần phụ -> Yêu cầu */}
           <div className="flex-1 space-y-3 overflow-y-auto bg-zinc-50/70 p-4">
-            {detailBone.subBranches.length === 0 ? (
+            {visibleSubs.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-300 bg-white px-4 py-10 text-center">
                 <p className="text-sm font-semibold text-zinc-500">
                   {totalItemCount === 0
@@ -470,7 +515,7 @@ export function FishboneDiagram({
                 ) : null}
               </div>
             ) : (
-              detailBone.subBranches.map((sub: FishboneSubBranch) => {
+              visibleSubs.map((sub: FishboneSubBranch) => {
                 const subUid = `${detailBone.dept.code}::${sub.key}`;
                 const isSubCollapsed = collapsedSubs.has(subUid);
                 return (
@@ -533,7 +578,7 @@ export function FishboneDiagram({
 
                     {!isSubCollapsed ? (
                       <div className="divide-y divide-zinc-100">
-                        {sub.items.map(item => {
+                        {sub.items.filter(matchesStatus).map(item => {
                           const isBusy = togglingIds.has(item.id);
                           return (
                             <div
