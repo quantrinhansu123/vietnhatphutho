@@ -64,6 +64,7 @@ import {
 } from './nvlProcessRecipes';
 import { emptyXuatNvlFields, XuatNvlDetail, type XuatNvlLine } from './xuatNvlDetail';
 import { NvlPriceSelect } from './NvlPriceSelect';
+import { mergeExportLines } from './mergeExportLines';
 import { ChiPhiLineModal } from './ChiPhiLineModal';
 import {
   kemDraftError,
@@ -288,7 +289,6 @@ export function TongHopPanel({
   const [chiPhiLineKey, setChiPhiLineKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [stockRev, setStockRev] = useState(0);
-  const [editingSlipCodes, setEditingSlipCodes] = useState('');
   const [editingCode, setEditingCode] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -542,7 +542,6 @@ export function TongHopPanel({
     setLines([emptyLine()]);
     setChiPhiLineKey(null);
     setEditingId(null);
-    setEditingSlipCodes('');
     setEditingCode('');
     setNguonLoai('');
     setNguonId('');
@@ -573,30 +572,6 @@ export function TongHopPanel({
     if (kind === 'phan-xuong') return { loai: 'phan_xuong' as const, id: loaiSanXuat.trim() };
     if (kind === 'may' || kind === 'may-ptdm') return { loai: 'may' as const, id: xuatDenId };
     return { loai: xuatDenLoai, id: xuatDenId };
-  }
-
-  /**
-   * Dòng xuất vắt nhiều lô: hiển thị 1 dòng, nhưng lưu tách mỗi lô 1 dòng để trừ tồn theo lô.
-   */
-  function splitLinesByLot(source: Line[]): Line[] {
-    return source.flatMap(line => {
-      const allocs = line.lotAllocs || [];
-      if (line.srcLoai === 'may' || allocs.length < 2) return [line];
-      const qty = parseLocalizedNumber(line.soLuong);
-      const slCt = parseLocalizedNumber(line.slCt);
-      return allocs.map((alloc, allocIndex) => ({
-        ...line,
-        key: `${line.key}-lot${allocIndex}`,
-        soLuong: String(alloc.qty),
-        slCt: Number.isFinite(slCt) && Number.isFinite(qty) && qty > 0
-          ? String(Math.round(slCt * (alloc.qty / qty) * 1000) / 1000)
-          : line.slCt,
-        sourceInboundLineId: alloc.id,
-        sourceInboundSlipCode: alloc.maPhieu,
-        lotAllocs: [],
-        chiPhiKemTheo: allocIndex === 0 ? line.chiPhiKemTheo : []
-      }));
-    });
   }
 
   /** Chỉ nhập từ nhà cung cấp mới có lô, đơn giá, thành tiền; phiếu khác không nhập và không tính. */
@@ -634,7 +609,7 @@ export function TongHopPanel({
       ) ? null : loaiSanXuat || null,
       phieu_xuat_goc_id: null,
       phieu_xuat_goc_ma: null,
-      lines: (mode === 'xuat' ? splitLinesByLot(payloadLines) : payloadLines).map((line, lineIndex) => ({
+      lines: payloadLines.map((line, lineIndex) => ({
         ma_hang: line.maHang,
         material_id: line.materialId,
         loai_danh_muc: (mode === 'xuat' ? srcIsNvl(line.srcLoai, line.srcId) : warehouses.find(kho => kho.id === line.khoId)?.vatTu !== false) ? 'kho_nvl' : 'san_pham',
@@ -660,14 +635,6 @@ export function TongHopPanel({
             so_luong_ct: line.slCt,
             nhom_vthh: line.nhomVthh,
             ...(line.normPerKg ? { norm_kg_per_unit: line.normPerKg } : {}),
-            ...(line.srcLoai !== 'may' && line.sourceInboundLineId
-              ? {
-                id_dong_nhap_nguon: line.sourceInboundLineId,
-                sourceInboundLineId: line.sourceInboundLineId,
-                ma_phieu_nhap_nguon: line.sourceInboundSlipCode,
-                sourceInboundSlipCode: line.sourceInboundSlipCode
-              }
-              : {}),
             ...(line.imageUrl ? { link_anh_can_thuc_te: line.imageUrl } : {}),
             ...(line.imagePublicId ? { link_anh_can_thuc_te_public_id: line.imagePublicId } : {})
           }
@@ -815,16 +782,6 @@ export function TongHopPanel({
           setError(`Dòng ${lineLabel(line)}: nhập SL thực lớn hơn 0.`);
           return;
         }
-        if (line.srcLoai !== 'may') {
-          // Tồn đầu kỳ không có lô/giá FIFO; vẫn cho xuất theo số tồn kho tổng hợp.
-          // API sẽ kiểm tra tồn gồm tồn đầu kỳ và các phiếu nhập/xuất trước khi ghi.
-          if (line.sourceInboundLineId && line.lotTonCon !== null && qty > line.lotTonCon + 1e-9) {
-            setError(
-              `${lineLabel(line)}: SL ${formatQty(qty)} vượt tồn khả dụng ${formatQty(line.lotTonCon)}.`
-            );
-            return;
-          }
-        }
         // Tồn đầu ca không bắt buộc (để trống thì không gửi ton_dau_ca).
         // Tạm thời không bắt buộc ảnh số cân thực tế. Bật lại khi cần chụp trước khi lưu.
       }
@@ -870,7 +827,6 @@ export function TongHopPanel({
       const code = String(saved?.ma_phieu_chung || editingCode || '').trim();
       if (editingId) {
         if (saved?.id) setEditingId(saved.id);
-        setEditingSlipCodes(String(saved?.ma_phieu_xuat || ''));
         if (code) setEditingCode(code);
         setInfo(`Đã cập nhật phiếu ${code || 'này'}.`);
       } else {
@@ -885,7 +841,6 @@ export function TongHopPanel({
   function loadRecord(row: TongHopHeader) {
     setMode(row.loai);
     setEditingId(row.id);
-    setEditingSlipCodes(row.ma_phieu_xuat || '');
     setEditingCode(row.ma_phieu_chung || '');
     setNgay(String(row.ngay || '').slice(0, 10));
     setCas(row.loai === 'nhap' && row.loai_nhap === 'Nhập kho từ Nhà cung cấp' ? [] : parseWarehouseShiftSelection(row.ca || ''));
@@ -903,7 +858,9 @@ export function TongHopPanel({
     );
     setNguonId(row.loai === 'nhap' ? row.nguon_id || '' : '');
     setLoaiXuat(row.loai_xuat || '');
-    const detail = Array.isArray(row.chi_tiet) ? row.chi_tiet : [];
+    const stored = Array.isArray(row.chi_tiet) ? row.chi_tiet : [];
+    // Phiếu xuất cũ từng bị tách theo lô: mở ra vẫn mỗi NVL một dòng.
+    const detail = row.loai === 'xuat' ? mergeExportLines(stored) : stored;
     const first = (detail[0] || {}) as Record<string, unknown>;
     setNhapKhoDefault(row.loai === 'nhap'
       ? String(first.kho_dong_id || first.kho_dong_ten || (row.nguon_loai === 'kho' ? row.nguon_id : '') || '')
@@ -979,10 +936,6 @@ export function TongHopPanel({
             normPerKg: Number(item.norm_kg_per_unit) > 0 ? Number(item.norm_kg_per_unit) : undefined,
             imageUrl: String(item.link_anh_can_thuc_te || ''),
             imagePublicId: String(item.link_anh_can_thuc_te_public_id || ''),
-            sourceInboundLineId: String(item.id_dong_nhap_nguon || item.sourceInboundLineId || ''),
-            sourceInboundSlipCode: String(item.ma_phieu_nhap_nguon || item.sourceInboundSlipCode || ''),
-            savedWithoutLot: !(item.id_dong_nhap_nguon || item.sourceInboundLineId),
-            lotTonCon: null,
             soTronId: String(item.so_tron_id || ''),
             tonMayNhomKho: String(item.ton_may_nhom_kho || ''),
             chiPhiKemTheo: kemDraftFromStored(item.chi_phi_kem_theo)
@@ -2366,7 +2319,6 @@ export function TongHopPanel({
               refreshing={refreshingCatalog}
               viewOnly={viewOnly}
               editingId={editingId}
-              editingSlipCodes={editingSlipCodes}
               stockRev={stockRev}
               checkMachineStock={loaiXuat !== 'Nhập lại từ máy vào kho'}
             />

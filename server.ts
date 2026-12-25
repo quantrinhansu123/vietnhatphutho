@@ -20242,6 +20242,8 @@ async function loadKiemKhoLiveTongHopForDot(
         nhap: number;
         xuat: number;
         priceLots: Map<string, { don_gia: number; so_luong: number; ngay: string; chua_ro_gia: boolean }>;
+        /** SL xuất không gắn lô: trừ vào lô cũ nhất sau khi đã trừ hết các dòng có gắn lô. */
+        xuat_khong_lo: number;
       };
       const balances = new Map<string, NvlBalance>();
       const balanceKey = (code: string, name: string, productionName: string, warehouse: string) =>
@@ -20275,7 +20277,8 @@ async function loadKiemKhoLiveTongHopForDot(
             ton_dau: 0,
             nhap: 0,
             xuat: 0,
-            priceLots: new Map()
+            priceLots: new Map(),
+            xuat_khong_lo: 0
           };
           balances.set(key, balance);
         }
@@ -20324,21 +20327,12 @@ async function loadKiemKhoLiveTongHopForDot(
             });
           }
         } else if (isExport && qty > 0) {
-          let remaining = qty;
           const sourceLotId = String(row.id_dong_nhap_nguon ?? '').trim();
           if (sourceLotId) {
             const lot = balance.priceLots.get(sourceLotId);
-            if (lot) lot.so_luong = roundWarehouseQty(Math.max(0, lot.so_luong - remaining));
+            if (lot) lot.so_luong = roundWarehouseQty(Math.max(0, lot.so_luong - qty));
           } else {
-            // Legacy exports without a lot reference consume oldest priced stock first.
-            // Any quantity beyond known lots remains in the unpriced reconciliation bucket below.
-            const fifoLots = [...balance.priceLots.entries()].sort((a, b) => a[1].ngay.localeCompare(b[1].ngay));
-            for (const [, lot] of fifoLots) {
-              if (remaining <= 0) break;
-              const used = Math.min(remaining, lot.so_luong);
-              lot.so_luong = roundWarehouseQty(lot.so_luong - used);
-              remaining = roundWarehouseQty(remaining - used);
-            }
+            balance.xuat_khong_lo = roundWarehouseQty(balance.xuat_khong_lo + qty);
           }
         }
         if (slipDate && slipDate < tuNgay) {
@@ -20421,6 +20415,14 @@ async function loadKiemKhoLiveTongHopForDot(
 
       let rows = Array.from(balances.values()).map(balance => {
         const tonCuoi = roundWarehouseQty(balance.ton_dau + balance.nhap - balance.xuat);
+        // Nhập trước xuất trước; phần vượt các lô đã biết nằm ở nhóm chưa rõ giá bên dưới.
+        let remaining = balance.xuat_khong_lo;
+        for (const lot of [...balance.priceLots.values()].sort((a, b) => a.ngay.localeCompare(b.ngay))) {
+          if (remaining <= 0) break;
+          const used = Math.min(remaining, lot.so_luong);
+          lot.so_luong = roundWarehouseQty(lot.so_luong - used);
+          remaining = roundWarehouseQty(remaining - used);
+        }
         const byPrice = new Map<number, number>();
         for (const lot of balance.priceLots.values()) {
           if (lot.so_luong <= 0) continue;
@@ -20446,7 +20448,7 @@ async function loadKiemKhoLiveTongHopForDot(
             ...(lotMismatch ? { ly_do: 'Số lượng theo lô đang lệch tổng tồn' } : {})
           });
         }
-        const { priceLots: _priceLots, ...row } = balance;
+        const { priceLots: _priceLots, xuat_khong_lo: _xuatKhongLo, ...row } = balance;
         return {
           ...row,
           ton_cuoi: tonCuoi,

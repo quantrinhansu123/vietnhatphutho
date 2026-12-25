@@ -34,7 +34,7 @@ test('lưu lại phiếu xuất đã dùng hết tồn: không báo thiếu, t�
   assert.equal(result.status, 200, JSON.stringify(result.json));
   assert.deepEqual([s.ton(KHO, 'A'), s.ton('MAY01', 'A'), s.ton(KHO, 'B'), s.ton('MAY01', 'B')], [0, 100, 20, 30]);
   assert.equal(s.db[HEADER][1].ma_phieu_xuat, code);
-  assert.equal(s.lot('A').so_luong_da_xuat, 100);
+  assert.ok(s.db.xuat.every(row => !row.id_dong_nhap_nguon));
   assert.equal(s.db[HEADER][1].chi_tiet.length, 2);
 });
 
@@ -43,7 +43,6 @@ test('sửa số lượng, đổi máy và bỏ dòng phiếu xuất: tồn kho,
   const result = await s.call('put', '/:id', xuatBody([{ ...s.x.chi_tiet[0], so_luong: 40, dich_dong_id: 'MAY02' }], 'MAY02'), s.x.id);
   assert.equal(result.status, 200, JSON.stringify(result.json));
   assert.deepEqual([s.ton(KHO, 'A'), s.ton('MAY01', 'A'), s.ton('MAY02', 'A'), s.ton(KHO, 'B'), s.ton('MAY01', 'B')], [60, 0, 40, 50, 0]);
-  assert.deepEqual([s.lot('A').so_luong_con, s.lot('B').so_luong_con], [60, 50]);
 });
 
 test('sửa phiếu xuất vượt tồn bị từ chối và không đổi gì', async () => {
@@ -59,7 +58,7 @@ test('xóa phiếu xuất: hàng về kho, máy và lô được trả lại', a
   const s = await seeded();
   const result = await s.call('delete', '/:id', {}, s.x.id);
   assert.equal(result.status, 200, JSON.stringify(result.json));
-  assert.deepEqual([s.ton(KHO, 'A'), s.ton('MAY01', 'A'), s.lot('A').so_luong_con], [100, 0, 100]);
+  assert.deepEqual([s.ton(KHO, 'A'), s.ton('MAY01', 'A')], [100, 0]);
   assert.equal(s.db[HEADER].length, 1);
   assert.ok(s.history.some(entry => entry.snapshot_cu.length === 2 && !entry.moi));
 });
@@ -69,7 +68,7 @@ test('xóa phiếu nhập đã có hàng xuất đi bị từ chối; xóa phi�
   const before = s.ledger();
   const refused = await s.call('delete', '/:id', {}, s.n.id);
   assert.equal(refused.status, 400);
-  assert.match(refused.json.error, /đã được phiếu khác xuất/);
+  assert.match(refused.json.error, /đã được xuất đi/);
   assert.equal(s.ledger(), before);
   assert.equal((await s.call('delete', '/:id', {}, s.x.id)).status, 200);
   assert.equal((await s.call('delete', '/:id', {}, s.n.id)).status, 200);
@@ -78,8 +77,6 @@ test('xóa phiếu nhập đã có hàng xuất đi bị từ chối; xóa phi�
 
 test('hàng xuất không gắn lô vẫn chặn xóa / giảm phiếu nhập làm âm kho', async () => {
   const s = await seeded();
-  s.db.xuat.forEach(row => { row.id_dong_nhap_nguon = null; });
-  s.db.nhap.forEach(row => { row.so_luong_da_xuat = 0; });
   const refused = await s.call('delete', '/:id', {}, s.n.id);
   assert.equal(refused.status, 400);
   assert.match(refused.json.error, /sẽ bị âm 100/);
@@ -91,6 +88,9 @@ test('hàng xuất không gắn lô vẫn chặn xóa / giảm phiếu nhập l�
 test('sửa phiếu nhập giữ id lô, phiếu xuất cũ vẫn trỏ đúng; không cho giảm dưới phần đã xuất', async () => {
   const s = await seeded();
   const id = s.lot('B').id;
+  // Phiếu xuất lưu trước 25/12/2026 còn trỏ vào lô.
+  s.db.xuat.filter(row => row.ma_npl === 'B').forEach(row => { row.id_dong_nhap_nguon = id; });
+  Object.assign(s.lot('B'), { so_luong_da_xuat: 30, so_luong_con: 20 });
   const [a, b, c] = s.n.chi_tiet;
   const ok = await s.call('put', '/:id', nhapBody([c, { ...b, so_luong: 35, don_gia: 12 }, a]), s.n.id);
   assert.equal(ok.status, 200, JSON.stringify(ok.json));

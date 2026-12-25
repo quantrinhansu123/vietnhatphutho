@@ -4,7 +4,7 @@ import { ChevronDown, ImagePlus, Loader2, Plus, RefreshCw, ScanBarcode, Trash2 }
 import ProductQrScanner from '../../components/ProductQrScanner';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import WeighingImagePreviewModal, { WeighingImageThumbnail, type WeighingPreviewImage } from '../../components/WeighingImagePreviewModal';
-import { insertWarehouseLineByClass, type NvlInboundLotOption } from '../phieu-xuat-nhap-kho';
+import { insertWarehouseLineByClass } from '../phieu-xuat-nhap-kho';
 import type { MaterialOption } from '../san-pham/types';
 import { fileToOptimizedImageDataUrl, uploadImage } from '../_shared/recordHelpers';
 import { CAMERA_IMAGE_INPUT_PROPS } from '../../utils/cameraCapture';
@@ -19,33 +19,15 @@ import { normalizeWarehouseMaterialClass } from '../../utils/warehouseNormMerge'
 import { isWarehouseKgUnit } from '../../utils/warehouseWeight';
 import { formatMoney, formatMoneyVN, formatNumber, parseLocalizedNumber } from '../../utils';
 import { formatNvlPriceTyped } from './NvlPriceSelect';
-import { allocateLots, sortLotsFifo, type LotAlloc } from './lotAllocation';
 import { fold } from '../thong-ke-nvl/stockModel';
 import { ChiPhiLineModal } from './ChiPhiLineModal';
 
 /** Tạm ẩn khối ảnh số cân NVL — bật `true` khi dùng lại chức năng chụp. */
 const SHOW_NVL_ACTUAL_WEIGHT_IMAGE = false;
 
-export type { NvlInboundLotOption };
-
-export async function fetchNvlInboundLots(
-  maNpl: string,
-  excludeSlipCode?: string,
-  options?: { danhMucIds?: string[] }
-): Promise<NvlInboundLotOption[]> {
-  const code = String(maNpl || '').trim();
-  if (!code) return [];
-  const params = new URLSearchParams({ ma_npl: code });
-  if (excludeSlipCode) params.set('exclude_ma_phieu', excludeSlipCode);
-  const danhMucIds = [...new Set((options?.danhMucIds || []).map(id => String(id || '').trim()).filter(Boolean))];
-  if (danhMucIds.length) params.set('id_danh_muc', danhMucIds.join(','));
-  const res = await fetch(`/api/phieu-xuat-kho/lo-ton?${params.toString()}`);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(String((data as { error?: string }).error || 'Không tải được lô tồn NVL.'));
-  }
-  const rows = Array.isArray((data as { lots?: unknown }).lots) ? (data as { lots: NvlInboundLotOption[] }).lots : [];
-  return rows.filter(lot => String(lot.id || '').trim() && Number(lot.so_luong_con) > 0);
+/** Khóa SL đã lưu khi mở sửa: theo tên sản xuất vì dòng danh mục có thể được gắn lại sau khi mở phiếu. */
+function savedKeyOf(line: XuatNvlLine) {
+  return [line.srcLoai === 'may' ? 'may' : 'kho', line.srcId.trim(), line.maHang.trim(), line.srcLoai === 'may' ? '' : line.tenSanXuat.trim()].join('\u0001');
 }
 
 export type XuatNvlClass = 'nvl_chinh' | 'nvl_phu' | 'chua_phan_loai';
@@ -53,8 +35,6 @@ export type XuatNvlClass = 'nvl_chinh' | 'nvl_phu' | 'chua_phan_loai';
 export type { ChiPhiKemTheoDraft as ChiPhiKemTheo };
 
 export type XuatNvlLine = {
-  /** Dòng của phiếu đã lưu không gắn lô: mở Sửa không tự gắn lô / đổi giá khi chưa ai chạm vào. */
-  savedWithoutLot?: boolean;
   key: string;
   /** Nơi nhận của dòng: kho hoặc máy. Phiếu xuất tổng hợp để đích ở header. */
   khoLoai: 'kho' | 'may';
@@ -80,11 +60,6 @@ export type XuatNvlLine = {
   soLuong: string;
   donGia: string;
   /** Lô nhập nguồn khi xuất từ kho — trừ tồn theo giá. */
-  sourceInboundLineId: string;
-  sourceInboundSlipCode: string;
-  lotTonCon: number | null;
-  /** Phân bổ tự động vào các lô (có thể >1 lô → giá bình quân). Lưu phiếu tách theo lô. */
-  lotAllocs?: LotAlloc[];
   chiPhiKemTheo: ChiPhiKemTheoDraft[];
   normPerKg?: number;
   imageUrl: string;
@@ -92,11 +67,12 @@ export type XuatNvlLine = {
   isScanned: boolean;
 };
 
-/** Khóa tồn giống server: nguồn + mã. */
+/** Khóa tồn giống server: nguồn + mã; ở kho kèm dòng danh mục vì một mã có thể có nhiều tên sản xuất. */
 function stockGroupOf(line: XuatNvlLine) {
   const code = line.maHang.trim();
   const src = line.srcId.trim();
-  return code && src ? `${line.srcLoai === 'may' ? 'may' : 'kho'}\u0001${src}\u0001${code}` : '';
+  if (!code || !src) return '';
+  return line.srcLoai === 'may' ? `may\u0001${src}\u0001${code}` : `kho\u0001${src}\u0001${code}\u0001${line.materialId.trim()}`;
 }
 
 const gridCols =
@@ -267,9 +243,6 @@ export function emptyXuatNvlFields(patch?: Partial<XuatNvlLine>): XuatNvlLine {
     slCt: '',
     soLuong: '',
     donGia: '',
-    sourceInboundLineId: '',
-    sourceInboundSlipCode: '',
-    lotTonCon: null,
     chiPhiKemTheo: [],
     normPerKg: undefined,
     imageUrl: '',
@@ -292,7 +265,6 @@ export function XuatNvlDetail({
   refreshing,
   viewOnly,
   editingId = null,
-  editingSlipCodes = '',
   stockRev = 0,
   checkMachineStock = true
 }: {
@@ -310,8 +282,6 @@ export function XuatNvlDetail({
   viewOnly?: boolean;
   /** Phiếu đang sửa: số đã xuất của chính phiếu được cộng lại vào tồn. */
   editingId?: string | null;
-  /** Số phiếu kho của phiếu đang sửa (cách nhau dấu phẩy): lô phiếu này đang giữ được cộng lại. */
-  editingSlipCodes?: string;
   /** Tăng sau mỗi lần lưu để đọc lại tồn. */
   stockRev?: number;
   /** false = nguồn máy kiểm tra theo Sổ trộn, không theo tồn máy. */
@@ -322,14 +292,12 @@ export function XuatNvlDetail({
   const [uploadingKey, setUploadingKey] = useState('');
   const [viewing, setViewing] = useState<WeighingPreviewImage | null>(null);
   const [uploadError, setUploadError] = useState('');
-  const [lotsByCode, setLotsByCode] = useState<Record<string, NvlInboundLotOption[]>>({});
-  const [lotsError, setLotsError] = useState('');
   const [stockError, setStockError] = useState('');
   const [chiPhiLineKey, setChiPhiLineKey] = useState<string | null>(null);
 
   // Tồn theo nguồn từng dòng, để báo đỏ ngay khi gõ kể cả NVL không có lô nhập.
   const [stockByGroup, setStockByGroup] = useState<Record<string, number>>({});
-  const [savedQtyByGroup, setSavedQtyByGroup] = useState<Record<string, number>>({});
+  const [savedQtyByKey, setSavedQtyByKey] = useState<Record<string, number>>({});
   const stockGroupsKey = viewOnly
     ? ''
     : [...new Set(lines.filter(line => checkMachineStock || line.srcLoai !== 'may').map(stockGroupOf).filter(Boolean))].sort().join('\u0002');
@@ -338,12 +306,12 @@ export function XuatNvlDetail({
     const saved: Record<string, number> = {};
     if (editingId) {
       for (const line of lines) {
-        const group = stockGroupOf(line);
+        const key = savedKeyOf(line);
         const qty = parseLocalizedNumber(line.soLuong);
-        if (group && Number.isFinite(qty)) saved[group] = (saved[group] || 0) + qty;
+        if (stockGroupOf(line) && Number.isFinite(qty)) saved[key] = (saved[key] || 0) + qty;
       }
     }
-    setSavedQtyByGroup(saved);
+    setSavedQtyByKey(saved);
     // Chỉ chụp số đã lưu lúc mở phiếu và sau mỗi lần lưu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId, stockRev]);
@@ -351,12 +319,12 @@ export function XuatNvlDetail({
   useEffect(() => {
     if (!stockGroupsKey) return;
     let cancelled = false;
-    const codesByKho = new Map<string, string[]>();
+    const groupsByKho = new Map<string, Array<{ group: string; code: string; id: string }>>();
     const jobs: Array<Promise<Record<string, number>>> = [];
     for (const group of stockGroupsKey.split('\u0002')) {
-      const [kind, src, code] = group.split('\u0001');
+      const [kind, src, code, id = ''] = group.split('\u0001');
       if (kind === 'kho') {
-        codesByKho.set(src, [...(codesByKho.get(src) || []), code]);
+        groupsByKho.set(src, [...(groupsByKho.get(src) || []), { group, code, id }]);
         continue;
       }
       jobs.push((async () => {
@@ -366,17 +334,20 @@ export function XuatNvlDetail({
         return { [group]: Number((await res.json()).ton) || 0 };
       })());
     }
-    for (const [src, codes] of codesByKho) {
+    for (const [src, items] of groupsByKho) {
       jobs.push((async () => {
         const res = await fetch('/api/xuat-nhap-tong-hop/ton-danh-sach', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ten_kho: src, codes })
+          body: JSON.stringify({ ten_kho: src, codes: [...new Set(items.map(item => item.code))] })
         });
         if (!res.ok) throw new Error('ton');
-        const tons = (await res.json()).tons || {};
+        const data = await res.json();
+        const tons = data.tons || {};
+        const byId = data.tons_theo_id as Record<string, number> | null | undefined;
         return Object.fromEntries(
-          codes.filter(code => tons[code] !== undefined).map(code => [`kho\u0001${src}\u0001${code}`, Number(tons[code]) || 0])
+          items.filter(item => tons[item.code] !== undefined)
+            .map(item => [item.group, Number(byId?.[item.id] ?? tons[item.code]) || 0])
         );
       })());
     }
@@ -394,77 +365,15 @@ export function XuatNvlDetail({
     };
   }, [stockGroupsKey, stockRev]);
 
+  const savedKeyByGroup = new Map(lines.map(line => [stockGroupOf(line), savedKeyOf(line)]));
+  const stockOfGroup = (group: string) =>
+    (stockByGroup[group] === undefined ? undefined : stockByGroup[group] + (savedQtyByKey[savedKeyByGroup.get(group) || ''] || 0));
   const overStockByKey = viewOnly
     ? new Map<string, OverStock>()
     : findOverStock(
         lines.map(line => ({ key: line.key, group: stockGroupOf(line), qty: parseLocalizedNumber(line.soLuong) })),
-        group => (stockByGroup[group] === undefined ? undefined : stockByGroup[group] + (savedQtyByGroup[group] || 0))
+        stockOfGroup
       );
-
-  function lotsFor(line: XuatNvlLine) {
-    // Ưu tiên khớp theo dòng danh mục (id_danh_muc): vẫn đúng khi mã NPL trong danh mục đã đổi.
-    // Lô cũ chưa gắn danh mục thì khớp theo kho + tên + tên sản xuất.
-    return sortLotsFifo((lotsByCode[line.maHang.trim()] || []).filter(lot => {
-      if (Number(lot.so_luong_con) <= 0) return false;
-      if (lot.id_danh_muc && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(line.materialId || '')) {
-        return lot.id_danh_muc === line.materialId;
-      }
-      return (
-        fold(lot.ten_kho) === fold(line.srcId) &&
-        fold(lot.ten_npl) === fold(line.tenHang) &&
-        fold(lot.ten_nvl_sx) === fold(line.tenSanXuat)
-      );
-    }));
-  }
-
-  /** Tự gắn lô nhập trước – xuất trước; phiếu xuất không ghi giá. */
-  function allocateLine(next: XuatNvlLine[], index: number) {
-    const line = next[index];
-    const code = line.maHang.trim();
-    if (line.srcLoai === 'may' || !code) return;
-    const lots = lotsFor(line);
-    if (!lots.length) return;
-    const qty = parseLocalizedNumber(line.soLuong);
-    const hasQty = Number.isFinite(qty) && qty > 0;
-
-    if (!hasQty) {
-      const lot = lots[0];
-      if (!lot) return;
-      next[index] = {
-        ...line,
-        sourceInboundLineId: lot.id,
-        sourceInboundSlipCode: lot.ma_phieu || '',
-        lotAllocs: [],
-        lotTonCon: Number(lot.so_luong_con) || 0
-      };
-      return;
-    }
-
-    const reserved = new Map<string, number>();
-    next.forEach((other, otherIndex) => {
-      if (otherIndex === index || other.srcLoai === 'may' || other.maHang.trim() !== code) return;
-      const otherQty = parseLocalizedNumber(other.soLuong);
-      if (!Number.isFinite(otherQty) || otherQty <= 0) return;
-      const allocs = other.lotAllocs?.length
-        ? other.lotAllocs
-        : other.sourceInboundLineId
-          ? [{ id: other.sourceInboundLineId, qty: otherQty }]
-          : [];
-      for (const alloc of allocs) reserved.set(alloc.id, (reserved.get(alloc.id) || 0) + alloc.qty);
-    });
-    const result = allocateLots(lots, qty, reserved, undefined);
-    if (!result.allocs.length) {
-      next[index] = { ...line, sourceInboundLineId: '', sourceInboundSlipCode: '', lotAllocs: [], lotTonCon: 0 };
-      return;
-    }
-    next[index] = {
-      ...line,
-      sourceInboundLineId: result.allocs[0].id,
-      sourceInboundSlipCode: result.allocs[0].maPhieu,
-      lotAllocs: result.allocs,
-      lotTonCon: result.available
-    };
-  }
 
   function patchAt(index: number, patch: Partial<XuatNvlLine>) {
     const next = lines.map((line, i) => (i === index ? {
@@ -473,66 +382,7 @@ export function XuatNvlDetail({
       ngayDong: String(headerNgay || '').slice(0, 10),
       caDong: String(headerCa || '').trim()
     } : line));
-    const line = next[index];
-    if (line.srcLoai !== 'may') allocateLine(next, index);
     onChange(next);
-  }
-
-  // Mỗi mã kèm các dòng danh mục (id) đang chọn để lấy cả lô khớp theo id_danh_muc và Tồn đầu kỳ.
-  const lotCodesKey = [...new Set(
-    lines
-      .filter(line => line.srcLoai !== 'may' && line.maHang.trim())
-      .map(line => `${line.maHang.trim()}\u0001${line.materialId || ''}`)
-  )].sort().join('|');
-
-  useEffect(() => {
-    const idsByCode = new Map<string, string[]>();
-    for (const entry of lotCodesKey.split('|')) {
-      const [rawCode, rawId = ''] = entry.split('\u0001');
-      const code = rawCode.trim();
-      if (!code) continue;
-      const ids = idsByCode.get(code) || [];
-      if (rawId.trim()) ids.push(rawId.trim());
-      idsByCode.set(code, ids);
-    }
-    const codes = [...idsByCode.keys()];
-    if (codes.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      for (const code of codes) {
-        if (cancelled) return;
-        try {
-          const lots = await fetchNvlInboundLots(code, editingSlipCodes || undefined, { danhMucIds: idsByCode.get(code) });
-          if (cancelled) return;
-          setLotsByCode(current => ({ ...current, [code]: lots }));
-          setLotsError('');
-        } catch (error) {
-          if (cancelled) return;
-          setLotsError(error instanceof Error ? error.message : 'Không tải được lô tồn.');
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [lotCodesKey, editingSlipCodes, stockRev]);
-
-  useEffect(() => {
-    if (viewOnly) return;
-    const next = [...lines];
-    let changed = false;
-    next.forEach((line, index) => {
-      const code = line.maHang.trim();
-      if (line.srcLoai === 'may' || !code || line.sourceInboundLineId || line.savedWithoutLot) return;
-      if (!(lotsByCode[code] || []).length) return;
-      allocateLine(next, index);
-      if (next[index].sourceInboundLineId) changed = true;
-    });
-    if (changed) onChange(next);
-  }, [lines, lotsByCode, onChange, viewOnly]);
-
-  function clearLotFields(): Pick<XuatNvlLine, 'sourceInboundLineId' | 'sourceInboundSlipCode' | 'lotTonCon' | 'lotAllocs'> {
-    return { sourceInboundLineId: '', sourceInboundSlipCode: '', lotTonCon: null, lotAllocs: [] };
   }
 
   function applyMaterial(index: number, item: MaterialOption) {
@@ -548,7 +398,6 @@ export function XuatNvlDetail({
       normPerKg: isWarehouseKgUnit(unit) ? 1 : Number.isFinite(per) && per > 0 ? per : undefined,
       tonDau: null,
       tonDauDirty: false,
-      ...clearLotFields(),
       donGia: ''
     });
   }
@@ -672,7 +521,7 @@ export function XuatNvlDetail({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Chi tiết NVL</p>
-          <p className="mt-0.5 text-[10px] font-semibold text-zinc-500">Không cần chọn lô; hệ thống tự lấy lô theo nhập trước – xuất trước.</p>
+          <p className="mt-0.5 text-[10px] font-semibold text-zinc-500">Mỗi NVL một dòng, không cần chọn lô.</p>
           {addNvlButtons ? <div className="mt-1.5">{addNvlButtons}</div> : null}
         </div>
         {!viewOnly && (
@@ -745,14 +594,8 @@ export function XuatNvlDetail({
           const codeValue = knownMaterial ? line.materialId : line.maHang;
           const sxValue = sxText ? (knownMaterial ? line.materialId : sxText) : '';
           const needsWarehousePick = Boolean(line.maHang.trim()) && !knownMaterial;
-          const lineLots = sourceKind === 'kho' ? lotsFor(line) : [];
-          const lotStock = lineLots.length
-            ? lineLots.reduce((sum, lot) => sum + (Number(lot.so_luong_con) || 0), 0)
-            : null;
           const requestedQty = parseLocalizedNumber(line.soLuong);
-          const availableStock = line.lotTonCon !== null && (line.sourceInboundLineId || line.lotAllocs?.length)
-            ? line.lotTonCon
-            : line.ton;
+          const availableStock = stockOfGroup(stockGroupOf(line)) ?? null;
           const overLot = !viewOnly && sourceKind === 'kho' && availableStock !== null && Number.isFinite(requestedQty) && requestedQty > availableStock + 1e-9;
           const overSource = overStockByKey.get(line.key);
           const overStock = overLot || Boolean(overSource);
@@ -785,7 +628,6 @@ export function XuatNvlDetail({
                       auxiliaryGroup: '',
                       tonDau: null,
                       tonDauDirty: false,
-                      ...clearLotFields(),
                       donGia: ''
                     });
                   }}
@@ -804,7 +646,6 @@ export function XuatNvlDetail({
                       srcId: value,
                       tonDau: null,
                       tonDauDirty: false,
-                      ...clearLotFields(),
                       donGia: ''
                     });
                   }}
@@ -865,8 +706,8 @@ export function XuatNvlDetail({
                 }} disabled={viewOnly} aria-invalid={overStock} className={`${field} ${overStock ? OVER_STOCK_INPUT_CLASS : 'border-emerald-200 bg-emerald-50/50'}`} />
                 <div className={`${field} flex items-center bg-emerald-50/60 font-mono font-bold text-emerald-800`}>{formatNumber(kg || 0, 3)}</div>
                 <div className={`${field} flex items-center justify-end bg-sky-50 font-mono text-[11px] font-bold tabular-nums ${needsWarehousePick ? 'text-rose-700' : 'text-sky-800'}`}
-                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : 'Tổng số lượng còn của các lần nhập'}>
-                  {needsWarehousePick ? 'Sai kho' : lotStock !== null ? formatNumber(lotStock, 3) : '—'}
+                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : 'Tồn hiện có trong kho: tổng nhập trừ tổng xuất'}>
+                  {needsWarehousePick ? 'Sai kho' : availableStock !== null ? formatNumber(availableStock, 3) : '—'}
                 </div>
                 <div className="flex flex-col items-center justify-center gap-1">
                   <button
@@ -934,7 +775,6 @@ export function XuatNvlDetail({
       {addNvlButtons}
       {uploadError ? <p className="text-xs font-semibold text-rose-600">{uploadError}</p> : null}
       {stockError ? <p className="text-xs font-semibold text-rose-600">{stockError}</p> : null}
-      {lotsError ? <p className="text-xs font-semibold text-rose-600">{lotsError}</p> : null}
       <ProductQrScanner open={scannerOpen} onClose={() => setScannerOpen(false)} onScan={onScan} closeAfterScan={false} requireConfirm={false} />
       <WeighingImagePreviewModal image={viewing} onClose={() => setViewing(null)} />
       {(() => {

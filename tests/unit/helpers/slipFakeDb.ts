@@ -9,7 +9,7 @@ export const HEADER = 'phieu_nhap_xuat_tong_hop';
 export const KHO = 'Kho NVL chính';
 
 /** Database giả trong bộ nhớ, có mô phỏng trigger trừ tồn lô. */
-export function makeApp(extra: Record<string, Row[]> = {}) {
+export function makeApp(extra: Record<string, Row[]> = {}, stamped = false) {
   const db: Record<string, Row[]> = {
     [HEADER]: [], nhap: [], xuat: [],
     kho: [{ ten_kho: KHO, ma_kho: 'K1' }, { ten_kho: 'Kho PC', ma_kho: 'K2' }],
@@ -162,8 +162,8 @@ export function makeApp(extra: Record<string, Row[]> = {}) {
     insertNhapKho: async () => undefined,
     ensureKhoNvlCatalog: async () => ({ ensured: 0, skipped: 0 }),
     attachLiveKhoNvlIds: async (records: Row[]) => ({ records, ensured: 0, skipped: 0 }),
-    liveKhoNvlIds: async () => new Map(),
-    slipsHaveCatalogStamp: async () => false,
+    liveKhoNvlIds: async (codes: string[]) => new Map(codes.map(code => [code, new Set(db.nvl.filter(row => row.ma_npl === code).map(row => row.id))])),
+    slipsHaveCatalogStamp: async () => stamped,
     isMissingTable: () => false,
     isMissingColumn: () => false,
     newProductSlipCode: () => `P${++seq}`,

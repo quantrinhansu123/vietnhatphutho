@@ -5,7 +5,8 @@
  */
 export type LedgerRow = Record<string, unknown>;
 
-export type StockEffect = { loai: 'kho' | 'may'; id: string; code: string; delta: number };
+/** `name` = tên sản xuất, chỉ gắn ở vế kho NVL khi cần tách các NVL dùng chung một mã. */
+export type StockEffect = { loai: 'kho' | 'may'; id: string; code: string; name?: string; delta: number };
 
 const text = (value: unknown) => String(value ?? '').trim();
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
@@ -29,14 +30,14 @@ export function slipLegCode(mainCode: string, sameType: boolean, index: number) 
   return `${mainCode}-DU${index ? index + 1 : ''}`;
 }
 
-export function stockEffectsOf(row: LedgerRow, code: string): StockEffect[] {
+export function stockEffectsOf(row: LedgerRow, code: string, byName = false): StockEffect[] {
   const qty = Number(row.so_luong) || 0;
   if (!code || !qty) return [];
   const xuat = text(row.loai_phieu).toLowerCase() === 'xuat';
   const kho = text(row.ten_kho);
   const may = text(row.may);
   const effects: StockEffect[] = [];
-  if (kho) effects.push({ loai: 'kho', id: kho, code, delta: xuat ? -qty : qty });
+  if (kho) effects.push({ loai: 'kho', id: kho, code, ...(byName ? { name: text(row.ten_nvl_sx) || text(row.ten_npl) } : {}), delta: xuat ? -qty : qty });
   if (may) effects.push({ loai: 'may', id: may, code, delta: xuat === Boolean(kho) ? qty : -qty });
   return effects;
 }
@@ -45,7 +46,7 @@ export function stockEffectsOf(row: LedgerRow, code: string): StockEffect[] {
 export function sumEffects(effects: StockEffect[], normalizeKho: (name: unknown) => string) {
   const sums = new Map<string, StockEffect>();
   for (const effect of effects) {
-    const key = JSON.stringify([effect.loai, effect.loai === 'kho' ? normalizeKho(effect.id) : effect.id, effect.code]);
+    const key = JSON.stringify([effect.loai, effect.loai === 'kho' ? normalizeKho(effect.id) : effect.id, effect.code, effect.name || '']);
     const current = sums.get(key);
     if (current) current.delta = round3(current.delta + effect.delta);
     else sums.set(key, { ...effect });

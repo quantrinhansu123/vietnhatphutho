@@ -6,6 +6,7 @@
 import { isIsoDate } from '../../utils/isoDate';
 import type { Express } from 'express';
 import { nvlLabel } from '../../utils/nvlServerLabel';
+import { mergeExportLines } from './mergeExportLines';
 import { findExceededMachinePriceGroup, machinePriceGroupKey } from './machineReturnPriceGroups';
 import { isSxRelatedLoaiXuat, parseNvlPrice } from './model';
 import { SlipConflictError, SlipTransaction, isTransactionKey, type SlipCommit } from './slipTransaction';
@@ -502,7 +503,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         kho_dong_vat_tu: false
       });
     }
-    return { lines };
+    return { lines: loai === 'xuat' ? mergeExportLines(lines) : lines };
   }
 
   async function parseBody(body: unknown): Promise<{ error: string } | { header: ParsedHeader }> {
@@ -743,12 +744,18 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     tables: string[],
     matchCatalogId: boolean,
     /** Bỏ qua các phiếu này (phiếu đang sửa / xóa) khi cộng tồn. */
-    excludeSlips: string[] = []
+    excludeSlips: string[] = [],
+    /** Nhận tồn riêng từng dòng danh mục: một mã có thể có nhiều tên sản xuất trong cùng kho. */
+    byId?: Map<string, number>
   ) {
     const excluded = new Set(excludeSlips);
+    /** Tồn đầu kỳ ở danh mục, chỉ cộng khi chưa có phiếu «Tồn đầu» của NVL đó (tránh cộng hai lần). */
+    const openings: Array<{ key: string; code: string; id: string; qty: number }> = [];
+    const openedBySlip = new Set<string>();
     const totals = new Map<string, number>(codes.map(code => [code, 0]));
     if (!deps.supabase || !codes.length) return totals;
     const liveIdsByCode = matchCatalogId ? await deps.liveKhoNvlIds(codes, party.id) : null;
+    if (byId) liveIdsByCode?.forEach(ids => ids.forEach(id => byId.set(id, 0)));
     const codeColumn = catalog === 'nvl' ? 'ma_npl' : 'ma_sp';
     // Tồn đầu kỳ NVL là số dư hợp lệ để xuất dù không có phiếu nhập/lô giá.
     // Các phát sinh vẫn lấy từ sổ phiếu bên dưới.
@@ -766,7 +773,8 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         if (matchCatalogId && !liveIdsByCode?.get(code)?.has(text(row.id))) continue;
         const opening = Number(row.ton_dau_ky);
         if (Number.isFinite(opening) && opening > 0) {
-          totals.set(code, round3((totals.get(code) || 0) + opening));
+          const id = text(row.id);
+          openings.push({ key: matchCatalogId ? id : code, code, id, qty: opening });
         }
       }
     }
@@ -778,10 +786,11 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
           .from(table)
           .select(
             matchCatalogId
-              ? 'ma_phieu, ma_npl, ma_sp, ten_kho, may, loai_phieu, so_luong, id_danh_muc, loai_danh_muc'
-              : 'ma_phieu, ma_npl, ma_sp, ten_kho, may, loai_phieu, so_luong'
+              ? 'ma_phieu, ma_npl, ma_sp, ten_kho, may, loai_phieu, so_luong, ly_do, id_danh_muc, loai_danh_muc'
+              : 'ma_phieu, ma_npl, ma_sp, ten_kho, may, loai_phieu, so_luong, ly_do'
           )
           .in(codeColumn, codes)
+          .order('id', { ascending: true })
           .range(offset, offset + pageSize - 1);
         if (error) {
           if (deps.isMissingTable(error) || deps.isMissingColumn(error)) break;
@@ -790,7 +799,8 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         const rows = (data || []) as Array<Record<string, unknown>>;
         for (const row of rows) {
           const code = text(row[codeColumn]);
-          if (!totals.has(code) || excluded.has(text(row.ma_phieu))) continue;
+          if (!totals.has(code)) continue;
+          const skip = excluded.has(text(row.ma_phieu));
           const qty = Number(row.so_luong) || 0;
           const xuat = text(row.loai_phieu).toLowerCase() === 'xuat';
           const tenKho = text(row.ten_kho);
@@ -803,8 +813,15 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
             } else if (deps.normalizeKho(tenKho) !== deps.normalizeKho(party.id)) {
               continue;
             }
-            totals.set(code, (totals.get(code) || 0) + (xuat ? -qty : qty));
-          } else if (may === party.id) {
+            if (!xuat && /^tồn đầu/i.test(text(row.ly_do).normalize('NFC'))) {
+              openedBySlip.add(matchCatalogId ? text(row.id_danh_muc) : code);
+            }
+            if (skip) continue;
+            const delta = xuat ? -qty : qty;
+            totals.set(code, (totals.get(code) || 0) + delta);
+            const id = text(row.id_danh_muc);
+            if (id) byId?.set(id, round3((byId.get(id) || 0) + delta));
+          } else if (!skip && may === party.id) {
             const inbound = (xuat && tenKho) || (!xuat && !tenKho);
             const outbound = (xuat && !tenKho) || (!xuat && tenKho);
             if (inbound) totals.set(code, (totals.get(code) || 0) + qty);
@@ -814,6 +831,11 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         if (rows.length < pageSize) break;
         offset += pageSize;
       }
+    }
+    for (const opening of openings) {
+      if (openedBySlip.has(opening.key)) continue;
+      totals.set(opening.code, (totals.get(opening.code) || 0) + opening.qty);
+      byId?.set(opening.id, round3((byId.get(opening.id) || 0) + opening.qty));
     }
     for (const [code, ton] of totals) totals.set(code, round3(ton));
     return totals;
@@ -831,6 +853,31 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       : false;
     const stock = await stockOfMany([code], party, catalog, tables, matchCatalogId, excludeSlips);
     return stock.get(code) || 0;
+  }
+
+  /** Tìm dòng danh mục kho_nvl theo mã + tên sản xuất + kho (cùng cách nhận diện với stampOutboundKhoNvlIds). */
+  async function materialIdLookup(codes: string[]) {
+    const ids = new Map<string, string>();
+    const keyOf = (kho: unknown, code: unknown, name: unknown) => [deps.normalizeKho(kho), text(code), text(name)].join('\u0001');
+    const unique = [...new Set(codes.filter(Boolean))];
+    for (let start = 0; deps.supabase && start < unique.length; start += 150) {
+      const { data, error } = await deps.supabase
+        .from(deps.tables.materials)
+        .select('id, ma_npl, ten_npl, ten_nvl_sx, ten_kho')
+        .in('ma_npl', unique.slice(start, start + 150));
+      if (error) throw new Error(error.message || 'Không đọc được danh mục kho_nvl.');
+      for (const row of (data || []) as Array<Record<string, unknown>>) {
+        ids.set(keyOf(row.ten_kho, row.ma_npl, text(row.ten_nvl_sx) || text(row.ten_npl)), text(row.id));
+      }
+    }
+    return (kho: unknown, code: unknown, name: unknown) => ids.get(keyOf(kho, code, name)) || '';
+  }
+
+  /** Tồn kho của đúng một NVL (mã + tên sản xuất). Không tìm được dòng danh mục thì lấy tồn theo mã. */
+  async function stockOfMaterial(code: string, id: string, kho: string, excludeSlips: string[] = []) {
+    const byId = new Map<string, number>();
+    const stock = await stockOfMany([code], { loai: 'kho', id: kho }, 'nvl', await deps.readTables(null), true, excludeSlips, byId);
+    return (id ? byId.get(id) : stock.get(code)) || 0;
   }
 
   async function assertMachineReturnStock(header: ParsedHeader, inboundReturn = false, editingId?: string) {
@@ -1000,9 +1047,14 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     // Nhập là ghi nhận hàng vào kho; không trừ tồn hiện có của nguồn. Phiếu nhập gắn Sổ trộn đã được
     // kiểm tra riêng ở assertMachineReturnStock phía trên.
     if (header.loai === 'nhap') return;
-    type StockGroup = { party: { loai: 'kho' | 'may'; id: string }; qty: number; code: string };
+    type StockGroup = { party: { loai: 'kho' | 'may'; id: string }; qty: number; code: string; materialId: string };
     const groups = new Map<string, StockGroup>();
-    const sources: Array<{ party: { loai: 'kho' | 'may'; id: string }; code: string; qty: number }> = [];
+    // Tồn kho NVL xét theo mã + tên sản xuất, vì một mã có thể có nhiều NVL khác tên trong cùng kho.
+    const matchCatalogId = header.catalog === 'nvl' ? await deps.slipsHaveCatalogStamp() : false;
+    const materialIdOf = matchCatalogId
+      ? await materialIdLookup(header.lines.map(line => line.ma_hang))
+      : () => '';
+    const sources: Array<{ party: { loai: 'kho' | 'may'; id: string }; code: string; qty: number; materialId?: string }> = [];
     if (header.loai === 'nhap') {
       if (header.nguon?.loai === 'kho') {
         for (const line of header.lines) {
@@ -1021,15 +1073,15 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
           || (header.nguon && header.nguon.loai !== 'ncc' ? header.nguon.loai : '');
         const id = hinted?.id || (header.nguon ? header.nguon.id : '');
         if ((kind === 'kho' || kind === 'may') && id) {
-          sources.push({ party: { loai: kind, id }, code: line.ma_hang, qty: line.so_luong });
+          sources.push({ party: { loai: kind, id }, code: line.ma_hang, qty: line.so_luong, materialId: kind === 'kho' ? materialIdOf(id, line.ma_hang, line.ten_nvl_sx || line.ten_hang) : '' });
         }
       }
     }
     for (const row of sources) {
-      const key = `${row.party.loai}|${row.party.id}|${row.code}`;
+      const key = `${row.party.loai}|${row.party.id}|${row.code}|${row.materialId || ''}`;
       const current = groups.get(key);
       if (current) current.qty = round3(current.qty + row.qty);
-      else groups.set(key, { party: row.party, qty: row.qty, code: row.code });
+      else groups.set(key, { party: row.party, qty: row.qty, code: row.code, materialId: row.materialId || '' });
     }
     const byParty = new Map<string, { party: { loai: 'kho' | 'may'; id: string }; groups: Map<string, StockGroup> }>();
     for (const [key, group] of groups) {
@@ -1043,24 +1095,24 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     }
     if (!byParty.size) return;
     const tables = await deps.readTables(null);
-    const matchCatalogId = header.catalog === 'nvl' && [...byParty.values()].some(bucket => bucket.party.loai === 'kho')
-      ? await deps.slipsHaveCatalogStamp()
-      : false;
     for (const bucket of byParty.values()) {
+      const byId = new Map<string, number>();
+      const matchId = matchCatalogId && bucket.party.loai === 'kho';
       const stock = await stockOfMany(
         [...new Set([...bucket.groups.values()].map(group => group.code))],
         bucket.party,
         header.catalog,
         tables,
-        matchCatalogId && bucket.party.loai === 'kho',
+        matchId,
         // Sửa phiếu: số cũ của chính phiếu được hoàn lại trước khi so tồn.
-        excludeCodes
+        excludeCodes,
+        byId
       );
       for (const group of bucket.groups.values()) {
-        const ton = stock.get(group.code) || 0;
+        const ton = (matchId && group.materialId ? byId.get(group.materialId) : stock.get(group.code)) || 0;
         if (ton + 1e-9 < group.qty) {
           const where = group.party.loai === 'may' ? `máy ${group.party.id}` : group.party.id;
-          throw new Error(`${where} chỉ còn ${ton} ${nvlLineLabel(header.lines.find(line => line.ma_hang === group.code))} — không đủ xuất ${group.qty}.`);
+          throw new Error(`${where} chỉ còn ${ton} ${nvlLineLabel(header.lines.find(line => line.ma_hang === group.code && (!group.materialId || materialIdOf(group.party.id, line.ma_hang, line.ten_nvl_sx || line.ten_hang) === group.materialId)))} — không đủ xuất ${group.qty}.`);
         }
       }
     }
@@ -1348,6 +1400,8 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
   ) {
     const seen = new Set<string>();
     const names = new Map<string, unknown>();
+    const byName = await deps.slipsHaveCatalogStamp();
+    const materialIdOf = byName ? await materialIdLookup(snapshot.map(({ row }) => text(row.ma_npl))) : () => '';
     const before: Record<'nvl' | 'san_pham', StockEffect[]> = { nvl: [], san_pham: [] };
     for (const { row } of snapshot) {
       const id = text(row.id);
@@ -1356,7 +1410,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const catalog = text(row.loai_danh_muc) === 'san_pham' || !text(row.ma_npl) ? 'san_pham' : 'nvl';
       const code = catalog === 'nvl' ? text(row.ma_npl) : text(row.ma_sp);
       names.set(code, { ma_hang: code, ten_nvl_sx: row.ten_nvl_sx, ten_hang: row.ten_npl || row.ten_sp });
-      before[catalog].push(...stockEffectsOf(row, code));
+      before[catalog].push(...stockEffectsOf(row, code, byName && catalog === 'nvl'));
     }
     const after = sumEffects(next, deps.normalizeKho);
     for (const catalog of ['nvl', 'san_pham'] as const) {
@@ -1364,9 +1418,13 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         const nextDelta = after.get(key)?.delta || 0;
         if (nextDelta >= old.delta - 1e-9) continue;
         const party = { loai: old.loai, id: old.id };
-        const left = round3((await stockOf(old.code, party, catalog, ownCodes)) + nextDelta);
+        const materialId = old.name && old.loai === 'kho' ? materialIdOf(old.id, old.code, old.name) : '';
+        const stockLeft = (exclude: string[] = []) => (materialId
+          ? stockOfMaterial(old.code, materialId, old.id, exclude)
+          : stockOf(old.code, party, catalog, exclude));
+        const left = round3((await stockLeft(ownCodes)) + nextDelta);
         if (left >= -1e-9) continue;
-        const current = await stockOf(old.code, party, catalog);
+        const current = await stockLeft();
         if (left >= current - 1e-9) continue;
         throw new SlipInUseError(
           `Không ${action} được: ${old.loai === 'may' ? `máy ${old.id}` : old.id} sẽ bị âm ${round3(-left)} ${nvlLineLabel(names.get(old.code) as object)} vì hàng của phiếu này đã được xuất đi. Hãy sửa hoặc xóa phiếu xuất sau đó trước.`
@@ -1425,7 +1483,6 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     let mainCode = (header.loai === 'nhap' ? keepNhap[0] : keepXuat[0]) || baseCode;
     const nhapLegs = plan.filter(leg => leg.loai === 'nhap');
     const xuatLegs = plan.filter(leg => leg.loai === 'xuat');
-    const insertedNhapIds: string[] = [];
     if (!mainCode) {
       mainCode = header.catalog === 'nvl'
         ? tx.reserveCode(header.loai, header.ngay, 'nvl')
@@ -1434,18 +1491,14 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     const codeOf = (loai: 'nhap' | 'xuat', index: number) =>
       (loai === 'nhap' ? keepNhap : keepXuat)[index] || slipLegCode(mainCode, loai === header.loai, index);
 
-    const writeOne = async (leg: (typeof plan)[number], maPhieu: string, link?: { id: string; code: string }) => {
+    const writeOne = async (leg: (typeof plan)[number], maPhieu: string) => {
       const maKho =
         leg.maKho ||
         (leg.tenKho ? await deps.resolveMaKho(leg.tenKho, leg.loaiKho === 'nvl' ? 'kho_nvl' : 'kho_thanh_pham') : leg.loaiKho === 'nvl' ? 'kho_nvl' : 'kho_thanh_pham');
-      // id_dong_nhap_nguon = lô nhập để trừ tồn theo giá. Không ghi đè nếu dòng đã chọn lô.
-      // Hàng lấy ra từ máy không trừ lô nào trong kho.
-      const fromMachine = leg.loai === 'xuat' && !leg.tenKho;
-      const items = slipItems(leg.lines, leg.may || undefined).map(item => {
-        if (fromMachine) return { ...item, sourceInboundLineId: '', sourceInboundSlipCode: '' };
-        if (text(item.sourceInboundLineId)) return item;
-        return link ? { ...item, sourceInboundLineId: link.id, sourceInboundSlipCode: link.code } : item;
-      });
+      // Dòng xuất không gắn lô: mỗi NVL một dòng, tồn = tổng nhập trừ tổng xuất.
+      const items = slipItems(leg.lines, leg.may || undefined).map(item => (
+        leg.loai === 'xuat' ? { ...item, sourceInboundLineId: '', sourceInboundSlipCode: '' } : item
+      ));
       const built = deps.buildSlipRecords(
         {
           loaiPhieu: leg.loai,
@@ -1529,12 +1582,8 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     if (nhapLegs.length) {
       for (const [index, leg] of nhapLegs.entries()) {
         const code = codeOf('nhap', index);
-        const rows = await writeOne(leg, code);
+        await writeOne(leg, code);
         nhapCodes.push(code);
-        for (const row of rows) {
-          const id = text(row.id);
-          if (id) insertedNhapIds.push(id);
-        }
         if (header.catalog === 'san_pham' && leg.tenKho) {
           tx.insert(
             deps.tables.nhapKho,
@@ -1556,8 +1605,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     if (xuatLegs.length) {
       for (let index = 0; index < xuatLegs.length; index += 1) {
         const code = codeOf('xuat', index);
-        const linkId = insertedNhapIds[0];
-        await writeOne(xuatLegs[index], code, linkId ? { id: linkId, code: maNhap } : undefined);
+        await writeOne(xuatLegs[index], code);
         xuatCodes.push(code);
       }
       maXuat = xuatCodes.join(',');
@@ -1623,8 +1671,9 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       if (!deps.supabase) return res.json({ tons: {} });
       const tables = await deps.readTables(null);
       const matchCatalogId = await deps.slipsHaveCatalogStamp();
-      const stock = await stockOfMany(codes, { loai: 'kho', id: tenKho }, 'nvl', tables, matchCatalogId);
-      return res.json({ tons: Object.fromEntries(stock) });
+      const byId = new Map<string, number>();
+      const stock = await stockOfMany(codes, { loai: 'kho', id: tenKho }, 'nvl', tables, matchCatalogId, [], byId);
+      return res.json({ tons: Object.fromEntries(stock), tons_theo_id: matchCatalogId ? Object.fromEntries(byId) : null });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Không tính được tồn NVL theo kho.' });
     }
@@ -1763,10 +1812,12 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       if (blocked) {
         throw new SlipInUseError(`Không sửa được: ${nvlLineLabel({ ma_hang: blocked.row.ma_npl, ten_nvl_sx: blocked.row.ten_nvl_sx })} của phiếu này đã được phiếu khác xuất ${blocked.consumed}. Giữ nguyên NVL, kho và số lượng không nhỏ hơn ${blocked.consumed}, hoặc sửa phiếu xuất đó trước.`);
       }
+      const byName = header.catalog === 'nvl' && await deps.slipsHaveCatalogStamp();
       await assertStockAfterRevision(
         snapshot,
         plan.flatMap(leg => leg.lines.flatMap(line => stockEffectsOf(
-          { loai_phieu: leg.loai, ten_kho: leg.tenKho, may: leg.may, so_luong: line.so_luong }, line.ma_hang
+          { loai_phieu: leg.loai, ten_kho: leg.tenKho, may: leg.may, so_luong: line.so_luong, ten_nvl_sx: line.ten_nvl_sx, ten_npl: line.ten_hang },
+          line.ma_hang, byName
         ))),
         oldCodes,
         'sửa'

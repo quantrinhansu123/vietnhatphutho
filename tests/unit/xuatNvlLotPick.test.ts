@@ -18,7 +18,7 @@ test('phiếu xuất NVL không có ô chọn lô, giá, thành tiền', async (
     lines: [line], sourceWarehouses: [{ id: 'Kho NVL chính', label: 'Kho NVL chính' }], machines: [], materials: [],
     materialsForSource: () => [], headerNgay: '2026-12-25', headerCa: '', onChange: () => {}, onRefreshCatalog: () => {}, refreshing: false
   }));
-  assert.ok(html.includes('Không cần chọn lô'));
+  assert.ok(html.includes('không cần chọn lô'));
   assert.ok(!html.includes('Lô nhập'));
   assert.ok(!html.includes('>Chọn lô<'));
   assert.ok(!html.includes('>Giá<'));
