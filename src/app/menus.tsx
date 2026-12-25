@@ -728,13 +728,6 @@ export const FACTORY_CONG_NHAN_MENU_ITEMS: MenuCardConfig[] = [
     icon: ClipboardList,
     icon3d: openBook3d,
     tab: 'report-lists'
-  },
-  {
-    title: 'Báo cáo đơn cắt lẻ',
-    desc: 'Ghi nhận sản phẩm cắt và phần thừa từ lệnh cắt lẻ, sửa được từng dòng.',
-    icon: ClipboardCheck,
-    icon3d: reportList3d,
-    tab: 'bao-cao-don-cat-le'
   }
 ];
 
@@ -1107,8 +1100,7 @@ export const PRIMARY_NAV_GROUPS: {
       { label: 'Trả lại kho', tab: 'tra-lai-kho' },
       { label: 'Công việc được giao', tab: 'production-orders' },
       { label: 'Nhập báo cáo ca', tab: 'report-forms' },
-      { label: 'Lịch sử công việc', tab: 'report-lists' },
-      { label: 'Báo cáo đơn cắt lẻ', tab: 'bao-cao-don-cat-le' }
+      { label: 'Lịch sử công việc', tab: 'report-lists' }
     ]
   },
   {
