@@ -1810,8 +1810,8 @@ export function TongHopPanel({
   const showSlTonMay = mode === 'nhap' && lines.some(line => Boolean(line.soTronId));
   const inboundGridColumns = showSlTonMay
     ? hasPrice
-      ? inboundGridTemplate.replace(' 4.5rem 8rem ', ' 6.5rem 6rem 8rem ')
-      : inboundGridTemplate.replace(' 6.5rem 6rem ', ' 6.5rem 6.5rem 6rem ')
+      ? inboundGridTemplate.replace(' 4.5rem 8rem ', ' 6.5rem 6rem 9rem 8rem ')
+      : inboundGridTemplate.replace(' 6.5rem 6rem ', ' 6.5rem 6.5rem 9rem 6rem ')
     : inboundGridTemplate;
   const loaiSanXuatField = (
     <label className="block min-w-0 space-y-0.5">
@@ -2362,6 +2362,7 @@ export function TongHopPanel({
                 {showInboundLineNote ? <span>Diễn giải</span> : null}
                 {showSlTonMay ? <span>SL tồn máy</span> : null}
                 <span>{showSlTonMay ? 'SL thực' : 'SL'}</span>
+                {showSlTonMay ? <span>Tồn máy sau khi nhập lại</span> : null}
                 {hasPrice ? <span>Giá</span> : null}
                 <span>Kg</span>
                 {hasPrice ? <span className="text-right">TT</span> : null}
@@ -2398,6 +2399,11 @@ export function TongHopPanel({
                   patchLine(index, next);
                   void refreshTon(index, next);
                 }
+                const slThuc = parseLocalizedNumber(line.soLuong);
+                /** Nhập lại kho: tồn còn ở máy = SL tồn máy − SL thực (chưa điền coi như 0). */
+                const tonSauNhapLai = line.slTonMay == null
+                  ? null
+                  : Math.round((line.slTonMay - (Number.isFinite(slThuc) ? slThuc : 0)) * 1000) / 1000;
                 const kemLine = sumKemDraft(line.chiPhiKemTheo);
                 const ttLine = lineAmount(line);
                 const tongCpLine = ttLine === null && kemLine <= 0
@@ -2544,6 +2550,14 @@ export function TongHopPanel({
                       placeholder={showSlTonMay ? 'Nhập SL' : line.ton === null ? '0' : `tồn ${formatQty(line.ton)}`}
                       title={line.ton === null ? 'Số lượng' : `Tồn ${formatQty(line.ton)}`}
                     />
+                    {showSlTonMay ? (
+                      <div
+                        className={`${fieldClass} flex items-center justify-end bg-zinc-50 font-mono tabular-nums ${tonSauNhapLai !== null && tonSauNhapLai < 0 ? '!text-rose-700' : '!text-emerald-800'}`}
+                        title="SL tồn máy trừ SL thực"
+                      >
+                        {tonSauNhapLai === null ? '—' : formatQty(tonSauNhapLai)}
+                      </div>
+                    ) : null}
                     {hasPrice ? (
                       <NvlPriceSelect
                         maHang={line.maHang}

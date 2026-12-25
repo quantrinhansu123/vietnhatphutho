@@ -19,6 +19,7 @@ type SoTronHandoverLine = {
   dvt?: unknown;
   ton_cuoi_ca?: unknown;
   tong_su_dung?: unknown;
+  ton_dau_ca?: unknown;
 };
 type SoTronReport = {
   id: string;
@@ -60,6 +61,8 @@ type MachineStockRow = {
   unit: string;
   quantity: number;
   usedQuantity: number;
+  /** Tồn đầu ca trên Sổ trộn; null khi phiếu không ghi. */
+  openingQuantity: number | null;
   sourceGroups: SourceGroup[];
 };
 const RETURN_KIND = 'Nhập lại từ máy vào kho';
@@ -276,6 +279,7 @@ export function MachineStockTab({
         unit: text(line.don_vi || line.dvt) || text(material?.don_vi),
         quantity: numberOf(line.ton_cuoi_ca),
         usedQuantity: numberOf(line.tong_su_dung),
+        openingQuantity: text(line.ton_dau_ca) ? numberOf(line.ton_dau_ca) : null,
         sourceGroups: [...(sourceHistory.get(code)?.values() || [])]
       };
     }).filter(line => Boolean(line.code)));
@@ -342,6 +346,7 @@ export function MachineStockTab({
         unit: text(line.don_vi || line.dvt) || text(material?.don_vi),
         quantity: numberOf(line.ton_cuoi_ca),
         usedQuantity: numberOf(line.tong_su_dung),
+        openingQuantity: text(line.ton_dau_ca) ? numberOf(line.ton_dau_ca) : null,
         sourceGroups: [...(sourceGroupsByCode.get(code)?.values() || [])]
       };
     }).filter(line => Boolean(line.code));
@@ -464,16 +469,18 @@ export function MachineStockTab({
             <p className="text-[11px] font-semibold text-amber-700">Không có NVL còn tồn để nhập lại theo Sổ trộn này.</p>
           ) : null}
           <p className="text-[11px] text-zinc-500">
-            Đã sử dụng trong ca và tồn máy sau sử dụng lấy từ Sổ trộn của ngày, ca đã chọn. Lượng đã nhập lại kho được trừ khỏi tồn cuối ca để ra tồn còn tại máy.
+            Tồn đầu ca, đã sử dụng và tồn máy sau sử dụng lấy từ Sổ trộn của ngày, ca đã chọn. Tồn máy sau khi nhập lại = tồn máy sau sử dụng trừ đã nhập lại. Xuất cho máy là số cộng dồn đến hết ngày đã chọn.
           </p>
           <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-            <table className="min-w-[880px] w-full text-xs">
+            <table className="min-w-[1120px] w-full text-xs">
               <thead><tr className="border-b border-zinc-200 bg-zinc-50 text-left text-zinc-700">
                 {multiMachineMode ? <th className="px-3 py-2">Máy</th> : null}<th className="px-3 py-2">Mã NVL</th><th className="px-3 py-2">Tên NVL</th><th className="px-3 py-2">ĐVT</th>
-                <th className="px-3 py-2 text-right">Xuất cho máy</th>
+                <th className="px-3 py-2 text-right">Tồn đầu ca</th>
+                <th className="px-3 py-2 text-right" title="Cộng dồn các phiếu xuất cho máy đến hết ngày đã chọn">Xuất cho máy</th>
                 <th className="px-3 py-2 text-right">Đã sử dụng trong ca</th>
-                <th className="px-3 py-2 text-right">Đã nhập lại</th>
                 <th className="px-3 py-2 text-right">Tồn máy sau sử dụng</th>
+                <th className="px-3 py-2 text-right">Đã nhập lại</th>
+                <th className="px-3 py-2 text-right">Tồn máy sau khi nhập lại</th>
                 <th className="px-3 py-2">Kho đã cấp</th>
               </tr></thead>
               <tbody>
@@ -487,8 +494,10 @@ export function MachineStockTab({
                       <td className="px-3 py-2 font-mono font-bold text-zinc-900"><NvlGroupCode id={row.materialId} code={row.code} name={row.productionName || row.name} /></td>
                       <td className="px-3 py-2"><div className="font-semibold">{row.name || '—'}</div>{row.productionName && row.productionName !== row.name ? <div className="mt-0.5 text-[11px] text-zinc-500">{row.productionName}</div> : null}</td>
                       <td className="px-3 py-2">{row.unit || '—'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{row.openingQuantity === null ? '—' : formatQty(row.openingQuantity)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{hasDocs ? formatQty(recon?.issued ?? 0) : '—'}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{formatQty(row.usedQuantity)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatQty(row.quantity)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{hasDocs ? formatQty(recon?.returned ?? 0) : '—'}</td>
                       <td className={`px-3 py-2 text-right font-black tabular-nums ${remaining < 0 ? 'text-rose-700' : 'text-emerald-800'}`}>{formatQty(remaining)}</td>
                       <td className="px-3 py-2">
@@ -501,7 +510,7 @@ export function MachineStockTab({
                     </tr>
                   );
                 })}
-                {!displayedRows.length ? <tr><td colSpan={multiMachineMode ? 9 : 8} className="px-3 py-8 text-center font-semibold text-zinc-500">Phiếu Sổ trộn chưa có dòng bàn giao NVL.</td></tr> : null}
+                {!displayedRows.length ? <tr><td colSpan={multiMachineMode ? 11 : 10} className="px-3 py-8 text-center font-semibold text-zinc-500">Phiếu Sổ trộn chưa có dòng bàn giao NVL.</td></tr> : null}
               </tbody>
             </table>
           </div>
