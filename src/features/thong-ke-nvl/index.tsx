@@ -253,6 +253,11 @@ export function matchTokenFilter(
   return false;
 }
 
+/** Chứng từ: ngày mới nhất trước, cùng ngày thì số phiếu lớn trước (so theo số, 100 > 99). */
+function newestSlipFirst(a: { ngay: string; maPhieu: string }, b: { ngay: string; maPhieu: string }) {
+  return b.ngay.localeCompare(a.ngay) || b.maPhieu.localeCompare(a.maPhieu, 'vi', { numeric: true });
+}
+
 export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () => void; onEdit: () => void; currentUser: AuthUser }) {
   // Cùng quyền với màn hình Xuất nhập kho NVL, nơi phiếu được lập.
   const { canEdit, canDelete } = useTabAccess('phieu-nhap-xuat-tong-hop');
@@ -728,7 +733,8 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
   }
 
   function exportExcel() {
-    const selected = viewMode === 'movements' ? rows.filter(row => row.kind === movementSide) : rows;
+    const selected = (viewMode === 'movements' ? rows.filter(row => row.kind === movementSide) : [...rows])
+      .sort((a, b) => (a.kind === b.kind ? newestSlipFirst(a, b) : a.kind === 'nhap' ? -1 : 1));
     const groups = new Map<string, ReportRow[]>();
     selected.forEach(row => {
       const key = `${row.slipId}|${row.kind}`;
@@ -1003,7 +1009,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
                   kho: [...new Set(items.map(row => row.kho).filter(Boolean))].join(', '),
                   may: [...new Set(items.map(row => row.may).filter(Boolean))].join(', '),
                   amount: items.reduce((sum, row) => sum + (nhapTable ? row.thanhTienNhap : row.thanhTienXuat), 0) };
-              }).sort((a, b) => b.ngay.localeCompare(a.ngay) || a.maPhieu.localeCompare(b.maPhieu, 'vi'));
+              }).sort(newestSlipFirst);
               const showActions = canEdit || canDelete;
               const columnCount = showActions ? 10 : 9;
               return <section key={side} aria-label={`Chứng từ ${nhapTable ? 'nhập' : 'xuất'}`} className="min-w-0 overflow-hidden rounded-lg border border-zinc-200 bg-white">
