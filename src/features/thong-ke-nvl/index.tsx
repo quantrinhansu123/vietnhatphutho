@@ -14,6 +14,7 @@ import { formatMoney, formatNumber, formatQty } from '../../utils';
 import { normalizeWarehouseName } from '../kho-hang';
 import { getProductionShiftOptions, normalizeShiftSettings, type ShiftOption } from '../../utils/shiftSettings';
 import { MachineStockTab } from './MachineStockTab';
+import { linkedSlipCodes } from './linkedSlipCodes';
 import type { AuthUser } from '../../app/authUser';
 import { XacNhanTraKhoTab } from '../tra-lai-kho/XacNhanTraKhoTab';
 import { callTraKho } from '../tra-lai-kho/RequestList';
@@ -35,6 +36,8 @@ type WarehousePriceBalance = {
 type SlipRecord = {
   id: string;
   ma_phieu_chung: string;
+  ma_phieu_nhap?: string | null;
+  ma_phieu_xuat?: string | null;
   ly_do?: string | null;
   loai: string;
   ngay: string;
@@ -1010,6 +1013,14 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
                   may: [...new Set(items.map(row => row.may).filter(Boolean))].join(', '),
                   amount: items.reduce((sum, row) => sum + (nhapTable ? row.thanhTienNhap : row.thanhTienXuat), 0) };
               }).sort(newestSlipFirst);
+              // Số phiếu cũ đi kèm phiếu khác: chỉ hiện để tra số, không cộng vào số phiếu hay số lượng.
+              const shownIds = new Set(rows.map(row => row.slipId));
+              const linkedRows = records
+                .filter(slip => shownIds.has(text(slip.id)))
+                .flatMap(slip => linkedSlipCodes(slip)
+                  .filter(item => item.kind === side)
+                  .map(item => ({ ...item, linked: true as const, slipId: text(slip.id), ngay: text(slip.ngay).slice(0, 10), parentCode: text(slip.ma_phieu_chung) })));
+              const listRows = [...sideRows.map(row => ({ ...row, linked: false as const })), ...linkedRows].sort(newestSlipFirst);
               const showActions = canEdit || canDelete;
               const columnCount = showActions ? 10 : 9;
               return <section key={side} aria-label={`Chứng từ ${nhapTable ? 'nhập' : 'xuất'}`} className="min-w-0 overflow-hidden rounded-lg border border-zinc-200 bg-white">
@@ -1034,15 +1045,29 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
                 </tr>
               </thead>
               <tbody>
-                {sideRows.length === 0 ? (
+                {listRows.length === 0 ? (
                   <tr>
                     <td colSpan={columnCount} className="border border-zinc-200 px-3 py-8 text-center font-semibold text-zinc-400">
                       Chưa có chứng từ {nhapTable ? 'nhập' : 'xuất'} trong kỳ.
                     </td>
                   </tr>
                 ) : (
-                  sideRows.map(row => {
+                  listRows.map(row => {
                     const cell = 'border-b border-zinc-100 px-2 py-1.5 align-middle';
+                    if (row.linked === true) {
+                      return (
+                        <tr key={`linked-${row.maPhieu}`} className="bg-zinc-50 text-zinc-500">
+                          <td className={`${cell} whitespace-nowrap text-center`}>{formatDateVN(row.ngay)}</td>
+                          <td className={`${cell} whitespace-nowrap font-semibold`}>{row.maPhieu}</td>
+                          <td colSpan={columnCount - 2} className={cell}>
+                            {row.note}{' '}
+                            <button type="button" title="Xem các NVL trong phiếu" onClick={() => openSlip(row.slipId)}
+                              className="cursor-pointer font-semibold text-[#ef1b2d] hover:underline">{row.parentCode}</button>
+                            {' '}· số lượng đã tính ở phiếu đó
+                          </td>
+                        </tr>
+                      );
+                    }
                     const numberCell = `${cell} whitespace-nowrap text-right tabular-nums`;
                     return (
                       <tr key={row.key} className="bg-white hover:bg-zinc-50">
