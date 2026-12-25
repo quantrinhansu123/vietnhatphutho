@@ -85,8 +85,6 @@ export type XuatNvlLine = {
   lotTonCon: number | null;
   /** Phân bổ tự động vào các lô (có thể >1 lô → giá bình quân). Lưu phiếu tách theo lô. */
   lotAllocs?: LotAlloc[];
-  /** Lô người dùng chọn làm điểm bắt đầu; trống = nhập trước xuất trước. */
-  preferredLotId?: string;
   chiPhiKemTheo: ChiPhiKemTheoDraft[];
   normPerKg?: number;
   imageUrl: string;
@@ -424,8 +422,7 @@ export function XuatNvlDetail({
     const line = next[index];
     const code = line.maHang.trim();
     if (line.srcLoai === 'may' || !code) return;
-    const FIFO = lotsFor(line);
-    const lots = line.preferredLotId ? FIFO.filter(lot => lot.id === line.preferredLotId) : FIFO;
+    const lots = lotsFor(line);
     if (!lots.length) return;
     const qty = parseLocalizedNumber(line.soLuong);
     const hasQty = Number.isFinite(qty) && qty > 0;
@@ -536,8 +533,8 @@ export function XuatNvlDetail({
     if (changed) onChange(next);
   }, [lines, lotsByCode, onChange, viewOnly]);
 
-  function clearLotFields(): Pick<XuatNvlLine, 'sourceInboundLineId' | 'sourceInboundSlipCode' | 'lotTonCon' | 'lotAllocs' | 'preferredLotId'> {
-    return { sourceInboundLineId: '', sourceInboundSlipCode: '', lotTonCon: null, lotAllocs: [], preferredLotId: '' };
+  function clearLotFields(): Pick<XuatNvlLine, 'sourceInboundLineId' | 'sourceInboundSlipCode' | 'lotTonCon' | 'lotAllocs'> {
+    return { sourceInboundLineId: '', sourceInboundSlipCode: '', lotTonCon: null, lotAllocs: [] };
   }
 
   function applyMaterial(index: number, item: MaterialOption) {
@@ -677,7 +674,7 @@ export function XuatNvlDetail({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Chi tiết NVL</p>
-          <p className="mt-0.5 text-[10px] font-semibold text-zinc-500">Chọn giá; lô tồn được tự gắn theo nhập trước – xuất trước và số lượng.</p>
+          <p className="mt-0.5 text-[10px] font-semibold text-zinc-500">Không cần chọn lô; hệ thống tự lấy lô theo nhập trước – xuất trước.</p>
           {addNvlButtons ? <div className="mt-1.5">{addNvlButtons}</div> : null}
         </div>
         {!viewOnly && (
@@ -725,8 +722,8 @@ export function XuatNvlDetail({
           <span className={head}>ĐVT</span>
           <span className={head}>SL Thực</span>
           <span className={head}>Quy đổi KG</span>
-          <span className={head}>Tồn lô</span>
-          <span className={head}>Lô nhập và giá</span>
+          <span className={head}>Tồn kho</span>
+          <span className={head}>Giá</span>
           <span className={`${head} text-right`}>Thành tiền</span>
           <span className={`${head} text-center`}>CP</span>
         </div>
@@ -756,9 +753,9 @@ export function XuatNvlDetail({
           const sxValue = sxText ? (knownMaterial ? line.materialId : sxText) : '';
           const needsWarehousePick = Boolean(line.maHang.trim()) && !knownMaterial;
           const lineLots = sourceKind === 'kho' ? lotsFor(line) : [];
-          const selectedLot = line.preferredLotId
-            ? lineLots.find(lot => lot.id === line.preferredLotId)
-            : undefined;
+          const lotStock = lineLots.length
+            ? lineLots.reduce((sum, lot) => sum + (Number(lot.so_luong_con) || 0), 0)
+            : null;
           const requestedQty = parseLocalizedNumber(line.soLuong);
           const availableStock = line.lotTonCon !== null && (line.sourceInboundLineId || line.lotAllocs?.length)
             ? line.lotTonCon
@@ -875,25 +872,17 @@ export function XuatNvlDetail({
                 }} disabled={viewOnly} aria-invalid={overStock} className={`${field} ${overStock ? OVER_STOCK_INPUT_CLASS : 'border-emerald-200 bg-emerald-50/50'}`} />
                 <div className={`${field} flex items-center bg-emerald-50/60 font-mono font-bold text-emerald-800`}>{formatNumber(kg || 0, 3)}</div>
                 <div className={`${field} flex items-center justify-end bg-sky-50 font-mono text-[11px] font-bold tabular-nums ${needsWarehousePick ? 'text-rose-700' : 'text-sky-800'}`}
-                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : selectedLot ? 'Số lượng còn của lô nhập đã chọn' : 'Chọn lô để xem tồn lô'}>
-                  {needsWarehousePick ? 'Sai kho' : selectedLot ? formatNumber(selectedLot.so_luong_con, 3) : '—'}
+                  title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : 'Tổng số lượng còn của các lần nhập'}>
+                  {needsWarehousePick ? 'Sai kho' : lotStock !== null ? formatNumber(lotStock, 3) : '—'}
                 </div>
-                {sourceKind === 'kho' && !viewOnly && lotsFor(line).length > 0 ? (
-                  <select aria-label={'Lô nhập ' + line.maHang} className={field}
-                    value={line.preferredLotId || ''} onChange={event => patchAt(index, { preferredLotId: event.target.value })}>
-                    <option value="">Chọn lô</option>
-                    {lotsFor(line).map(lot => <option key={lot.id} value={lot.id}>
-                      {lot.ngay_phieu.slice(0, 10).split('-').reverse().join('/')} · còn {formatNumber(lot.so_luong_con, 3)} · {formatNvlPriceTyped(String(lot.don_gia))}
-                    </option>)}
-                  </select>
-                ) : <div
+                <div
                   className={`${field} flex items-center justify-end bg-zinc-50 font-mono text-[11px] font-bold tabular-nums text-zinc-800`}
                   title={(line.lotAllocs || []).length > 1
                     ? `FIFO · vắt ${(line.lotAllocs || []).length} lô · giá TB`
                     : 'Giá FIFO tự động — chi phí kèm mở nút CP'}
                 >
                   {line.donGia.trim() ? line.donGia : '—'}
-                </div>}
+                </div>
                 <div className="min-w-0 truncate text-right font-mono text-[11px] font-bold tabular-nums">{amountText}</div>
                 <div className="flex flex-col items-center justify-center gap-1">
                   <button

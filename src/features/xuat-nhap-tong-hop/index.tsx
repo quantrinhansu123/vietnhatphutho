@@ -63,7 +63,7 @@ import {
   type NvlProcessStep
 } from './nvlProcessRecipes';
 import { emptyXuatNvlFields, XuatNvlDetail, type XuatNvlLine } from './xuatNvlDetail';
-import { NvlPriceSelect } from './NvlPriceSelect';
+import { formatNvlPriceTyped, NvlPriceSelect } from './NvlPriceSelect';
 import { ChiPhiLineModal } from './ChiPhiLineModal';
 import {
   kemDraftError,
@@ -1855,6 +1855,8 @@ export function TongHopPanel({
   // Phiếu nhập: Loại sản xuất nằm cùng hàng với Nguồn nhập; phiếu xuất: giữ ở hàng đầu.
   const loaiSxTrenCung = showLoaiSanXuat && mode !== 'nhap';
   const showInboundLineNote = mode === 'nhap' && nguonLoai === 'ncc';
+  /** Chỉ nhập từ nhà cung cấp mới chọn lô (ngày / giá các lần nhập); phiếu nhập khác chỉ gõ giá. */
+  const showInboundLotPick = mode === 'nhap' && (nguonLoai === 'ncc' || loaiNhap === 'Nhập kho từ Nhà cung cấp');
   const inboundGridTemplate = showInboundLineNote
     ? '2rem minmax(8rem,1fr) minmax(6.5rem,0.9fr) minmax(10rem,1.6fr) minmax(13rem,1.4fr) 4.5rem 8rem 4rem 4.5rem 4.75rem 4.75rem 4.5rem 3.25rem 1.75rem'
     : '2rem minmax(8rem,1fr) minmax(6.5rem,0.9fr) minmax(10rem,1.6fr) 4.5rem 8rem 4rem 4.5rem 4.75rem 4.75rem 4.5rem 3.25rem 1.75rem';
@@ -2579,13 +2581,25 @@ export function TongHopPanel({
                       placeholder={line.ton === null ? '0' : `tồn ${formatQty(line.ton)}`}
                       title={line.ton === null ? 'Số lượng' : `Tồn ${formatQty(line.ton)}`}
                     />
-                    <NvlPriceSelect
-                      maHang={line.maHang}
-                      value={line.donGia}
-                      onChange={next => patchLine(index, { donGia: next, khoId })}
-                      disabled={viewOnly}
-                      inputClassName={fieldClass}
-                    />
+                    {showInboundLotPick ? (
+                      <NvlPriceSelect
+                        maHang={line.maHang}
+                        value={line.donGia}
+                        onChange={next => patchLine(index, { donGia: next, khoId })}
+                        disabled={viewOnly}
+                        inputClassName={fieldClass}
+                      />
+                    ) : (
+                      <input
+                        value={line.donGia}
+                        onChange={event => patchLine(index, { donGia: formatNvlPriceTyped(event.target.value), khoId })}
+                        disabled={viewOnly || !line.maHang.trim()}
+                        inputMode="decimal"
+                        className={fieldClass}
+                        placeholder="Giá"
+                        aria-label={`Giá dòng ${index + 1}`}
+                      />
+                    )}
                     <div className={`${fieldClass} flex items-center justify-end bg-emerald-50/60 font-mono text-[11px] font-bold text-emerald-800`}>
                       {formatWarehouseWeightKg(lineWeight(line))}
                     </div>
