@@ -4,6 +4,7 @@ import { useTabAccess } from '../../app/useTabAccess';
 import { pickText } from '../_shared/recordHelpers';
 import { normalizeHrBranches } from '../_shared/hr';
 import { orderFieldClass } from '../_shared/orderHelpers';
+import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import { showAppToast, showSaveFailure, readApiErrorMessage } from '../../lib/appToast';
 import { downloadCustomerExcel, downloadCustomerExcelTemplate, downloadCustomerCsvTemplate, parseCustomerExcel } from '../../utils/customerExcel';
 import { formatMoney, parseLocalizedNumber, sanitizeMoneyInput } from '../../utils';
@@ -932,10 +933,9 @@ export function CustomersPanel({ onBack }: { onBack: () => void }) {
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
                     Tỉnh/Thành * (tự tạo mã)
                   </span>
-                  <select
+                  <SearchableSelect
                     value={formProvince}
-                    onChange={event => {
-                      const province = event.target.value;
+                    onChange={province => {
                       setFormProvince(province);
                       setForm(prev => ({
                         ...prev,
@@ -944,15 +944,14 @@ export function CustomersPanel({ onBack }: { onBack: () => void }) {
                           : ''
                       }));
                     }}
-                    className={orderFieldClass}
-                  >
-                    <option value="">— Chọn tỉnh/thành —</option>
-                    {VN_PROVINCES.map(name => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
+                    options={VN_PROVINCES}
+                    getLabel={item => String(item)}
+                    getValue={item => String(item)}
+                    placeholder="Chọn hoặc tìm tỉnh/thành..."
+                    inputClassName={orderFieldClass}
+                    maxResults={100}
+                    allowCustomValue={false}
+                  />
                 </label>
               ) : null}
               <label className="block space-y-1.5">
