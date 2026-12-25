@@ -72,6 +72,7 @@ import {
   resolveOrderRegion
 } from './src/utils/orderScope';
 import { attachOrderProductWaste } from './src/utils/orderProductWaste';
+import { registerCutWorkflowRoutes } from './src/features/lenh-cat-le/workflowRoutes';
 import { readProductActor, type ProductActor } from './src/utils/productActor';
 import {
   aggregateNhapKhoProducts,
@@ -8335,6 +8336,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
       ? normalizeKhoLabelForMatch(row.ten_kho)
       : String(row.ten_kho ?? '').trim() || displayKho,
     loai_phieu: String(row.loai_phieu ?? '').trim(),
+    isOpeningStock: row.loai_phieu === 'nhap' && row.loai_nhap_kho === 'Tồn đầu kỳ',
     ngay_phieu: String(row.ngay_phieu ?? '').slice(0, 10),
     so_luong: Number(row.so_luong) || 0,
     trong_luong_kg: Number(row.trong_luong_kg) || 0,
@@ -8450,6 +8452,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
   const pendingDetails: Array<{ key: string; detail: Record<string, unknown> }> = [];
   const periodSlipCodes: string[] = [];
   mapped.forEach((movement, index) => {
+    if (movement.isOpeningStock) return;
     const day = String(movement.ngay_phieu || '').slice(0, 10);
     if (day < tuNgay || day > denNgay) return;
     const balance = computeThanhPhamPeriodBalances([movement], { from: tuNgay, to: denNgay, ...(strictKho ? { tenKho: normKhoFilter } : {}), catalog: detailCatalog.get(thanhPhamMergeKey(movement.ma_sp, movement.ten_sp)) || [] })[0];
@@ -9803,6 +9806,37 @@ function generateNextOrderCode(existingCodes: Iterable<string>, prefix = 'DH') {
   const next = max + 1;
   const width = Math.max(3, String(next).length);
   return `${normalizedPrefix}${String(next).padStart(width, '0')}`;
+}
+
+function removeVietnameseDiacritics(text: string) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
+/** Mã HT = ddmmyy + TÊN CUỐI NV kinh doanh (không dấu, in hoa) + _STT (đếm theo ngày + tên). */
+async function generateOrderHtCode(staffName: string) {
+  const lastName = removeVietnameseDiacritics(extractLastName(staffName)).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (!lastName) return '';
+  const vn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  const prefix = `${vn.slice(8, 10)}${vn.slice(5, 7)}${vn.slice(2, 4)}${lastName}`;
+  if (!supabase) return `${prefix}_01`;
+  const { data, error } = await supabase
+    .from(SUPABASE_ORDERS_TABLE)
+    .select('ma_ht')
+    .like('ma_ht', `${prefix}\\_%`);
+  if (error) {
+    if (!isMissingColumnError(error)) console.error('Supabase don_hang ma_ht query error:', error);
+    return '';
+  }
+  let max = 0;
+  for (const row of data || []) {
+    const m = String((row as { ma_ht?: string }).ma_ht || '').match(/_(\d+)$/);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `${prefix}_${String(max + 1).padStart(2, '0')}`;
 }
 
 async function generateNextOrderCodeFromDb(orderType = '') {
@@ -12588,7 +12622,12 @@ export function createApp() {
 
       parsed.record.san_pham = await withOrderProductWaste(parsed.record.san_pham as OrderProductRecord[]);
       const requestedOrderCode = String(parsed.record.ma_don_hang ?? source.orderCode ?? '').trim();
-      const insertResult = await insertOrderWithAutoCodeRetry(parsed.record, requestedOrderCode);
+      const maHt = await generateOrderHtCode(String(parsed.record.nhan_vien ?? ''));
+      let insertResult = await insertOrderWithAutoCodeRetry(maHt ? ({ ...parsed.record, ma_ht: maHt } as typeof parsed.record) : parsed.record, requestedOrderCode);
+      if ('error' in insertResult && maHt && isMissingColumnError(insertResult.error || {})) {
+        insertResult = await insertOrderWithAutoCodeRetry(parsed.record, requestedOrderCode);
+      }
+
 
       if ('error' in insertResult) {
         console.error('Supabase don_hang insert error:', insertResult.error);
@@ -21628,6 +21667,8 @@ async function loadKiemKhoLiveTongHopForDot(
       }
     };
   }
+
+  if (supabase) registerCutWorkflowRoutes(app, supabase);
 
   app.get('/api/lenh-cat-le', async (req, res) => {
     if (!supabase) return res.json({ records: [], total: 0, source: 'local' });

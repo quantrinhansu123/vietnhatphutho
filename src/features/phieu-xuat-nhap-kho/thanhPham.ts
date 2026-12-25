@@ -361,7 +361,7 @@ export function emptyTonKhoMetric(): TonKhoMetric {
 export function addTonKhoMetric(a: TonKhoMetric, b: TonKhoMetric): TonKhoMetric {
   return {
     sl: round3(a.sl + b.sl),
-    kg: round3(a.kg + b.kg),
+    kg: a.kg + b.kg,
     m_dai: round3(a.m_dai + b.m_dai),
     m2: round3(a.m2 + b.m2),
     tien: round3(a.tien + b.tien)
@@ -371,7 +371,7 @@ export function addTonKhoMetric(a: TonKhoMetric, b: TonKhoMetric): TonKhoMetric 
 export function subTonKhoMetric(a: TonKhoMetric, b: TonKhoMetric): TonKhoMetric {
   return {
     sl: round3(a.sl - b.sl),
-    kg: round3(a.kg - b.kg),
+    kg: a.kg - b.kg,
     m_dai: round3(a.m_dai - b.m_dai),
     m2: round3(a.m2 - b.m2),
     tien: round3(a.tien - b.tien)
@@ -386,6 +386,7 @@ export type ThanhPhamMovementRow = {
   nhom_vthh?: string;
   ten_kho?: string;
   loai_phieu: 'nhap' | 'xuat' | string;
+  isOpeningStock?: boolean;
   ngay_phieu: string;
   so_luong: number;
   trong_luong_kg?: number | null;
@@ -411,8 +412,8 @@ function movementLineValue(
 /**
  * Tính tồn kỳ từ danh sách phiếu.
  * - Trước `from` (nếu có): cộng vào ton_dau (nhập +, xuất −).
- * - Trong [from, to]: cộng nhap/xuat.
- * - Không có from: ton_dau = 0, mọi phiếu trong (to hoặc tất cả) là nhap/xuat kỳ.
+ * - Dòng ghi nhận tồn đầu kỳ đến ngày chốt: cộng vào ton_dau.
+ * - Các phiếu còn lại trong [from, to]: cộng nhap/xuat.
  */
 export function computeThanhPhamPeriodBalances(
   movements: ThanhPhamMovementRow[],
@@ -499,7 +500,7 @@ export function computeThanhPhamPeriodBalances(
 
     const isXuat = String(row.loai_phieu || '').trim().toLowerCase() === 'xuat';
     const beforeFrom = Boolean(from && ngay < from);
-    if (beforeFrom) {
+    if (beforeFrom || (row.isOpeningStock && !isXuat)) {
       acc.ton_dau = isXuat
         ? subTonKhoMetric(acc.ton_dau, metric)
         : addTonKhoMetric(acc.ton_dau, metric);

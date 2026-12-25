@@ -740,6 +740,13 @@ export const FACTORY_CONG_NHAN_MENU_ITEMS: MenuCardConfig[] = [
 
 export const CAT_LE_MENU_ITEMS: MenuCardConfig[] = [
   {
+    title: 'Quy trình cắt lẻ',
+    desc: 'Các bước từ xác định đơn cần cắt đến đối soát tồn kho.',
+    icon: ClipboardCheck,
+    icon3d: reportList3d,
+    tab: 'quy_trinh_cat_le'
+  },
+  {
     title: 'Danh sách đơn cắt lẻ',
     desc: 'Xem các đơn cắt lẻ miền Bắc và miền Nam từ danh sách đơn hàng.',
     icon: ClipboardCheck,
@@ -1190,6 +1197,7 @@ export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {
   'warehouse-slip': { group: 'Kho', sub: 'Nhập Xuất Thành Phẩm' },
   'warehouse-history': { group: 'Kho', sub: 'Lịch sử xuất nhập' },
   'lenh-cat-le': { group: 'Kho', sub: 'Lệnh cắt lẻ' },
+  quy_trinh_cat_le: { group: 'Kho', sub: 'Quy trình cắt lẻ' },
   'cat-le': { group: 'Kho', sub: 'Cắt lẻ' },  'bao-cao-don-cat-le': { group: 'Kho', sub: 'Báo cáo đơn cắt lẻ' },
   'theo-doi-cat-le': { group: 'Kho', sub: 'Theo dõi cắt lẻ' },
   'chuyen-kho': { group: 'Kho', sub: 'Chuyển kho' },

@@ -146,14 +146,14 @@ function buildNoticeBodyHtml(items: NghiemThuChecklistItem[]): string {
 function buildMinutesBodyHtml(items: NghiemThuChecklistItem[], reportDateIso: string): string {
   const summary = summarizeChecklist(items);
   const sorted = sortChecklistItems(items);
-  const groupedHtml = NGHIEM_THU_DEPARTMENTS.map(dept => {
-    const progress = summary.departments.find(d => d.code === dept.code);
-    const rows = sorted.filter(item => item.ma_bo_phan === dept.code);
+  const groupedHtml = (done: boolean) => NGHIEM_THU_DEPARTMENTS.map(dept => {
+    const rows = sorted.filter(item => item.ma_bo_phan === dept.code && Boolean(item.da_hoan_thanh) === done);
+    if (!rows.length) return '';
     const headerRow = `<tr class="dept-row">
-      <td colspan="6"><strong>${dept.order}. ${escapeHtml(dept.name)}</strong> — ${escapeHtml(dept.target)} <span class="dept-stat">(${progress?.done || 0}/${progress?.total || 0} mục · ${progress?.percent || 0}%${progress?.isComplete ? ' · ĐẠT 100%' : ''})</span></td>
+      <td colspan="5"><strong>${dept.order}. ${escapeHtml(dept.name)}</strong> — ${escapeHtml(dept.target)}</td>
     </tr>`;
     if (rows.length === 0) {
-      return `${headerRow}<tr><td colspan="6" class="empty-cell">Chưa có hạng mục kiểm tra.</td></tr>`;
+      return `${headerRow}<tr><td colspan="5" class="empty-cell">Chưa có hạng mục kiểm tra.</td></tr>`;
     }
     let itemSeq = 0;
     const subGroups = groupDepartmentPrintRows(rows);
@@ -162,15 +162,12 @@ function buildMinutesBodyHtml(items: NghiemThuChecklistItem[], reportDateIso: st
         const subHeaderHtml = subGroup.label
           ? `<tr class="sub-group-row">
           <td class="c"></td>
-          <td colspan="5">${escapeHtml(subGroup.label)}</td>
+          <td colspan="4">${escapeHtml(subGroup.label)}</td>
         </tr>`
           : '';
         const groupItemRows = subGroup.items
           .map(item => {
-            itemSeq += 1;
-            const statusText = item.da_hoan_thanh ? '&#9745; Đã xong' : '&#9744; Chưa xong';
-            const statusClass = item.da_hoan_thanh ? 'status-done' : 'status-pending';
-            const dateText = item.da_hoan_thanh
+            itemSeq += 1;            const dateText = item.da_hoan_thanh
               ? item.ngay_hoan_thanh
                 ? formatDateDdMmYyyy(item.ngay_hoan_thanh)
                 : '-'
@@ -182,11 +179,9 @@ function buildMinutesBodyHtml(items: NghiemThuChecklistItem[], reportDateIso: st
           <td>
             <div class="item-title">${escapeHtml(item.tieu_de)}</div>
             ${item.mo_ta ? `<div class="item-desc">${escapeHtml(item.mo_ta)}</div>` : ''}
-          </td>
-          <td class="c ${statusClass}">${statusText}</td>
-          <td class="c">${escapeHtml(dateText)}</td>
+          </td>          <td class="c">${escapeHtml(dateText)}</td>
           <td></td>
-          <td>${escapeHtml(item.ghi_chu || '')}</td>
+          <td class="item-note">${escapeHtml(item.ghi_chu || '')}</td>
         </tr>`;
           })
           .join('\n');
@@ -211,22 +206,25 @@ function buildMinutesBodyHtml(items: NghiemThuChecklistItem[], reportDateIso: st
       <div><strong>Bộ phận đạt 100%:</strong> ${summary.completedDepartments}/${summary.totalDepartments}</div>
     </div>
 
-    <div class="section-heading">1. Kết quả nghiệm thu chi tiết đến ngày ${escapeHtml(formatDateDdMmYyyy(NGHIEM_THU_NOTICE_INFO.hanHoanThanh))}:</div>
+    <div class="section-heading">1. Kết quả nghiệm thu chi tiết đến ngày ${escapeHtml(formatDateDdMmYyyy(reportDateIso))}:</div>
+${CHECKLIST_PRINT_STATUSES.map(({ done, label }) => {
+      const body = groupedHtml(done);
+      return body ? `<div class="section-heading">${label}</div>
     <table class="checklist-table">
       <thead>
         <tr>
           <th style="width: 38px;">STT</th>
           <th>Nội dung kiểm tra / nghiệm thu</th>
-          <th style="width: 86px;">Kết quả</th>
           <th style="width: 82px;">Ngày / Hạn</th>
-          <th style="width: 96px;">Người xác nhận</th>
+          <th style="width: 128px; white-space: nowrap;">Người xác nhận</th>
           <th style="width: 98px;">Ghi chú</th>
         </tr>
       </thead>
       <tbody>
-        ${groupedHtml}
+        ${body}
       </tbody>
-    </table>
+    </table>` : '';
+    }).join('\n')}
 
     <div class="section-heading">2. Đánh giá kết quả thực hiện &amp; xét thưởng cuối tháng:</div>
     <ul class="dash-list">
@@ -295,9 +293,9 @@ export function buildNghiemThuPrintHtml({
     min-width: 0;
   }
   .logo {
-    width: 64px;
+    width: 112px;
     height: auto;
-    max-height: 52px;
+    max-height: 72px;
     object-fit: contain;
     flex-shrink: 0;
   }
@@ -421,7 +419,7 @@ export function buildNghiemThuPrintHtml({
   table.checklist-table td.c { text-align: center; white-space: nowrap; }
   tr.dept-row td { background: #e5e7eb; font-size: 10.5pt; }
   tr.sub-group-row td { background: #f8fafc; font-size: 9.5pt; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.2px; }
-  .dept-stat { font-weight: 700; }
+  .item-note { white-space: pre-wrap; overflow-wrap: break-word; }
   .item-sub { font-size: 9pt; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 1px; }
   .item-title { font-weight: 700; }
   .item-desc { font-size: 9.5pt; color: #374151; margin-top: 1px; }
@@ -461,3 +459,8 @@ export function buildNghiemThuPrintHtml({
 </body>
 </html>`;
 }
+
+export const CHECKLIST_PRINT_STATUSES = [
+  { done: false, label: "Chưa xong" },
+  { done: true, label: "Đã xong" }
+] as const;

@@ -19,6 +19,7 @@ import {
 import {
   buildNghiemThuPrintHtml,
   groupDepartmentPrintRows,
+  CHECKLIST_PRINT_STATUSES,
   type ChecklistPrintMode
 } from './checklistPrint';
 import type { NghiemThuChecklistItem } from './types';
@@ -68,16 +69,18 @@ export function ChecklistPrintModal({
 
   const grouped = useMemo(() => {
     const sorted = sortChecklistItems(items);
-    return NGHIEM_THU_DEPARTMENTS.map(dept => {
-      const rows = sorted.filter(item => item.ma_bo_phan === dept.code);
+    return CHECKLIST_PRINT_STATUSES.map(status => ({
+      ...status,
+      departments: NGHIEM_THU_DEPARTMENTS.map(dept => {
+      const rows = sorted.filter(item => item.ma_bo_phan === dept.code && Boolean(item.da_hoan_thanh) === status.done);
       return {
         dept,
-        progress: summary.departments.find(d => d.code === dept.code),
         rows,
         subGroups: groupDepartmentPrintRows(rows)
       };
-    });
-  }, [items, summary]);
+      }).filter(group => group.rows.length > 0)
+    })).filter(group => group.departments.length > 0);
+  }, [items]);
 
   const completedDepartmentNames = useMemo(
     () => summary.departments.filter(d => d.isComplete).map(d => d.name),
@@ -208,7 +211,7 @@ export function ChecklistPrintModal({
                 <img
                   src={vietNhatLogoUrl}
                   alt={CUT_ORDER_COMPANY_NAME}
-                  className="h-14 w-auto max-w-[82px] shrink-0 object-contain"
+                  className="h-auto max-h-[72px] w-[112px] shrink-0 self-center object-contain"
                 />
                 <div className="min-w-0">
                   <div className="text-[12px] font-bold uppercase leading-tight text-slate-950">
@@ -348,38 +351,35 @@ export function ChecklistPrintModal({
                 </div>
 
                 <div className="pl-3 pt-1 font-bold">
-                  1. Kết quả nghiệm thu chi tiết đến ngày {formatDateVN(NGHIEM_THU_NOTICE_INFO.hanHoanThanh)}:
+                  1. Kết quả nghiệm thu chi tiết đến ngày {todayVN}:
                 </div>
 
-                <div className="overflow-x-auto">
+                {grouped.map(({ done, label, departments }) => (
+                <div key={String(done)} className="overflow-x-auto">
+                  <h4 className="mb-2 font-bold">{label}</h4>
                   <table className="min-w-full border-collapse text-left text-[11.5px]">
                     <thead>
                       <tr className="bg-zinc-100 text-center text-[11px] uppercase">
                         <th className="w-10 border border-zinc-500 px-2 py-1.5">STT</th>
                         <th className="border border-zinc-500 px-2 py-1.5">Nội dung kiểm tra / nghiệm thu</th>
-                        <th className="w-24 border border-zinc-500 px-2 py-1.5">Kết quả</th>
                         <th className="w-24 border border-zinc-500 px-2 py-1.5">Ngày / Hạn</th>
-                        <th className="w-28 border border-zinc-500 px-2 py-1.5">Người xác nhận</th>
+                        <th className="w-32 whitespace-nowrap border border-zinc-500 px-2 py-1.5">Người xác nhận</th>
                         <th className="w-28 border border-zinc-500 px-2 py-1.5">Ghi chú</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {grouped.map(({ dept, progress, rows, subGroups }) => {
+                      {departments.map(({ dept, rows, subGroups }) => {
                         let itemSeq = 0;
                         return (
                           <React.Fragment key={dept.code}>
                             <tr className="bg-zinc-200/80">
-                              <td colSpan={6} className="border border-zinc-500 px-2.5 py-1.5 text-[12px] font-bold">
-                                {dept.order}. {dept.name} — <span className="font-normal">{dept.target}</span>{' '}
-                                <span className="ml-1 font-bold">
-                                  ({progress?.done || 0}/{progress?.total || 0} mục · {progress?.percent || 0}%
-                                  {progress?.isComplete ? ' · ĐẠT 100%' : ''})
-                                </span>
+                              <td colSpan={5} className="border border-zinc-500 px-2.5 py-1.5 text-[12px] font-bold">
+                                {dept.order}. {dept.name} — <span className="font-normal">{dept.target}</span>
                               </td>
                             </tr>
                             {rows.length === 0 ? (
                               <tr>
-                                <td colSpan={6} className="border border-zinc-500 px-2 py-2 text-center italic text-zinc-500">
+                                <td colSpan={5} className="border border-zinc-500 px-2 py-2 text-center italic text-zinc-500">
                                   Chưa có hạng mục kiểm tra.
                                 </td>
                               </tr>
@@ -390,7 +390,7 @@ export function ChecklistPrintModal({
                                     <tr className="bg-slate-50">
                                       <td className="border border-zinc-500 px-2 py-1" />
                                       <td
-                                        colSpan={5}
+                                        colSpan={4}
                                         className="border border-zinc-500 px-2 py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-700"
                                       >
                                         {subGroup.label}
@@ -410,13 +410,6 @@ export function ChecklistPrintModal({
                                             <div className="mt-0.5 text-[11px] text-zinc-600">{item.mo_ta}</div>
                                           ) : null}
                                         </td>
-                                        <td
-                                          className={`whitespace-nowrap border border-zinc-500 px-2 py-1.5 text-center font-bold ${
-                                            item.da_hoan_thanh ? 'text-emerald-800' : 'text-amber-800'
-                                          }`}
-                                        >
-                                          {item.da_hoan_thanh ? '☑ Đã xong' : '☐ Chưa xong'}
-                                        </td>
                                         <td className="whitespace-nowrap border border-zinc-500 px-2 py-1.5 text-center">
                                           {item.da_hoan_thanh
                                             ? item.ngay_hoan_thanh
@@ -427,7 +420,7 @@ export function ChecklistPrintModal({
                                               : '-'}
                                         </td>
                                         <td className="border border-zinc-500 px-2 py-1.5" />
-                                        <td className="border border-zinc-500 px-2 py-1.5">{item.ghi_chu || ''}</td>
+                                        <td className="whitespace-pre-wrap break-words border border-zinc-500 px-2 py-1.5">{item.ghi_chu || ''}</td>
                                       </tr>
                                     );
                                   })}
@@ -440,6 +433,7 @@ export function ChecklistPrintModal({
                     </tbody>
                   </table>
                 </div>
+                ))}
 
                 <div className="pl-3 pt-1 font-bold">
                   2. Đánh giá kết quả thực hiện &amp; xét thưởng cuối tháng:

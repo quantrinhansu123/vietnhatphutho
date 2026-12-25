@@ -204,10 +204,13 @@ function emptyForm(code = ''): CustomerForm {
   };
 }
 
+import { VN_PROVINCES, nextProvinceCustomerCode } from '../../utils/vnProvinces';
+
 export function CustomersPanel({ onBack }: { onBack: () => void }) {
   const { canCreate, canEdit, canDelete } = useTabAccess('customers');
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [searchText, setSearchText] = useState('');
+  const [formProvince, setFormProvince] = useState('');
   const [selectedCustomerType, setSelectedCustomerType] = useState('all');
   const [selectedManagingUnit, setSelectedManagingUnit] = useState('all');
   const [customerPage, setCustomerPage] = useState(1);
@@ -439,7 +442,8 @@ export function CustomersPanel({ onBack }: { onBack: () => void }) {
   const openCreate = () => {
     if (!canCreate) return;
     setEditingId(null);
-    setForm(emptyForm(generateNextCustomerCode(customers.map(item => item.code))));
+    setFormProvince('');
+    setForm(emptyForm(''));
     setAddressLookupMessage('');
     setFormOpen(true);
     setError('');
@@ -467,6 +471,10 @@ export function CustomersPanel({ onBack }: { onBack: () => void }) {
   };
 
   const handleSave = async () => {
+    if (!editingId && !form.ma_khach_hang.trim() && !formProvince) {
+      setError(showSaveFailure('Vui lòng chọn Tỉnh/Thành để tự tạo mã khách hàng.'));
+      return;
+    }
     if (!form.ten_khach_hang.trim()) {
       setError(showSaveFailure('Vui lòng nhập tên khách hàng.'));
       return;
@@ -919,13 +927,41 @@ export function CustomersPanel({ onBack }: { onBack: () => void }) {
             </div>
 
             <div className="grid flex-1 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto p-4 sm:grid-cols-2 sm:p-5">
+              {!editingId ? (
+                <label className="block space-y-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                    Tỉnh/Thành * (tự tạo mã)
+                  </span>
+                  <select
+                    value={formProvince}
+                    onChange={event => {
+                      const province = event.target.value;
+                      setFormProvince(province);
+                      setForm(prev => ({
+                        ...prev,
+                        ma_khach_hang: province
+                          ? nextProvinceCustomerCode(province, customers.map(item => item.code))
+                          : ''
+                      }));
+                    }}
+                    className={orderFieldClass}
+                  >
+                    <option value="">— Chọn tỉnh/thành —</option>
+                    {VN_PROVINCES.map(name => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <label className="block space-y-1.5">
                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Mã khách hàng</span>
                 <input
                   value={form.ma_khach_hang}
                   onChange={event => setForm(prev => ({ ...prev, ma_khach_hang: event.target.value }))}
                   className={orderFieldClass}
-                  placeholder="KH001"
+                  placeholder="Chọn tỉnh/thành để tự tạo, ví dụ PHUTHO233"
                 />
               </label>
               <label className="block space-y-1.5">
