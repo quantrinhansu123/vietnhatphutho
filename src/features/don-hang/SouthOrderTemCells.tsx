@@ -20,6 +20,46 @@ type TemPatch = {
   danTem2Dau?: boolean;
 };
 
+/** Ô Màu tem. Dùng riêng cho hàng sóng Đơn miền nam (không có Tem độ li và 2 Đầu). */
+export function SouthTemColorCell({
+  mauTem,
+  onPatch,
+  showLabels = false
+}: {
+  mauTem: string;
+  onPatch: (patch: TemPatch) => void;
+  showLabels?: boolean;
+}) {
+  const [colorValue, setColorValue] = useState(mauTem);
+  useEffect(() => {
+    setColorValue(mauTem);
+  }, [mauTem]);
+
+  return (
+    <div className="min-w-0 space-y-1" onMouseDown={stopRowClick} onClick={stopRowClick}>
+      {showLabels ? <span className="block text-[10px] font-black uppercase tracking-wider text-zinc-500">Màu tem</span> : null}
+      <SearchableSelect
+        value={colorValue}
+        onChange={next => {
+          setColorValue(next);
+          startTransition(() => onPatch({ mauTem: next }));
+        }}
+        options={TEM_COLOR_OPTIONS}
+        placeholder="Màu tem"
+        getLabel={item => String(item)}
+        getValue={item => String(item)}
+        getOptionLabel={item => southTemColorLabel(String(item)) || String(item)}
+        getSearchText={item => `${item} ${southTemColorLabel(String(item))}`}
+        allowEmpty
+        allowCustomValue
+        skipUnchangedBlurCommit
+        showAllWhenQueryMatchesSelection
+        inputClassName={orderFieldClass}
+      />
+    </div>
+  );
+}
+
 /**
  * Tem / Màu tem / 2 Đầu ghi vào form sau click.
  * Đơn miền nam đổi ô Độ li ĐM (và kg) theo tem ở nơi nhận patch, không xử lý ở đây.
@@ -41,15 +81,11 @@ export function SouthOrderTemCells({
   temDisabled?: boolean;
 }) {
   const [temValue, setTemValue] = useState(tem);
-  const [colorValue, setColorValue] = useState(mauTem);
   const [twoEnds, setTwoEnds] = useState(danTem2Dau);
 
   useEffect(() => {
     setTemValue(tem);
   }, [tem]);
-  useEffect(() => {
-    setColorValue(mauTem);
-  }, [mauTem]);
   useEffect(() => {
     setTwoEnds(danTem2Dau);
   }, [danTem2Dau]);
@@ -80,27 +116,7 @@ export function SouthOrderTemCells({
           inputClassName={orderFieldClass}
         />
       </div>
-      <div className="min-w-0 space-y-1" onMouseDown={stopRowClick} onClick={stopRowClick}>
-        {showLabels ? <span className="block text-[10px] font-black uppercase tracking-wider text-zinc-500">Màu tem</span> : null}
-        <SearchableSelect
-          value={colorValue}
-          onChange={next => {
-            setColorValue(next);
-            commit({ mauTem: next });
-          }}
-          options={TEM_COLOR_OPTIONS}
-          placeholder="Màu tem"
-          getLabel={item => String(item)}
-          getValue={item => String(item)}
-          getOptionLabel={item => southTemColorLabel(String(item)) || String(item)}
-          getSearchText={item => `${item} ${southTemColorLabel(String(item))}`}
-          allowEmpty
-          allowCustomValue
-          skipUnchangedBlurCommit
-          showAllWhenQueryMatchesSelection
-          inputClassName={orderFieldClass}
-        />
-      </div>
+      <SouthTemColorCell mauTem={mauTem} onPatch={onPatch} showLabels={showLabels} />
       <div
         className="min-w-0 space-y-1"
         onMouseDown={stopRowClick}

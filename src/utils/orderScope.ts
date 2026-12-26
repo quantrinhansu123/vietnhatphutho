@@ -32,6 +32,11 @@ export function normalizeOrderType(value?: string | null): string {
   return ORDER_TYPE_OPTIONS.find(type => type.toLocaleLowerCase('vi') === text) || '';
 }
 
+/** Hàng sóng ở Đơn miền nam được chọn màu tem (không có tem độ li, không có 2 Đầu). */
+export function allowsSongTemColor(orderType?: string | null): boolean {
+  return normalizeOrderType(orderType) === SOUTH_ORDER_TYPE;
+}
+
 export function isSouthOrderType(value?: string | null): boolean {
   const type = normalizeOrderType(value);
   return type === SOUTH_ORDER_TYPE || type === SOUTH_RETAIL_CUT_ORDER_TYPE;

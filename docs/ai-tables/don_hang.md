@@ -15,6 +15,8 @@
 
 **Hao hụt trên dòng SP:** khi tạo/sửa, server ghi `ty_le_hao_hut` vào từng dòng JSON `san_pham` (`src/utils/orderProductWaste.ts`, tra `san_pham_mb` + `san_pham_mn` theo ID; không tra được thì giữ mức đã lưu, không có thì để trống). Phiếu trộn định mức đọc trực tiếp mức này.
 
+**Màu tem hàng sóng:** chỉ `Đơn miền nam` (`allowsSongTemColor`, `src/utils/orderScope.ts`) có ô Màu tem cho sóng; lưu `mau_tem` + `mo_ta_tem` và nối `Màu Hồng MVCC` vào cuối `ten_san_xuat`. Tem độ li và 2 Đầu vẫn khóa cho sóng.
+
 ### Khóa đơn đã có lệnh SX
 
 - `PATCH` và `DELETE` (cả `?hard=1`) trả 409 khi có lệnh trong `lenh_sx` trỏ tới mã đơn (đầu lệnh hoặc dòng `san_pham`). Kiểm tra trực tiếp `lenh_sx`, quy tắc ở `src/utils/orderLenhLock.ts`.

@@ -12,7 +12,7 @@ import { BackButton } from '../../components/layout/NavButtons';
 import { RepeatableLineRow, RepeatableLinesBlock } from '../../components/RepeatableLinesBlock';
 import { pickText, fileToDataUrl, uploadImage, formatCell } from '../_shared/recordHelpers';
 import { SearchableSelect, SimpleSelect } from '../../components/shared/SearchableSelect';
-import { SouthOrderTemCells } from './SouthOrderTemCells';
+import { SouthOrderTemCells, SouthTemColorCell } from './SouthOrderTemCells';
 import { SOUTH_BULK_WIDTH_OPTIONS } from './bulkSouthProductsConfig';
 import type { SouthBulkProduct, SouthBulkProductPreview, SouthBulkUnit } from './BulkSouthProductsModal';
 import { Select2 } from '../../components/shared/Select2';
@@ -109,7 +109,7 @@ import { truncateTo4Decimals } from '../../utils/weightTruncate';
 import { resolveSheetKgPerUnit } from '../../utils/productConversionCalculation';
 import { northCutConversion } from '../../utils/northCutConversion';
 import { parseDoDaiMLength } from '../../utils/productProductionName';
-import { CUT_ORDER_TYPE_NEW } from '../../utils/orderScope';
+import { allowsSongTemColor, CUT_ORDER_TYPE_NEW } from '../../utils/orderScope';
 
 function northCutOrderConversions(data: { products?: Record<string, unknown>[]; sourceTables?: string[] }): OrderProductConversion[] {
   if (data.sourceTables?.length !== 1 || data.sourceTables[0] !== 'san_pham_mb') {
@@ -1131,7 +1131,9 @@ export function orderProductLinesToPayload(
         || (hasSouthTemOptions && nameHasZem && productPxGroup !== 'dac');
       const blockTemSelection = blockAllTemOptions || (hasSouthTemOptions && nameHasZem && productPxGroup === 'dac');
       const temValue = blockTemSelection ? '' : String(line.tem || '').trim();
-      const mauTemValue = blockAllTemOptions ? '' : String(line.mauTem || '').trim();
+      // Sóng ở Đơn miền nam: chỉ có ô Màu tem, không có tem độ li và 2 Đầu.
+      const songTemColorAllowed = productPxGroup === 'song' && allowsSongTemColor(orderType);
+      const mauTemValue = blockAllTemOptions && !songTemColorAllowed ? '' : String(line.mauTem || '').trim();
       const danTem2DauValue = !blockAllTemOptions && Boolean(line.danTem2Dau);
       // Ô "Độ li ĐM" là độ li định mức `(đm n li)` với mọi nhóm, kể cả Đặc. Không lấy độ li thực.
       // Tên đã có ZEM (hàng sóng) thì không dùng định mức li.
@@ -3736,6 +3738,7 @@ export function OrdersPanel({
                       const temGroup = classifyProductPxGroup(temProductGroup);
                       const hideTemControls = temLiLockedForGroup(temProductGroup)
                         || (isFormSouthOrder && lineHasZem && temGroup !== 'dac');
+                      const showSongTemColor = temGroup === 'song' && allowsSongTemColor(orderForm.orderType);
                       const disableTemSelection = isFormSouthOrder && lineHasZem && temGroup === 'dac';
                       const weightCatalogProduct = matchedLineProduct ?? findOrderProductById(productOptions, line.productId);
                       // Đơn theo quy cách của khách, hàng sóng: chỉ nhập Định mức tiêu chuẩn, kg mỗi tấm tự tính.
@@ -4107,6 +4110,13 @@ export function OrdersPanel({
                               }) : 0, true)}
                             </div>
                           </div>
+                          {showSongTemColor && <div className="grid items-start gap-2 grid-cols-3">
+                            <SouthTemColorCell
+                              mauTem={line.mauTem || ''}
+                              onPatch={patch => updateProductLine(line.key, patch)}
+                              showLabels
+                            />
+                          </div>}
                           {!hideTemControls && <div className="grid items-start gap-2 grid-cols-3">
                             <SouthOrderTemCells
                               tem={line.tem || ''}

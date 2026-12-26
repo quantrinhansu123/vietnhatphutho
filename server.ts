@@ -68,7 +68,8 @@ import {
   normalizeOrderType,
   orderProductTablesForRegion,
   orderScopeValidationError,
-  resolveOrderRegion
+  resolveOrderRegion,
+  allowsSongTemColor
 } from './src/utils/orderScope';
 import { attachOrderProductWaste } from './src/utils/orderProductWaste';
 import { registerCutWorkflowRoutes } from './src/features/lenh-cat-le/workflowRoutes';
@@ -8981,7 +8982,14 @@ function parseOrderProductsInput(
     const orderProductGroup = classifyProductPxGroup(pickRowField(row, ['nhom_vthh', 'nhomVthh', 'group']));
     const blockTem = orderProductGroup === 'rong' || orderProductGroup === 'song'
       || (orderProductGroup === 'other' && /^(?:Tấm nhựa (?:rỗng|sóng)|Nhựa sóng)(?=\s|[-–—]|$)/iu.test(production_display_name_raw));
-    const ten_san_xuat = blockTem ? stripSouthTemSuffixServer(production_display_name_raw) : production_display_name_raw;
+    // Sóng ở Đơn miền nam: chỉ nhận màu tem. Không đọc khóa `mau` vì đó là màu nhựa của danh mục.
+    const songTemColor = orderProductGroup === 'song' && allowsSongTemColor(String(source.orderType ?? ''))
+      ? pickRowField(row, ['mau_tem', 'mauTem'])
+      : '';
+    const songTemSuffix = songTemColor ? buildSouthTemSuffixServer('', songTemColor) : '';
+    const ten_san_xuat = blockTem
+      ? `${stripSouthTemSuffixServer(production_display_name_raw)}${songTemSuffix}`
+      : production_display_name_raw;
     const so_luong_trung = parseOrderQuantity(row.so_luong_trung ?? row.sl_trung ?? row.slsx_trung ?? row.trung ?? row.slTrung);
     const so_luong_nam = parseOrderQuantity(row.so_luong_nam ?? row.sl_nam ?? row.slsx_nam ?? row.nam ?? row.slNam);
     // Đơn có Bắc/Trung/Nam: SL tổng chỉ bằng tổng ba miền. Không nhận SL tổng gõ tay.
@@ -9001,7 +9009,7 @@ function parseOrderProductsInput(
     const dai_m = parseOrderQuantity(row.dai_m ?? row.daiM);
     const ghi_chu = pickRowField(row, ['ghi_chu', 'note']);
     const tem = blockTem ? '' : pickRowField(row, ['tem', 'tem_dan', 'dan_tem']);
-    const mau_tem_raw = blockTem ? '' : pickRowField(row, ['mau_tem', 'mauTem', 'mau']);
+    const mau_tem_raw = blockTem ? songTemColor : pickRowField(row, ['mau_tem', 'mauTem', 'mau']);
     const isCutLikeSpecOrder = isCutLikeOrderTypeServer(String(source.orderType ?? ''));
     const mau_tem = mau_tem_raw || '';
     const dan_tem_2_dau_raw = row.dan_tem_2_dau ?? row.danTem2Dau ?? row.dan_tem_hai_dau;
@@ -9030,7 +9038,7 @@ function parseOrderProductsInput(
       || /\bkg\b/iu.test(String(do_li_dm || ''));
     const mo_ta_tem = (isCutLikeSpecOrder || isSouthProductionTemLine) && !blockTem
       ? buildSouthTemSuffixServer(tem, mau_tem, dan_tem_2_dau, temAlreadyInDoLiDm || isSongLine).trim()
-      : '';
+      : songTemSuffix.trim();
     const kg_1_sp = parseOrderQuantity(row.kg_1_sp ?? row.kg1Sp);
     const tong_kg = parseOrderQuantity(row.tong_kg ?? row.tongKg ?? row.trong_luong ?? row.trong_luong_kg);
     const dinh_muc_kg = parseOrderQuantity(row.dinh_muc_kg ?? row.dinhMucKg);
