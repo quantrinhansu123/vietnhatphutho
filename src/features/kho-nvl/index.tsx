@@ -38,7 +38,7 @@ import ProductQrPrintModal, {
 import type { WeighingPreviewImage } from '../../components/WeighingImagePreviewModal';
 import { productFieldClass } from '../san-pham/productFieldClass';
 import { readUnitSuggestions, saveUnitSuggestion } from '../_shared/orderHelpers';
-import { isNvlCoreWarehouse, matchesWarehouseFilter, normalizeWarehouseName, pickNvlCoreWarehouses } from '../kho-hang';
+import { compareNvlWarehouses, isNvlCoreWarehouse, matchesWarehouseFilter, normalizeWarehouseName, pickNvlCoreWarehouses } from '../kho-hang';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
 import { getCatalogCache, hasFreshCatalogCache, invalidateCatalogCache } from '../kho-hang/catalogCache';
 import {
@@ -139,6 +139,9 @@ const materialOrderCollator = new Intl.Collator('vi', { numeric: true, sensitivi
 
 function sortMaterialsByCode(rows: MaterialRow[]): MaterialRow[] {
   return [...rows].sort((a, b) => {
+    // Gom theo kho trước: Kho PC → Kho NVL phụ → Kho NVL chính, rồi mới xếp theo mã.
+    const warehouseCompare = compareNvlWarehouses(a.warehouse, b.warehouse);
+    if (warehouseCompare) return warehouseCompare;
     // Màn hình hiển thị Mã tổng; gom theo mã này trước để cùng nhóm không bị ngắt
     // bởi mã con của nhóm khác. Dòng chưa có Mã tổng dùng mã con làm khóa thay thế.
     const groupCompare = materialOrderCollator.compare(a.groupCode || a.code || '', b.groupCode || b.code || '');

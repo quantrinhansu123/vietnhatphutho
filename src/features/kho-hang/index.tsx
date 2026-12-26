@@ -7,6 +7,7 @@ import { ThanhPhamStockPanel } from './ThanhPhamStockPanel';
 import {
   NVL_CORE_WAREHOUSE_KEYS,
   buildKhoHangTabGroups,
+  compareNvlWarehouses,
   isKhoHangViewValid,
   isNvlCoreWarehouse,
   isNvlWarehouseName,
@@ -21,7 +22,7 @@ import {
 /**
  * `/kho-hang` đã tích hợp đầy đủ:
  * - Theo miền: Miền Bắc (`san_pham_mb`) / Miền Nam (`san_pham_mn`)
- * - Kho NVL: Kho NVL / Kho NVL chính / Kho NVL phụ / Kho PC
+ * - Kho NVL: Kho NVL / Kho PC / Kho NVL phụ / Kho NVL chính
  * - Kho thành phẩm & kho khác: Kho Đặc / Kho Rỗng / Kho Sóng / Kho Nẹp / ...
  */
 export const KHO_HANG_TAM_THOI_CHI_HAI_MIEN = false;
@@ -36,6 +37,7 @@ export {
   pickNvlCoreWarehouses,
   sortKhoHangProductWarehouses,
   buildKhoHangTabGroups,
+  compareNvlWarehouses,
   isKhoHangViewValid
 };
 export {
@@ -92,7 +94,7 @@ const pillClass = (active: boolean) =>
   }`;
 
 /**
- * Kho hàng: chuyển đổi nhanh giữa Miền Bắc / Miền Nam, Kho NVL (Kho NVL / Chính / Phụ / PC)
+ * Kho hàng: chuyển đổi nhanh giữa Miền Bắc / Miền Nam, Kho NVL (Kho NVL / PC / Phụ / Chính)
  * và các kho thành phẩm / kho khác (Kho Đặc, Kho Rỗng, Kho Sóng, Kho Nẹp, ...).
  */
 export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {

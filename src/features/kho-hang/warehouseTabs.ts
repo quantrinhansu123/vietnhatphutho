@@ -27,17 +27,28 @@ export function warehouseCatalogKind(name: string): InventoryCatalogKind {
 
 export const NVL_CORE_WAREHOUSE_KEYS = [
   'kho nvl',
-  'kho nvl chinh',
+  'kho pc',
   'kho nvl phu',
-  'kho pc'
+  'kho nvl chinh'
 ] as const;
 
-/** Kho NVL, Kho NVL Chính, Kho NVL Phụ, Kho PC — đúng bốn kho vật tư lõi trên /kho-nvl và /kho-hang. */
+const NVL_WAREHOUSE_ROW_ORDER = ['kho pc', 'kho nvl phu', 'kho nvl chinh', 'kho nvl'];
+
+/** Thứ tự kho khi xếp dòng NVL: PC → Phụ → Chính → Kho NVL chung → chưa gán / kho khác. */
+export function compareNvlWarehouses(a: string, b: string): number {
+  const rank = (name: string) => {
+    const index = NVL_WAREHOUSE_ROW_ORDER.indexOf(normalizeWarehouseName(name));
+    return index < 0 ? NVL_WAREHOUSE_ROW_ORDER.length : index;
+  };
+  return rank(a) - rank(b);
+}
+
+/** Kho NVL, Kho PC, Kho NVL Phụ, Kho NVL Chính — đúng bốn kho vật tư lõi trên /kho-nvl và /kho-hang. */
 export function isNvlCoreWarehouse(name: string): boolean {
   return (NVL_CORE_WAREHOUSE_KEYS as readonly string[]).includes(normalizeWarehouseName(name));
 }
 
-/** Giữ tên gốc từ Quản lý kho theo thứ tự chuẩn: Kho NVL → Chính → Phụ → PC. */
+/** Giữ tên gốc từ Quản lý kho theo thứ tự chuẩn: Kho NVL (toàn nhóm) → PC → Phụ → Chính. */
 export function pickNvlCoreWarehouses(names: string[]): string[] {
   const byKey = new Map<string, string>();
   for (const name of names) {
