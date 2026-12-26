@@ -112,6 +112,8 @@ import { TonKhoPanel } from './features/ton-kho';
 import { QuanLyKhoPanel } from './features/quan-ly-kho';
 import { MachineNvlReportPanel } from './features/bao-cao-may-nvl-ton';
 import { SoTronPanel, SoTronListView, type SoTronSavedReport } from './features/so-tron';
+import { GuideButton } from './features/huong-dan-man-hinh';
+import { hasHeaderGuide } from './features/huong-dan-man-hinh/logic';
 import { SoGiaoCaMmtbPanel, SoGiaoCaMmtbListView, type SoGiaoCaMmtbRecord } from './features/so-giao-ca-mmtb';
 import { SoCheDoMayWorkspace } from './features/so-che-do-may';
 import { SoTestMauNhuaWorkspace } from './features/so-test-mau-nhua';
@@ -696,6 +698,15 @@ export default function App() {
             })()}
           </div>
 
+          {hasHeaderGuide(activeTab) && (
+            <GuideButton
+              key={activeTab}
+              screen={activeTab}
+              title={`Hướng dẫn ${getActivePageMeta(activeTab).sub}`.trim()}
+              canEdit={menuFullAccess || editableMenuTabs.has(activeTab) || editableMenuTabs.has(resolveAccessTab(activeTab))}
+              compact
+            />
+          )}
           <button
             type="button"
             onClick={() => setQuickNavOpen(true)}

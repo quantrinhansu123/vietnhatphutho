@@ -64,7 +64,7 @@ function OpenLink({ url }: { url: string }) {
 
 function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps & { onClose: () => void }) {
   const [items, setItems] = useState<Record<string, GuideItem>>({});
-  /** Dòng người dùng tự thêm ngoài các mục cố định (chỉ khi có `rows`). */
+  /** Dòng người dùng tự thêm ngoài các mục cố định. */
   const [extras, setExtras] = useState<ExtraGuideRow[]>([]);
   const savedExtraNames = useRef<string[]>([]);
   const nextExtraId = useRef(0);
@@ -86,13 +86,11 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
         if (!res.ok || !Array.isArray(data?.items)) throw new Error(readApiErrorMessage(res, data, 'Không tải được hướng dẫn.'));
         const loaded = data.items as GuideItem[];
         setItems(Object.fromEntries(loaded.map(item => [item.muc, item])));
-        if (rows) {
-          const added = loaded
-            .filter(item => item.muc && !rows.includes(item.muc))
-            .sort((a, b) => a.muc.localeCompare(b.muc, 'vi', { numeric: true }));
-          savedExtraNames.current = added.map(item => item.muc);
-          setExtras(added.map(item => ({ id: `saved:${item.muc}`, muc: item.muc, url: item.url })));
-        }
+        const added = loaded
+          .filter(item => item.muc && !rows?.includes(item.muc))
+          .sort((a, b) => a.muc.localeCompare(b.muc, 'vi', { numeric: true }));
+        savedExtraNames.current = added.map(item => item.muc);
+        setExtras(added.map(item => ({ id: `saved:${item.muc}`, muc: item.muc, url: item.url })));
       } catch (loadError) {
         if (controller.signal.aborted) return;
         // Không cho lưu khi chưa đọc được dữ liệu cũ, tránh ghi đè bằng ô trống.
@@ -162,6 +160,52 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
   );
   const urlInput = (muc: string, label: string) => urlField(itemOf(muc).url, url => patch(muc, { url }), label);
 
+  const extraRows = (
+    <>
+      {extras.map(row => (
+        <div key={row.id} className="grid gap-2 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center">
+          {readOnly ? (
+            <div className="flex min-h-11 items-center rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-bold text-zinc-800">
+              {row.muc}
+            </div>
+          ) : (
+            <div className="relative">
+              <input
+                value={row.muc}
+                onChange={event => patchExtra(row.id, { muc: event.target.value })}
+                maxLength={200}
+                autoFocus={row.id.startsWith('new:')}
+                placeholder="Tên hướng dẫn..."
+                aria-label="Tên hướng dẫn"
+                className={`${inputClass} h-11 pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setExtras(previous => previous.filter(item => item.id !== row.id))}
+                aria-label={`Xóa dòng ${row.muc || 'mới'}`}
+                title="Xóa dòng"
+                className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          {urlField(row.url, url => patchExtra(row.id, { url }), `Link hướng dẫn ${row.muc || 'mới'}`)}
+        </div>
+      ))}
+      {readOnly ? null : (
+        <button
+          type="button"
+          onClick={addExtra}
+          className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-sky-300 text-sm font-extrabold text-sky-700 transition hover:bg-sky-50"
+        >
+          <Plus className="h-4 w-4" />
+          Thêm hướng dẫn
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div className="fixed inset-0 z-[120] flex items-end justify-center bg-zinc-950/50 sm:items-center sm:p-4">
       <section
@@ -198,47 +242,7 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
                   {urlInput(muc, `Link hướng dẫn ${muc}`)}
                 </div>
               ))}
-              {extras.map(row => (
-                <div key={row.id} className="grid gap-2 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center">
-                  {readOnly ? (
-                    <div className="flex min-h-11 items-center rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-bold text-zinc-800">
-                      {row.muc}
-                    </div>
-                  ) : (
-                    <div className="relative">
-                      <input
-                        value={row.muc}
-                        onChange={event => patchExtra(row.id, { muc: event.target.value })}
-                        maxLength={200}
-                        autoFocus={row.id.startsWith('new:')}
-                        placeholder="Tên hướng dẫn..."
-                        aria-label="Tên hướng dẫn"
-                        className={`${inputClass} h-11 pr-10`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setExtras(previous => previous.filter(item => item.id !== row.id))}
-                        aria-label={`Xóa dòng ${row.muc || 'mới'}`}
-                        title="Xóa dòng"
-                        className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  )}
-                  {urlField(row.url, url => patchExtra(row.id, { url }), `Link hướng dẫn ${row.muc || 'mới'}`)}
-                </div>
-              ))}
-              {readOnly ? null : (
-                <button
-                  type="button"
-                  onClick={addExtra}
-                  className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-sky-300 text-sm font-extrabold text-sky-700 transition hover:bg-sky-50"
-                >
-                  <Plus className="h-4 w-4" />
-                  Thêm hướng dẫn
-                </button>
-              )}
+              {extraRows}
             </div>
           ) : (
             <div className="space-y-4">
@@ -257,6 +261,7 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
                   className={`${inputClass} py-2.5 read-only:bg-zinc-50`}
                 />
               </label>
+              {extraRows}
             </div>
           )}
           {error ? (

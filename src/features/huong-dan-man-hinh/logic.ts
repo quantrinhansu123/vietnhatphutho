@@ -1,7 +1,19 @@
-export type GuideScreen = 'don-hang' | 'khach-hang' | 'so-tron';
+import { TAB_ROUTES, type AppTab } from '../../routes';
+
+export type GuideScreen = 'don-hang' | 'khach-hang' | AppTab;
 export type GuideItem = { muc: string; url: string; ghi_chu: string };
 
-export const GUIDE_SCREENS: readonly string[] = ['don-hang', 'khach-hang', 'so-tron'];
+/** Đơn hàng, khách hàng giữ khóa riêng; các màn khác dùng chính tên tab. */
+export const GUIDE_SCREENS: readonly string[] = ['don-hang', 'khach-hang', ...Object.keys(TAB_ROUTES)];
+
+/** Trang chỉ gồm các thẻ menu và màn đã có nút Hướng dẫn riêng hoặc bản thân là hướng dẫn: không hiện nút trên thanh tiêu đề. */
+const NO_HEADER_GUIDE = new Set<AppTab>([
+  'menu', 'quan-tri', 'production-reports', 'report-forms', 'report-lists', 'bao-cao-truong-ca-tron',
+  'facility-management', 'hcns', 'business', 'ban-giao', 'factory', 'factory-quan-doc', 'factory-qc',
+  'factory-cong-nhan', 'factory-kho', 'cat-le',
+  'orders', 'customers', 'so-tron', 'ban-giao-dh', 'ban-giao-lenh-sx', 'huong-dan-nhap-nvl'
+]);
+export const hasHeaderGuide = (tab: AppTab) => !NO_HEADER_GUIDE.has(tab);
 const MAX_ITEMS = 50;
 const MAX_URL = 2000;
 const MAX_NOTE = 5000;

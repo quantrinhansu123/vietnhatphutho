@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkExtraRows, normalizeGuideUrl, parseGuideItems } from '../../src/features/huong-dan-man-hinh/logic';
+import { checkExtraRows, hasHeaderGuide, normalizeGuideUrl, parseGuideItems } from '../../src/features/huong-dan-man-hinh/logic';
 import { registerHuongDanManHinhRoutes } from '../../src/features/huong-dan-man-hinh/registerRoutes';
 
 test('link: thêm https, giữ http/https, chặn scheme khác', () => {
@@ -71,6 +71,8 @@ test('dòng tự thêm: kiểm tra tên, xóa đúng dòng bị bỏ', async () 
 
 test('màn hình lạ trả 404; thiếu bảng thì chỉ rõ file SQL', async () => {
   assert.equal((await setup().call('get', 'khac')).status, 404);
+  assert.equal((await setup().call('get', 'materials')).status, 200);
+  assert.ok(hasHeaderGuide('materials') && !hasHeaderGuide('orders') && !hasHeaderGuide('factory-kho'));
   const missing = await setup({ error: { code: 'PGRST205' } }).call('get', 'khach-hang');
   assert.equal(missing.status, 503);
   assert.match(missing.json.error, /supabase-huong-dan-man-hinh\.sql/);
