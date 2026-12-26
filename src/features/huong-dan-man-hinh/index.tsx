@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, ExternalLink, Loader2, Save, X } from 'lucide-react';
+import { BookOpen, ExternalLink, Loader2, Plus, Save, X } from 'lucide-react';
 import { readApiErrorMessage, showAppToast, showSaveFailure } from '../../lib/appToast';
 import { soTronAuthHeaders } from '../so-tron/soTronSession';
-import { normalizeGuideUrl, type GuideItem, type GuideScreen } from './logic';
+import { checkExtraRows, normalizeGuideUrl, type ExtraGuideRow, type GuideItem, type GuideScreen } from './logic';
 
 type GuideButtonProps = {
   screen: GuideScreen;
@@ -64,6 +64,10 @@ function OpenLink({ url }: { url: string }) {
 
 function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps & { onClose: () => void }) {
   const [items, setItems] = useState<Record<string, GuideItem>>({});
+  /** Dòng người dùng tự thêm ngoài các mục cố định (chỉ khi có `rows`). */
+  const [extras, setExtras] = useState<ExtraGuideRow[]>([]);
+  const savedExtraNames = useRef<string[]>([]);
+  const nextExtraId = useRef(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -80,7 +84,15 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
         const res = await fetch(endpoint, { signal: controller.signal });
         const data = await res.json().catch(() => null);
         if (!res.ok || !Array.isArray(data?.items)) throw new Error(readApiErrorMessage(res, data, 'Không tải được hướng dẫn.'));
-        setItems(Object.fromEntries((data.items as GuideItem[]).map(item => [item.muc, item])));
+        const loaded = data.items as GuideItem[];
+        setItems(Object.fromEntries(loaded.map(item => [item.muc, item])));
+        if (rows) {
+          const added = loaded
+            .filter(item => item.muc && !rows.includes(item.muc))
+            .sort((a, b) => a.muc.localeCompare(b.muc, 'vi', { numeric: true }));
+          savedExtraNames.current = added.map(item => item.muc);
+          setExtras(added.map(item => ({ id: `saved:${item.muc}`, muc: item.muc, url: item.url })));
+        }
       } catch (loadError) {
         if (controller.signal.aborted) return;
         // Không cho lưu khi chưa đọc được dữ liệu cũ, tránh ghi đè bằng ô trống.
@@ -96,8 +108,18 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
   const patch = (muc: string, change: Partial<GuideItem>) =>
     setItems(previous => ({ ...previous, [muc]: { ...(previous[muc] ?? { muc, url: '', ghi_chu: '' }), ...change } }));
 
+  const patchExtra = (id: string, change: Partial<ExtraGuideRow>) =>
+    setExtras(previous => previous.map(row => (row.id === id ? { ...row, ...change } : row)));
+  const addExtra = () => setExtras(previous => [...previous, { id: `new:${nextExtraId.current++}`, muc: '', url: '' }]);
+
   const save = async () => {
-    const invalid = keys.find(muc => normalizeGuideUrl(itemOf(muc).url) === null);
+    const checked = checkExtraRows(extras, rows ?? []);
+    if ('error' in checked) {
+      setError(showSaveFailure(checked.error));
+      return;
+    }
+    const allItems = [...keys.map(itemOf), ...checked.items];
+    const invalid = allItems.find(item => normalizeGuideUrl(item.url) === null)?.muc;
     if (invalid !== undefined) {
       setError(showSaveFailure(`Link không hợp lệ${invalid ? ` (${invalid})` : ''}. Hãy dán link bắt đầu bằng https://.`));
       return;
@@ -108,7 +130,10 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
       const res = await fetch(endpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...soTronAuthHeaders() },
-        body: JSON.stringify({ items: keys.map(itemOf) })
+        body: JSON.stringify({
+          items: allItems,
+          removed: savedExtraNames.current.filter(name => !allItems.some(item => item.muc === name))
+        })
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !Array.isArray(data?.items)) throw new Error(readApiErrorMessage(res, data, 'Không lưu được hướng dẫn.'));
@@ -121,20 +146,21 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
     }
   };
 
-  const urlInput = (muc: string, label: string) => (
+  const urlField = (url: string, onChange: (url: string) => void, label: string) => (
     <div className="flex min-w-0 items-center gap-2">
       <input
         type="url"
-        value={itemOf(muc).url}
-        onChange={event => patch(muc, { url: event.target.value })}
+        value={url}
+        onChange={event => onChange(event.target.value)}
         readOnly={readOnly}
         placeholder={readOnly ? 'Chưa có link' : 'Dán link hướng dẫn...'}
         aria-label={label}
         className={`${inputClass} h-11 read-only:bg-zinc-50`}
       />
-      <OpenLink url={itemOf(muc).url} />
+      <OpenLink url={url} />
     </div>
   );
+  const urlInput = (muc: string, label: string) => urlField(itemOf(muc).url, url => patch(muc, { url }), label);
 
   return (
     <div className="fixed inset-0 z-[120] flex items-end justify-center bg-zinc-950/50 sm:items-center sm:p-4">
@@ -172,6 +198,47 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
                   {urlInput(muc, `Link hướng dẫn ${muc}`)}
                 </div>
               ))}
+              {extras.map(row => (
+                <div key={row.id} className="grid gap-2 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center">
+                  {readOnly ? (
+                    <div className="flex min-h-11 items-center rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-bold text-zinc-800">
+                      {row.muc}
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <input
+                        value={row.muc}
+                        onChange={event => patchExtra(row.id, { muc: event.target.value })}
+                        maxLength={200}
+                        autoFocus={row.id.startsWith('new:')}
+                        placeholder="Tên hướng dẫn..."
+                        aria-label="Tên hướng dẫn"
+                        className={`${inputClass} h-11 pr-10`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setExtras(previous => previous.filter(item => item.id !== row.id))}
+                        aria-label={`Xóa dòng ${row.muc || 'mới'}`}
+                        title="Xóa dòng"
+                        className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                  {urlField(row.url, url => patchExtra(row.id, { url }), `Link hướng dẫn ${row.muc || 'mới'}`)}
+                </div>
+              ))}
+              {readOnly ? null : (
+                <button
+                  type="button"
+                  onClick={addExtra}
+                  className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-sky-300 text-sm font-extrabold text-sky-700 transition hover:bg-sky-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  Thêm hướng dẫn
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-4">

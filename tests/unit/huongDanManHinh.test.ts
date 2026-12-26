@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeGuideUrl, parseGuideItems } from '../../src/features/huong-dan-man-hinh/logic';
+import { checkExtraRows, normalizeGuideUrl, parseGuideItems } from '../../src/features/huong-dan-man-hinh/logic';
 import { registerHuongDanManHinhRoutes } from '../../src/features/huong-dan-man-hinh/registerRoutes';
 
 test('link: thêm https, giữ http/https, chặn scheme khác', () => {
@@ -20,10 +20,12 @@ function setup(options: { signedIn?: boolean; error?: any } = {}) {
   const routes: Record<string, any> = {};
   const app: any = { get: (p: string, h: any) => { routes.get = h; }, put: (p: string, h: any) => { routes.put = h; } };
   const upserts: any[] = [];
+  const deletes: any[] = [];
   const supabase = {
     from: () => ({
       select: () => ({ eq: async () => ({ data: [{ muc: '', url: 'https://a.vn/', ghi_chu: 'x' }], error: options.error ?? null }) }),
-      upsert: async (rows: any, opts: any) => { upserts.push({ rows, opts }); return { error: options.error ?? null }; }
+      upsert: async (rows: any, opts: any) => { upserts.push({ rows, opts }); return { error: options.error ?? null }; },
+      delete: () => ({ eq: (_c: string, screen: string) => ({ in: async (_m: string, names: string[]) => { deletes.push({ screen, names }); return { error: null }; } }) })
     })
   };
   registerHuongDanManHinhRoutes(app, {
@@ -35,7 +37,7 @@ function setup(options: { signedIn?: boolean; error?: any } = {}) {
     await routes[verb]({ params: { manHinh }, body }, res);
     return { status, json };
   };
-  return { call, upserts };
+  return { call, upserts, deletes };
 }
 
 test('lưu: upsert theo màn hình + mục, cần đăng nhập', async () => {
@@ -52,6 +54,19 @@ test('lưu: upsert theo màn hình + mục, cần đăng nhập', async () => {
   const anonymous = setup({ signedIn: false });
   assert.equal((await anonymous.call('put', 'don-hang', { items: [{ muc: '', url: '' }] })).status, 401);
   assert.equal(anonymous.upserts.length, 0);
+});
+
+test('dòng tự thêm: kiểm tra tên, xóa đúng dòng bị bỏ', async () => {
+  const row = (muc: string, url = '') => ({ id: muc, muc, url });
+  assert.deepEqual(checkExtraRows([row(' Đơn mẫu ', 'a.vn'), row('')], ['Đơn bán']), { items: [{ muc: 'Đơn mẫu', url: 'a.vn', ghi_chu: '' }] });
+  assert.ok('error' in checkExtraRows([row('', 'a.vn')], []));
+  assert.ok('error' in checkExtraRows([row('đơn bán')], ['Đơn bán']));
+
+  const s = setup();
+  await s.call('put', 'don-hang', { items: [{ muc: 'B', url: '' }], removed: ['A', 'B', ''] });
+  assert.deepEqual(s.deletes, [{ screen: 'don-hang', names: ['A'] }]);
+  await s.call('put', 'don-hang', { items: [{ muc: 'B', url: '' }] });
+  assert.equal(s.deletes.length, 1);
 });
 
 test('màn hình lạ trả 404; thiếu bảng thì chỉ rõ file SQL', async () => {

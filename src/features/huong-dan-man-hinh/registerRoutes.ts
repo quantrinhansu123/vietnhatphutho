@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from 'express';
-import { GUIDE_SCREENS, parseGuideItems } from './logic';
+import { GUIDE_SCREENS, parseGuideItems, parseRemovedGuideItems } from './logic';
 
 const TABLE = 'huong_dan_man_hinh';
 
@@ -46,6 +46,11 @@ export function registerHuongDanManHinhRoutes(app: Express, deps: HuongDanDeps) 
         .from(TABLE)
         .upsert(parsed.items.map(item => ({ man_hinh: manHinh, ...item, updated_at })), { onConflict: 'man_hinh,muc' });
       if (error) return fail(res, error, 'Không lưu được hướng dẫn.');
+      const removed = parseRemovedGuideItems(req.body?.removed, parsed.items);
+      if (removed.length > 0) {
+        const { error: removeError } = await deps.supabase.from(TABLE).delete().eq('man_hinh', manHinh).in('muc', removed);
+        if (removeError) return fail(res, removeError, 'Không xóa được dòng hướng dẫn.');
+      }
       return res.json({ items: parsed.items });
     } catch (error: any) {
       return fail(res, error, 'Không lưu được hướng dẫn.');

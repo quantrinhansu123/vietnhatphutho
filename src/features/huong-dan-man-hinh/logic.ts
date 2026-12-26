@@ -40,3 +40,28 @@ export function parseGuideItems(value: unknown): { items: GuideItem[] } | { erro
   }
   return { items: [...items.values()] };
 }
+
+/** Tên các dòng tự thêm cần xóa; bỏ tên trống và tên vẫn còn trong danh sách lưu. */
+export function parseRemovedGuideItems(value: unknown, kept: readonly GuideItem[]): string[] {
+  if (!Array.isArray(value)) return [];
+  const keptNames = new Set(kept.map(item => item.muc));
+  const names = value.slice(0, MAX_ITEMS).map(name => String(name ?? '').trim());
+  return [...new Set(names)].filter(name => name && !keptNames.has(name));
+}
+
+export type ExtraGuideRow = { id: string; muc: string; url: string };
+
+/** Kiểm tra các dòng tự thêm; dòng trống cả tên lẫn link được bỏ qua. */
+export function checkExtraRows(extras: readonly ExtraGuideRow[], fixed: readonly string[]): { items: GuideItem[] } | { error: string } {
+  const seen = new Set(fixed.map(name => name.toLowerCase()));
+  const items: GuideItem[] = [];
+  for (const row of extras) {
+    const muc = row.muc.trim();
+    if (!muc && !row.url.trim()) continue;
+    if (!muc) return { error: 'Hãy nhập tên cho dòng hướng dẫn mới thêm.' };
+    if (seen.has(muc.toLowerCase())) return { error: `Tên hướng dẫn bị trùng (${muc}).` };
+    seen.add(muc.toLowerCase());
+    items.push({ muc, url: row.url, ghi_chu: '' });
+  }
+  return { items };
+}
