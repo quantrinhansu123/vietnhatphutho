@@ -38,6 +38,9 @@ export interface PhieuGiaoCaVatTuRow {
   lan: string[]; // 10 lần
   tong_su_dung: number;
   ton_cuoi_ca: number;
+  /** Tổng SD / Tồn cuối gõ tay ở dòng thêm tay của bảng Nhựa bàn giao ca sau. */
+  sd_tay?: boolean;
+  cuoi_tay?: boolean;
 }
 
 export interface PhieuGiaoCaThanhPhamRow {
@@ -667,7 +670,7 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
       <div>
         ${input.giaoCaNote ? `Giao ca: <span class="underline-fill" style="min-width: 100px; text-align: left;">${esc(input.giaoCaNote)}</span>` : `Giao ca: <span class="underline-fill" style="min-width: 120px;"></span>`}
       </div>
-      ${input.tonPheu ? `<div>Tồn trên phễu giao ca: <b>${esc(input.tonPheu)} kg</b></div>` : ''}
+      ${input.tonPheu ? `<div>Tồn trên phễu giao ca: <b>${esc(input.tonPheu)}</b></div>` : ''}
       <div>
         Tổng sử dụng: <b>${esc(fmt(tongCongSuDungVatTu))} kg</b>
       </div>

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { soBanGiao } from './banGiaoTay.ts';
 import { formatGiaoCaKg, tonCuoiGiaoCa, tongGiaoCaKg } from './giaoCa.ts';
 
 test('Tồn cuối = Tồn đầu + Lấy kho − Tổng SD, làm tròn 1 số', () => {
@@ -20,4 +21,12 @@ test('Giao ca = tổng tồn cuối các dòng', () => {
 
 test('số có dấu phẩy phần nghìn: 3,600 là 3600, không phải 3.6', () => {
   assert.equal(tongGiaoCaKg([{ tonDau: '1,675', layKho: '3,600', tongSd: 1950 }]), 3325);
+});
+
+test('dòng thêm tay: Tổng SD và Tồn cuối gõ tay thắng số tự tính, xóa trống thì tự tính lại', () => {
+  const row = { ton_dau_ca: '100', lay_trong_kho: '20' };
+  assert.deepEqual(soBanGiao(row, 30), { suDung: 30, tonCuoi: 90 });
+  assert.deepEqual(soBanGiao({ ...row, sd_tay: '50' }, 30), { suDung: 50, tonCuoi: 70 });
+  assert.deepEqual(soBanGiao({ ...row, sd_tay: '50', cuoi_tay: '0' }, 30), { suDung: 50, tonCuoi: 0 });
+  assert.equal(tongGiaoCaKg([{ tonDau: 100, layKho: 20, tongSd: 30, tonCuoi: 5 }, { tonDau: 1, layKho: 0, tongSd: 0 }]), 6);
 });

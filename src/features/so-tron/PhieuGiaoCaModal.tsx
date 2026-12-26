@@ -38,7 +38,7 @@ import {
 import { SuCoTimeInput } from './SuCoTimeInput';
 import { kgXuatKho, type XuatKhoDong } from './layKho';
 import { docTongTay } from './tongSuDung';
-import { docTonPheu, lanTayLongIndexes } from './lanTayLong';
+import { chuTonPheu, docTonPheu, lanTayLongIndexes } from './lanTayLong';
 import { formatGiaoCaKg, tongGiaoCaKg } from './giaoCa';
 
 interface Props {
@@ -169,10 +169,12 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
       const tonDau = bg?.ton_dau_ca !== undefined && num(bg.ton_dau_ca) !== 0 ? formatSlipNumber(bg.ton_dau_ca) : '';
       const layKho = bg?.lay_trong_kho !== undefined && num(bg.lay_trong_kho) !== 0 ? formatSlipNumber(bg.lay_trong_kho) : '';
       // Tổng sử dụng sửa tay trên sổ trộn thì lấy số đã lưu, không cộng lại các lần.
-      const tongSd = docTongTay((nvl as { tong_tay?: unknown }).tong_tay)
-        ? round2(num(nvl.tong))
-        : round2(lanArr.reduce((s, v) => s + num(v), 0));
-      const tonCuoi = round1(num(tonDau) + num(layKho) - tongSd);
+      const tongSd = bg?.sd_tay
+        ? round2(num(bg.tong_su_dung))
+        : docTongTay((nvl as { tong_tay?: unknown }).tong_tay)
+          ? round2(num(nvl.tong))
+          : round2(lanArr.reduce((s, v) => s + num(v), 0));
+      const tonCuoi = bg?.cuoi_tay ? num(bg.ton_cuoi_ca) : round1(num(tonDau) + num(layKho) - tongSd);
 
       return {
         key: uid(),
@@ -186,7 +188,9 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
         lay_trong_kho: layKho,
         lan: lanArr,
         tong_su_dung: tongSd,
-        ton_cuoi_ca: tonCuoi
+        ton_cuoi_ca: tonCuoi,
+        sd_tay: bg?.sd_tay === true,
+        cuoi_tay: bg?.cuoi_tay === true
       };
     });
 
@@ -201,7 +205,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
         const tonDau = bg.ton_dau_ca ? String(bg.ton_dau_ca) : '';
         const layKho = bg.lay_trong_kho ? String(bg.lay_trong_kho) : '';
         const tongSd = bg.tong_su_dung || 0;
-        const tonCuoi = round1(num(tonDau) + num(layKho) - tongSd);
+        const tonCuoi = bg.cuoi_tay ? num(bg.ton_cuoi_ca) : round1(num(tonDau) + num(layKho) - tongSd);
         combinedVatTu.push({
           key: uid(),
           material_id: bg.material_id || '',
@@ -214,7 +218,9 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
           lay_trong_kho: layKho,
           lan: Array(10).fill(''),
           tong_su_dung: tongSd,
-          ton_cuoi_ca: tonCuoi
+          ton_cuoi_ca: tonCuoi,
+          sd_tay: bg.sd_tay === true,
+          cuoi_tay: bg.cuoi_tay === true
         });
       }
     });
@@ -299,7 +305,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
             return {
               ...row,
               lay_trong_kho: formatSlipNumber(kg),
-              ton_cuoi_ca: round1(num(row.ton_dau_ca) + kg - row.tong_su_dung)
+              ton_cuoi_ca: row.cuoi_tay ? row.ton_cuoi_ca : round1(num(row.ton_dau_ca) + kg - row.tong_su_dung)
             };
           })
         );
@@ -384,7 +390,9 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
 
         // Tổng sử dụng chỉ đổi khi sửa số từng lần (updateVatTuLan), để giữ số sửa tay từ sổ trộn.
         const tongSd = updated.tong_su_dung;
-        const tonCuoi = round1(num(updated.ton_dau_ca) + num(updated.lay_trong_kho) - tongSd);
+        const tonCuoi = row.cuoi_tay
+          ? row.ton_cuoi_ca
+          : round1(num(updated.ton_dau_ca) + num(updated.lay_trong_kho) - tongSd);
         return {
           ...updated,
           tong_su_dung: tongSd,
@@ -402,10 +410,11 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
         const nextLan = [...row.lan];
         nextLan[lanIndex] = val;
         const tongSd = round2(nextLan.reduce((sum, v) => sum + num(v), 0));
-        const tonCuoi = round1(num(row.ton_dau_ca) + num(row.lay_trong_kho) - tongSd);
+        const tonCuoi = row.cuoi_tay ? row.ton_cuoi_ca : round1(num(row.ton_dau_ca) + num(row.lay_trong_kho) - tongSd);
         return {
           ...row,
           lan: nextLan,
+          sd_tay: false,
           tong_su_dung: tongSd,
           ton_cuoi_ca: tonCuoi
         };
@@ -516,7 +525,8 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
           vatTuRows.map(row => ({
             tonDau: row.ton_dau_ca,
             layKho: row.lay_trong_kho,
-            tongSd: row.tong_su_dung
+            tongSd: row.tong_su_dung,
+            tonCuoi: row.ton_cuoi_ca
           }))
         )
       ),
@@ -543,7 +553,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
 
   const lanTayLong = useMemo(() => lanTayLongIndexes(report?.coi_tron_mau), [report?.coi_tron_mau]);
 
-  const tonPheu = docTonPheu(report?.coi_tron_mau);
+  const tonPheu = chuTonPheu(docTonPheu(report?.coi_tron_mau));
 
   // Đối tượng in (tổ trộn/NV PX không được xem SP + lỗi + sự cố → bản in cũng lọc)
   const currentPrintInput: PhieuGiaoCaInput = useMemo(
@@ -617,7 +627,9 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
           ton_dau_ca: num(r.ton_dau_ca),
           tong_su_dung: r.tong_su_dung,
           ton_cuoi_ca: r.ton_cuoi_ca,
-          ...(themTay.has(khoaNvl(r)) ? { them_tay: true } : {})
+          ...(themTay.has(khoaNvl(r)) ? { them_tay: true } : {}),
+          ...(r.sd_tay ? { sd_tay: true } : {}),
+          ...(r.cuoi_tay ? { cuoi_tay: true } : {})
         }));
 
       // Thành phẩm: trưởng ca / trưởng phòng sửa trên xem trước, giữ snapshot quy đổi 1 SP.
@@ -1132,7 +1144,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
                     className="w-48 border-b border-dotted border-slate-700 px-1 text-xs outline-none"
                     placeholder="Tự tính theo tồn cuối"
                   />
-                  {tonPheu ? <span className="ml-3 whitespace-nowrap">Tồn trên phễu giao ca: {tonPheu} kg</span> : null}
+                  {tonPheu ? <span className="ml-3 whitespace-nowrap">Tồn trên phễu giao ca: {tonPheu}</span> : null}
                 </div>
                 <div>
                   Tổng sử dụng: <span className="whitespace-nowrap text-[13px] font-semibold tabular-nums text-black">{fmt(tongCongSuDungVatTu)} kg</span>
