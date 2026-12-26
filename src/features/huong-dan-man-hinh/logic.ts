@@ -1,7 +1,7 @@
-export type GuideScreen = 'don-hang' | 'khach-hang';
+export type GuideScreen = 'don-hang' | 'khach-hang' | 'so-tron';
 export type GuideItem = { muc: string; url: string; ghi_chu: string };
 
-export const GUIDE_SCREENS: readonly string[] = ['don-hang', 'khach-hang'];
+export const GUIDE_SCREENS: readonly string[] = ['don-hang', 'khach-hang', 'so-tron'];
 const MAX_ITEMS = 50;
 const MAX_URL = 2000;
 const MAX_NOTE = 5000;

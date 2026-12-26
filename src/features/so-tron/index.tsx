@@ -5,6 +5,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronDown, ClipboardList, ExternalLink, Loader2, Lock, Minus, Plus, Printer, RefreshCw, Save, Trash2, Unlock, X } from 'lucide-react';
 import { BackButton } from '../../components/layout/NavButtons';
+import { useTabAccess } from '../../app/useTabAccess';
+import { GuideButton } from '../huong-dan-man-hinh';
 import { pathFromTab } from '../../routes';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
@@ -1084,6 +1086,7 @@ export function SoTronPanel({
   onEditConsumed?: () => void;
   currentUser?: AuthUser | null;
 }) {
+  const { canEdit: canEditGuide } = useTabAccess('so-tron');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [needsReauth, setNeedsReauth] = useState(false);
@@ -3927,18 +3930,21 @@ export function SoTronPanel({
           </button>
         </div>
 
-        {activeTab === 'list' && (
-          <button
-            type="button"
-            onClick={() => {
-              resetForm();
-              setActiveTab('form');
-            }}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition shadow-xs"
-          >
-            <Plus className="h-3.5 w-3.5" /> Thêm sổ trộn mới
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-2 pb-1">
+          <GuideButton screen="so-tron" title="Hướng dẫn sổ trộn" canEdit={canEditGuide} compact />
+          {activeTab === 'list' && (
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setActiveTab('form');
+              }}
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition shadow-xs"
+            >
+              <Plus className="h-3.5 w-3.5" /> Thêm sổ trộn mới
+            </button>
+          )}
+        </div>
       </div>
 
       {message && (

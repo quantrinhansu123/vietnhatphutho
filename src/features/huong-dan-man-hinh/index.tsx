@@ -11,6 +11,8 @@ type GuideButtonProps = {
   /** Mỗi mục một dòng link (vd từng loại đơn). Bỏ trống = một link + ghi chú cho cả màn hình. */
   rows?: readonly string[];
   canEdit: boolean;
+  /** Nút thấp cho thanh tab; điện thoại chỉ hiện biểu tượng. */
+  compact?: boolean;
 };
 
 const inputClass =
@@ -23,10 +25,14 @@ export function GuideButton(props: GuideButtonProps) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-4 text-sm font-black text-sky-700 transition hover:bg-sky-100"
+        aria-label={props.title}
+        title={props.title}
+        className={`flex shrink-0 items-center justify-center gap-1.5 border border-sky-200 bg-sky-50 text-sky-700 transition hover:bg-sky-100 ${
+          props.compact ? 'h-8 rounded-lg px-2.5 text-xs font-bold' : 'h-11 rounded-xl px-4 text-sm font-black'
+        }`}
       >
         <BookOpen className="h-4 w-4" />
-        Hướng dẫn
+        <span className={props.compact ? 'hidden sm:inline' : undefined}>Hướng dẫn</span>
       </button>
       {open ? createPortal(<GuideModal {...props} onClose={() => setOpen(false)} />, document.body) : null}
     </>

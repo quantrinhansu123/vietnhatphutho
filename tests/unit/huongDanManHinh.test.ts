@@ -46,6 +46,9 @@ test('lưu: upsert theo màn hình + mục, cần đăng nhập', async () => {
   assert.equal(s.upserts[0].rows[0].man_hinh, 'don-hang');
   assert.equal(s.upserts[0].rows[0].url, 'https://a.vn/');
 
+  assert.equal((await s.call('put', 'so-tron', { items: [{ muc: '', url: 'a.vn', ghi_chu: 'n' }] })).status, 200);
+  assert.equal(s.upserts[1].rows[0].man_hinh, 'so-tron');
+
   const anonymous = setup({ signedIn: false });
   assert.equal((await anonymous.call('put', 'don-hang', { items: [{ muc: '', url: '' }] })).status, 401);
   assert.equal(anonymous.upserts.length, 0);

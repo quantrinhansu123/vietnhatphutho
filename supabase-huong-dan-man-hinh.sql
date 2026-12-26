@@ -11,8 +11,8 @@ create table if not exists public.huong_dan_man_hinh (
 );
 
 comment on table public.huong_dan_man_hinh is 'Link và ghi chú hướng dẫn mở từ nút Hướng dẫn của từng màn hình.';
-comment on column public.huong_dan_man_hinh.man_hinh is 'don-hang | khach-hang';
-comment on column public.huong_dan_man_hinh.muc is 'don-hang: tên loại đơn; khach-hang: để trống (một dòng duy nhất).';
+comment on column public.huong_dan_man_hinh.man_hinh is 'don-hang | khach-hang | so-tron';
+comment on column public.huong_dan_man_hinh.muc is 'don-hang: tên loại đơn; khach-hang, so-tron: để trống (một dòng duy nhất).';
 
 -- Chỉ API server (service key) đọc/ghi; trình duyệt không truy cập thẳng bảng.
 alter table public.huong_dan_man_hinh enable row level security;

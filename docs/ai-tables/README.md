@@ -34,7 +34,7 @@ Khi tách feature mới: cập nhật manifest (`appLines` → `src/features/...
 | `phieu_xuat_kho` | `/phieu-xuat-nhap-kho` (lọc xuất) | [phieu_xuat_kho.md](./phieu_xuat_kho.md) |
 | `don_hang` | `/don-hang` | [don_hang.md](./don_hang.md) |
 | `khach_hang` | `/khach-hang` | [khach_hang.md](./khach_hang.md) |
-| `huong_dan_man_hinh` | nút Hướng dẫn ở `/don-hang`, `/khach-hang` | [huong_dan_man_hinh.md](./huong_dan_man_hinh.md) |
+| `huong_dan_man_hinh` | nút Hướng dẫn ở `/don-hang`, `/khach-hang`, `/so-tron` | [huong_dan_man_hinh.md](./huong_dan_man_hinh.md) |
 | `nha_cung_cap` | `/nha-cung-cap` | [nha_cung_cap.md](./nha_cung_cap.md) |
 | `lenh_xuat_hang` | `/lenh-xuat-hang` | [lenh_xuat_hang.md](./lenh_xuat_hang.md) |
 | `lenh_sx` | `/lenh-san-xuat` | [lenh_sx.md](./lenh_sx.md) |
