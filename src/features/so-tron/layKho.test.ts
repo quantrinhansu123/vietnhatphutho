@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dienLayKho, kgXuatKho } from './layKho';
+import { dienLayKho, kgXuatKho, vatTuCuaDongXuat } from './layKho';
 
 const row = (material_id: string, lay_trong_kho: string, lay_kho_tu_dong: boolean) => ({
   material_id, ma_nvl: material_id, lay_trong_kho, lay_kho_tu_dong
@@ -33,4 +33,15 @@ test('lượng xuất cộng dồn theo mã + tên sản xuất', () => {
   ];
   assert.equal(kgXuatKho(xuat, 'HC1', 'Hạt A'), 1028);
   assert.equal(kgXuatKho(xuat, 'HC2', 'Hạt A'), undefined);
+});
+
+test('cùng mã, cùng tên khai ở hai kho: lấy theo id trên phiếu, rồi tới tên kho', () => {
+  const vt = (id: string, warehouse: string, code = 'HC1-Đ08D') => ({ id, code, productionName: 'Hạt xám', warehouse });
+  const danhMuc = [vt('pc', 'Kho PC'), vt('chinh', 'Kho NVL chính'), vt('khac', 'Kho PC', 'BA3')];
+  const dong = { itemCode: 'hc1-đ08d', itemProductionName: 'Hạt xám' };
+  const id = (them: object) => vatTuCuaDongXuat(danhMuc, { ...dong, ...them })?.id;
+  assert.equal(id({ catalogId: 'chinh' }), 'chinh');
+  assert.equal(id({ catalogId: 'đã xóa', warehouseName: 'Kho PC' }), 'pc');
+  assert.equal(id({}), undefined);
+  assert.equal(vatTuCuaDongXuat(danhMuc, { itemCode: 'BA3' })?.id, 'khac');
 });

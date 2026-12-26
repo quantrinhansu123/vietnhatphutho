@@ -88,3 +88,18 @@ test('ghi gộp transaction: từng thao tác được làm sạch theo bảng c
   assert.deepEqual(sent.p_ops[1].where, { id: '1' });
   assert.equal(sent.p_ops[2].rows[0].ten_sp, 'Tấm');
 });
+
+test('sổ trộn vẫn lưu NVL không khớp danh mục, giữ nguyên dòng; phiếu kho vẫn chặn', async () => {
+  const bang_nvl = [
+    { ma_nvl: 'MN01', material_id: '', ten_nvl_sx: 'Phế trắng', tong: 5 },
+    { ma_nvl: 'LẠ', material_id: 'đã xóa', ten_nvl_sx: 'NVL lạ', tong: 7 },
+    { ma_nvl: 'MN01', material_id: '', ten_nvl_sx: 'Phế trà', tong: 9 }
+  ];
+  const sent: any[] = [];
+  const fake = (async (_url: unknown, init: any) => { sent.push(JSON.parse(init.body)); return new Response('{}'); }) as typeof fetch;
+  const wrapped = nvlDocumentFetch(fake, { so_tron: 'mixing_log', phieu: 'warehouse' }, async () => catalog);
+  await wrapped('https://x.co/rest/v1/so_tron', { method: 'POST', body: JSON.stringify({ bang_nvl }) });
+  assert.deepEqual(sent[0].bang_nvl, [bang_nvl[0], bang_nvl[1], { ...bang_nvl[2], material_id: 'b' }]);
+  await assert.rejects(wrapped('https://x.co/rest/v1/phieu', { method: 'POST', body: JSON.stringify({ chi_tiet: [bang_nvl[0]] }) }), /2 dòng/);
+  assert.equal(sent.length, 1);
+});

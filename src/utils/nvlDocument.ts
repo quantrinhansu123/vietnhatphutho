@@ -1,5 +1,6 @@
 /** Document snapshots keep the production name; the commercial name belongs to kho_nvl only. */
-export type NvlDocumentKind = 'mixing' | 'warehouse' | 'movement' | 'history';
+/** `mixing_log` = sổ trộn: chỉ ghi nhận sản xuất, không ghi kho, nên NVL không khớp danh mục vẫn lưu nguyên dòng. */
+export type NvlDocumentKind = 'mixing' | 'mixing_log' | 'warehouse' | 'movement' | 'history';
 type Row = Record<string, unknown>;
 const text = (v: unknown) => String(v ?? '').trim();
 const norm = (v: unknown) => text(v).replace(/\s+/g, ' ').toLocaleLowerCase('vi');
@@ -50,7 +51,12 @@ export function cleanNvlDocument<T>(value: T, kind: NvlDocumentKind = 'mixing', 
     }
     const hasIdentity = ['material_id', 'materialId', 'id_danh_muc', 'ma_nvl', 'maNvl', 'ma_hang', 'ma_npl'].some(k => text(raw[k]));
     if (material && catalog && hasIdentity) {
-      const hit = resolveNvlCatalog(raw, catalog, historical);
+      let hit: NvlCatalogRef | undefined;
+      try {
+        hit = resolveNvlCatalog(raw, catalog, historical);
+      } catch (error) {
+        if (kind !== 'mixing_log' || !(error instanceof NvlIdentityError)) throw error;
+      }
       if (hit) {
         if (nvlMovement) result.id_danh_muc = hit.id;
         else if (!rootRecord || 'material_id' in raw) result.material_id = hit.id;

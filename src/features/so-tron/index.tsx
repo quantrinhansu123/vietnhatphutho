@@ -32,7 +32,7 @@ import { doiKhoangNgay, khoangMacDinh, type KhoangNgay } from './khoangNgay';
 import { SoTronReauthDialog } from './SoTronReauthDialog';
 import { SuCoTimeInput } from './SuCoTimeInput';
 import { printPhieuGiaoCaSlip } from './printPhieuGiaoCa';
-import { dienLayKho } from './layKho';
+import { dienLayKho, vatTuCuaDongXuat } from './layKho';
 import { soBanGiao, type SoGoTay } from './banGiaoTay';
 import { docTonPheu, luuTonPheu, TON_PHEU_TRONG, type TonPheu } from './lanTayLong';
 import { danhSachPhieu, ganPhieuChoLenh, khoaPhieu, khoaTyLe, khoiTheoPhieu, nhanTyLe, type PhieuOption } from './tyLeTron';
@@ -2252,17 +2252,9 @@ export function SoTronPanel({
           map.set(rawKey, round2((map.get(rawKey) || 0) + qty));
           if (qty <= 0) continue;
           const productionName = str(row.itemProductionName);
-          const codeMatches = materials.filter(item => str(item.code).toLowerCase() === rawKey);
-          const exactCatalogMatches = productionName
-            ? codeMatches.filter(item => str(item.productionName).toLowerCase() === productionName.toLowerCase())
-            : [];
-          const catalog = exactCatalogMatches.length === 1
-            ? exactCatalogMatches[0]
-            : !productionName && codeMatches.length === 1
-              ? codeMatches[0]
-              : undefined;
+          const catalog = vatTuCuaDongXuat(materials, row);
           const materialId = catalog?.id || '';
-          // Chỉ gắn lượng vào ID khi đối chiếu mã + tên sản xuất xác định duy nhất.
+          // Chỉ gắn lượng vào ID khi xác định được đúng một dòng danh mục.
           if (materialId) {
             const idKey = materialId.toLowerCase();
             if (idKey !== rawKey) map.set(idKey, round2((map.get(idKey) || 0) + qty));

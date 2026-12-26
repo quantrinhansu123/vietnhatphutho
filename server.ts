@@ -548,7 +548,7 @@ const supabase: SupabaseClient | null = SUPABASE_URL && SUPABASE_KEY
       global: { fetch: nvlDocumentFetch(fetchWithTimeoutAndRetry, {
         [SUPABASE_MIXING_NORM_TABLE]: 'mixing',
         [SUPABASE_ACTUAL_MIXING_SHEET_TABLE]: 'mixing',
-        [SUPABASE_SO_TRON_TABLE]: 'mixing',
+        [SUPABASE_SO_TRON_TABLE]: 'mixing_log',
         [process.env.SUPABASE_TONG_HOP_TABLE || 'phieu_nhap_xuat_tong_hop']: 'warehouse',
         [SUPABASE_WAREHOUSE_NHAP_TABLE]: 'movement',
         [SUPABASE_WAREHOUSE_XUAT_TABLE]: 'movement',

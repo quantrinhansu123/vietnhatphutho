@@ -182,6 +182,8 @@ export interface WarehouseMovementRow {
   itemName: string;
   /** ten NVL san xuat snapshot tren phieu. */
   itemProductionName?: string;
+  /** Dòng danh mục của vật tư (`id_danh_muc`): phân biệt cùng mã, cùng tên ở hai kho. */
+  catalogId?: string;
   unit: string;
   quantity: number;
   documentQuantity?: number;
@@ -1643,6 +1645,7 @@ export function normalizeWarehouseMovements(data: unknown): WarehouseMovementRow
         itemCode,
         itemName,
         itemProductionName: String(record.ten_san_xuat || record.ten_nvl_sx || record.productionName || '').trim() || undefined,
+        catalogId: String(record.id_danh_muc ?? '').trim() || undefined,
         unit: String(record.don_vi ?? record.unit ?? '').trim() || '-',
         quantity: Number.isFinite(quantity) ? quantity : 0,
         documentQuantity: Number.isFinite(documentQuantity) && documentQuantity > 0 ? documentQuantity : undefined,

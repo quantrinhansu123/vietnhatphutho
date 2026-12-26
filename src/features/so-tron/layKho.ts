@@ -24,6 +24,29 @@ export function dienLayKho<T extends LayKhoRow>(
   return soDongDoi ? { rows: next, soDongDoi } : { rows, soDongDoi };
 }
 
+type VatTu = { id: string; code: string; productionName: string; warehouse: string };
+
+/**
+ * Dòng danh mục của một dòng phiếu kho: theo id ghi trên phiếu, không có thì theo mã + tên sản xuất,
+ * vẫn trùng (cùng NVL khai ở hai kho) thì theo tên kho. Không xác định duy nhất → undefined.
+ */
+export function vatTuCuaDongXuat<T extends VatTu>(
+  danhMuc: T[],
+  dong: { catalogId?: string; itemCode: string; itemProductionName?: string; warehouseName?: string }
+): T | undefined {
+  const chuan = (v: unknown) => String(v ?? '').trim().toLowerCase();
+  const theoId = dong.catalogId ? danhMuc.find(item => item.id === dong.catalogId) : undefined;
+  if (theoId) return theoId;
+  const ten = chuan(dong.itemProductionName);
+  const khop = danhMuc.filter(
+    item => chuan(item.code) === chuan(dong.itemCode) && (!ten || chuan(item.productionName) === ten)
+  );
+  if (khop.length === 1) return khop[0];
+  const kho = chuan(dong.warehouseName);
+  const cungKho = kho ? khop.filter(item => chuan(item.warehouse) === kho) : [];
+  return cungKho.length === 1 ? cungKho[0] : undefined;
+}
+
 export type XuatKhoDong = { itemCode: string; itemProductionName: string; quantity: number };
 
 /** Lượng xuất của một dòng vật tư: đúng mã, và đúng tên sản xuất khi cả hai bên đều có tên. Không có phiếu → undefined. */
