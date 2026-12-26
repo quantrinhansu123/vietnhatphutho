@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Download, Eye, FileUp, Loader2, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
 import { pickText } from '../_shared/recordHelpers';
+import { GuideButton } from '../huong-dan-man-hinh';
 import { normalizeHrBranches } from '../_shared/hr';
 import { orderFieldClass } from '../_shared/orderHelpers';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
@@ -751,6 +752,7 @@ export function CustomersPanel({ onBack }: { onBack: () => void }) {
         isLoading={isLoading}
         hasActiveFilters={hasActiveFilters}
         onResetFilters={resetFilters}
+        trailing={<GuideButton screen="khach-hang" title="Hướng dẫn khách hàng" canEdit={canEdit} />}
       >
         <TableSearchInput
           value={searchText}

@@ -160,6 +160,7 @@ import {
   type OrderProductLine
 } from '../_shared/orderRecordHelpers';
 import { normalizeDaNangBusinessStaffOptions, normalizeCustomerOptions } from '../khach-hang';
+import { GuideButton } from '../huong-dan-man-hinh';
 import OrderPrintSheet from '../../components/OrderPrintSheet';
 import {
   FilterCombobox,
@@ -4667,6 +4668,14 @@ export function OrdersPanel({
           onResetFilters={resetFilters}
           loadError={ordersError}
           actionMessage={actionMessage}
+          trailing={cutOrdersOnly ? null : (
+            <GuideButton
+              screen="don-hang"
+              title="Hướng dẫn đơn hàng"
+              rows={orderTypeOptionsForRegion('', canSeeProductionOrder)}
+              canEdit={canEdit}
+            />
+          )}
         >
           <div className="min-w-[220px] max-w-md flex-[1_1_16rem]">
             <TableSearchInput

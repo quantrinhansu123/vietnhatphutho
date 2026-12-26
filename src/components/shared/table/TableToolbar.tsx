@@ -11,7 +11,8 @@ export function TableToolbar({
   onResetFilters,
   isLoading,
   loadError,
-  actionMessage
+  actionMessage,
+  trailing
 }: {
   children: ReactNode;
   hasActiveFilters?: boolean;
@@ -19,6 +20,8 @@ export function TableToolbar({
   isLoading?: boolean;
   loadError?: string;
   actionMessage?: string;
+  /** Nút phụ đứng sau nút "Xóa lọc". */
+  trailing?: ReactNode;
 }) {
   return (
     <section className="rounded-2xl border-2 border-zinc-900/10 bg-white p-3 shadow-sm">
@@ -40,6 +43,8 @@ export function TableToolbar({
             Xóa lọc
           </button>
         )}
+
+        {trailing}
       </div>
 
       {loadError && (

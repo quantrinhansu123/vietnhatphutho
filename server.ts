@@ -41,6 +41,7 @@ import { findRowsByGroupCode, groupCodeForChildCode } from './src/utils/nvlCatal
 import { SlipConflictError, SlipTransaction, commitSlipTransaction, type SlipOp } from './src/features/xuat-nhap-tong-hop/slipTransaction';
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { isMachineOnlySlipRow } from './src/features/xuat-nhap-tong-hop/slipRevision';
+import { registerHuongDanManHinhRoutes } from './src/features/huong-dan-man-hinh/registerRoutes';
 import { loadReturnedByReport, registerTraLaiKhoRoutes } from './src/features/tra-lai-kho/registerRoutes';
 import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
@@ -14661,6 +14662,12 @@ export function createApp() {
     } finally {
       clearTimeout(timeout);
     }
+  });
+
+  registerHuongDanManHinhRoutes(app, {
+    supabase,
+    isMissingTable: isMissingTableError,
+    isSignedIn: req => Boolean(readSoTronActorReq(req))
   });
 
   app.get('/api/khach-hang', async (req, res) => {
