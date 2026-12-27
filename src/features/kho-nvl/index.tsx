@@ -139,7 +139,7 @@ const materialOrderCollator = new Intl.Collator('vi', { numeric: true, sensitivi
 
 function sortMaterialsByCode(rows: MaterialRow[]): MaterialRow[] {
   return [...rows].sort((a, b) => {
-    // Gom theo kho trước: Kho PC → Kho NVL phụ → Kho NVL chính, rồi mới xếp theo mã.
+    // Gom theo kho trước: Kho PC → Kho NVL chính → Kho NVL phụ, rồi mới xếp theo mã.
     const warehouseCompare = compareNvlWarehouses(a.warehouse, b.warehouse);
     if (warehouseCompare) return warehouseCompare;
     // Màn hình hiển thị Mã tổng; gom theo mã này trước để cùng nhóm không bị ngắt

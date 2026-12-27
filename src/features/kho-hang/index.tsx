@@ -22,7 +22,7 @@ import {
 /**
  * `/kho-hang` đã tích hợp đầy đủ:
  * - Theo miền: Miền Bắc (`san_pham_mb`) / Miền Nam (`san_pham_mn`)
- * - Kho NVL: Kho NVL / Kho PC / Kho NVL phụ / Kho NVL chính
+ * - Kho NVL: Kho NVL / Kho PC / Kho NVL chính / Kho NVL phụ
  * - Kho thành phẩm & kho khác: Kho Đặc / Kho Rỗng / Kho Sóng / Kho Nẹp / ...
  */
 export const KHO_HANG_TAM_THOI_CHI_HAI_MIEN = false;
@@ -94,7 +94,7 @@ const pillClass = (active: boolean) =>
   }`;
 
 /**
- * Kho hàng: chuyển đổi nhanh giữa Miền Bắc / Miền Nam, Kho NVL (Kho NVL / PC / Phụ / Chính)
+ * Kho hàng: chuyển đổi nhanh giữa Miền Bắc / Miền Nam, Kho NVL (Kho NVL / PC / Chính / Phụ)
  * và các kho thành phẩm / kho khác (Kho Đặc, Kho Rỗng, Kho Sóng, Kho Nẹp, ...).
  */
 export function InventoryCatalogPanel({ onBack }: { onBack: () => void }) {

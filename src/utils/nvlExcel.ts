@@ -11,7 +11,7 @@ export function prepareNvlInventoryExcelRows(rows: ExcelCell[][]): ExcelCell[][]
   const rank = (value: ExcelCell) => {
     const name = String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .trim().replace(/\s+/g, ' ').toLowerCase();
-    return ({ 'kho pc': 0, 'kho nvl phu': 1, 'kho nvl chinh': 2 } as Record<string, number>)[name] ?? 3;
+    return ({ 'kho pc': 0, 'kho nvl chinh': 1, 'kho nvl phu': 2 } as Record<string, number>)[name] ?? 3;
   };
   return [...rows].sort((a, b) => rank(a[0]) - rank(b[0])).map(row => row.map((cell, column) =>
     column >= 4 && column <= 7 && typeof cell === 'number' && Number.isFinite(cell)
