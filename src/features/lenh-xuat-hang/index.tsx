@@ -11,6 +11,7 @@ import { ShippingDeliveryPrintSheet } from '../../components/ShippingDeliveryPri
 import { ShippingWarehouseExportPrintSheet } from '../../components/ShippingWarehouseExportPrintSheet';
 import {
   waitForPrintImagesReady,
+  enableA4PrintPage,
   enablePortraitPrintPage,
   disablePortraitPrintPage
 } from '../../utils/printReady';
@@ -102,7 +103,9 @@ type SalesOrderPick = {
   id: string;
   code: string;
   date: string;
+  deliveryDate: string;
   customer: string;
+  customerCode: string;
   products: { code: string; name: string; unit: string; qty: number }[];
 };
 
@@ -116,10 +119,12 @@ const STATUS_OPTIONS = ['Chờ xuất', 'Đã xuất', 'Đang giao', 'Đã giao'
 const PAYMENT_OPTIONS = ['Tiền mặt', 'CK'] as const;
 
 const compactFieldClass =
-  'h-9 w-full rounded-lg border border-zinc-200 px-2.5 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
+  'h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-red-500/10';
 
 const lineGridClass =
-  'grid-cols-2 md:grid-cols-[minmax(9rem,1.1fr)_minmax(12rem,1.6fr)_5.5rem_6rem_7.5rem_8rem_2.5rem]';
+  'grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_4rem_5rem_6.5rem_7rem_2.5rem]';
+
+const shippingFieldLabelClass = 'block text-[11px] font-bold uppercase leading-4 tracking-wide text-slate-600';
 
 function todayIso() {
   const now = new Date();
@@ -223,8 +228,46 @@ function normalizeSalesOrders(data: unknown): SalesOrderPick[] {
       }))
       .filter(line => line.code || line.name);
     if (!code && products.length === 0) return [];
-    return [{ id: String(record.id ?? '').trim() || code, code: code || '—', date, customer, products }];
+    const customerCode = pickText(record, ['ma_khach_hang', 'customer_code'], '');
+    const deliveryDate = pickText(record, ['ngay_giao_hang', 'delivery_date'], '').match(/^\d{4}-\d{2}-\d{2}/)?.[0] || '';
+    return [{ id: String(record.id ?? '').trim() || code, code: code || '—', date, deliveryDate, customer, customerCode, products }];
   });
+}
+
+async function loadSalesOrders() {
+  const response = await fetch('/api/don-hang');
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(readApiErrorMessage(response, data, 'Không tải được đơn hàng.'));
+  return normalizeSalesOrders(data);
+}
+
+function isOrderForCustomer(order: SalesOrderPick, name: string, code: string) {
+  const keys = [name, code].map(value => value.trim().toLocaleLowerCase('vi')).filter(Boolean);
+  return [order.customerCode, order.customer, order.customer.split(' · ')[0]].some(
+    value => keys.includes(value.trim().toLocaleLowerCase('vi'))
+  );
+}
+
+function appendSalesOrderLines(
+  lines: ShippingOrderLine[],
+  order: SalesOrderPick,
+  catalog: OrderProductOption[]
+) {
+  for (const product of order.products) {
+    const catalogProduct = findOrderProductByCode(catalog, product.code);
+    const name = product.name || catalogProduct?.name || '';
+    const unit = product.unit || catalogProduct?.unit || '';
+    const existing = lines.find(line =>
+      line.ma_sp === product.code && line.ten_sp === name && line.don_vi === unit
+    );
+    if (existing) {
+      existing.so_luong += product.qty;
+      existing.so_luong_text = formatShippingQuantity(existing.so_luong);
+      existing.tong_tien = existing.so_luong * existing.don_gia;
+    } else {
+      lines.push(createLine({ ma_sp: product.code, ten_sp: name, don_vi: unit, so_luong: product.qty }));
+    }
+  }
 }
 
 function groupsFromOrder(order: Pick<ShippingOrder, 'ma_khach_hang' | 'ten_khach_hang' | 'dia_chi_giao' | 'so_dien_thoai' | 'thanh_toan' | 'nhan_vien' | 'ghi_chu' | 'chi_tiet'>): ShippingCustomerGroup[] {
@@ -745,7 +788,7 @@ export function ShippingOrdersPanel({
     let cancelled = false;
     let printed = false;
     document.body.classList.add('shipping-warehouse-export-print-active');
-    enablePortraitPrintPage('shipping-warehouse-export-print-page-a4', '6mm 8mm 6mm');
+    enableA4PrintPage('shipping-warehouse-export-print-page-a4', '8mm', 'landscape');
     const timer = window.setTimeout(() => {
       waitForPrintImagesReady().then(() => {
         if (cancelled) return;
@@ -844,18 +887,23 @@ export function ShippingOrdersPanel({
     });
   }, [currentUser?.name, editingId, formOpen]);
 
+  useEffect(() => {
+    if (!formOpen) return;
+    let active = true;
+    void loadSalesOrders()
+      .then(orders => { if (active) setFillOrders(orders); })
+      .catch(() => { if (active) showAppToast('Không tải được mặt hàng từ đơn đặt.'); });
+    return () => { active = false; };
+  }, [formOpen]);
+
   const openFillFromOrders = () => {
     setFillDate(form.ngay_xuat || todayIso());
     setFillSelected([]);
     setFillError('');
     setFillOpen(true);
     setFillLoading(true);
-    void fetch('/api/don-hang')
-      .then(async response => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(readApiErrorMessage(response, data, 'Không tải được đơn hàng.'));
-        setFillOrders(normalizeSalesOrders(data));
-      })
+    void loadSalesOrders()
+      .then(setFillOrders)
       .catch((loadError: unknown) => {
         setFillError(loadError instanceof Error ? loadError.message : 'Không tải được đơn hàng.');
       })
@@ -891,26 +939,7 @@ export function ShippingOrdersPanel({
         group.chi_tiet = [];
         buckets.set(key, group);
       }
-      for (const product of order.products) {
-        const found = group.chi_tiet.find(
-          line => line.ma_sp === product.code && line.ten_sp === product.name
-        );
-        if (found) {
-          found.so_luong += product.qty;
-          found.so_luong_text = formatShippingQuantity(found.so_luong);
-          found.tong_tien = found.so_luong * found.don_gia;
-          continue;
-        }
-        const catalogProduct = findOrderProductByCode(products, product.code);
-        group.chi_tiet.push(
-          createLine({
-            ma_sp: product.code,
-            ten_sp: catalogProduct?.name || product.name,
-            don_vi: product.unit || catalogProduct?.unit || '',
-            so_luong: product.qty
-          })
-        );
-      }
+      appendSalesOrderLines(group.chi_tiet, order, products);
     }
     const khach = [...buckets.values()].map(group =>
       group.chi_tiet.length > 0 ? group : { ...group, chi_tiet: [createLine()] }
@@ -931,20 +960,51 @@ export function ShippingOrdersPanel({
     const deliveryAddress = customer
       ? customer.dia_chi_moi?.trim() || customer.dia_chi.trim() || ''
       : '';
+    const selectedName = customer?.name || customerName;
+    const selectedCode = customer?.code || '';
     setForm(prev => ({
       ...prev,
       khach: prev.khach.map(group =>
         group.id === groupId
           ? {
               ...group,
-              ma_khach_hang: customer?.code || '',
-              ten_khach_hang: customer?.name || customerName,
+              ma_khach_hang: selectedCode,
+              ten_khach_hang: selectedName,
               dia_chi_giao: customer ? deliveryAddress : group.dia_chi_giao,
               so_dien_thoai: customer ? customer.so_dien_thoai || '' : group.so_dien_thoai
             }
           : group
       )
     }));
+    if (editingId || !selectedName.trim()) return;
+
+    const orderDate = form.ngay_xuat;
+    const isBlankLine = (line: ShippingOrderLine) =>
+      !line.ma_sp && !line.ten_sp && !line.don_vi && !line.so_luong_text && !line.don_gia;
+
+    void loadSalesOrders().then(orders => {
+      setFillOrders(orders);
+      const lines: ShippingOrderLine[] = [];
+      for (const order of orders) {
+        if ((order.deliveryDate || order.date) === orderDate &&
+            isOrderForCustomer(order, selectedName, selectedCode)) {
+          appendSalesOrderLines(lines, order, products);
+        }
+      }
+      if (!lines.length) return;
+      setForm(prev => {
+        if (prev.ngay_xuat !== orderDate) return prev;
+        return {
+          ...prev,
+          khach: prev.khach.map(group =>
+            group.id === groupId && group.ten_khach_hang === selectedName &&
+            group.ma_khach_hang === selectedCode && group.chi_tiet.every(isBlankLine)
+              ? { ...group, chi_tiet: lines }
+              : group
+          )
+        };
+      });
+    }).catch(() => showAppToast('Không tải được mặt hàng từ đơn đặt.'));
   };
 
   const updateLine = (groupId: string, lineId: string, patch: Partial<ShippingOrderLine>) => {
@@ -965,12 +1025,19 @@ export function ShippingOrdersPanel({
     }));
   };
 
-  const selectProduct = (groupId: string, lineId: string, code: string) => {
-    const found = findOrderProductByCode(products, code);
+  const selectProduct = (
+    groupId: string,
+    lineId: string,
+    code: string,
+    orderedProducts: Map<string, ShippingOrderLine>
+  ) => {
+    const found = orderedProducts.get(code);
     updateLine(groupId, lineId, {
       ma_sp: code,
-      ten_sp: found?.name || '',
-      don_vi: found?.unit || ''
+      ten_sp: found?.ten_sp || '',
+      don_vi: found?.don_vi || '',
+      so_luong: found?.so_luong ?? 0,
+      so_luong_text: found?.so_luong_text || ''
     });
   };
 
@@ -1652,15 +1719,15 @@ export function ShippingOrdersPanel({
 
       {printingWarehouseOrders.length > 0
         ? createPortal(
-            <ShippingWarehouseExportPrintSheet orders={printingWarehouseOrders} />,
+            <ShippingWarehouseExportPrintSheet orders={printingWarehouseOrders} getCustomers={groupsFromOrder} />,
             document.body
           )
         : null}
 
       {formOpen ? (
         <div className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-[75] flex items-center justify-center bg-slate-950/50 p-3 sm:left-16 md:top-[calc(4rem+env(safe-area-inset-top))] md:p-6">
-          <div className="flex h-full max-h-[720px] w-full max-w-[1600px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-3 py-2">
+          <div className="flex max-h-full w-full max-w-7xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3 sm:px-6">
               <div>
                 <h3 className="text-sm font-black uppercase tracking-wide text-slate-900">
                   {editingId ? 'Sửa lệnh xuất hàng' : 'Thêm lệnh xuất hàng'}
@@ -1675,10 +1742,10 @@ export function ShippingOrdersPanel({
               </button>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
-              <div className="shrink-0 grid gap-x-2 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-5 xl:grid-cols-6">
+            <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6">
+              <div className="grid shrink-0 items-start gap-3 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,1fr)_auto]">
                 <label className="block space-y-0.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Mã lệnh</span>
+                  <span className={shippingFieldLabelClass}>Mã lệnh</span>
                   <input
                     value={form.ma_lenh}
                     onChange={event =>
@@ -1693,15 +1760,15 @@ export function ShippingOrdersPanel({
                   </span>
                 </label>
                 <label className="block space-y-0.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Ngày xuất *</span>
+                  <span className={shippingFieldLabelClass}>Ngày xuất *</span>
                   <DateInputVi
                     value={form.ngay_xuat}
                     onChange={value => setForm(prev => ({ ...prev, ngay_xuat: value }))}
-                    className={compactFieldClass}
+                    inputClassName="!h-9"
                   />
                 </label>
                 <label className="block space-y-0.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">BSX</span>
+                  <span className={shippingFieldLabelClass}>BSX</span>
                   <SearchableSelect
                     value={form.bsx}
                     options={vehicles}
@@ -1717,7 +1784,7 @@ export function ShippingOrdersPanel({
                   />
                 </label>
                 <label className="block space-y-0.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Số Km</span>
+                  <span className={shippingFieldLabelClass}>Số Km</span>
                   <input
                     type="number"
                     min={0}
@@ -1735,7 +1802,7 @@ export function ShippingOrdersPanel({
                   />
                 </label>
                 <label className="block space-y-0.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  <span className={shippingFieldLabelClass}>
                     Trạng thái
                   </span>
                   <select
@@ -1748,21 +1815,37 @@ export function ShippingOrdersPanel({
                     ))}
                   </select>
                 </label>
-              <div className="flex items-end justify-end">
-                <button
-                  type="button"
-                  onClick={openFillFromOrders}
-                  className="inline-flex h-9 items-center whitespace-nowrap gap-1.5 rounded-lg border border-[#ef1b2d] bg-[#ef1b2d] px-3 text-xs font-extrabold text-white hover:bg-[#d41626]"
-                >
-                  Điền từ đơn hàng
-                </button>
-              </div>
+                <div className="flex sm:pt-5">
+                  <button
+                    type="button"
+                    onClick={openFillFromOrders}
+                    className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg border border-brand-200 bg-white px-3 text-xs font-extrabold text-brand-700 hover:bg-brand-50"
+                  >
+                    Điền từ đơn hàng
+                  </button>
+                </div>
               </div>
 
               <div className="shrink-0 space-y-3">
-                {form.khach.map((group, groupIndex) => (
-                  <section key={group.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-                    <div className="mb-2 flex items-center justify-between gap-2">
+                {form.khach.map((group, groupIndex) => {
+                  const orderedLines: ShippingOrderLine[] = [];
+                  const customerOrders = fillOrders.filter(order =>
+                    isOrderForCustomer(order, group.ten_khach_hang, group.ma_khach_hang)
+                  );
+                  const sameDayOrders = customerOrders.filter(order =>
+                    (order.deliveryDate || order.date) === form.ngay_xuat && order.products.some(product => product.code)
+                  );
+                  for (const order of sameDayOrders.length ? sameDayOrders : customerOrders) {
+                    appendSalesOrderLines(orderedLines, order, products);
+                  }
+                  const orderedProducts = new Map<string, ShippingOrderLine>();
+                  for (const line of orderedLines) {
+                    if (line.ma_sp && !orderedProducts.has(line.ma_sp)) orderedProducts.set(line.ma_sp, line);
+                  }
+                  const productOptions = [...orderedProducts.values()];
+                  return (
+                  <section key={group.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
                       <h4 className="text-xs font-black uppercase tracking-wide text-slate-700">
                         Khách {groupIndex + 1}
                       </h4>
@@ -1778,9 +1861,9 @@ export function ShippingOrdersPanel({
                         </button>
                       ) : null}
                     </div>
-                    <div className="mb-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       <label className="block space-y-0.5 sm:col-span-2">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                        <span className={shippingFieldLabelClass}>
                           Khách hàng *
                         </span>
                         <SearchableSelect
@@ -1801,7 +1884,7 @@ export function ShippingOrdersPanel({
                         />
                       </label>
                       <label className="block space-y-0.5">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Địa chỉ</span>
+                        <span className={shippingFieldLabelClass}>Địa chỉ</span>
                         <input
                           value={group.dia_chi_giao}
                           onChange={event =>
@@ -1817,7 +1900,7 @@ export function ShippingOrdersPanel({
                         />
                       </label>
                       <label className="block space-y-0.5">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">SĐT</span>
+                        <span className={shippingFieldLabelClass}>SĐT</span>
                         <input
                           value={group.so_dien_thoai}
                           onChange={event =>
@@ -1833,7 +1916,7 @@ export function ShippingOrdersPanel({
                         />
                       </label>
                       <label className="block space-y-0.5">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                        <span className={shippingFieldLabelClass}>
                           Thanh toán
                         </span>
                         <SearchableSelect
@@ -1854,7 +1937,7 @@ export function ShippingOrdersPanel({
                         />
                       </label>
                       <label className="block space-y-0.5">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                        <span className={shippingFieldLabelClass}>
                           Người phụ trách
                         </span>
                         <input
@@ -1872,7 +1955,7 @@ export function ShippingOrdersPanel({
                         />
                       </label>
                       <label className="block space-y-0.5 sm:col-span-2 lg:col-span-2">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                        <span className={shippingFieldLabelClass}>
                           Ghi chú khách này
                         </span>
                         <input
@@ -1894,6 +1977,7 @@ export function ShippingOrdersPanel({
                       title="Mặt hàng"
                       required
                       showColumnHeaders
+                      headerClassName="max-lg:hidden"
                       gridTemplateClass={lineGridClass}
                       addLabel="Thêm mặt hàng"
                       addButtonClassName="flex h-8 items-center gap-1 rounded-lg border border-[#ef1b2d] bg-[#ef1b2d] px-2.5 text-[11px] font-extrabold text-white transition hover:bg-[#d41626]"
@@ -1919,26 +2003,25 @@ export function ShippingOrdersPanel({
                         const matched = findOrderProductByCode(products, line.ma_sp);
                         return (
                           <RepeatableLineRow key={line.id} gridTemplateClass={lineGridClass}>
-                            <div className="col-span-2 min-w-0 md:col-span-1">
+                            <div className="col-span-2 min-w-0 lg:col-span-1">
+                              <span className={`${shippingFieldLabelClass} mb-1 lg:hidden`}>Mã SP *</span>
                               <SearchableSelect
                                 value={line.ma_sp}
-                                options={products}
-                                onChange={value => selectProduct(group.id, line.id, value)}
+                                options={productOptions}
+                                onChange={value => selectProduct(group.id, line.id, value, orderedProducts)}
                                 placeholder="Gõ để tìm mã SP"
+                                emptyInputText={group.ten_khach_hang ? 'Khách chưa có mặt hàng trong đơn đặt' : 'Chọn khách hàng trước'}
                                 displaySelectedAsValue
-                                getValue={item => (item as OrderProductOption).code}
+                                getValue={item => (item as ShippingOrderLine).ma_sp}
                                 getLabel={item => {
-                                  const product = item as OrderProductOption;
-                                  return `${product.code} · ${product.name}`;
-                                }}
-                                getSearchText={item => {
-                                  const product = item as OrderProductOption;
-                                  return `${product.code} ${product.newCode} ${product.name}`;
+                                  const product = item as ShippingOrderLine;
+                                  return `${product.ma_sp} · ${product.ten_sp}`;
                                 }}
                                 inputClassName={orderFieldClass}
                               />
                             </div>
-                            <div className="col-span-2 min-w-0 md:col-span-1">
+                            <div className="col-span-2 min-w-0 lg:col-span-1">
+                              <span className={`${shippingFieldLabelClass} mb-1 lg:hidden`}>Tên SP</span>
                               <input
                                 value={line.ten_sp}
                                 readOnly={Boolean(matched)}
@@ -1948,6 +2031,7 @@ export function ShippingOrdersPanel({
                               />
                             </div>
                             <div className="col-span-1 min-w-0">
+                              <span className={`${shippingFieldLabelClass} mb-1 lg:hidden`}>ĐVT</span>
                               <input
                                 value={line.don_vi}
                                 onChange={event => updateLine(group.id, line.id, { don_vi: event.target.value })}
@@ -1956,6 +2040,7 @@ export function ShippingOrdersPanel({
                               />
                             </div>
                             <div className="col-span-1 min-w-0">
+                              <span className={`${shippingFieldLabelClass} mb-1 lg:hidden`}>SL *</span>
                               <input
                                 type="text"
                                 inputMode="text"
@@ -1974,6 +2059,7 @@ export function ShippingOrdersPanel({
                               />
                             </div>
                             <div className="col-span-1 min-w-0">
+                              <span className={`${shippingFieldLabelClass} mb-1 lg:hidden`}>Đơn giá</span>
                               <input
                                 type="number"
                                 min={0}
@@ -1987,6 +2073,7 @@ export function ShippingOrdersPanel({
                               />
                             </div>
                             <div className="col-span-1 min-w-0">
+                              <span className={`${shippingFieldLabelClass} mb-1 lg:hidden`}>Tổng tiền</span>
                               <input
                                 value={line.tong_tien > 0 ? formatNumber(line.tong_tien, 0) : ''}
                                 readOnly
@@ -2008,19 +2095,20 @@ export function ShippingOrdersPanel({
                                   }))
                                 }
                                 title="Xóa mặt hàng"
-                                className="col-span-2 flex h-10 w-full items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 md:col-span-1 md:w-10"
+                                className="col-span-2 flex h-10 w-full items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 lg:col-span-1 lg:w-10"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
                             ) : (
-                              <div className="hidden md:block" />
+                              <div className="hidden lg:block" />
                             )}
                           </RepeatableLineRow>
                         );
                       })}
                     </RepeatableLinesBlock>
                   </section>
-                ))}
+                  );
+                })}
                 <button
                   type="button"
                   onClick={() =>
@@ -2037,7 +2125,7 @@ export function ShippingOrdersPanel({
               </div>
             </div>
 
-            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-3 py-2">
+            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-6">
               <button
                 type="button"
                 onClick={() => closeForm()}
@@ -2080,7 +2168,7 @@ export function ShippingOrdersPanel({
                         setFillSelected([]);
                         setFillError('');
                       }}
-                      className={compactFieldClass}
+                      inputClassName="!h-9"
                     />
                   </label>
                   {fillError ? <p className="text-xs font-bold text-rose-600">{fillError}</p> : null}

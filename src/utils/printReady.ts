@@ -42,6 +42,14 @@ export function enablePortraitPrintPage(
   styleId = PORTRAIT_PRINT_PAGE_STYLE_ID,
   marginMm: number | string = 8
 ) {
+  enableA4PrintPage(styleId, marginMm, 'portrait');
+}
+
+export function enableA4PrintPage(
+  styleId: string,
+  marginMm: number | string,
+  orientation: 'portrait' | 'landscape'
+) {
   document.getElementById(styleId)?.remove();
   const style = document.createElement('style');
   style.id = styleId;
@@ -50,7 +58,8 @@ export function enablePortraitPrintPage(
     typeof marginMm === 'string' && marginMm.trim()
       ? marginMm.trim()
       : `${Number.isFinite(marginMm as number) ? marginMm : 8}mm`;
-  style.textContent = `@page { size: 210mm 297mm; margin: ${margin}; }`;
+  const size = orientation === 'landscape' ? '297mm 210mm' : '210mm 297mm';
+  style.textContent = `@page { size: ${size}; margin: ${margin}; }`;
   document.head.appendChild(style);
 }
 

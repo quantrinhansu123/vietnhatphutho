@@ -1,0 +1,85 @@
+.warehouse-export-print-batch {
+  display: none;
+}
+
+@media print {
+  body.shipping-warehouse-export-print-active #root {
+    display: none !important;
+  }
+
+  body.shipping-warehouse-export-print-active .warehouse-export-print-batch {
+    display: block !important;
+    color: #000;
+    font: 9pt/1.25 "Times New Roman", serif;
+  }
+
+  .warehouse-export-print-batch,
+  .warehouse-export-print-batch * {
+    visibility: visible !important;
+  }
+
+  .warehouse-export-page + .warehouse-export-page {
+    break-before: page;
+  }
+
+  .warehouse-export-heading {
+    margin-bottom: 3mm;
+    text-align: center;
+    break-after: avoid;
+  }
+
+  .warehouse-export-heading h1 {
+    font-size: 14pt;
+    font-weight: bold;
+  }
+
+  .warehouse-export-heading p {
+    font-weight: bold;
+  }
+
+  .warehouse-export-page table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+
+  .warehouse-export-page thead {
+    display: table-header-group;
+  }
+
+  .warehouse-export-page tr,
+  .warehouse-export-signatures {
+    break-inside: avoid;
+  }
+
+  .warehouse-export-page th,
+  .warehouse-export-page td {
+    border: 0.25mm solid #333;
+    padding: 1.5mm 0.8mm;
+    text-align: center;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+  }
+
+  .warehouse-export-page .warehouse-export-text,
+  .warehouse-export-total th {
+    text-align: left;
+  }
+
+  .warehouse-export-page .warehouse-export-amount {
+    text-align: right;
+  }
+
+  .warehouse-export-total {
+    font-weight: bold;
+  }
+
+  .warehouse-export-signatures {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2mm;
+    margin-top: 4mm;
+    padding-bottom: 15mm;
+    text-align: center;
+  }
+}
