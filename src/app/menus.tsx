@@ -414,8 +414,7 @@ export const HCNS_MENU_ITEMS: MenuCardConfig[] = [
     desc: 'Chi nhánh, bộ phận và vị trí công việc.',
     icon: Building2,
     icon3d: buildingConstruction3d,
-    tab: 'hcns',
-    disabled: true
+    tab: 'co-cau-to-chuc'
   },
   {
     title: 'Ca làm việc',
@@ -1039,7 +1038,7 @@ export const PRIMARY_NAV_GROUPS: {
       { label: 'Hồ sơ nhân sự', tab: 'hr' },
       { label: 'Chi phí nhân công', tab: 'chi-phi-nhan-cong' },
       { label: 'Chi phí điện', tab: 'chi-phi-dien' },
-      { label: 'Cơ cấu tổ chức', tab: 'hcns', disabled: true },
+      { label: 'Cơ cấu tổ chức', tab: 'co-cau-to-chuc' },
       { label: 'Ca làm việc', tab: 'hcns', disabled: true },
       { label: 'Báo cáo nhân sự', tab: 'hcns', disabled: true }
     ]
@@ -1210,6 +1209,7 @@ export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {
   'hr': { group: 'HCNS', sub: 'Hồ sơ nhân sự' },
   'chi-phi-nhan-cong': { group: 'HCNS', sub: 'Chi phí nhân công' },
   'chi-phi-dien': { group: 'HCNS', sub: 'Chi phí điện' },
+  'co-cau-to-chuc': { group: 'HCNS', sub: 'Cơ cấu tổ chức' },
   'vehicles': { group: 'Trang chủ', sub: 'Lái xe' },
   'orders': { group: 'Kinh doanh', sub: 'Đơn đặt hàng' },
   'customers': { group: 'Kinh doanh', sub: 'Khách hàng' },

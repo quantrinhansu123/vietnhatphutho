@@ -7332,7 +7332,7 @@ export function AddProductionOrderModal({
   const loadLookups = async () => {
       try {
         const [orderRes, productionRes, machineRes, settingRes, productRes] = await Promise.all([
-          fetch('/api/don-hang'),
+          fetch('/api/don-hang?all=1'),
           fetch('/api/lenh-sx'),
           fetch('/api/danh-sach-may'),
           fetch('/api/cai-dat'),
@@ -7523,14 +7523,12 @@ export function AddProductionOrderModal({
       .filter(order => {
         if (!normalized) return true;
         const productionCodes = [...(productionCodesByOrder.get(order.orderCode) ?? [])].join(' ');
-        return `${order.orderCode} ${order.customer} ${formatOrderProductsSummary(getOrderProductLines(order))} ${productionCodes}`
+        return `${order.maSx || ''} ${order.orderCode} ${order.customer} ${formatOrderProductsSummary(getOrderProductLines(order))} ${productionCodes}`
           .toLowerCase()
           .includes(normalized);
       })
       .sort((a, b) => {
-        const createdAtDiff =
-          getOrderCreatedAtTimestamp(b.createdAt) - getOrderCreatedAtTimestamp(a.createdAt);
-        return createdAtDiff || compareOrderCodesNewestFirst(a.orderCode, b.orderCode);
+        return (b.maSx || '').localeCompare(a.maSx || '', 'vi', { numeric: true });
       });
     return {
       unplannedAutofillOrders: matching.filter(order => remainingAutofillOrderCodes.has(order.orderCode)),
@@ -8763,7 +8761,7 @@ export function AddProductionOrderModal({
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-black text-zinc-950">{order.orderCode || '-'}</span>
+                                <span className="font-black text-zinc-950">{order.maSx || order.orderCode || '—'}</span>
                                 {order.maHt ? <span className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-amber-700">{order.maHt}</span> : null}
                                 <span className="rounded-full border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-black text-zinc-600">
                                   {productLines.length} sản phẩm
@@ -8893,7 +8891,7 @@ export function AddProductionOrderModal({
                   const productionCodes = [...(productionCodesByOrder.get(order.orderCode) ?? [])];
                   return (
                     <div key={order.id} className="rounded-xl border border-zinc-200 bg-white p-3">
-                      <p className="text-sm font-black text-zinc-950">{order.orderCode}</p>
+                      <p className="text-sm font-black text-zinc-950">{order.maSx || order.orderCode || '—'}</p>
                       {order.customer && <p className="mt-1 break-words text-xs text-zinc-600">{order.customer}</p>}
                       {productionCodes.length > 0 && (
                         <p className="mt-1 break-words text-xs font-semibold text-zinc-700">Lệnh SX {productionCodes.join(', ')}</p>

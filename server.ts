@@ -12500,6 +12500,252 @@ export function createApp() {
     return { status: 403, error: 'Chỉ Quản trị viên được thao tác với đơn hàng đã xóa.' };
   }
 
+  async function loadProductionAllocationsByOrder() {
+    if (!supabase) throw new Error('Supabase chưa được cấu hình.');
+    const allocations = new Map<string, OrderProductRecord[]>();
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from(SUPABASE_PRODUCTION_ORDERS_TABLE)
+        .select('ma_don_hang,san_pham,ma_hang,ten_hang,so_luong,don_vi')
+        .order('id')
+        .range(from, from + 999);
+      if (error) throw new Error('Không kiểm tra được lệnh sản xuất của đơn hàng.');
+      const rows = data || [];
+      for (const row of rows) {
+        const headerRefs = String(row.ma_don_hang ?? '').split(/[,;+|/]+/).map(ref => ref.trim()).filter(Boolean);
+        const products = parseProductionOrderProductsInput(row) ?? parseOrderProductsFromRow(row);
+        for (const product of products) {
+          const ref = String(product.ma_don_hang || (headerRefs.length === 1 ? headerRefs[0] : '')).trim().toUpperCase();
+          if (!ref || /[,;+|/]/.test(ref) || !(Number(product.so_luong) > 0)) continue;
+          const bucket = allocations.get(ref);
+          if (bucket) bucket.push(product);
+          else allocations.set(ref, [product]);
+        }
+      }
+      if (rows.length < 1000) return allocations;
+    }
+  }
+
+  function orderHasProductionLock(row: Record<string, unknown>, allocations: Map<string, OrderProductRecord[]>) {
+    const allocated = allocations.get(String(row.ma_don_hang ?? '').trim().toUpperCase());
+    if (!allocated?.length) return false;
+    const required = parseOrderProductsFromRow(row).filter(product => Number(product.so_luong) > 0);
+    if (!required.length) return false;
+    const remaining = allocated.map(product => Number(product.so_luong));
+    const textKey = (value: unknown) => String(value ?? '').trim().toUpperCase();
+    const specificity = (product: OrderProductRecord) =>
+      Number(Boolean(product.san_pham_id)) + Number(Boolean(product.ten_san_xuat));
+    required.sort((left, right) => specificity(right) - specificity(left));
+
+    return required.every(product => {
+      let needed = Number(product.so_luong);
+      const name = textKey(product.ten_san_xuat);
+      for (const allowMissingDetails of [false, true]) {
+        for (const [index, item] of allocated.entries()) {
+          if (remaining[index] <= 0) continue;
+          const sameProduct = product.san_pham_id && item.san_pham_id
+            ? product.san_pham_id === item.san_pham_id
+            : Boolean(product.ma_sp) && textKey(product.ma_sp) === textKey(item.ma_sp);
+          if (!sameProduct) continue;
+          const allocatedName = textKey(item.ten_san_xuat);
+          if (name !== allocatedName && (!allowMissingDetails || (name && allocatedName))) continue;
+          if (product.don_vi && item.don_vi && textKey(product.don_vi) !== textKey(item.don_vi)) continue;
+          const consumed = Math.min(needed, remaining[index]);
+          remaining[index] -= consumed;
+          needed -= consumed;
+          if (needed <= 1e-8) return true;
+        }
+      }
+      return false;
+    });
+  }
+
+  async function isOrderProductionLocked(id: string) {
+    if (!supabase) throw new Error('Supabase chưa được cấu hình.');
+    const { data, error } = await supabase.from(SUPABASE_ORDERS_TABLE)
+      .select('*').eq('id', id).maybeSingle();
+    if (error) throw new Error('Không kiểm tra được mã đơn hàng.');
+    return Boolean(data && orderHasProductionLock(data, await loadProductionAllocationsByOrder()));
+  }
+
+  function orderWithDraftStatus(row: Record<string, unknown>) {
+    const { production_draft, ...order } = row;
+    return { ...order, has_production_draft: Boolean(production_draft) };
+  }
+
+  app.get('/api/don-hang/:id/production-draft', async (req, res) => {
+    if (!readSoTronActorReq(req)) return res.status(401).json({ error: 'Vui lòng đăng nhập lại.' });
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    const { data, error } = await supabase.from(SUPABASE_ORDERS_TABLE)
+      .select('*').eq('id', req.params.id).is('deleted_at', null).maybeSingle();
+    if (error) return res.status(500).json({ error: 'Không tải được bản nháp đơn hàng.' });
+    if (!data) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    const { production_draft: draft, ...order } = data;
+    return res.json({
+      orders: [{ ...order, ...draft?.changes }],
+      revision: draft?.revision ?? null,
+      baseUpdatedAt: draft?.baseUpdatedAt ?? order.updated_at ?? null
+    });
+  });
+
+  app.put('/api/don-hang/:id/production-draft', async (req, res) => {
+    if (!readSoTronActorReq(req)) return res.status(401).json({ error: 'Vui lòng đăng nhập lại.' });
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    try {
+      const { data: order, error } = await supabase.from(SUPABASE_ORDERS_TABLE)
+        .select('*').eq('id', req.params.id).is('deleted_at', null).maybeSingle();
+      if (error) throw error;
+      if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+      if (!orderHasProductionLock(order, await loadProductionAllocationsByOrder())) {
+        return res.status(409).json({ error: 'Đơn hàng chưa lập đủ lệnh SX.' });
+      }
+      const previous = order.production_draft;
+      if ((req.body?.revision ?? null) !== (previous?.revision ?? null)) {
+        return res.status(409).json({ error: 'Bản nháp đã thay đổi. Hãy mở lại form.' });
+      }
+      if ((req.body?.baseUpdatedAt ?? null) !== (order.updated_at ?? null)) {
+        return res.status(409).json({ error: 'Đơn hàng đã thay đổi sau khi mở bản nháp.' });
+      }
+      const source = { ...req.body?.order, orderCode: order.ma_don_hang, orderType: order.loai_don_hang, status: order.trang_thai };
+      const input = parseOrderProductsInput(source);
+      if ('error' in input) return res.status(400).json({ error: input.error });
+      source.products = await enrichOrderProductsWithConversionData(input.products, source.orderType);
+      const parsed = parseOrderBody(source);
+      if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+      const draft = {
+        revision: new Date().toISOString(),
+        baseUpdatedAt: order.updated_at ?? null,
+        changes: {
+          san_pham: await withOrderProductWaste(parsed.record.san_pham as OrderProductRecord[], order.san_pham),
+          nhan_vien: parsed.record.nhan_vien,
+          khach_hang: parsed.record.khach_hang,
+          ghi_chu: parsed.record.ghi_chu,
+          ngay_giao_hang: parsed.record.ngay_giao_hang ?? order.ngay_giao_hang
+        }
+      };
+      let query = supabase.from(SUPABASE_ORDERS_TABLE).update({ production_draft: draft })
+        .eq('id', order.id).is('deleted_at', null);
+      query = order.updated_at ? query.eq('updated_at', order.updated_at) : query.is('updated_at', null);
+      query = previous ? query.eq('production_draft->>revision', previous.revision) : query.is('production_draft', null);
+      const { data, error: writeError } = await query.select('id').maybeSingle();
+      if (writeError) throw writeError;
+      if (!data) return res.status(409).json({ error: 'Bản nháp đã thay đổi. Hãy mở lại form.' });
+      return res.json({ success: true });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message || 'Không lưu được bản nháp đơn hàng.' });
+    }
+  });
+
+  app.post('/api/don-hang/:id/production-draft/approve', async (req, res) => {
+    if (!supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
+    try {
+      const denied = await denyUnlessOrderAdmin(req);
+      if (denied) return res.status(denied.status).json({ error: denied.error });
+      const { data: order, error } = await supabase.from(SUPABASE_ORDERS_TABLE)
+        .select('*').eq('id', req.params.id).is('deleted_at', null).maybeSingle();
+      if (error) throw error;
+      const draft = order?.production_draft;
+      if (!draft) return res.status(404).json({ error: 'Không có bản nháp chờ duyệt.' });
+      if (draft.revision !== req.body?.revision) {
+        return res.status(409).json({ error: 'Bản nháp đã thay đổi. Hãy mở lại form để xem bản mới.' });
+      }
+      const orderCode = String(order.ma_don_hang ?? '').trim();
+      const refKey = (value: unknown) => String(value ?? '').trim().toUpperCase();
+      const targets: { row: Record<string, unknown>; retained: OrderProductRecord[]; linked: OrderProductRecord[]; replacements: OrderProductRecord[] }[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error: readError } = await supabase.from(SUPABASE_PRODUCTION_ORDERS_TABLE)
+          .select('*').order('id').range(from, from + 999);
+        if (readError) throw readError;
+        for (const row of data || []) {
+          const refs = String(row.ma_don_hang ?? '').split(/[,;+|/]+/).map(ref => ref.trim()).filter(Boolean);
+          let rawProducts: unknown = row.san_pham;
+          if (typeof rawProducts === 'string') {
+            try { rawProducts = JSON.parse(rawProducts); } catch { rawProducts = null; }
+          }
+          const products = Array.isArray(rawProducts) && rawProducts.length && rawProducts.every(item => item && typeof item === 'object' && 'ma_sp' in item)
+            ? rawProducts as OrderProductRecord[]
+            : parseOrderProductsFromRow(row);
+          const linked = products.filter(product =>
+            refKey(product.ma_don_hang || (refs.length === 1 ? refs[0] : '')) === refKey(orderCode)
+          );
+          if (linked.length) {
+            targets.push({ row, linked, retained: products.filter(product => !linked.includes(product)), replacements: [] });
+          }
+        }
+        if (!data || data.length < 1000) break;
+      }
+      const allocations = new Map([[refKey(orderCode), targets.flatMap(target => target.linked)]]);
+      if (!targets.length || !orderHasProductionLock(order, allocations)) {
+        return res.status(409).json({ error: 'Đơn hiện chưa lập đủ lệnh SX. Hãy kiểm tra lại các lệnh liên kết.' });
+      }
+
+      for (const product of draft.changes.san_pham as OrderProductRecord[]) {
+        const quantity = Number(product.so_luong) || 0;
+        const sameProduct = (line: OrderProductRecord) => {
+          const matchesCode = product.san_pham_id && line.san_pham_id
+            ? product.san_pham_id === line.san_pham_id
+            : refKey(product.ma_sp) === refKey(line.ma_sp);
+          return matchesCode && refKey(product.ten_san_xuat) === refKey(line.ten_san_xuat);
+        };
+        const matched = targets.map(target => ({
+          target,
+          quantity: target.linked.filter(sameProduct).reduce((sum, line) => sum + (parseOrderQuantity(line.so_luong) || 0), 0)
+        })).filter(item => item.quantity > 0);
+        const shares = matched.length ? matched : [{ target: targets[0], quantity: 1 }];
+        const total = shares.reduce((sum, share) => sum + share.quantity, 0);
+        let assigned = 0;
+        shares.forEach((share, index) => {
+          const portion = index === shares.length - 1 ? quantity - assigned : quantity * share.quantity / total;
+          assigned += portion;
+          const ratio = quantity ? portion / quantity : 0;
+          const scaled = (value: number | null | undefined) => value == null ? value : value * ratio;
+          share.target.replacements.push({
+            ...product,
+            ma_don_hang: orderCode,
+            so_luong: portion,
+            tong_kg: scaled(product.tong_kg),
+            m2: scaled(product.m2),
+            m_dai: scaled(product.m_dai),
+            so_luong_bac: scaled(product.so_luong_bac),
+            so_luong_trung: scaled(product.so_luong_trung),
+            so_luong_nam: scaled(product.so_luong_nam),
+            ket_qua_quy_doi: product.ket_qua_quy_doi?.map(result => ({
+              ...result, gia_tri: result.gia_tri * ratio
+            }))
+          });
+        });
+      }
+      if (targets.some(target => !target.retained.length && !target.replacements.length)) {
+        return res.status(409).json({ error: 'Bản nháp sẽ làm trống một lệnh SX. Hãy xử lý lệnh đó trước khi duyệt.' });
+      }
+      const updates = targets.map(({ row, retained, replacements }) => {
+        const products = [...retained, ...replacements].map((product, index) => ({ ...product, stt: index + 1 }));
+        const summary = summarizeProductionOrderProducts(products.map(product => ({
+          ...product, so_luong: parseOrderQuantity(product.so_luong)
+        })));
+        const otherRefs = String(row.ma_don_hang ?? '').split(/[,;+|/]+/).map(ref => ref.trim())
+          .filter(ref => ref && refKey(ref) !== refKey(orderCode));
+        const refs = [...new Set([...otherRefs, ...products.map(product => product.ma_don_hang?.trim()).filter(Boolean)])];
+        return {
+          id: String(row.id),
+          before: row,
+          changes: {
+            san_pham: products, ma_hang: summary.productCode, ten_hang: summary.productName,
+            so_luong: summary.quantity, don_vi: summary.unit, ma_don_hang: refs.join(', ')
+          }
+        };
+      });
+      const { error: approveError } = await supabase.rpc('approve_order_production_draft', {
+        order_id: String(order.id), expected_draft: draft, sales_patch: draft.changes, production_patches: updates
+      });
+      if (approveError) {
+        return res.status(approveError.code === '40001' ? 409 : 500).json({ error: approveError.message });
+      }
+      return res.json({ success: true });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message || 'Không duyệt được bản nháp đơn hàng.' });
+    }
+  });
+
   app.get('/api/don-hang', async (req, res) => {
     if (!supabase) {
       return res.json({ orders: [], total: 0, source: 'local' });
@@ -12525,8 +12771,12 @@ export function createApp() {
           rows.push(...(result.data || []) as Record<string, unknown>[]);
           if ((result.data || []).length < 1000) break;
         }
-        const orders = includeDeleted ? rows : rows.filter(row => !isOrderDeletedRow(row));
-        return res.json({ orders, total: orders.length, source: 'supabase' });
+        let orders = includeDeleted ? rows : rows.filter(row => !isOrderDeletedRow(row));
+        if (req.query.productionLock === '1') {
+          const allocations = await loadProductionAllocationsByOrder();
+          orders = orders.map(row => ({ ...row, production_locked: orderHasProductionLock(row, allocations) }));
+        }
+        return res.json({ orders: orders.map(orderWithDraftStatus), total: orders.length, source: 'supabase' });
       }
       let query = supabase
         .from(SUPABASE_ORDERS_TABLE)
@@ -12557,7 +12807,7 @@ export function createApp() {
       }
 
       return res.json({
-        orders,
+        orders: (orders as Record<string, unknown>[]).map(orderWithDraftStatus),
         total: orders?.length || 0,
         source: 'supabase'
       });
@@ -12639,6 +12889,9 @@ export function createApp() {
       const id = String(req.params.id || '').trim();
       if (!id) {
         return res.status(400).json({ error: 'Thiếu ID đơn hàng.' });
+      }
+      if (await isOrderProductionLocked(id)) {
+        return res.status(409).json({ error: 'Đơn hàng đã chốt lệnh SX, không thể sửa.' });
       }
 
       const source = req.body && typeof req.body === 'object' ? { ...(req.body as Record<string, unknown>) } : {};
@@ -12723,7 +12976,13 @@ export function createApp() {
       if (hard) {
         const denied = await denyUnlessOrderAdmin(req);
         if (denied) return res.status(denied.status).json({ error: denied.error });
+      }
 
+      if (await isOrderProductionLocked(id)) {
+        return res.status(409).json({ error: 'Đơn hàng đã chốt lệnh SX, không thể xóa.' });
+      }
+
+      if (hard) {
         const { data, error } = await supabase
           .from(SUPABASE_ORDERS_TABLE)
           .delete()

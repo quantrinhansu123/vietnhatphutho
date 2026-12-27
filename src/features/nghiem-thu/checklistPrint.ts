@@ -419,7 +419,7 @@ export function buildNghiemThuPrintHtml({
   table.checklist-table td.c { text-align: center; white-space: nowrap; }
   tr.dept-row td { background: #e5e7eb; font-size: 10.5pt; }
   tr.sub-group-row td { background: #f8fafc; font-size: 9.5pt; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.2px; }
-  .item-note { white-space: pre-wrap; overflow-wrap: break-word; }
+  .item-desc, .item-note { white-space: pre-wrap; overflow-wrap: break-word; }
   .item-sub { font-size: 9pt; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 1px; }
   .item-title { font-weight: 700; }
   .item-desc { font-size: 9.5pt; color: #374151; margin-top: 1px; }

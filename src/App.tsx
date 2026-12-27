@@ -102,6 +102,7 @@ import { ControlBoardPanel } from './features/control-board';
 import { HumanResourcesPanel } from './features/nhan-su';
 import { ChiPhiNhanCongPanel } from './features/chi-phi-nhan-cong';
 import { ChiPhiDienPanel } from './features/chi-phi-dien';
+import { CoCauToChucPanel } from './features/co-cau-to-chuc';
 import { ChiPhiBaoDuongPanel } from './features/chi-phi-bao-duong';
 import { VehiclesPanel } from './features/danh-sach-xe';
 import { CanTuDongPanel } from './features/can-tu-dong';
@@ -1711,6 +1712,16 @@ export default function App() {
                 transition={{ duration: 0.15 }}
               >
                 <ChiPhiDienPanel onBack={() => goBack('hcns')} currentUser={authUser} />
+              </motion.div>
+            ) : activeTab === 'co-cau-to-chuc' ? (
+              <motion.div
+                key="co-cau-to-chuc"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
+              >
+                <CoCauToChucPanel onBack={() => goBack('hcns')} />
               </motion.div>
             ) : activeTab === 'chi-phi-bao-duong' ? (
               <motion.div

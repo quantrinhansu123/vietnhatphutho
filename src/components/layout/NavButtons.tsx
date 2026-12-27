@@ -109,6 +109,7 @@ export const BACK_TAB_MAP: Record<string, string> = {
   'hr': 'hcns',
   'chi-phi-nhan-cong': 'hcns',
   'chi-phi-dien': 'hcns',
+  'co-cau-to-chuc': 'hcns',
   'vehicles': 'menu',
   'settings': 'quan-tri',
   'data': 'quan-tri',

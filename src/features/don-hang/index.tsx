@@ -361,7 +361,7 @@ export function normalizeOrders(data: unknown): OrderRow[] {
   const orders = (data as { orders?: unknown }).orders;
   if (!Array.isArray(orders)) return [];
 
-  return orders
+  const normalizedOrders = orders
     .map((item): OrderRow | null => {
       if (!item || typeof item !== 'object') return null;
       const record = item as Record<string, unknown>;
@@ -379,7 +379,11 @@ export function normalizeOrders(data: unknown): OrderRow[] {
         id: String(record.id ?? '').trim() || orderCode || summary.productCode || summary.productName,
         orderCode,
         orderType,
-        status: pickText(record, ['trang_thai', 'status', 'trang_thai_don'], ORDER_STATUS_DEFAULT),
+        status: record.production_locked === true
+          ? 'Đã chốt lệnh SX'
+          : pickText(record, ['trang_thai', 'status', 'trang_thai_don'], ORDER_STATUS_DEFAULT),
+        productionLocked: record.production_locked === true,
+        hasProductionDraft: record.has_production_draft === true,
         staffName: pickText(record, ['nhan_vien', 'staff', 'nv'], '-'),
         customer: pickText(record, ['khach_hang', 'customer'], '-'),
         products,
@@ -417,6 +421,20 @@ export function normalizeOrders(data: unknown): OrderRow[] {
       };
       return timeOf(b) - timeOf(a);
     });
+  const activeOrders = normalizedOrders.filter(
+    order => !order.isDeleted &&
+      (order.orderType === PRODUCTION_ORDER_TYPE || isCustomSpecOrderType(order.orderType))
+  );
+  const createdTime = (order: OrderRow) => Date.parse(order.createdAt || order.orderDate) || 0;
+  activeOrders.sort((left, right) =>
+    createdTime(left) - createdTime(right) ||
+    left.orderCode.localeCompare(right.orderCode, 'vi', { numeric: true }) ||
+    left.id.localeCompare(right.id)
+  );
+  activeOrders.forEach((order, index) => {
+    order.maSx = `MDHSX_${String(index + 1).padStart(3, '0')}`;
+  });
+  return normalizedOrders;
 }
 
 export type OrderProductFormLine = {
@@ -1704,6 +1722,7 @@ export function OrdersPanel({
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState('');
   const [formMode, setFormMode] = useState<'add' | 'edit' | null>(null);
+  const [productionDraft, setProductionDraft] = useState<{ revision: string | null; baseUpdatedAt: string | null } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingOrder, setViewingOrder] = useState<OrderRow | null>(null);
   const [printOrder, setPrintOrder] = useState<OrderRow | null>(null);
@@ -1779,7 +1798,8 @@ export function OrdersPanel({
     try {
       const params = new URLSearchParams();
       if (includeDeleted) params.set('includeDeleted', '1');
-      if (cutOrdersOnly) params.set('all', '1');
+      params.set('all', '1');
+      params.set('productionLock', '1');
       const res = await fetch(`/api/don-hang${params.size ? `?${params}` : ''}`);
       const data = await res.json().catch(() => ({}));
 
@@ -2007,7 +2027,7 @@ export function OrdersPanel({
   };
 
   const openEditForm = (order: OrderRow) => {
-    if (!canEdit) return;
+    if (!canEdit || order.productionLocked) return;
     setFormError('');
     setActionMessage('');
     setProductSyncMessage('');
@@ -2019,10 +2039,57 @@ export function OrdersPanel({
     setDragProductIndex(null);
   };
 
+  const openProductionDraft = async (order: OrderRow) => {
+    if (!canEdit && !isAdmin) return;
+    try {
+      const response = await fetch(`/api/don-hang/${order.id}/production-draft`, { headers: soTronAuthHeaders() });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      const [draftOrder] = normalizeOrders(data);
+      if (!draftOrder) throw new Error('Không đọc được bản nháp đơn hàng.');
+      setFormError('');
+      setActionMessage('');
+      setProductSyncMessage('');
+      setViewingOrder(null);
+      setEditingId(order.id);
+      setOrderForm(stripLegacyDefaultMang(orderToForm(draftOrder)));
+      setProductionDraft({ revision: data.revision ?? null, baseUpdatedAt: data.baseUpdatedAt ?? null });
+      setFormMode('edit');
+      setSelectedProductLineKey(null);
+      setDragProductIndex(null);
+    } catch (error) {
+      showAppToast(error instanceof Error ? error.message : 'Không mở được bản nháp.');
+    }
+  };
+
+  const approveProductionDraft = async () => {
+    if (!isAdmin || !editingId || !productionDraft?.revision) return;
+    if (!window.confirm('Duyệt bản nháp đã lưu và cập nhật đơn hàng cùng các lệnh SX liên kết?')) return;
+    setIsSavingOrder(true);
+    setFormError('');
+    try {
+      const response = await fetch(`/api/don-hang/${editingId}/production-draft/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...soTronAuthHeaders() },
+        body: JSON.stringify({ revision: productionDraft.revision })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      closeForm();
+      showAppToast('Đã duyệt bản nháp và cập nhật lệnh SX.');
+      await loadOrders();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Không duyệt được bản nháp.');
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
   const closeForm = () => {
     productPreparation.current += 1;
     setProductCreation(null);
     setFormMode(null);
+    setProductionDraft(null);
     setEditingId(null);
     setFormError('');
     setProductSyncMessage('');
@@ -3054,6 +3121,19 @@ export function OrdersPanel({
 
     try {
       const isEdit = formMode === 'edit' && editingId;
+      if (isEdit && productionDraft) {
+        const response = await fetch(`/api/don-hang/${editingId}/production-draft`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', ...soTronAuthHeaders() },
+          body: JSON.stringify({ order: payload, ...productionDraft })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        closeForm();
+        showAppToast('Đã lưu bản nháp chờ Admin duyệt.');
+        await loadOrders();
+        return;
+      }
       const res = await fetch(isEdit ? `/api/don-hang/${editingId}` : '/api/don-hang', {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -3088,6 +3168,7 @@ export function OrdersPanel({
   };
 
   const handleDeleteOrder = async (order: OrderRow, hard = false) => {
+    if (order.productionLocked) return;
     if (!order.id) {
       setOrdersError('Không tìm thấy ID để xóa.');
       return;
@@ -3158,7 +3239,7 @@ export function OrdersPanel({
       const matchesType = selectedType === 'all' || order.orderType === selectedType;
       const matchesSearch =
         !normalizedSearch ||
-        `${order.orderCode} ${order.orderType} ${order.status} ${order.staffName} ${order.customer} ${formatOrderProductsSummary(getOrderProductLines(order))} ${order.note} ${getOrderProductLines(order).map(line => `${line.note || ''} ${line.customer || ''}`).join(' ')}`
+        `${order.orderCode} ${order.maSx || ''} ${order.orderType} ${order.status} ${order.staffName} ${order.customer} ${formatOrderProductsSummary(getOrderProductLines(order))} ${order.note} ${getOrderProductLines(order).map(line => `${line.note || ''} ${line.customer || ''}`).join(' ')}`
           .toLowerCase()
           .includes(normalizedSearch);
       const orderIso = orderListDateIso(order);
@@ -3167,13 +3248,18 @@ export function OrdersPanel({
         (!dateTo || (orderIso && orderIso <= dateTo));
       return matchesType && matchesSearch && matchesDate;
     }).sort((left, right) => {
+      if (!cutOrdersOnly && (left.maSx || right.maSx)) {
+        if (!left.maSx) return 1;
+        if (!right.maSx) return -1;
+        return left.maSx.localeCompare(right.maSx, 'vi', { numeric: true });
+      }
       const byCode = String(left.orderCode || '').localeCompare(String(right.orderCode || ''), 'vi', {
         numeric: true,
         sensitivity: 'base'
       });
       return -byCode || right.id.localeCompare(left.id, 'vi');
     });
-  }, [visibleOrders, normalizedSearch, selectedType, dateFrom, dateTo]);
+  }, [visibleOrders, normalizedSearch, selectedType, dateFrom, dateTo, cutOrdersOnly]);
 
   const defaultDates = cutOrdersOnly ? { from: '', to: '' } : defaultOrderListDateRange();
   const hasActiveFilters =
@@ -3348,7 +3434,7 @@ export function OrdersPanel({
             <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 shrink-0">
               <div>
                 <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
-                  {formMode === 'edit' ? 'Sửa đơn hàng' : 'Thêm đơn hàng mới'}
+                  {productionDraft ? 'Sửa nháp đơn hàng' : formMode === 'edit' ? 'Sửa đơn hàng' : 'Thêm đơn hàng mới'}
                 </h3>
                 <p className="mt-0.5 text-[11px] font-semibold text-rose-600">
                   Lưu ý: bấm Đồng bộ sản phẩm chỉ thêm sản phẩm mới để chọn, không tính lại định mức các sản phẩm đã chọn. Muốn áp dụng định mức mới, chọn lại sản phẩm ở dòng đó.
@@ -3391,7 +3477,7 @@ export function OrdersPanel({
                   <input
                     value={orderForm.orderCode}
                     onChange={e => setOrderForm(prev => ({ ...prev, orderCode: e.target.value }))}
-                    readOnly={formMode === 'add'}
+                    readOnly={formMode === 'add' || Boolean(productionDraft)}
                     className={`${orderFieldClass} h-9 px-2.5`}
                     placeholder={isRetailCutOrderType(orderForm.orderType) ? 'DHCL001' : 'DH001'}
                     title={formMode === 'add'
@@ -3408,6 +3494,7 @@ export function OrdersPanel({
                   <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Ngày tạo *</span>
                   <VnCalendarPicker
                     value={orderForm.createdAt}
+                    disabled={Boolean(productionDraft)}
                     onChange={createdAt => setOrderForm(prev => ({ ...prev, createdAt }))}
                     compact
                     triggerClassName={`${orderFieldClass} h-9 px-2.5`}
@@ -3432,6 +3519,7 @@ export function OrdersPanel({
                   <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Loại đơn</span>
                   <SearchableSelect
                     value={orderForm.orderType}
+                    disabled={Boolean(productionDraft)}
                     onChange={changeOrderType}
                     options={orderTypeOptionsForRegion('', canSeeProductionOrder)}
                     placeholder="Chọn loại đơn"
@@ -3449,6 +3537,7 @@ export function OrdersPanel({
                   <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Miền *</span>
                   <SearchableSelect
                     value={formRegion}
+                    disabled={Boolean(productionDraft)}
                     onChange={changeOrderRegion}
                     options={[...ORDER_REGION_OPTIONS]}
                     placeholder="Chọn miền"
@@ -3466,6 +3555,7 @@ export function OrdersPanel({
                   <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Trạng thái</span>
                   <SearchableSelect
                     value={orderForm.status}
+                    disabled={Boolean(productionDraft)}
                     onChange={status => setOrderForm(prev => ({ ...prev, status }))}
                     options={[...ORDER_STATUS_OPTIONS]}
                     placeholder="Trạng thái"
@@ -4370,8 +4460,14 @@ export function OrdersPanel({
                   className="flex h-10 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-4 text-xs font-extrabold text-white transition hover:bg-[#b30d1c] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSavingOrder ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  {isSavingOrder ? 'Đang lưu...' : formMode === 'edit' ? 'Cập nhật' : 'Lưu đơn'}
+                  {isSavingOrder ? 'Đang lưu...' : productionDraft ? 'Lưu nháp' : formMode === 'edit' ? 'Cập nhật' : 'Lưu đơn'}
                 </button>
+                {isAdmin && productionDraft?.revision && (
+                  <button type="button" onClick={() => void approveProductionDraft()} disabled={isSavingOrder}
+                    className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                    Duyệt bản nháp
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -4593,12 +4689,18 @@ export function OrdersPanel({
                   In phiếu
                 </button>
               ) : null}
-              {canEdit && !viewingOrder.isDeleted ? (
+              {canEdit && !viewingOrder.isDeleted && !viewingOrder.productionLocked ? (
                 <button type="button" onClick={() => openEditForm(viewingOrder)} className="flex h-10 items-center gap-1.5 rounded-lg border border-[#ef1b2d]/20 bg-red-50 px-4 text-xs font-extrabold text-[#ef1b2d] transition hover:bg-red-100">
                   <Pencil className="h-4 w-4" />
                   Sửa
                 </button>
               ) : null}
+              {(canEdit || isAdmin) && !viewingOrder.isDeleted && viewingOrder.productionLocked && (
+                <button type="button" onClick={() => void openProductionDraft(viewingOrder)}
+                  className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800">
+                  {isAdmin && viewingOrder.hasProductionDraft ? 'Xem nháp chờ duyệt' : 'Sửa nháp'}
+                </button>
+              )}
               {isAdmin && viewingOrder.isDeleted ? (
                 <button
                   type="button"
@@ -4610,7 +4712,7 @@ export function OrdersPanel({
                   Khôi phục
                 </button>
               ) : null}
-              {canDelete && !viewingOrder.isDeleted ? (
+              {canDelete && !viewingOrder.isDeleted && !viewingOrder.productionLocked ? (
                 <button
                   type="button"
                   onClick={() => handleDeleteOrder(viewingOrder)}
@@ -4718,21 +4820,23 @@ export function OrdersPanel({
           />
         </TableToolbar>
 
-        <TableShell minWidthClassName="min-w-[1560px] table-fixed">
+        <TableShell minWidthClassName={cutOrdersOnly ? 'min-w-[1560px] table-fixed' : 'min-w-[1680px] table-fixed'}>
           <colgroup>
             <col className="w-[4.5%]" />
+            {!cutOrdersOnly && <col className="w-[7%]" />}
             <col className="w-[7%]" />
             <col className="w-[9.5%]" />
             <col className="w-[6%]" />
             <col className="w-[7%]" />
             <col className="w-[8.5%]" />
             <col className="w-[8%]" />
-            <col className="w-[36%]" />
+            <col className={cutOrdersOnly ? 'w-[36%]' : 'w-[29%]'} />
             <col className="w-[7.5%]" />
             <col className="w-[6%]" />
           </colgroup>
           <TableHead>
             <TableHeadCell>Mã đơn</TableHeadCell>
+            {!cutOrdersOnly && <TableHeadCell>ma_sx</TableHeadCell>}
             <TableHeadCell className="whitespace-nowrap">Ngày tạo</TableHeadCell>
             <TableHeadCell className="whitespace-nowrap">Loại đơn</TableHeadCell>
             <TableHeadCell>Trạng thái</TableHeadCell>
@@ -4791,6 +4895,11 @@ export function OrdersPanel({
                     {order.orderCode || "-"}
                     {order.maHt ? <div className="mt-0.5 font-mono text-[11px] font-semibold text-zinc-500">{order.maHt}</div> : null}
                   </td>
+                  {!cutOrdersOnly && (
+                    <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-mono text-xs font-semibold text-zinc-600">
+                      {order.maSx}
+                    </td>
+                  )}
                   <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-mono text-xs font-semibold text-zinc-600">
                     {formatOrderCreatedAt(order.createdAt)}
                   </td>
@@ -4798,7 +4907,7 @@ export function OrdersPanel({
                     <StatusBadge label={order.orderType} color="rose" truncate />
                   </td>
                   <td rowSpan={rowSpan} className="overflow-hidden whitespace-nowrap px-3 py-2.5 align-top">
-                    <StatusBadge label={order.status} color="amber" truncate />
+                    <StatusBadge label={order.status} color={order.productionLocked ? 'emerald' : 'amber'} truncate />
                   </td>
                   <td
                     rowSpan={rowSpan}
@@ -4909,7 +5018,7 @@ export function OrdersPanel({
                       >
                         <Eye className="h-4 w-4" />
                       </button>
-                      {canEdit && !showDeleted ? (
+                      {canEdit && !showDeleted && !order.productionLocked ? (
                         <button
                           type="button"
                           onClick={() => openEditForm(order)}
@@ -4919,7 +5028,13 @@ export function OrdersPanel({
                           <Pencil className="h-4 w-4" />
                         </button>
                       ) : null}
-                      {canDelete && !showDeleted ? (
+                      {(canEdit || isAdmin) && !showDeleted && order.productionLocked && (
+                        <button type="button" onClick={() => void openProductionDraft(order)}
+                          className="whitespace-nowrap rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-bold text-amber-800">
+                          {isAdmin && order.hasProductionDraft ? 'Xem nháp chờ duyệt' : 'Sửa nháp'}
+                        </button>
+                      )}
+                      {canDelete && !showDeleted && !order.productionLocked ? (
                         <button
                           type="button"
                           onClick={() => handleDeleteOrder(order)}
@@ -4949,7 +5064,7 @@ export function OrdersPanel({
                           )}
                         </button>
                       ) : null}
-                      {showDeleted ? (
+                      {showDeleted && !order.productionLocked ? (
                         <button
                           type="button"
                           onClick={() => handleDeleteOrder(order, true)}
@@ -4977,7 +5092,7 @@ export function OrdersPanel({
             })}
 
             {!isLoadingOrders && filteredOrders.length === 0 && (
-              <TableEmptyRow colSpan={10}>
+              <TableEmptyRow colSpan={cutOrdersOnly ? 10 : 11}>
                 {showDeleted
                   ? 'Không có đơn hàng đã xóa.'
                   : 'Bảng don_hang chưa có dữ liệu hoặc không có đơn phù hợp bộ lọc.'}

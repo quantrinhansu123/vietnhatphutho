@@ -882,7 +882,7 @@ export function ChecklistTab({ roundId, currentUser, canCreate, canEdit, canDele
                               </div>
 
                               {item.mo_ta ? (
-                                <p className="mt-1 text-xs leading-relaxed text-zinc-600">{item.mo_ta}</p>
+                                <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-zinc-600">{item.mo_ta}</p>
                               ) : null}
 
                               {item.ghi_chu ? (

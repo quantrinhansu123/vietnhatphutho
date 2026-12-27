@@ -12,6 +12,10 @@
 |--------|------|------|
 | GET/POST/PATCH/DELETE | `/api/don-hang` | 7475–7645 |
 | POST | `/api/don-hang/:id/restore` | khôi phục xóa mềm |
+| GET/PUT | `/api/don-hang/:id/production-draft` | mở, lưu bản nháp cho đơn đã lập đủ lệnh SX |
+| POST | `/api/don-hang/:id/production-draft/approve` | Admin duyệt bản nháp và đồng bộ lệnh SX liên kết |
+
+**Sửa nháp:** `supabase-don-hang-production-draft.sql` thêm `don_hang.production_draft` và hàm duyệt trong một giao dịch. Lưu nháp chỉ cập nhật cột nháp. Khi duyệt, các dòng của đơn được cập nhật trong lệnh SX, giữ tỷ lệ phân bổ giữa các lệnh cho mặt hàng đang có và giữ nguyên dòng của các đơn khác.
 
 **Hao hụt trên dòng SP:** khi tạo/sửa, server ghi `ty_le_hao_hut` vào từng dòng JSON `san_pham` (`src/utils/orderProductWaste.ts`, tra `san_pham_mb` + `san_pham_mn` theo ID; không tra được thì giữ mức đã lưu, không có thì để trống). Phiếu trộn định mức đọc trực tiếp mức này.
 

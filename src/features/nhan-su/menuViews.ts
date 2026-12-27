@@ -36,7 +36,8 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
     children: [
       { tab: 'hr', label: 'Hồ sơ nhân sự' },
       { tab: 'chi-phi-nhan-cong', label: 'Chi phí nhân công' },
-      { tab: 'chi-phi-dien', label: 'Chi phí điện' }
+      { tab: 'chi-phi-dien', label: 'Chi phí điện' },
+      { tab: 'co-cau-to-chuc', label: 'Cơ cấu tổ chức' }
     ]
   },
   {

@@ -407,7 +407,7 @@ export function ChecklistPrintModal({
                                         <td className="border border-zinc-500 px-2 py-1.5">
                                           <div className="font-bold">{item.tieu_de}</div>
                                           {item.mo_ta ? (
-                                            <div className="mt-0.5 text-[11px] text-zinc-600">{item.mo_ta}</div>
+                                            <div className="mt-0.5 whitespace-pre-wrap break-words text-[11px] text-zinc-600">{item.mo_ta}</div>
                                           ) : null}
                                         </td>
                                         <td className="whitespace-nowrap border border-zinc-500 px-2 py-1.5 text-center">
