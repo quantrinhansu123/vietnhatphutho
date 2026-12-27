@@ -3,7 +3,7 @@ import {
   type ProductConversionHint,
   type SoTronProductLineInput
 } from './thanhPham';
-import { parseLocalizedNumber } from '../../utils';
+import { parseLocalizedNumber, parseLocalizedNumberVN } from '../../utils';
 
 export function formatTpAreaM2(value: number): string {
   return new Intl.NumberFormat('en-US', {
@@ -21,6 +21,17 @@ export function formatTpNumber(value: number, fractionDigits = 12): string {
 
 export function parseTpNumber(value: unknown): number {
   return parseLocalizedNumber(value);
+}
+
+/**
+ * Đọc ô quy đổi kg / m² / m dài của dòng phiếu thành phẩm.
+ * Các ô này do formatTpNumber / formatTpAreaM2 ghi: chấm luôn là thập phân ("619.272" = 619,272 kg),
+ * nên không được đọc bằng parser VN (sẽ ra 619272). Phẩy đứng một mình chỉ có khi người dùng gõ
+ * kiểu Việt ("619,272") nên cũng là thập phân.
+ */
+export function parseTpLineNumber(value: unknown): number {
+  const text = String(value ?? '').trim().replace(/\s/g, '');
+  return parseTpNumber(/^-?\d*,\d*$/.test(text) ? text.replace(',', '.') : text);
 }
 
 export type SoTronOptionForTp = {
@@ -128,7 +139,8 @@ export function tpLineMetricsFromQuantity(
   m2PerUnit: number,
   mDaiPerUnit: number
 ) {
-  const quantity = parseLocalizedNumber(quantityText || '');
+  // Ô số lượng theo kiểu VN ("1,5"; "1.500"), phải đọc giống lúc lưu phiếu.
+  const quantity = parseLocalizedNumberVN(quantityText || '');
   const qty = Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
   // Keep the same precision as the source Sổ trộn; the shared inventory helper
   // rounds to 3 decimals, which would truncate values such as 269.0688 kg.

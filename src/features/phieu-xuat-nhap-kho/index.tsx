@@ -532,7 +532,7 @@ export function buildWarehouseSlipDraftFromHistoryRows(
         normWeightPerUnitKg: perUnit(row.weightKg),
         weightKg:
           row.weightKg != null && Number.isFinite(row.weightKg) && row.weightKg > 0
-            ? formatNumberVN(row.weightKg, 12)
+            ? formatTpNumber(row.weightKg)
             : '',
         areaM2:
           row.areaM2 != null && Number.isFinite(row.areaM2) && row.areaM2 > 0
@@ -540,7 +540,7 @@ export function buildWarehouseSlipDraftFromHistoryRows(
             : '',
         lengthM:
           row.lengthM != null && Number.isFinite(row.lengthM) && row.lengthM > 0
-            ? formatNumberVN(row.lengthM, 12)
+            ? formatTpNumber(row.lengthM)
             : '',
         kgPerUnit: perUnit(row.weightKg),
         m2PerUnit: perUnit(row.areaM2),
@@ -731,6 +731,7 @@ import {
   tpLineMetricsFromQuantity,
   formatTpAreaM2,
   formatTpNumber,
+  parseTpLineNumber,
   parseTpNumber,
   type OrderSalesEmployeeIndex,
   type SoTronOptionForTp
@@ -1043,9 +1044,11 @@ export function parseWarehouseSlipPayloadItems(
         );
         effectivePerUnit = resolveAuxiliaryWeightPerUnit(groupKey, line.nhomVthh, line.unit) ?? 0;
       }
-      const weightKgFromLine = parsePercentInputVN(line.weightKg ?? '');
-      const areaM2 = parsePercentInputVN(line.areaM2 ?? '');
-      const lengthM = parsePercentInputVN(line.lengthM ?? '');
+      // Ô quy đổi kg / m² / m dài dùng dấu chấm thập phân (formatTpNumber): phải đọc bằng
+      // parseTpLineNumber, vì parser VN hiểu "619.272" thành 619272.
+      const weightKgFromLine = parseTpLineNumber(line.weightKg ?? '');
+      const areaM2 = parseTpLineNumber(line.areaM2 ?? '');
+      const lengthM = parseTpLineNumber(line.lengthM ?? '');
       // ĐVT kg → Quy đổi = SL thực, không nhân hệ số (tránh sai số float).
       const isKgUnit = isNvlKind && isWarehouseKgUnit(line.unit);
       const weightKg =
@@ -4487,7 +4490,7 @@ export function WarehouseSlipPanel({
       if (Number.isFinite(quantity) && quantity > 0 && Number.isFinite(kgPer) && kgPer > 0) {
         return Math.round(quantity * kgPer * 1000) / 1000;
       }
-      const stored = parsePercentInputVN(line.weightKg ?? '');
+      const stored = parseTpLineNumber(line.weightKg ?? '');
       if (Number.isFinite(stored) && stored > 0) return stored;
     }
     const perUnit = Number(line.normWeightPerUnitKg);
@@ -6396,7 +6399,7 @@ export function WarehouseSlipPanel({
                           onChange={event => {
                             const weightKg = event.target.value;
                             const qty = parsePercentInputVN(line.quantity);
-                            const total = parseTpNumber(weightKg);
+                            const total = parseTpLineNumber(weightKg);
                             updateLine(line.key, {
                               weightKg,
                               kgPerUnit:
@@ -6407,7 +6410,7 @@ export function WarehouseSlipPanel({
                           }}
                           onBlur={event => {
                             if (!event.target.value.trim()) return;
-                            const parsed = parseTpNumber(event.target.value);
+                            const parsed = parseTpLineNumber(event.target.value);
                             if (Number.isFinite(parsed)) updateLine(line.key, { weightKg: formatTpNumber(parsed) });
                           }}
                           className={`${warehouseLineFieldClass} min-w-0 font-mono`}
@@ -6421,7 +6424,7 @@ export function WarehouseSlipPanel({
                           onChange={event => {
                             const areaM2 = event.target.value;
                             const qty = parsePercentInputVN(line.quantity);
-                            const total = parseTpNumber(areaM2);
+                            const total = parseTpLineNumber(areaM2);
                             updateLine(line.key, {
                               areaM2,
                               m2PerUnit:
@@ -6432,7 +6435,7 @@ export function WarehouseSlipPanel({
                           }}
                           onBlur={event => {
                             if (!event.target.value.trim()) return;
-                            const parsed = parseTpNumber(event.target.value);
+                            const parsed = parseTpLineNumber(event.target.value);
                             if (Number.isFinite(parsed)) updateLine(line.key, { areaM2: formatTpAreaM2(parsed) });
                           }}
                           className={`${warehouseLineFieldClass} hidden min-w-0 font-mono md:block`}
@@ -6446,7 +6449,7 @@ export function WarehouseSlipPanel({
                           onChange={event => {
                             const lengthM = event.target.value;
                             const qty = parsePercentInputVN(line.quantity);
-                            const total = parseTpNumber(lengthM);
+                            const total = parseTpLineNumber(lengthM);
                             updateLine(line.key, {
                               lengthM,
                               mDaiPerUnit:
@@ -6457,7 +6460,7 @@ export function WarehouseSlipPanel({
                           }}
                           onBlur={event => {
                             if (!event.target.value.trim()) return;
-                            const parsed = parseTpNumber(event.target.value);
+                            const parsed = parseTpLineNumber(event.target.value);
                             if (Number.isFinite(parsed)) updateLine(line.key, { lengthM: formatTpNumber(parsed) });
                           }}
                           className={`${warehouseLineFieldClass} hidden min-w-0 font-mono md:block`}
