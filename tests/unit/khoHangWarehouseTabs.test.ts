@@ -90,7 +90,7 @@ describe('kho-hang — phân loại & nhóm tab kho', () => {
       groups.mienTabs.map(t => t.label),
       ['Miền Bắc', 'Miền Nam']
     );
-    assert.deepEqual(groups.nvlWarehouses, ['Kho NVL', 'Kho NVL chính', 'Kho NVL phụ', 'Kho PC']);
+    assert.deepEqual(groups.nvlWarehouses, ['Kho NVL', 'Kho PC', 'Kho NVL chính', 'Kho NVL phụ']);
     assert.deepEqual(groups.productWarehouses, [
       'Kho Đặc',
       'Kho Rỗng',
@@ -115,7 +115,7 @@ describe('kho-hang — phân loại & nhóm tab kho', () => {
 
     assert.equal(groups.mienTabs.length, 0);
     assert.equal(groups.productWarehouses.length, 0);
-    assert.deepEqual(groups.nvlWarehouses, ['Kho NVL', 'Kho NVL chính', 'Kho NVL phụ', 'Kho PC']);
+    assert.deepEqual(groups.nvlWarehouses, ['Kho NVL', 'Kho PC', 'Kho NVL chính', 'Kho NVL phụ']);
     assert.deepEqual(groups.defaultView, { kind: 'materials', warehouseName: 'Kho NVL' });
   });
 
