@@ -1,6 +1,6 @@
 import type { WarehouseSlipPrintData } from '../../components/WarehouseSlipPrintModal';
 import { parseLocalizedNumber } from '../../utils';
-import { roundKem, sumKemStored } from './chiPhiKemTheo';
+import { roundKem, sumKemStored, sumSlipQuantity } from './chiPhiKemTheo';
 import { formatTongHopDate, isSupplierInbound, isNvlWarehouseName, parseNvlPrice, type TongHopHeader } from './model';
 
 function uniqueJoined(values: Array<string | null | undefined>) {
@@ -49,7 +49,7 @@ export function slipsFromTongHopRecord(row: TongHopHeader): WarehouseSlipPrintDa
   const lines = mapPrintLines(detail).map(line => (hidePrices ? { ...line, unitPrice: 0, lineAmount: 0 } : line));
   const totalAmount = lines.reduce((sum, line) => sum + (line.lineAmount || 0), 0);
   const totalKem = roundKem(detail.reduce((sum, line) => sum + sumKemStored(line.chi_phi_kem_theo), 0));
-  const totalKg = roundKem(detail.reduce((sum, line) => sum + (parseLocalizedNumber(line.quy_doi_kg ?? '') || 0), 0));
+  const totalKg = sumSlipQuantity(detail.map(line => line.so_luong));
 
   const isNhap = row.loai === 'nhap';
   const warehouseNames = isNhap

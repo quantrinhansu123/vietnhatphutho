@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { X, Printer, FileText, Warehouse, Truck, MapPin, User, Calendar, Clock, Tag, DollarSign, Scale, Hash, AlertTriangle } from 'lucide-react';
 import { isSupplierInbound, formatNvlPriceValue, parseNvlPrice, takePendingTongHopView, type TongHopHeader } from './model';
 import { formatTongHopDate } from './model';
-import { roundKem, sumKemStored } from './chiPhiKemTheo';
+import { roundKem, sumKemStored, sumSlipQuantity } from './chiPhiKemTheo';
 import { formatMoney as formatMoneyUs, formatQty as formatQtyUs, parseLocalizedNumber } from '../../utils';
 import WarehouseSlipPrintModal, { type WarehouseSlipPrintData } from '../../components/WarehouseSlipPrintModal';
 import { slipsFromTongHopRecord } from './printSlips';
@@ -65,6 +65,7 @@ export function TongHopViewModal({
   const totalAmount = detail.reduce((sum, line) => sum + (parseNvlPrice(line.thanh_tien ?? '') || 0), 0);
   const totalKem = roundKem(detail.reduce((sum, line) => sum + sumKemStored(line.chi_phi_kem_theo), 0));
   const totalKg = roundKem(detail.reduce((sum, line) => sum + (parseLocalizedNumber(line.quy_doi_kg ?? '') || 0), 0));
+  const tongSoLuong = sumSlipQuantity(detail.map(line => line.so_luong));
   /** Chi phí kèm phân bổ trên 1 kg = tổng chi phí kèm / tổng trọng lượng. */
   const kemPerKg = totalKg > 0 ? totalKem / totalKg : 0;
   /** Giá nhập kho của dòng = giá mua + chi phí kèm/1kg. */
@@ -223,7 +224,7 @@ export function TongHopViewModal({
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-xs font-black uppercase tracking-wider text-zinc-700">Chi tiết phiếu</h3>
               <div className="flex items-center gap-3 text-xs font-semibold text-zinc-600">
-                <span className="flex items-center gap-1"><Scale className="h-3.5 w-3.5" /> TL: {formatNumber(totalKg)} kg</span>
+                <span className="flex items-center gap-1"><Scale className="h-3.5 w-3.5" /> Tổng TL: {formatNumber(tongSoLuong)}</span>
                 {hasPrice ? <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> Hàng: {formatMoney(totalAmount)}</span> : null}
                 <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> Kèm: {formatMoney(totalKem)}</span>
                 {hasPrice ? <span className="flex items-center gap-1 text-zinc-900"><DollarSign className="h-3.5 w-3.5" /> Cộng: {formatMoney(roundKem(totalAmount + totalKem))}</span> : null}

@@ -71,7 +71,8 @@ import {
   kemDraftFromStored,
   kemStoredFromDraft,
   roundKem,
-  sumKemDraft
+  sumKemDraft,
+  sumSlipQuantity
 } from './chiPhiKemTheo';
 import { formatMoney, formatMoneyExact, formatNumber, formatQty, parseLocalizedNumber } from '../../utils';
 
@@ -1068,6 +1069,8 @@ export function TongHopPanel({
     filledCostLines.reduce((sum, line) => sum + sumKemDraft(line.chiPhiKemTheo), 0)
   );
   const tongKgAll = roundKem(filledCostLines.reduce((sum, line) => sum + (lineWeight(line) || 0), 0));
+  /** Chỉ để hiển thị; phân bổ chi phí kèm vẫn chia theo tongKgAll (kg quy đổi). */
+  const tongSoLuongAll = sumSlipQuantity(filledCostLines.map(line => line.soLuong));
   const kemPerKgAll = tongKgAll > 0 ? tongKemAll / tongKgAll : 0;
   const tongThanhTienNhap = roundKem(
     filledCostLines.reduce((sum, line) => sum + (lineAmount(line) || 0), 0)
@@ -1111,7 +1114,7 @@ export function TongHopPanel({
     const totalKem = roundKem(
       group.reduce((sum, line) => sum + sumKemDraft(line.chiPhiKemTheo), 0)
     );
-    const totalKg = roundKem(group.reduce((sum, line) => sum + (lineWeight(line) || 0), 0));
+    const totalKg = sumSlipQuantity(group.map(line => line.soLuong));
     return {
       hidePrices: !hasPrice,
       totalAmount,
@@ -2654,7 +2657,7 @@ export function TongHopPanel({
           const tongNhapKho = roundKem(filled.reduce((sum, line) => sum + (lineImportAmount(line) || 0), 0));
           return (
             <div className="grid grid-cols-2 gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-bold text-zinc-800 sm:grid-cols-3">
-              <span>Tổng trọng lượng <strong className="font-mono">{formatQty(tongKgAll)}</strong></span>
+              <span>Tổng trọng lượng <strong className="font-mono">{formatQty(tongSoLuongAll)}</strong></span>
               {hasPrice ? <span>Tổng thành tiền <strong className="font-mono">{formatMoney(tongHang, 0)}</strong></span> : null}
               <span>Tổng chi phí kèm <strong className="font-mono">{formatMoney(tongKemAll, 0)}</strong></span>
               {hasPrice ? <span>Tổng giá nhập kho <strong className="font-mono">{formatMoney(tongNhapKho, 0)}</strong></span> : null}
