@@ -41,7 +41,7 @@ import {
   downloadProductConversionExcelTemplate,
   parseProductConversionExcel
 } from '../../utils/productConversionExcel';
-import { convertProductQuantity, normalizeProductUnit, type ProductConversionFactors } from '../../utils/productUnitConversion';
+import { convertProductQuantity, isBarUnit, normalizeProductUnit, type ProductConversionFactors } from '../../utils/productUnitConversion';
 import { buildMienCatalogIndex, matchMienMovement, type MienCatalogProduct, type MienMovement } from '../kho-hang/mienStock';
 import { calculateProductConversionFormulas, resolveProductConversionArea } from '../../utils/productConversionCalculation';
 import { productApiHeaders } from '../../utils/productActorHeaders';
@@ -3871,7 +3871,7 @@ export function ProductEditModal({
                       ['dienTichM2', 'Khổ diện tích mét vuông (m2)'],
                       ['trongLuongKgMDai', 'Trọng lượng (kg/1 m dài)'],
                       ['trongLuongKgM2', 'Trọng lượng (kg/m2)'],
-                      ['trongLuongKgTam', 'Trọng lượng (kg/Tấm)'],
+                      ['trongLuongKgTam', isBarUnit(form.unit) ? 'Trọng lượng (kg/Cây)' : 'Trọng lượng (kg/Tấm)'],
                       ['trongLuongKgCuon', 'Trọng lượng (kg/Cuộn)']
                     ] as Array<[keyof ProductConversionForm, string]>
                   ).map(([key, label]) => {
@@ -5776,7 +5776,7 @@ function ProductsPanelContent({
                 </div>
               </div>
             )}
-            <TableShell minWidthClassName="min-w-[2800px]">
+            <TableShell minWidthClassName="min-w-[2940px]">
               <TableHead>
                 <TableHeadCell align="center" className="w-14">
                   <input
@@ -5805,6 +5805,7 @@ function ProductsPanelContent({
                 <TableHeadCell align="center" className="whitespace-nowrap">Khối lượng (kg/m)</TableHeadCell>
                 <TableHeadCell align="center" className="whitespace-nowrap">Khối lượng (kg/m²)</TableHeadCell>
                 <TableHeadCell align="center" className="whitespace-nowrap">Khối lượng (kg/tấm)</TableHeadCell>
+                <TableHeadCell align="center" className="whitespace-nowrap">Khối lượng (kg/cây)</TableHeadCell>
                 <TableHeadCell align="center" className="whitespace-nowrap">Khối lượng (kg/cuộn)</TableHeadCell>
                 <TableHeadCell align="center" className="sticky right-0 z-10 border-l border-zinc-800 bg-zinc-950">
                   Thao tác
@@ -5891,7 +5892,10 @@ function ProductsPanelContent({
                           conversion?.khoTamRongM, conversion?.khoTamDaiM,
                           conversion?.khoCuonRongM, conversion?.khoCuonDaiM,
                           conversion?.dienTichM2, conversion?.trongLuongKgMDai,
-                          conversion?.trongLuongKgM2, conversion?.trongLuongKgTam,
+                          conversion?.trongLuongKgM2,
+                          // Nẹp bán theo cây: kg/cây lưu chung cột trong_luong_kg_tam, tách cột khi hiển thị.
+                          isBarUnit(row.unit) ? null : conversion?.trongLuongKgTam,
+                          isBarUnit(row.unit) ? conversion?.trongLuongKgTam : null,
                           conversion?.trongLuongKgCuon
                         ]).map((value, index) => (
                           <td key={index} rowSpan={rowSpan} className="whitespace-nowrap px-3 py-3.5 text-center align-middle font-mono text-xs font-semibold text-zinc-700">
@@ -5949,7 +5953,7 @@ function ProductsPanelContent({
                   );
                 })}
                 {!isLoadingProducts && filteredProducts.length === 0 && (
-                  <TableEmptyRow colSpan={21}>Không có sản phẩm phù hợp bộ lọc.</TableEmptyRow>
+                  <TableEmptyRow colSpan={22}>Không có sản phẩm phù hợp bộ lọc.</TableEmptyRow>
                 )}
               </TableBody>
             </TableShell>

@@ -15,6 +15,12 @@ export type ProductConversionFactors = {
 export type ProductConvertedUnit = 'm' | 'm2' | 'Tấm' | 'kg';
 type ProductSourceUnit = ProductConvertedUnit | 'Cuộn';
 
+/** ĐVT Cây (nẹp): kg/cây lưu ở `trong_luong_kg_tam`, khác nhãn hiển thị với kg/tấm. */
+export function isBarUnit(value: unknown): boolean {
+  const unit = String(value ?? '').normalize('NFC').trim().toLocaleLowerCase('vi');
+  return unit === 'cây' || unit === 'cay';
+}
+
 export function normalizeProductUnit(value: string): ProductSourceUnit | null {
   const unit = value.trim().toLocaleLowerCase('vi').replace(/\s+/g, ' ').replace('m²', 'm2');
   if (unit === 'm' || unit === 'm dài' || unit === 'mét' || unit === 'met') return 'm';
