@@ -10,7 +10,7 @@ type GuideButtonProps = {
   title: string;
   /** Mỗi mục một dòng link (vd từng loại đơn). Bỏ trống = một link + ghi chú cho cả màn hình. */
   rows?: readonly string[];
-  /** Hiện link + ghi chú chung của màn hình; mặc định chỉ hiện khi không có `rows`. */
+  /** Hiện link chung của màn hình; mặc định chỉ hiện khi không có `rows`. Có `rows` thì không có ô ghi chú. */
   mainLink?: boolean;
   canEdit: boolean;
   /** Nút thấp cho thanh tab; điện thoại chỉ hiện biểu tượng. */
@@ -242,17 +242,19 @@ function GuideModal({ screen, title, rows, mainLink = !rows, canEdit, onClose }:
                     <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Link</span>
                     {urlInput('', 'Link hướng dẫn')}
                   </div>
-                  <label className="block space-y-1.5">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
-                    <textarea
-                      value={itemOf('').ghi_chu}
-                      onChange={event => patch('', { ghi_chu: event.target.value })}
-                      readOnly={readOnly}
-                      rows={5}
-                      placeholder={readOnly ? 'Chưa có ghi chú' : 'Nhập ghi chú...'}
-                      className={`${inputClass} py-2.5 read-only:bg-zinc-50`}
-                    />
-                  </label>
+                  {rows ? null : (
+                    <label className="block space-y-1.5">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
+                      <textarea
+                        value={itemOf('').ghi_chu}
+                        onChange={event => patch('', { ghi_chu: event.target.value })}
+                        readOnly={readOnly}
+                        rows={5}
+                        placeholder={readOnly ? 'Chưa có ghi chú' : 'Nhập ghi chú...'}
+                        className={`${inputClass} py-2.5 read-only:bg-zinc-50`}
+                      />
+                    </label>
+                  )}
                 </div>
               ) : null}
               {rows?.map(muc => (
