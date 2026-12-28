@@ -2718,6 +2718,8 @@ export const PRODUCT_GROUP_RULES = {
   'TP; PX Rỗng': { units: ['Tấm'], primaryUnit: 'Tấm', wastePercent: '13' },
   'TP; PX Đặc': { units: ['Tấm', 'Cuộn'], primaryUnit: 'Tấm', wastePercent: '13' },
   'TP; PX Sóng': { units: ['Tấm', 'Cuộn'], primaryUnit: 'Tấm', wastePercent: '2' },
+  'TP; PX Nẹp': { units: ['Cây'], primaryUnit: 'Cây', wastePercent: '' },
+  'HH': { units: [], primaryUnit: '', wastePercent: '' },
   'TP; NVL': { units: [], primaryUnit: '', wastePercent: '' },
   'NVL': { units: [], primaryUnit: '', wastePercent: '' },
   'Khác': { units: [], primaryUnit: '', wastePercent: '' }
