@@ -858,7 +858,8 @@ function asConversionFactors(raw: Record<string, unknown>): ProductConversionFac
     trongLuongKgMDai: conversionNumber(raw.trongLuongKgMDai),
     trongLuongKgM2: conversionNumber(raw.trongLuongKgM2),
     trongLuongKgTam: conversionNumber(raw.trongLuongKgTam),
-    trongLuongKgCuon: conversionNumber(raw.trongLuongKgCuon)
+    trongLuongKgCuon: conversionNumber(raw.trongLuongKgCuon),
+    trongLuongKgCay: conversionNumber(raw.trongLuongKgCay)
   };
 }
 
@@ -2548,7 +2549,8 @@ export function WarehouseSlipPanel({
               trongLuongKgMDai: record.trong_luong_kg_1_m_dai,
               trongLuongKgM2: record.trong_luong_kg_m2,
               trongLuongKgTam: record.trong_luong_kg_tam,
-              trongLuongKgCuon: record.trong_luong_kg_cuon
+              trongLuongKgCuon: record.trong_luong_kg_cuon,
+              trongLuongKgCay: record.trong_luong_kg_cay
             }));
           }
           // Chỉ hiển thị sản phẩm đúng nhóm của kho đang chọn, nguồn là san_pham_mb + san_pham_mn.

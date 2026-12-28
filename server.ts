@@ -4077,6 +4077,13 @@ function parseProductConversionBody(
     if (value === 'invalid') return { error: `${field} phải là số lớn hơn 0 hoặc để trống.` } as const;
     record[field] = value;
   }
+  // kg/Cây chỉ ghi khi client có gửi, để form/file cũ không xóa số đã lưu.
+  const rawKgPerBar = source.kgPerBar ?? source.trongLuongKgCay ?? source.trong_luong_kg_cay;
+  if (['kgPerBar', 'trongLuongKgCay', 'trong_luong_kg_cay'].some(key => source[key] !== undefined)) {
+    const value = parsePositiveConversionNumber(rawKgPerBar);
+    if (value === 'invalid') return { error: 'trong_luong_kg_cay phải là số lớn hơn 0 hoặc để trống.' } as const;
+    record.trong_luong_kg_cay = value;
+  }
 
   // Import Excel: chỉ lưu đúng số trong file — không suy công thức, không làm tròn/cắt.
   if (options?.mode === 'import') {
@@ -4103,7 +4110,7 @@ function parseProductConversionBody(
   // Form/API tay: giữ giá trị người dùng; công thức chỉ điền ô còn trống.
   if (!record.dien_tich_m2 && formulas.areaM2 !== null) record.dien_tich_m2 = formulas.areaM2;
   if (!record.trong_luong_kg_m_dai && formulas.kgPerLinearM !== null) record.trong_luong_kg_m_dai = formulas.kgPerLinearM;
-  if (!record.trong_luong_kg_tam && formulas.kgPerSheet !== null) record.trong_luong_kg_tam = formulas.kgPerSheet;
+  if (!record.trong_luong_kg_tam && !record.trong_luong_kg_cay && formulas.kgPerSheet !== null) record.trong_luong_kg_tam = formulas.kgPerSheet;
   if (!record.trong_luong_kg_cuon && formulas.kgPerRoll !== null) record.trong_luong_kg_cuon = formulas.kgPerRoll;
 
   return { record } as const;
@@ -4157,6 +4164,7 @@ function normalizeProductConversionRow(raw: Record<string, unknown>) {
     trongLuongKgM2: raw.trong_luong_kg_m2,
     trongLuongKgTam: raw.trong_luong_kg_tam,
     trongLuongKgCuon: raw.trong_luong_kg_cuon,
+    trongLuongKgCay: raw.trong_luong_kg_cay ?? null,
     createdAt: String(raw.created_at ?? ''),
     updatedAt: String(raw.updated_at ?? '')
   };
@@ -4171,7 +4179,8 @@ const DIRECT_PRODUCT_CONVERSION_COLUMNS: Record<string, string> = {
   trong_luong_kg_m_dai: 'trong_luong_kg_1_m_dai',
   trong_luong_kg_m2: 'trong_luong_kg_m2',
   trong_luong_kg_tam: 'trong_luong_kg_tam',
-  trong_luong_kg_cuon: 'trong_luong_kg_cuon'
+  trong_luong_kg_cuon: 'trong_luong_kg_cuon',
+  trong_luong_kg_cay: 'trong_luong_kg_cay'
 };
 
 function directProductConversionValues(product: Record<string, unknown>, productTable: string) {
@@ -4200,6 +4209,7 @@ function directProductConversionValues(product: Record<string, unknown>, product
     trong_luong_kg_m2: asNumberOrNull(product.trong_luong_kg_m2),
     trong_luong_kg_tam: asNumberOrNull(product.trong_luong_kg_tam),
     trong_luong_kg_cuon: asNumberOrNull(product.trong_luong_kg_cuon),
+    trong_luong_kg_cay: asNumberOrNull(product.trong_luong_kg_cay),
     created_at: product.created_at,
     updated_at: product.updated_at
   };
@@ -4211,6 +4221,7 @@ function productConversionFieldsFromRecord(
 ) {
   const fields: Record<string, string | number | null> = {};
   for (const [conversionField, productField] of Object.entries(DIRECT_PRODUCT_CONVERSION_COLUMNS)) {
+    if (conversionField === 'trong_luong_kg_cay' && record[conversionField] === undefined) continue;
     const value = record[conversionField];
     if (productTable === 'san_pham_mn' && conversionField === 'kho_tam_rong_m') {
       // South stores its sheet width in kho_rong; avoid clearing this product spec when conversion width is blank.
@@ -9308,7 +9319,7 @@ async function fetchConversionMapBySanPhamIds(
 
     const { data: conversions, error } = await supabase
       .from('san_pham_quy_doi')
-      .select('san_pham_id, kho_tam_rong_m, kho_tam_dai_m, kho_cuon_rong_m, kho_cuon_dai_m, trong_luong_kg_m_dai, trong_luong_kg_m2, trong_luong_kg_tam, trong_luong_kg_cuon')
+      .select('*')
       .in('san_pham_id', uniqueIds);
 
     if (error) {
@@ -9335,7 +9346,8 @@ async function fetchConversionMapBySanPhamIds(
           khoTamDaiM: row.kho_tam_dai_m,
           khoCuonRongM: row.kho_cuon_rong_m,
           khoCuonDaiM: row.kho_cuon_dai_m
-        }),
+        // ĐVT Cây: trọng lượng 1 sản phẩm nằm ở cột kg/Cây riêng.
+        }) ?? (Number(row.trong_luong_kg_cay) || null),
         trong_luong_kg_cuon: Number(row.trong_luong_kg_cuon) || null
       });
     };
@@ -9343,10 +9355,10 @@ async function fetchConversionMapBySanPhamIds(
 
     const [mb, mn] = await Promise.all([
       supabase.from('san_pham_mb')
-        .select('id, kho_tam_rong, kho_tam_dai, kho_cuon_rong, kho_cuon_dai, kho_dien_tich, trong_luong_kg_1_m_dai, trong_luong_kg_m2, trong_luong_kg_tam, trong_luong_kg_cuon')
+        .select('*')
         .in('id', uniqueIds),
       supabase.from('san_pham_mn')
-        .select('id, kho_rong, kho_tam_dai, kho_cuon_rong, kho_cuon_dai, kho_dien_tich, trong_luong_kg_1_m_dai, trong_luong_kg_m2, trong_luong_kg_tam, trong_luong_kg_cuon')
+        .select('*')
         .in('id', uniqueIds)
     ]);
     if (mb.error) throw new Error(`Error fetching direct conversions from san_pham_mb: ${mb.error.message}`);
@@ -9361,6 +9373,7 @@ async function fetchConversionMapBySanPhamIds(
         trong_luong_kg_m_dai: row.trong_luong_kg_1_m_dai,
         trong_luong_kg_m2: row.trong_luong_kg_m2,
         trong_luong_kg_tam: row.trong_luong_kg_tam,
+        trong_luong_kg_cay: row.trong_luong_kg_cay,
         trong_luong_kg_cuon: row.trong_luong_kg_cuon
       } as Record<string, unknown>);
     }
@@ -9375,6 +9388,7 @@ async function fetchConversionMapBySanPhamIds(
         trong_luong_kg_m_dai: row.trong_luong_kg_1_m_dai,
         trong_luong_kg_m2: row.trong_luong_kg_m2,
         trong_luong_kg_tam: row.trong_luong_kg_tam,
+        trong_luong_kg_cay: row.trong_luong_kg_cay,
         trong_luong_kg_cuon: row.trong_luong_kg_cuon
       } as Record<string, unknown>);
     }
@@ -9409,7 +9423,7 @@ async function enrichOrderProductsWithConversionData(
     if (sanPhamIds.length > 0 && useNorthCutCatalog) {
       const { data, error } = await supabase
         .from('san_pham_mb')
-        .select('id, do_li_dm, kho_tam_rong, kho_tam_dai, kho_cuon_rong, kho_cuon_dai, kho_rong_m, kho_dien_tich, trong_luong_kg_1_m_dai, trong_luong_kg_m2, trong_luong_kg_tam, trong_luong_kg_cuon')
+        .select('*')
         .in('id', [...new Set(sanPhamIds)]);
       if (error) throw new Error('Không thể tải quy đổi sản phẩm từ san_pham_mb.');
       for (const row of data || []) {

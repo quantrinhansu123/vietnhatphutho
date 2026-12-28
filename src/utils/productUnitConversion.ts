@@ -10,15 +10,21 @@ export type ProductConversionFactors = {
   trongLuongKgM2: number | null;
   trongLuongKgTam: number | null;
   trongLuongKgCuon: number | null;
+  trongLuongKgCay?: number | null;
 };
 
 export type ProductConvertedUnit = 'm' | 'm2' | 'Tấm' | 'kg';
 type ProductSourceUnit = ProductConvertedUnit | 'Cuộn';
 
-/** ĐVT Cây (nẹp): kg/cây lưu ở `trong_luong_kg_tam`, khác nhãn hiển thị với kg/tấm. */
+/** ĐVT Cây (nẹp): kg/cây lưu ở cột riêng `trong_luong_kg_cay`. */
 export function isBarUnit(value: unknown): boolean {
   const unit = String(value ?? '').normalize('NFC').trim().toLocaleLowerCase('vi');
   return unit === 'cây' || unit === 'cay';
+}
+
+/** kg/cây của SP ĐVT Cây; số cũ chưa chuyển còn nằm ở kg/tấm. */
+export function barWeightKg<T>(conversion?: { trongLuongKgCay?: T | null; trongLuongKgTam?: T | null } | null): T | null {
+  return conversion?.trongLuongKgCay ?? conversion?.trongLuongKgTam ?? null;
 }
 
 export function normalizeProductUnit(value: string): ProductSourceUnit | null {
@@ -33,6 +39,10 @@ export function normalizeProductUnit(value: string): ProductSourceUnit | null {
 
 export function convertProductQuantity(quantity: number, sourceUnitText: string, targetUnit: ProductConvertedUnit, conversion: ProductConversionFactors): number | null {
   if (!Number.isFinite(quantity)) return null;
+  if (targetUnit === 'kg' && isBarUnit(sourceUnitText)) {
+    const kgPerBar = barWeightKg(conversion);
+    return kgPerBar ? quantity * kgPerBar : null;
+  }
   const sourceUnit = normalizeProductUnit(sourceUnitText);
   if (!sourceUnit) return null;
   if (sourceUnit === targetUnit) return quantity;

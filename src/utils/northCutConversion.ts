@@ -13,7 +13,7 @@ export function northCutConversion(row: Record<string, unknown>) {
     dien_tich_m2: positive(row.kho_dien_tich),
     trong_luong_kg_m_dai: positive(row.trong_luong_kg_1_m_dai),
     trong_luong_kg_m2: positive(row.trong_luong_kg_m2),
-    trong_luong_kg_tam: positive(row.trong_luong_kg_tam),
+    trong_luong_kg_tam: positive(row.trong_luong_kg_tam) ?? positive(row.trong_luong_kg_cay),
     trong_luong_kg_cuon: positive(row.trong_luong_kg_cuon)
   };
 }

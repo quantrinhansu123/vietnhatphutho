@@ -118,7 +118,7 @@ export async function fetchRegionalSourceStockPeriod(
         const product = byId.get(balance.id)!;
         if (kho && !balance.kho.length) continue;
         const unit = String(product.don_vi || '').toLocaleLowerCase('vi');
-        const directWeight = unit === 'cuộn' ? product.trong_luong_kg_cuon : product.trong_luong_kg_tam;
+        const directWeight = unit === 'cuộn' ? product.trong_luong_kg_cuon : product.trong_luong_kg_tam ?? product.trong_luong_kg_cay;
         const weight = Number(directWeight) > 0 ? Number(directWeight)
           : (Number(product.trong_luong_kg_m2) > 0 && Number(product.kho_dien_tich) > 0
             ? Number(product.trong_luong_kg_m2) * Number(product.kho_dien_tich) : 0);

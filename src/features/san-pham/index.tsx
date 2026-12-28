@@ -41,7 +41,7 @@ import {
   downloadProductConversionExcelTemplate,
   parseProductConversionExcel
 } from '../../utils/productConversionExcel';
-import { convertProductQuantity, isBarUnit, normalizeProductUnit, type ProductConversionFactors } from '../../utils/productUnitConversion';
+import { barWeightKg, convertProductQuantity, isBarUnit, normalizeProductUnit, type ProductConversionFactors } from '../../utils/productUnitConversion';
 import { buildMienCatalogIndex, matchMienMovement, type MienCatalogProduct, type MienMovement } from '../kho-hang/mienStock';
 import { calculateProductConversionFormulas, resolveProductConversionArea } from '../../utils/productConversionCalculation';
 import { productApiHeaders } from '../../utils/productActorHeaders';
@@ -2710,6 +2710,8 @@ export type ProductConversionForm = {
   trongLuongKgM2: string;
   trongLuongKgTam: string;
   trongLuongKgCuon: string;
+  /** kg/Cây — chỉ dùng khi ĐVT là Cây. */
+  trongLuongKgCay?: string;
 };
 
 export const PRODUCT_GROUP_RULES = {
@@ -2786,7 +2788,7 @@ export function autoCalculateProductConversion(
     'khoTamRongM', 'khoCuonRongM', 'khoCuonDaiM', 'dienTichM2', 'trongLuongKgMDai', 'trongLuongKgM2'
   ];
   const applyCalculatedWeight = (
-    key: 'trongLuongKgTam' | 'trongLuongKgCuon',
+    key: 'trongLuongKgTam' | 'trongLuongKgCay' | 'trongLuongKgCuon',
     value: number | null
   ) => {
     if (changedKey === key) return;
@@ -2794,24 +2796,26 @@ export function autoCalculateProductConversion(
       updated[key] = String(value);
       return;
     }
-    const deps = key === 'trongLuongKgTam' ? TAM_DEPS : CUON_DEPS;
+    const deps = key === 'trongLuongKgCuon' ? CUON_DEPS : TAM_DEPS;
     if (changedKey && deps.includes(changedKey)) updated[key] = '';
   };
 
-  applyCalculatedWeight('trongLuongKgTam', formulas.kgPerSheet);
+  applyCalculatedWeight(isBarUnit(unit) ? 'trongLuongKgCay' : 'trongLuongKgTam', formulas.kgPerSheet);
   applyCalculatedWeight('trongLuongKgCuon', formulas.kgPerRoll);
 
   return updated;
 }
 
-const emptyConversion = (): ProductConversionForm => ({ khoTamRongM: '', khoTamDaiM: '', khoCuonRongM: '', khoCuonDaiM: '', dienTichM2: '', trongLuongKgMDai: '', trongLuongKgM2: '', trongLuongKgTam: '', trongLuongKgCuon: '' });
-const conversionToForm = (item: ProductConversionFactors): ProductConversionForm => {
+const emptyConversion = (): ProductConversionForm => ({ khoTamRongM: '', khoTamDaiM: '', khoCuonRongM: '', khoCuonDaiM: '', dienTichM2: '', trongLuongKgMDai: '', trongLuongKgM2: '', trongLuongKgTam: '', trongLuongKgCuon: '', trongLuongKgCay: '' });
+const conversionToForm = (item: ProductConversionFactors, unit = ''): ProductConversionForm => {
+  const isBar = isBarUnit(unit);
   // Giữ nguyên số đã lưu khi mở form — chỉ tự tính lại khi người dùng sửa ô nguồn.
   return {
     khoTamRongM: String(item.khoTamRongM ?? ''), khoTamDaiM: String(item.khoTamDaiM ?? ''),
     khoCuonRongM: String(item.khoCuonRongM ?? ''), khoCuonDaiM: String(item.khoCuonDaiM ?? ''), dienTichM2: String(item.dienTichM2 ?? ''),
-    trongLuongKgMDai: String(item.trongLuongKgMDai ?? ''), trongLuongKgM2: String(item.trongLuongKgM2 ?? ''), trongLuongKgTam: String(item.trongLuongKgTam ?? ''),
-    trongLuongKgCuon: String(item.trongLuongKgCuon ?? '')
+    trongLuongKgMDai: String(item.trongLuongKgMDai ?? ''), trongLuongKgM2: String(item.trongLuongKgM2 ?? ''), trongLuongKgTam: isBar ? '' : String(item.trongLuongKgTam ?? ''),
+    trongLuongKgCuon: String(item.trongLuongKgCuon ?? ''),
+    trongLuongKgCay: String((isBar ? barWeightKg(item) : item.trongLuongKgCay) ?? '')
   };
 };
 
@@ -2894,7 +2898,7 @@ export function productToForm(product: ProductRow, conversions: ProductConversio
     minStock: productCellToInput(product.minStock),
     origin: productCellToInput(product.origin),
     description: productCellToInput(product.description),
-    conversions: conversions.length > 0 ? conversions.map(conversionToForm) : [emptyConversion()]
+    conversions: conversions.length > 0 ? conversions.map(item => conversionToForm(item, product.unit)) : [emptyConversion()]
   };
 }
 
@@ -3074,7 +3078,8 @@ export function productFormToPayload(
       kgPerLinearM: item.trongLuongKgMDai.trim(),
       kgPerM2: item.trongLuongKgM2.trim(),
       kgPerSheet: item.trongLuongKgTam.trim(),
-      kgPerRoll: item.trongLuongKgCuon.trim()
+      kgPerRoll: item.trongLuongKgCuon.trim(),
+      ...(item.trongLuongKgCay !== undefined ? { kgPerBar: item.trongLuongKgCay.trim() } : {})
     }))
   };
 }
@@ -3276,7 +3281,7 @@ export function ProductEditModal({
       const unit = prev.unit.toLocaleLowerCase('vi');
       const totalWeight = unit === 'cuộn'
         ? (first?.trongLuongKgCuon || prev.totalWeight)
-        : (first?.trongLuongKgTam || first?.trongLuongKgCuon || prev.totalWeight);
+        : ((isBarUnit(unit) ? first?.trongLuongKgCay : first?.trongLuongKgTam) || first?.trongLuongKgCuon || prev.totalWeight);
       return { ...prev, conversions, totalWeight };
     });
   }, [enableProductionFields, form.doLi, form.doLiDm, form.productionName, form.name, form.amisCode, transformProductionForm]);
@@ -3871,7 +3876,8 @@ export function ProductEditModal({
                       ['dienTichM2', 'Khổ diện tích mét vuông (m2)'],
                       ['trongLuongKgMDai', 'Trọng lượng (kg/1 m dài)'],
                       ['trongLuongKgM2', 'Trọng lượng (kg/m2)'],
-                      ['trongLuongKgTam', isBarUnit(form.unit) ? 'Trọng lượng (kg/Cây)' : 'Trọng lượng (kg/Tấm)'],
+                      ['trongLuongKgTam', 'Trọng lượng (kg/Tấm)'],
+                      ['trongLuongKgCay', 'Trọng lượng (kg/Cây)'],
                       ['trongLuongKgCuon', 'Trọng lượng (kg/Cuộn)']
                     ] as Array<[keyof ProductConversionForm, string]>
                   ).map(([key, label]) => {
@@ -3880,10 +3886,10 @@ export function ProductEditModal({
                         <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">{label}</span>
                         <input
                           inputMode="decimal"
-                          value={(form.conversions[0] || emptyConversion())[key]}
+                          value={(form.conversions[0] || emptyConversion())[key] ?? ''}
                           onChange={event => updateConversion(0, key, event.target.value)}
                           title={
-                            key === 'trongLuongKgTam' || key === 'trongLuongKgCuon'
+                            key === 'trongLuongKgTam' || key === 'trongLuongKgCuon' || key === 'trongLuongKgCay'
                               ? 'Tự tính theo khổ/trọng lượng nguồn — nhập tay được khi chưa đủ dữ liệu'
                               : undefined
                           }
@@ -4710,11 +4716,13 @@ function ProductsPanelContent({
           ['kgPerLinearM', 'trong_luong_kg_m_dai'],
           ['kgPerM2', 'trong_luong_kg_m2'],
           ['kgPerSheet', 'trong_luong_kg_tam'],
-          ['kgPerRoll', 'trong_luong_kg_cuon']
+          ['kgPerRoll', 'trong_luong_kg_cuon'],
+          ['kgPerBar', 'trong_luong_kg_cay']
         ] as const;
 
         let hasError = false;
         for (const [csvField, dbField] of fieldMaps) {
+          if (row[csvField] === undefined) continue;
           const val = validateNum(row[csvField as keyof typeof row] as string);
           if (val === 'invalid') {
             failures.push(`dòng ${row.rowNumber}: ${dbField} phải là số lớn hơn 0 hoặc để trống`);
@@ -5893,9 +5901,8 @@ function ProductsPanelContent({
                           conversion?.khoCuonRongM, conversion?.khoCuonDaiM,
                           conversion?.dienTichM2, conversion?.trongLuongKgMDai,
                           conversion?.trongLuongKgM2,
-                          // Nẹp bán theo cây: kg/cây lưu chung cột trong_luong_kg_tam, tách cột khi hiển thị.
                           isBarUnit(row.unit) ? null : conversion?.trongLuongKgTam,
-                          isBarUnit(row.unit) ? conversion?.trongLuongKgTam : null,
+                          isBarUnit(row.unit) ? barWeightKg(conversion) : null,
                           conversion?.trongLuongKgCuon
                         ]).map((value, index) => (
                           <td key={index} rowSpan={rowSpan} className="whitespace-nowrap px-3 py-3.5 text-center align-middle font-mono text-xs font-semibold text-zinc-700">

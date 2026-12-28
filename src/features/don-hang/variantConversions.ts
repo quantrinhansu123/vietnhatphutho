@@ -78,7 +78,7 @@ export function variantConversion(
 /** Đổi ô nguồn trong modal: xóa giá trị dẫn xuất cũ nếu không còn đủ căn cứ. */
 export function editVariantConversion(row: ProductConversionForm, key: keyof ProductConversionForm, value: string, unit?: string): ProductConversionForm {
   const next = { ...row, [key]: value };
-  if (key === 'trongLuongKgTam' || key === 'trongLuongKgCuon') return next;
+  if (key === 'trongLuongKgTam' || key === 'trongLuongKgCuon' || key === 'trongLuongKgCay') return next;
   const width = positiveNumber(next.khoTamRongM);
   const length = positiveNumber(next.khoTamDaiM);
   const rollWidth = positiveNumber(next.khoCuonRongM) ?? width;

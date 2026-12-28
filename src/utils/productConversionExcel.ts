@@ -13,6 +13,8 @@ export type ProductConversionExcelRow = {
   kgPerM2: string;
   kgPerSheet: string;
   kgPerRoll: string;
+  /** undefined khi file không có cột kg/Cây (file mẫu cũ) → giữ số đã lưu. */
+  kgPerBar?: string;
   rowNumber: number;
 };
 
@@ -28,10 +30,11 @@ export const PRODUCT_CONVERSION_EXCEL_HEADERS = [
   'Trọng lượng (kg/1 m dài)',
   'Trọng lượng (kg/m2)',
   'Trọng lượng (kg/Tấm)',
-  'Trọng lượng (kg/Cuộn)'
+  'Trọng lượng (kg/Cuộn)',
+  'Trọng lượng (kg/Cây)'
 ] as const;
 
-const HEADER_ALIASES: Record<keyof Omit<ProductConversionExcelRow, 'rowNumber'>, string[]> = {
+const HEADER_ALIASES: Record<keyof Omit<ProductConversionExcelRow, 'rowNumber' | 'kgPerBar'>, string[]> = {
   amisCode: ['ma amis', 'ma_amis', 'amis code', 'amis' , 'Mã amis'],
   productName: ['ten san pham', 'ten_san_pham', 'product name', 'ten sp'],
   productionName: ['ten san xuat moi', 'ten san xuat', 'ten_san_xuat', 'production name', 'ten sx'],
@@ -45,6 +48,8 @@ const HEADER_ALIASES: Record<keyof Omit<ProductConversionExcelRow, 'rowNumber'>,
   kgPerSheet: ['trong luong kg tam', 'trong luong tam', 'kg tam', 'kg per sheet'],
   kgPerRoll: ['trong luong kg cuon', 'trong luong cuon', 'kg cuon', 'kg per roll']
 };
+
+const KG_PER_BAR_HEADERS = ['trong luong kg cay', 'trong luong cay', 'kg cay'];
 
 function normalizeHeader(value: unknown) {
   return String(value ?? '')
@@ -148,7 +153,8 @@ export async function parseProductConversionExcel(file: File): Promise<ProductCo
       key === 'amisCode' ? amisCodeIndex : findColumn(headers, HEADER_ALIASES[key])
     ])
   ) as Record<keyof typeof HEADER_ALIASES, number>;
- 
+  const kgPerBarIndex = headers.findIndex(header => KG_PER_BAR_HEADERS.includes(header.trim()));
+
   return matrix
     .slice(1)
     .map((row, index) => {
@@ -169,6 +175,7 @@ export async function parseProductConversionExcel(file: File): Promise<ProductCo
         kgPerM2: get('kgPerM2'),
         kgPerSheet: get('kgPerSheet'),
         kgPerRoll: get('kgPerRoll'),
+        ...(kgPerBarIndex >= 0 ? { kgPerBar: cellToText(row[kgPerBarIndex]) } : {}),
         rowNumber: index + 2
       };
     })
@@ -190,6 +197,7 @@ export function downloadProductConversionExcelTemplate() {
       '0.82',
       '',
       '4.92',
+      '',
       ''
     ],
     [
@@ -204,6 +212,7 @@ export function downloadProductConversionExcelTemplate() {
       '0.95',
       '',
       '6.3',
+      '',
       ''
     ]
   ]);
