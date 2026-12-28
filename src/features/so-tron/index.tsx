@@ -35,6 +35,7 @@ import { SoTronReauthDialog } from './SoTronReauthDialog';
 import { SuCoTimeInput } from './SuCoTimeInput';
 import { printPhieuGiaoCaSlip } from './printPhieuGiaoCa';
 import { dienLayKho, vatTuCuaDongXuat } from './layKho';
+import { laMaHat } from './maHat';
 import { soBanGiao, type SoGoTay } from './banGiaoTay';
 import { docTonPheu, luuTonPheu, TON_PHEU_TRONG, type TonPheu } from './lanTayLong';
 import { danhSachPhieu, ganPhieuChoLenh, khoaPhieu, khoaTyLe, khoiTheoPhieu, nhanTyLe, type PhieuOption } from './tyLeTron';
@@ -2409,13 +2410,14 @@ export function SoTronPanel({
       .sort((a, b) => str(a.code || a.name).localeCompare(str(b.code || b.name), 'vi'));
   }, [materials]);
 
-  /** NVL cho nút Thêm NVL ở Nhựa bàn giao ca sau: mọi kho, mỗi tên sản xuất một dòng (trùng tên thì ưu tiên kho NVL chính). */
+  /** NVL cho nút Thêm NVL ở Nhựa bàn giao ca sau: chỉ mã hạt (MN03, MN04, MN06), mỗi tên sản xuất một dòng (trùng tên thì ưu tiên kho NVL chính). */
   const nvlTheoTenSx = useMemo(() => {
     const chuan = (v: unknown) => str(v).normalize('NFC').replace(/\s+/g, ' ').toLowerCase();
     const daCo = new Set(banGiaoRows.map(row => chuan(row.ten_nvl_sx)));
     const laKhoChinh = (m: MaterialRow) => normalizeWarehouseName(str(m.warehouse)) === 'kho nvl chinh';
     const theoTen = new Map<string, MaterialRow>();
     for (const m of materials) {
+      if (!laMaHat(m)) continue;
       const ten = chuan(m.productionName);
       if (!ten || ten === '-' || !str(m.code) || daCo.has(ten)) continue;
       const cu = theoTen.get(ten);

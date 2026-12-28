@@ -110,7 +110,7 @@ Kiêm nhiệm được cộng quyền. Xem phiếu ca khác vẫn được. Sử
 - Tờ sổ trộn chia 5 tab (`TAB_SO_TRON`): Tỷ lệ trộn, Sản phẩm, Hàng lỗi hỏng, Sự cố sản xuất, Nhựa bàn giao ca sau. Tab ẩn bằng CSS nên không mất số đang nhập. Ghi chú, Cập nhật, Chốt ca, In phiếu, Phiếu mới nằm ngoài tab.
 - Danh sách lần trộn là bảng; nút Xem, Xả cối, Thêm, Bỏ nằm trong `RowActionsMenu`.
 - **Đồng bộ** (`dongBoTon.ts`): NVL chính còn tồn ở ca đã chọn mà phiếu chưa có thì thêm dòng vào Nhựa bàn giao ca sau. Đồng bộ sang ca khác thì bỏ số của lần đồng bộ trước.
-- Nút **Thêm NVL** ở Nhựa bàn giao ca sau: chọn theo tên sản xuất, lấy mọi kho (kể cả PC, NVL phụ), trùng tên chỉ hiện một dòng. Lưu `bang_ban_giao[].them_tay = true` để NVL phụ không bị lọc bỏ.
+- Nút **Thêm NVL** ở Nhựa bàn giao ca sau: chọn theo tên sản xuất, chỉ mã tổng MN03, MN04, MN06 (`maHat.ts`; sản xuất tự nhập khi kho chưa kịp xuất), trùng tên chỉ hiện một dòng. Lưu `bang_ban_giao[].them_tay = true` để NVL phụ không bị lọc bỏ.
 - Ô chọn NVL (Thêm NVL, Thêm NVL chính) và cột Loại nhựa hiện `mã tổng · tên sản xuất`, không hiện mã con.
 - Nút **Thêm tồn ca trên phễu**: một dòng `Tồn trên phễu giao ca` nằm trong danh sách NVL, trên dòng Giao ca, nhập tay (kg) ở cột Tồn cuối, lưu ở `ton_pheu` của mục `lan_coi` trong `coi_tron_mau`, in cạnh Giao ca; không cộng vào Giao ca, không đồng bộ sang ca sau.
 - `bang_nvl[].gan_sp`: các khối tỷ lệ mà NVL được thêm tay vào, cộng thêm vào khối vốn có NVL đó.
