@@ -3079,7 +3079,8 @@ export function productFormToPayload(
       kgPerM2: item.trongLuongKgM2.trim(),
       kgPerSheet: item.trongLuongKgTam.trim(),
       kgPerRoll: item.trongLuongKgCuon.trim(),
-      ...(item.trongLuongKgCay !== undefined ? { kgPerBar: item.trongLuongKgCay.trim() } : {})
+      // Chỉ SP ĐVT Cây mới ghi cột kg/Cây.
+      ...(isBarUnit(form.unit) ? { kgPerBar: (item.trongLuongKgCay ?? '').trim() } : {})
     }))
   };
 }
@@ -3876,8 +3877,7 @@ export function ProductEditModal({
                       ['dienTichM2', 'Khổ diện tích mét vuông (m2)'],
                       ['trongLuongKgMDai', 'Trọng lượng (kg/1 m dài)'],
                       ['trongLuongKgM2', 'Trọng lượng (kg/m2)'],
-                      ['trongLuongKgTam', 'Trọng lượng (kg/Tấm)'],
-                      ['trongLuongKgCay', 'Trọng lượng (kg/Cây)'],
+                      isBarUnit(form.unit) ? ['trongLuongKgCay', 'Trọng lượng (kg/Cây)'] : ['trongLuongKgTam', 'Trọng lượng (kg/Tấm)'],
                       ['trongLuongKgCuon', 'Trọng lượng (kg/Cuộn)']
                     ] as Array<[keyof ProductConversionForm, string]>
                   ).map(([key, label]) => {
@@ -4722,7 +4722,8 @@ function ProductsPanelContent({
 
         let hasError = false;
         for (const [csvField, dbField] of fieldMaps) {
-          if (row[csvField] === undefined) continue;
+          // Ô kg/Cây trống hoặc file không có cột: giữ số đã lưu.
+          if (csvField === 'kgPerBar' && !row.kgPerBar?.trim()) continue;
           const val = validateNum(row[csvField as keyof typeof row] as string);
           if (val === 'invalid') {
             failures.push(`dòng ${row.rowNumber}: ${dbField} phải là số lớn hơn 0 hoặc để trống`);
