@@ -82,3 +82,7 @@ API tests: `tests/api/nvlWarehouseFlow.test.ts` (opt-in integration test, 10 mã
 - Chi phí kèm theo **từng dòng**: nút «Chi phí» mở modal (`ChiPhiLineModal`) — chọn phiếu nhập + SL + giá theo phiếu, hoặc «Thêm chi phí khác». Lưu `chi_tiet[].chi_phi_kem_theo` (`ten`, `don_gia`, `thanh_tien`, tối đa 50 khoản). `thanh_tien` dòng hàng vẫn là SL × đơn giá. Mirror cột trên `phieu_nhap_kho` / `phieu_xuat_kho`.
 - Bố cục phiếu nhập: «Loại sản xuất» nằm cùng hàng với «Nguồn nhập» (Nguồn nhập | Loại SX | Kho nhập mặc định); phiếu xuất giữ ở hàng đầu. Nhập–xuất–tồn theo Đặc/Sóng: xem tab Thống kê NVL (bộ lọc Loại sản xuất), manifest `thong_ke_nvl.md`.
 - Báo vượt tồn khi gõ (nền đỏ, viền đỏ): `src/utils/nvlOverStock.ts`, dùng chung cho phiếu xuất tổng hợp, phiếu xuất kho, Chuyển kho, Sổ NVL.
+
+## Tùy chỉnh giao diện (cột lưới dòng hàng)
+
+Nút **Tùy chỉnh giao diện** (từ màn hình ≥768px) chọn cột ẩn/hiện, đổi tên, độ rộng, thứ tự, cố định cột. Dùng chung `src/features/_shared/slipColumns/` (`model.ts` tính thuần, `useSlipColumns` + `SlipGridRow`). Mỗi ô trong lưới khai báo `data-col="<khóa>"`, thêm cột mới phải thêm khóa ở cả tiêu đề, dòng và danh sách cột (lời gọi `useSlipColumns` trong `index.tsx` / `xuatNvlDetail.tsx`). Cấu hình lưu `localStorage` `slip_columns_v1:<tài khoản>:<loại phiếu>`, chưa lưu DB. Chưa tùy chỉnh thì giữ nguyên lưới gốc. Test: `tests/unit/slipColumns.test.ts`, `tests/e2e/slip-columns.spec.ts` (API giả).

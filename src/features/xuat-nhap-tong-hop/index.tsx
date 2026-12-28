@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, ChevronDown, ChevronLeft, Home, Loader2, Plus, Printer, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import WarehouseSlipPrintModal, { type WarehouseSlipPrintData } from '../../components/WarehouseSlipPrintModal';
+import { SlipGridRow, useSlipColumns } from '../_shared/slipColumns';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import SearchableMultiSelect from '../../components/SearchableMultiSelect';
 import { VnCalendarPicker } from '../so-che-do-may';
@@ -1816,6 +1817,22 @@ export function TongHopPanel({
       ? inboundGridTemplate.replace(' 4.5rem 8rem ', ' 6.5rem 6rem 9rem 8rem ')
       : inboundGridTemplate.replace(' 6.5rem 6rem ', ' 6.5rem 6.5rem 9rem 6rem ')
     : inboundGridTemplate;
+  const slipColumns = useSlipColumns('tong_hop_nhap', [
+    { key: 'kho', label: 'Kho NVL', width: 150, required: true },
+    { key: 'ma', label: 'Mã', width: 130, required: true },
+    { key: 'ten_sx', label: 'Tên sản xuất', width: 240 },
+    { key: 'dien_giai', label: 'Diễn giải', width: 210, available: showInboundLineNote },
+    { key: 'sl_ton_may', label: 'SL tồn máy', width: 105, available: showSlTonMay },
+    { key: 'sl', label: showSlTonMay ? 'SL thực' : 'SL', width: 100, required: true },
+    { key: 'ton_sau', label: 'Tồn máy sau khi nhập lại', width: 145, available: showSlTonMay },
+    { key: 'gia', label: 'Giá', width: 130, available: hasPrice },
+    { key: 'kg', label: 'Kg', width: 95 },
+    { key: 'tt', label: 'TT', width: 90, available: hasPrice },
+    { key: 'cp_khac', label: 'CP khác', width: 85 },
+    { key: 'tong_cp', label: 'Tổng CP', width: 90, available: hasPrice },
+    { key: 'nhap', label: 'Nhập', width: 90, available: hasPrice },
+    { key: 'cp', label: 'CP', width: 56 }
+  ], 28);
   const loaiSanXuatField = (
     <label className="block min-w-0 space-y-0.5">
       <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500" title="Đặc / Sóng / Rỗng / Nẹp — gõ tìm hoặc thêm mới">
@@ -2355,26 +2372,27 @@ export function TongHopPanel({
               </div>
             </details>
           )}
+          <div className="flex justify-end">{slipColumns.customizeButton}</div>
           <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-sm">
-               <div className="min-w-[92rem]">
-               <div className="grid items-center gap-1 bg-[#ef1b2d] px-2 py-1.5 text-[9px] font-black uppercase tracking-wide text-white" style={{ gridTemplateColumns: inboundGridColumns }}>
-                 <span className="text-center">#</span>
-                 <span>Kho NVL</span>
-                 <span>Mã</span>
-                <span>Tên sản xuất</span>
-                {showInboundLineNote ? <span>Diễn giải</span> : null}
-                {showSlTonMay ? <span>SL tồn máy</span> : null}
-                <span>{showSlTonMay ? 'SL thực' : 'SL'}</span>
-                {showSlTonMay ? <span>Tồn máy sau khi nhập lại</span> : null}
-                {hasPrice ? <span>Giá</span> : null}
-                <span>Kg</span>
-                {hasPrice ? <span className="text-right">TT</span> : null}
-                <span className="text-right">CP khác</span>
-                {hasPrice ? <span className="text-right">Tổng CP</span> : null}
-                {hasPrice ? <span className="text-right">Nhập</span> : null}
-                <span className="text-center">CP</span>
-                <span />
-              </div>
+               <div className={slipColumns.layout ? '' : 'min-w-[92rem]'}>
+               <SlipGridRow header layout={slipColumns.layout} className="grid items-center gap-1 bg-[#ef1b2d] px-2 py-1.5 text-[9px] font-black uppercase tracking-wide text-white" style={{ gridTemplateColumns: inboundGridColumns }}>
+                 <span data-col="stt" className="text-center">#</span>
+                 <span data-col="kho">Kho NVL</span>
+                 <span data-col="ma">Mã</span>
+                <span data-col="ten_sx">Tên sản xuất</span>
+                {showInboundLineNote ? <span data-col="dien_giai">Diễn giải</span> : null}
+                {showSlTonMay ? <span data-col="sl_ton_may">SL tồn máy</span> : null}
+                <span data-col="sl">{showSlTonMay ? 'SL thực' : 'SL'}</span>
+                {showSlTonMay ? <span data-col="ton_sau">Tồn máy sau khi nhập lại</span> : null}
+                {hasPrice ? <span data-col="gia">Giá</span> : null}
+                <span data-col="kg">Kg</span>
+                {hasPrice ? <span data-col="tt" className="text-right">TT</span> : null}
+                <span data-col="cp_khac" className="text-right">CP khác</span>
+                {hasPrice ? <span data-col="tong_cp" className="text-right">Tổng CP</span> : null}
+                {hasPrice ? <span data-col="nhap" className="text-right">Nhập</span> : null}
+                <span data-col="cp" className="text-center">CP</span>
+                <span data-col="thao_tac" />
+              </SlipGridRow>
                {lines.map((line, index) => {
                  const khoId = line.khoId;
                 // Phiếu nhập chọn từ toàn bộ danh mục; kho dòng là nơi nhận hàng.
@@ -2413,13 +2431,15 @@ export function TongHopPanel({
                   ? null
                   : roundKem((ttLine || 0) + kemLine);
                 return (
-                  <div
+                  <SlipGridRow
+                    rowBackground="#fff"
+                    layout={slipColumns.layout}
                     key={line.key}
                      className="grid items-center gap-1 border-b border-zinc-100 px-2 py-1 last:border-b-0"
                      style={{ gridTemplateColumns: inboundGridColumns }}
                   >
-                    <div className="text-center text-[11px] font-bold text-zinc-500">{index + 1}</div>
-                    <SearchableSelect
+                    <div data-col="stt" className="text-center text-[11px] font-bold text-zinc-500">{index + 1}</div>
+                    <SearchableSelect data-col="kho"
                       value={line.khoId}
                       onChange={viewOnly ? undefined : value => patchLine(index, moveNhapLineToKho(line, value))}
                       options={nhapCoreWarehouses}
@@ -2432,7 +2452,7 @@ export function TongHopPanel({
                       disabled={viewOnly}
                       dropdownMaxHeight={320}
                     />
-                    <SearchableSelect
+                    <SearchableSelect data-col="ma"
                       value={line.materialId || line.maHang}
                       onChange={value => {
                         const found = khoMaterials.find(item => String(item.id || '').trim() === value);
@@ -2465,7 +2485,7 @@ export function TongHopPanel({
                       dropdownMaxHeight={360}
                     />
                     {line.maHang.trim() ? (
-                      <SearchableSelect
+                      <SearchableSelect data-col="ten_sx"
                         value={sxText ? (line.materialId || sxText) : ''}
                         onChange={value => {
                           const v = String(value || '').trim();
@@ -2518,10 +2538,10 @@ export function TongHopPanel({
                         dropdownMaxHeight={280}
                       />
                     ) : (
-                      <div className={`${fieldClass} flex items-center bg-zinc-50 text-zinc-400`}>—</div>
+                      <div data-col="ten_sx" className={`${fieldClass} flex items-center bg-zinc-50 text-zinc-400`}>—</div>
                     )}
                     {showInboundLineNote ? (
-                      <textarea
+                      <textarea data-col="dien_giai"
                         rows={3}
                         value={line.lineNote || ''}
                         onChange={viewOnly ? undefined : event => patchLine(index, { lineNote: event.target.value })}
@@ -2532,14 +2552,14 @@ export function TongHopPanel({
                       />
                     ) : null}
                     {showSlTonMay ? (
-                      <div
+                      <div data-col="sl_ton_may"
                         className={`${fieldClass} flex items-center justify-end bg-zinc-50 font-mono tabular-nums text-zinc-700`}
                         title="Tồn máy theo Sổ trộn, đã trừ lượng nhập lại trước đó"
                       >
                         {line.slTonMay == null ? '—' : formatQty(line.slTonMay)}
                       </div>
                     ) : null}
-                    <input
+                    <input data-col="sl"
                       value={line.soLuong}
                       onChange={viewOnly ? undefined : event => patchLine(index, { soLuong: event.target.value, khoId })}
                       onBlur={viewOnly ? undefined : event => {
@@ -2554,7 +2574,7 @@ export function TongHopPanel({
                       title={line.ton === null ? 'Số lượng' : `Tồn ${formatQty(line.ton)}`}
                     />
                     {showSlTonMay ? (
-                      <div
+                      <div data-col="ton_sau"
                         className={`${fieldClass} flex items-center justify-end bg-zinc-50 font-mono tabular-nums ${tonSauNhapLai !== null && tonSauNhapLai < 0 ? '!text-rose-700' : '!text-emerald-800'}`}
                         title="SL tồn máy trừ SL thực"
                       >
@@ -2562,7 +2582,7 @@ export function TongHopPanel({
                       </div>
                     ) : null}
                     {hasPrice ? (
-                      <NvlPriceSelect
+                      <NvlPriceSelect data-col="gia"
                         maHang={line.maHang}
                         value={line.donGia}
                         onChange={next => patchLine(index, { donGia: next, khoId })}
@@ -2570,22 +2590,22 @@ export function TongHopPanel({
                         inputClassName={fieldClass}
                       />
                     ) : null}
-                    <div className={`${fieldClass} flex items-center justify-end bg-emerald-50/60 font-mono text-[11px] font-bold text-emerald-800`}>
+                    <div data-col="kg" className={`${fieldClass} flex items-center justify-end bg-emerald-50/60 font-mono text-[11px] font-bold text-emerald-800`}>
                       {formatWarehouseWeightKg(lineWeight(line))}
                     </div>
-                    {hasPrice ? <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-zinc-800">
+                    {hasPrice ? <div data-col="tt" className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-zinc-800">
                       {ttLine === null ? '—' : formatMoney(ttLine, 0)}
                     </div> : null}
-                    <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-amber-800">
+                    <div data-col="cp_khac" className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-amber-800">
                       {kemLine > 0 ? formatMoney(kemLine, 0) : '—'}
                     </div>
-                    {hasPrice ? <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-zinc-900">
+                    {hasPrice ? <div data-col="tong_cp" className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-zinc-900">
                       {tongCpLine === null ? '—' : formatMoney(tongCpLine, 0)}
                     </div> : null}
-                    {hasPrice ? <div className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-sky-800">
+                    {hasPrice ? <div data-col="nhap" className="truncate text-right font-mono text-[11px] font-bold tabular-nums text-sky-800">
                       {lineImportAmount(line) === null ? '—' : formatMoney(lineImportAmount(line) as number, 0)}
                     </div> : null}
-                    <button
+                    <button data-col="cp"
                       type="button"
                       onClick={() => setChiPhiLineKey(line.key)}
                       className="min-h-8 min-w-10 rounded-md border border-amber-300 bg-amber-50 px-2 text-[12px] font-black text-amber-900 shadow-sm"
@@ -2593,14 +2613,14 @@ export function TongHopPanel({
                     >
                       {line.chiPhiKemTheo.length ? `CP(${line.chiPhiKemTheo.length})` : 'CP'}
                     </button>
-                    <div className="flex items-center justify-center">
+                    <div data-col="thao_tac" className="flex items-center justify-center">
                       {!viewOnly ? (
                         <button type="button" onClick={() => setLines(current => current.filter((_, i) => i !== index))} className="text-rose-600" aria-label="Xóa dòng">
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       ) : null}
                     </div>
-                  </div>
+                  </SlipGridRow>
                 );
               })}
             </div>

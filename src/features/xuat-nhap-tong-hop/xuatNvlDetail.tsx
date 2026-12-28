@@ -2,6 +2,7 @@ import { useNvlGroupCodeOf } from '../../components/NvlGroupCode';
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ImagePlus, Loader2, Plus, RefreshCw, ScanBarcode, Trash2 } from 'lucide-react';
 import ProductQrScanner from '../../components/ProductQrScanner';
+import { SlipGridRow, useSlipColumns } from '../_shared/slipColumns';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import WeighingImagePreviewModal, { WeighingImageThumbnail, type WeighingPreviewImage } from '../../components/WeighingImagePreviewModal';
 import { insertWarehouseLineByClass } from '../phieu-xuat-nhap-kho';
@@ -494,6 +495,17 @@ export function XuatNvlDetail({
     }
   }
 
+  const slipColumns = useSlipColumns('tong_hop_xuat', [
+    { key: 'loai', label: 'Loại', width: 72 },
+    { key: 'xuat_tu', label: 'Xuất từ', width: 150, required: true },
+    { key: 'ma', label: 'Mã nguyên vật liệu', width: 130, required: true },
+    { key: 'ten_sx', label: 'Tên sản xuất', width: 240, required: true },
+    { key: 'dvt', label: 'ĐVT', width: 50 },
+    { key: 'sl', label: 'SL Thực', width: 90, required: true },
+    { key: 'kg', label: 'Quy đổi KG', width: 90 },
+    { key: 'ton_kho', label: 'Tồn kho', width: 95 }
+  ], 72);
+
   // Hai nút thêm NVL hiện cả trên và dưới bảng để phiếu nhiều dòng không phải cuộn lên.
   const addNvlButtons = viewOnly ? null : (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -524,8 +536,10 @@ export function XuatNvlDetail({
           <p className="mt-0.5 text-[10px] font-semibold text-zinc-500">Mỗi NVL một dòng, không cần chọn lô.</p>
           {addNvlButtons ? <div className="mt-1.5">{addNvlButtons}</div> : null}
         </div>
+        <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+          {slipColumns.customizeButton}
         {!viewOnly && (
-          <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+          <>
             <button
               type="button"
               onClick={() => setScannerOpen(true)}
@@ -555,23 +569,24 @@ export function XuatNvlDetail({
               <Trash2 className="h-3.5 w-3.5" />
               Xóa hết
             </button>
-          </div>
+          </>
         )}
+        </div>
       </div>
 
       <div className="scrollbar-hidden overflow-x-auto">
-        <div className={headerGrid}>
-          <span className={`${head} text-center`}>STT</span>
-          <span className={head}>Loại</span>
-          <span className={head}>Xuất từ</span>
-          <span className={head}>Mã nguyên vật liệu</span>
-          <span className={head}>Tên sản xuất</span>
-          <span className={head}>ĐVT</span>
-          <span className={head}>SL Thực</span>
-          <span className={head}>Quy đổi KG</span>
-          <span className={head}>Tồn kho</span>
-          <span className={`${head} text-center`}>CP</span>
-        </div>
+        <SlipGridRow header layout={slipColumns.layout} className={headerGrid}>
+          <span data-col="stt" className={`${head} text-center`}>STT</span>
+          <span data-col="loai" className={head}>Loại</span>
+          <span data-col="xuat_tu" className={head}>Xuất từ</span>
+          <span data-col="ma" className={head}>Mã nguyên vật liệu</span>
+          <span data-col="ten_sx" className={head}>Tên sản xuất</span>
+          <span data-col="dvt" className={head}>ĐVT</span>
+          <span data-col="sl" className={head}>SL Thực</span>
+          <span data-col="kg" className={head}>Quy đổi KG</span>
+          <span data-col="ton_kho" className={head}>Tồn kho</span>
+          <span data-col="thao_tac" className={`${head} text-center`}>CP</span>
+        </SlipGridRow>
         {lines.map((line, index) => {
           const lineClass = normalizeWarehouseMaterialClass(line.warehouseClass);
           const prevClass = normalizeWarehouseMaterialClass(lines[index - 1]?.warehouseClass);
@@ -609,9 +624,9 @@ export function XuatNvlDetail({
                   {classLabel(line.warehouseClass)}
                 </div>
               ) : null}
-              <div className={`${lineGrid} ${overStock ? OVER_STOCK_ROW_CLASS : ''}`}>
-                <div className="flex items-center justify-center text-xs font-bold text-zinc-500">{index + 1}</div>
-                <select
+              <SlipGridRow layout={slipColumns.layout} className={`${lineGrid} ${overStock ? OVER_STOCK_ROW_CLASS : ''}`}>
+                <div data-col="stt" className="flex items-center justify-center text-xs font-bold text-zinc-500">{index + 1}</div>
+                <select data-col="loai"
                   value={sourceKind}
                   disabled={viewOnly}
                   onChange={viewOnly ? undefined : event => {
@@ -637,7 +652,7 @@ export function XuatNvlDetail({
                   <option value="kho">Kho</option>
                   <option value="may">Máy</option>
                 </select>
-                <SearchableSelect
+                <SearchableSelect data-col="xuat_tu"
                   value={line.srcId}
                   onChange={viewOnly ? undefined : value => {
                     if (value === line.srcId) return;
@@ -660,7 +675,7 @@ export function XuatNvlDetail({
                   comboboxSearchable
                   openUpward
                 />
-                <SearchableSelect
+                <SearchableSelect data-col="ma"
                   value={codeValue}
                   onChange={viewOnly ? undefined : value => {
                     const found = findMaterial(value, sourceMaterials);
@@ -679,7 +694,7 @@ export function XuatNvlDetail({
                   openUpward
                   disabled={viewOnly || !line.srcId}
                 />
-                <div>
+                <div data-col="ten_sx">
                   <SearchableSelect
                     value={sxValue}
                     onChange={viewOnly ? undefined : value => {
@@ -698,18 +713,18 @@ export function XuatNvlDetail({
                     openUpward
                   />
                 </div>
-                <div className="truncate px-1.5 text-[11px] font-semibold text-zinc-700" title={line.donVi}>{line.donVi || '—'}</div>
-                <input value={line.soLuong} onChange={viewOnly ? undefined : event => patchAt(index, { soLuong: event.target.value })} onBlur={viewOnly ? undefined : event => {
+                <div data-col="dvt" className="truncate px-1.5 text-[11px] font-semibold text-zinc-700" title={line.donVi}>{line.donVi || '—'}</div>
+                <input data-col="sl" value={line.soLuong} onChange={viewOnly ? undefined : event => patchAt(index, { soLuong: event.target.value })} onBlur={viewOnly ? undefined : event => {
                   if (!event.target.value.trim()) return;
                   const parsed = parseLocalizedNumber(event.target.value);
                   if (Number.isFinite(parsed)) patchAt(index, { soLuong: formatNumber(parsed, 3) });
                 }} disabled={viewOnly} aria-invalid={overStock} className={`${field} ${overStock ? OVER_STOCK_INPUT_CLASS : 'border-emerald-200 bg-emerald-50/50'}`} />
-                <div className={`${field} flex items-center bg-emerald-50/60 font-mono font-bold text-emerald-800`}>{formatNumber(kg || 0, 3)}</div>
-                <div className={`${field} flex items-center justify-end bg-sky-50 font-mono text-[11px] font-bold tabular-nums ${needsWarehousePick ? 'text-rose-700' : 'text-sky-800'}`}
+                <div data-col="kg" className={`${field} flex items-center bg-emerald-50/60 font-mono font-bold text-emerald-800`}>{formatNumber(kg || 0, 3)}</div>
+                <div data-col="ton_kho" className={`${field} flex items-center justify-end bg-sky-50 font-mono text-[11px] font-bold tabular-nums ${needsWarehousePick ? 'text-rose-700' : 'text-sky-800'}`}
                   title={needsWarehousePick ? 'NVL không có trong kho đã chọn' : 'Tồn hiện có trong kho: tổng nhập trừ tổng xuất'}>
                   {needsWarehousePick ? 'Sai kho' : availableStock !== null ? formatNumber(availableStock, 3) : '—'}
                 </div>
-                <div className="flex flex-col items-center justify-center gap-1">
+                <div data-col="thao_tac" className="flex flex-col items-center justify-center gap-1">
                   <button
                     type="button"
                     onClick={() => setChiPhiLineKey(line.key)}
@@ -726,7 +741,7 @@ export function XuatNvlDetail({
                 </div>
                 {needsWarehousePick ? <div className="col-span-full px-1 pb-1 text-[10px] font-bold text-rose-700">NVL không có trong kho đã chọn. Đang giữ mã và tên để đối chiếu; chọn kho có NVL này hoặc chọn NVL khác trong kho.</div> : null}
                 {overStock ? <div role="alert" className="col-span-full px-1 pb-1 text-[10px] font-black text-rose-700">{[nvlGroupCodeOf(line.materialId, line.maHang, line.tenSanXuat), line.tenSanXuat.trim() || line.tenHang.trim()].filter(Boolean).join(' · ') || 'NVL'}: {overSource && overSource.total > requestedQty + 1e-9 ? 'tổng SL các dòng' : 'SL thực xuất'} {formatNumber(overQty, 3)} vượt tồn khả dụng {formatNumber(overAvailable ?? 0, 3)}. Không thể tạo phiếu.</div> : null}
-              </div>
+              </SlipGridRow>
               {SHOW_NVL_ACTUAL_WEIGHT_IMAGE && !line.isScanned ? (
                 <div className="mb-2 rounded-lg border border-red-100 bg-red-50/40 p-2">
                   <div className="flex items-center justify-between gap-2">

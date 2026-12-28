@@ -77,3 +77,7 @@ Mỗi lần **sửa** phiếu xuất kho NVL (PUT) lưu 1 row vào `phieu_xuat_n
 ## Script
 
 `scripts/sync-kho-nvl-from-phieu.mjs` — đồng bộ tồn kho từ phiếu.
+
+## Tùy chỉnh giao diện (cột lưới dòng hàng)
+
+Nút **Tùy chỉnh giao diện** (từ màn hình ≥768px) chọn cột ẩn/hiện, đổi tên, độ rộng, thứ tự, cố định cột. Dùng chung `src/features/_shared/slipColumns/` (`model.ts` tính thuần, `useSlipColumns` + `SlipGridRow`). Mỗi ô trong lưới khai báo `data-col="<khóa>"`, thêm cột mới phải thêm khóa ở cả tiêu đề, dòng và danh sách cột (`slipColumnDefs.ts`). Cấu hình lưu `localStorage` `slip_columns_v1:<tài khoản>:<loại phiếu>`, chưa lưu DB. Chưa tùy chỉnh thì giữ nguyên lưới gốc. Test: `tests/unit/slipColumns.test.ts`, `tests/e2e/slip-columns.spec.ts` (API giả).

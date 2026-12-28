@@ -50,6 +50,8 @@ import {
   RowActionsMenu
 } from '../../components/shared/table';
 import { pickText, fileToDataUrl, fileToOptimizedImageDataUrl, uploadImage } from '../_shared/recordHelpers';
+import { SlipGridRow, useSlipColumns } from '../_shared/slipColumns';
+import { warehouseSlipColumnDefs } from './slipColumnDefs';
 import { CAMERA_IMAGE_INPUT_PROPS } from '../../utils/cameraCapture';
 import { findOverStock, OVER_STOCK_INPUT_CLASS, OVER_STOCK_ROW_CLASS, type OverStock } from '../../utils/nvlOverStock';
 import WeighingImagePreviewModal, {
@@ -2184,6 +2186,24 @@ export function WarehouseSlipPanel({
   const showTpProductionName = isTpInbound || isTpExport;
   /** Cột quy đổi kg / m² / m dài cho phiếu TP (nhập + xuất). */
   const showTpConversionCols = isTpInbound || isTpExport;
+  const slipColumns = useSlipColumns(
+    isTpInbound
+      ? 'nhap_tp'
+      : isTpExport
+        ? 'xuat_tp'
+        : isXuatTreoMode
+          ? `xuat_treo_${warehouseKind}`
+          : `${slipType}_${warehouseKind}`,
+    warehouseSlipColumnDefs({
+      isTpInbound,
+      isTpExport,
+      isMaterial: warehouseKind === 'nvl' || warehouseKind === 'tai_che',
+      isExport: slipType === 'xuat',
+      isTreo: isXuatTreoMode,
+      codeLabel: warehouseItemCodeLabel(warehouseKind),
+      nameLabel: warehouseItemNameLabel(warehouseKind)
+    })
+  );
   const tpStockSelectable = useMemo(
     () => tpStockOptions.filter(row => row.ton_cuoi_sl > 0 || row.ton_cuoi_kg > 0),
     [tpStockOptions]
@@ -5659,8 +5679,10 @@ export function WarehouseSlipPanel({
                 </p>
               ) : null}
             </div>
+            <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+            {slipColumns.customizeButton}
             {(editSlipCode ? canEdit : canCreate) ? (
-              <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+              <>
                 {warehouseKind === 'nvl' || warehouseKind === 'tai_che' ? (
                   <>
                     <button
@@ -5736,8 +5758,9 @@ export function WarehouseSlipPanel({
                     Xóa hết
                   </button>
                 ) : null}
-              </div>
+              </>
             ) : null}
+            </div>
             </div>
 
             {(warehouseKind === 'nvl' || warehouseKind === 'tai_che') &&
@@ -5754,7 +5777,9 @@ export function WarehouseSlipPanel({
             ) : null}
 
           <div className="scrollbar-hidden -mx-0.5 md:overflow-x-auto">
-            <div
+            <SlipGridRow
+              header
+              layout={slipColumns.layout}
               className={
                 isNvlExport
                   ? warehouseXuatNvlHeaderGridClass
@@ -5771,13 +5796,13 @@ export function WarehouseSlipPanel({
                         : warehouseNhapHeaderGridClass
               }
             >
-              <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass} text-center`}>STT</span>
-              <span className={warehouseLineHeaderClass}>
+              <span data-col="stt" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass} text-center`}>STT</span>
+              <span data-col="ma" className={warehouseLineHeaderClass}>
                 <span className="md:hidden">{warehouseKind === 'san_pham' ? 'Mã SP *' : 'Mã NVL *'}</span>
                 <span className="hidden md:inline">{warehouseItemCodeLabel(warehouseKind)} *</span>
               </span>
               {isNvlInbound ? null : (
-              <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
+              <span data-col="ten" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
                 {isTpInbound
                   ? 'Tên sản xuất'
                   : isTpExport
@@ -5786,24 +5811,24 @@ export function WarehouseSlipPanel({
               </span>
               )}
               {isMaterialWarehouse ? (
-                <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
+                <span data-col="ten_sx" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
                   Tên sản xuất
                 </span>
               ) : null}
               {isTpInbound ? (
-              <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Nhân viên kinh doanh</span>
+              <span data-col="nvkd" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Nhân viên kinh doanh</span>
               ) : null}
               {isTpInbound ? (
-                <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Khách hàng</span>
+                <span data-col="khach_hang" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Khách hàng</span>
               ) : null}
-              <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>ĐVT</span>
+              <span data-col="dvt" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>ĐVT</span>
               {isNvlExport ? (
-                <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
+                <span data-col="nhom_vthh" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
                   Nhóm VTHH
                 </span>
               ) : null}
               {isNvlExport ? (
-                <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
+                <span data-col="lo" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
                   Lô / Giá *
                 </span>
               ) : null}
@@ -5811,50 +5836,50 @@ export function WarehouseSlipPanel({
                 <>
                   {isNvlExport ? (
                     <>
-                      <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
+                      <span data-col="ngay_ton" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
                         Ngày tồn
                       </span>
-                      <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
+                      <span data-col="ca_truoc" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
                         Ca trước
                       </span>
-                      <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
+                      <span data-col="ton_dau_ca" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>
                         Tồn đầu ca
                       </span>
                     </>
                   ) : null}
-                  <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>SL CT</span>
-                  <span className={warehouseLineHeaderClass}>
+                  <span data-col="sl_ct" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>SL CT</span>
+                  <span data-col="sl" className={warehouseLineHeaderClass}>
                     <span className="md:hidden">Số lượng *</span>
                     <span className="hidden md:inline">SL THỰC *</span>
                   </span>
                 </>
               ) : isTpInbound ? (
-                <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>SL theo lệnh (định mức)</span>
+                <span data-col="sl_ct" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>SL theo lệnh (định mức)</span>
               ) : (
-                <span className={warehouseLineHeaderClass}>Số lượng *</span>
+                <span data-col="sl" className={warehouseLineHeaderClass}>Số lượng *</span>
               )}
               {isTpInbound ? (
-                <span className={warehouseLineHeaderClass}>
+                <span data-col="sl" className={warehouseLineHeaderClass}>
                   <span className="md:hidden">SL thực tế</span>
                   <span className="hidden md:inline">SL THỰC TẾ</span>
                 </span>
               ) : null}
               {showTpConversionCols ? (
                 <>
-                  <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>{isTpInbound ? 'TL THỰC TẾ (kg)' : 'kg'}</span>
-                  <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>m²</span>
-                  <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>m dài</span>
+                  <span data-col="kg" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>{isTpInbound ? 'TL THỰC TẾ (kg)' : 'kg'}</span>
+                  <span data-col="m2" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>m²</span>
+                  <span data-col="m_dai" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>m dài</span>
                 </>
               ) : (
-                <span className={warehouseLineHeaderClass}>
+                <span data-col="kg" className={warehouseLineHeaderClass}>
                   <span className="md:hidden">Trọng lượng</span>
                   <span className="hidden md:inline">Quy đổi kg</span>
                 </span>
               )}
-              <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Giá</span>
-              <span className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass} text-right`}>Thành tiền</span>
-              <span className={warehouseLineMobileHiddenClass} />
-            </div>
+              <span data-col="gia" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass}`}>Giá</span>
+              <span data-col="thanh_tien" className={`${warehouseLineHeaderClass} ${warehouseLineMobileHiddenClass} text-right`}>Thành tiền</span>
+              <span data-col="thao_tac" className={warehouseLineMobileHiddenClass} />
+            </SlipGridRow>
 
             <div>
               {lines.map((line, index) => (
@@ -5877,7 +5902,8 @@ export function WarehouseSlipPanel({
                       })()}
                     </div>
                   ) : null}
-                  <div
+                  <SlipGridRow
+                    layout={slipColumns.layout}
                     className={
                       isNvlExport
                         ? `${warehouseXuatNvlLineGridClass} ${nvlOverStock.has(line.key) ? OVER_STOCK_ROW_CLASS : ''}`
@@ -5894,10 +5920,10 @@ export function WarehouseSlipPanel({
                               : warehouseNhapLineGridClass
                     }
                   >
-                  <div className={`hidden min-w-0 items-center justify-center text-xs font-bold text-zinc-500 md:flex`}>
+                  <div data-col="stt" className={`hidden min-w-0 items-center justify-center text-xs font-bold text-zinc-500 md:flex`}>
                     {index + 1}
                   </div>
-                  <div className="min-w-0">
+                  <div data-col="ma" className="min-w-0">
                     <SearchableSelect
                       value={
                         isTpExport
@@ -5988,7 +6014,7 @@ export function WarehouseSlipPanel({
                     />
                   </div>
                   {isNvlInbound ? null : (
-                  <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                  <div data-col="ten" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                     <textarea
                       rows={showTpProductionName ? 3 : 1}
                       value={showTpProductionName ? line.productionName || '' : line.name}
@@ -6012,7 +6038,7 @@ export function WarehouseSlipPanel({
                   </div>
                   )}
                   {isMaterialWarehouse ? (
-                    <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                    <div data-col="ten_sx" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                       <SearchableSelect
                         value={resolveWarehouseLineProductionName(line, itemOptions)}
                         onChange={productionName => pickMaterialProductionName(line.key, productionName)}
@@ -6082,7 +6108,7 @@ export function WarehouseSlipPanel({
                     </div>
                   ) : null}
                   {isTpInbound ? (
-                    <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                    <div data-col="nvkd" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                       {normalizeWarehouseStaffKey(
                         resolveWarehouseSalesRegion(line.salesEmployee, line.salesEmployeeRegion, salesEmployeeRegionByName)
                       ) === 'trung' ? (
@@ -6109,7 +6135,7 @@ export function WarehouseSlipPanel({
                     </div>
                   ) : null}
                   {isTpInbound ? (
-                    <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                    <div data-col="khach_hang" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                       {normalizeWarehouseStaffKey(
                         resolveWarehouseSalesRegion(line.salesEmployee, line.salesEmployeeRegion, salesEmployeeRegionByName)
                       ) === 'trung' ? (
@@ -6130,7 +6156,7 @@ export function WarehouseSlipPanel({
                       )}
                     </div>
                   ) : null}
-                  <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                  <div data-col="dvt" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                     <select
                       value={line.unit}
                       onChange={event => updateLine(line.key, { unit: event.target.value })}
@@ -6142,7 +6168,7 @@ export function WarehouseSlipPanel({
                     </select>
                   </div>
                   {isNvlExport ? (
-                    <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                    <div data-col="nhom_vthh" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                       {(() => {
                         const groupKey = normalizeNhomVatTuPhuKey(
                           line.auxiliaryGroup || line.productionName || line.name || line.code
@@ -6177,7 +6203,7 @@ export function WarehouseSlipPanel({
                     </div>
                   ) : null}
                   {isNvlExport ? (
-                    <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                    <div data-col="lo" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                       <SearchableSelect
                         value={line.sourceInboundLineId || ''}
                         onChange={value => {
@@ -6224,7 +6250,7 @@ export function WarehouseSlipPanel({
                     </div>
                   ) : null}
                   {isTpInbound ? (
-                    <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                    <div data-col="sl_ct" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                       <div
                         className={`${warehouseLineFieldClass} flex items-center bg-amber-50 font-mono font-bold text-amber-900`}
                         title="Số lượng theo lệnh sản xuất (định mức)"
@@ -6237,7 +6263,7 @@ export function WarehouseSlipPanel({
                     <>
                       {isNvlExport ? (
                         <>
-                          <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                          <div data-col="ngay_ton" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                             <div className="relative min-w-0 w-full overflow-hidden">
                               <input
                                 type="date"
@@ -6268,7 +6294,7 @@ export function WarehouseSlipPanel({
                               </span>
                             </div>
                           </div>
-                          <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                          <div data-col="ca_truoc" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                             <select
                               aria-label="Ca trước sổ trộn"
                               value={line.tonDauRefShift || tonDauDefaultRef.ca}
@@ -6286,7 +6312,7 @@ export function WarehouseSlipPanel({
                               ))}
                             </select>
                           </div>
-                          <div className={`relative min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                          <div data-col="ton_dau_ca" className={`relative min-w-0 ${warehouseLineMobileHiddenClass}`}>
                             <input
                               type="text"
                               inputMode="decimal"
@@ -6306,7 +6332,7 @@ export function WarehouseSlipPanel({
                           </div>
                         </>
                       ) : null}
-                      <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                      <div data-col="sl_ct" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                         <input
                           type="text"
                         inputMode="decimal"
@@ -6320,7 +6346,7 @@ export function WarehouseSlipPanel({
                           className={warehouseLineFieldClass}
                         />
                       </div>
-                      <div className="min-w-0">
+                      <div data-col="sl" className="min-w-0">
                         <input
                           type="text"
                           inputMode="decimal"
@@ -6361,7 +6387,7 @@ export function WarehouseSlipPanel({
                       </div>
                     </>
                   ) : (
-                    <div className="min-w-0">
+                    <div data-col="sl" className="min-w-0">
                       <input
                         type="text"
                         inputMode="decimal"
@@ -6394,10 +6420,10 @@ export function WarehouseSlipPanel({
                       />
                     </div>
                   )}
-                  <div className={showTpConversionCols ? 'contents' : 'min-w-0'}>
                     {showTpConversionCols ? (
                       <>
                         <input
+                          data-col="kg"
                           type="text"
                           inputMode="decimal"
                           value={line.weightKg || ''}
@@ -6423,6 +6449,7 @@ export function WarehouseSlipPanel({
                           title="Quy đổi kg"
                         />
                         <input
+                          data-col="m2"
                           type="text"
                           inputMode="decimal"
                           value={line.areaM2 || ''}
@@ -6448,6 +6475,7 @@ export function WarehouseSlipPanel({
                           title="Quy đổi m²"
                         />
                         <input
+                          data-col="m_dai"
                           type="text"
                           inputMode="decimal"
                           value={line.lengthM || ''}
@@ -6474,6 +6502,7 @@ export function WarehouseSlipPanel({
                         />
                       </>
                     ) : (
+                      <div data-col="kg" className="min-w-0">
                       <div
                         className={`${warehouseLineFieldClass} flex flex-col justify-center gap-0.5 whitespace-nowrap bg-emerald-50/60 font-mono font-bold text-emerald-800`}
                         title={resolveLineWeightHint(line)}
@@ -6485,9 +6514,9 @@ export function WarehouseSlipPanel({
                           })()}
                         </span>
                       </div>
+                      </div>
                     )}
-                  </div>
-                  <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                  <div data-col="gia" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                     <div className="relative">
                       <input
                         type="text"
@@ -6513,7 +6542,7 @@ export function WarehouseSlipPanel({
                       ) : null}
                     </div>
                   </div>
-                  <div className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
+                  <div data-col="thanh_tien" className={`min-w-0 ${warehouseLineMobileHiddenClass}`}>
                     <div
                       className={`${warehouseLineFieldClass} flex items-center justify-end whitespace-nowrap bg-zinc-50 font-mono font-bold tabular-nums text-zinc-900`}
                     >
@@ -6522,6 +6551,7 @@ export function WarehouseSlipPanel({
                   </div>
                   {lines.length > 1 && canDelete ? (
                     <button
+                      data-col="thao_tac"
                       type="button"
                       onClick={() => {
                         setLines(current => {
@@ -6535,9 +6565,9 @@ export function WarehouseSlipPanel({
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   ) : (
-                    <span className={warehouseLineMobileHiddenClass} />
+                    <span data-col="thao_tac" className={warehouseLineMobileHiddenClass} />
                   )}
-                  </div>
+                  </SlipGridRow>
                   {SHOW_NVL_ACTUAL_WEIGHT_IMAGE && isNvlExport && !line.isScanned ? (
                     <div className="mb-2 grid grid-cols-1 justify-items-center gap-2 rounded-lg border border-red-100 bg-red-50/40 p-2 md:justify-items-start">
                       {([
