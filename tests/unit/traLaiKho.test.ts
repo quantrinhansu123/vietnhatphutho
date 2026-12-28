@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { registerTraLaiKhoRoutes, loadReturnedByReport } from '../../src/features/tra-lai-kho/registerRoutes';
 import { movementOf, scopeBalance } from '../../src/features/thong-ke-nvl/stockModel';
-import { tonSauTraKho } from '../../src/utils/soTronTraKho';
+import { tonCuoiSauTra, tonSauTraKho, traKhoTheoDong } from '../../src/utils/soTronTraKho';
 import { HEADER, KHO, makeApp, type Row } from './helpers/slipFakeDb';
+
+// Bản in kéo theo logo .png mà Node không tự đọc được.
+registerHooks({
+  load: (url, context, nextLoad) =>
+    url.endsWith('.png') ? { format: 'module', source: "export default 'logo.png'", shortCircuit: true } : nextLoad(url, context)
+});
+const { buildPhieuGiaoCaHtml } = await import('../../src/features/so-tron/printPhieuGiaoCa');
 
 const R1 = '11111111-1111-4111-8111-111111111111';
 const R2 = '22222222-2222-4222-8222-222222222222';
@@ -167,4 +175,30 @@ test('gửi từ Sổ trộn không kèm thời điểm trả và loại sản x
   assert.equal(s.db.yeu_cau_tra_kho[1].phan_xuong, null);
   const done = await s.api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho' }, { id: blank.id });
   assert.equal(done.status, 201, JSON.stringify(done.json));
+});
+
+test('cột Trả lại kho: trừ một lần, trùng mã chỉ trừ ở dòng cuối', () => {
+  const rows = [{ ma_nvl: 'A', ton_cuoi_ca: 10 }, { ma_nvl: 'B', ton_cuoi_ca: 600 }, { ma_nvl: 'A', ton_cuoi_ca: 30 }];
+  const report = { bang_ban_giao: rows, tra_kho: { A: 5.5, B: 200 } };
+  assert.deepEqual(traKhoTheoDong(rows, report.tra_kho), [0, 200, 5.5]);
+  assert.equal(tonCuoiSauTra(600, 200), 400);
+  assert.equal(tonCuoiSauTra(600, 0), 600);
+  // Tồn đầu ca sau bằng đúng Tồn cuối đang hiện.
+  assert.deepEqual(rows.map(row => tonSauTraKho(report, row)), [10, 400, 24.5]);
+});
+
+test('phiếu giao ca chỉ in cột Trả lại kho khi có trả, số ô mỗi dòng khớp số cột', () => {
+  const html = (traKho: number) => buildPhieuGiaoCaHtml({
+    header: { tieuDeMay: 'M', kyHieu: '', lanBanHanh: '', ngayHieuLuc: '', gioTu: '6', gioDen: '18', ngay: '2026-12-03', soPhieu: '1', nguoiThucHien: '', tenMay: 'M' },
+    vatTu: [{ key: '1', ma_nvl: 'A', ten_nvl: 'A', dvt: 'Kg', dinh_muc: '', ton_dau_ca: 1000, lay_trong_kho: 500, lan: ['900'], tong_su_dung: 900, tra_kho: traKho, ton_cuoi_ca: 600 - traKho }],
+    giaoCaNote: '', thanhPham: [], hangLoi: [], suCoLuuY: '', chuKy: { thuKhoVatTu: '', truongCa: '', thuKhoThanhPham: '', keHoachSanXuat: '' }
+  } as Parameters<typeof buildPhieuGiaoCaHtml>[0]);
+  for (const [traKho, cells] of [[0, 8], [200, 9]]) {
+    const table = html(traKho).split('data-keep-total="1"')[1].split('</table>')[0];
+    assert.equal(table.includes('Trả lại<br>kho'), traKho > 0);
+    assert.ok(table.startsWith(` data-cells="${cells}"`));
+    assert.equal(table.split('<col ').length - 1, cells);
+    assert.equal(table.split('<tr class="grid-row">')[1].split('</tr>')[0].split('<td').length - 1, cells);
+    assert.ok(table.includes(traKho ? '400.0' : '600.0'));
+  }
 });

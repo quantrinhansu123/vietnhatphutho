@@ -26,17 +26,21 @@ export function OTichTraKho({ ma, ten, chon, setChon }: { ma: string; ten: strin
   );
 }
 
-export function TraKhoSoTron({ soTronId, maMay, chon, setChon, tonCuoi, userName, canEdit, onSave, saveError }: {
+export function TraKhoSoTron({ soTronId, maMay, chon, setChon, tonCuoi, userName, canEdit, onSave, saveError, onRequests, traKho }: {
   soTronId: string;
   maMay: string;
   chon: string[];
   setChon: SetChon;
-  /** Tồn cuối đang hiện trên form theo mã NVL. */
+  /** Tồn cuối trên form theo mã NVL, chưa trừ phần đã trả kho (cùng nghĩa với số lưu trong sổ). */
   tonCuoi: Record<string, number>;
   userName: string;
   canEdit: boolean;
   onSave: () => Promise<void>;
   saveError: string;
+  /** Báo danh sách yêu cầu của phiếu này để bảng bàn giao ghi chú số đang chờ. */
+  onRequests: (requests: TraKhoRequest[]) => void;
+  /** Số đã trả của phiếu; tải lại sau mỗi lần lưu thì danh sách yêu cầu cũng tải lại theo. */
+  traKho: Record<string, number>;
 }) {
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState<TraKhoSource | null>(null);
@@ -62,7 +66,9 @@ export function TraKhoSoTron({ soTronId, maMay, chon, setChon, tonCuoi, userName
       .then(data => { if (alive) setRequests(data.records.filter(item => item.so_tron_id === soTronId)); })
       .catch(err => console.error('Không tải được yêu cầu trả kho:', err));
     return () => { alive = false; };
-  }, [soTronId, maMay, version]);
+  }, [soTronId, maMay, version, traKho]);
+
+  useEffect(() => { onRequests(requests); }, [requests, onRequests]);
 
   useEffect(() => {
     if (!open) return;

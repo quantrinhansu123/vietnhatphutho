@@ -40,6 +40,7 @@ import { kgXuatKho, type XuatKhoDong } from './layKho';
 import { docTongTay } from './tongSuDung';
 import { chuTonPheu, docTonPheu, lanTayLongIndexes } from './lanTayLong';
 import { formatGiaoCaKg, tongGiaoCaKg } from './giaoCa';
+import { tonCuoiSauTra, traKhoTheoDong } from '../../utils/soTronTraKho';
 
 interface Props {
   open: boolean;
@@ -517,12 +518,19 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
     return round2(vatTuRows.reduce((sum, r) => sum + r.tong_su_dung, 0));
   }, [vatTuRows]);
 
-  /** Giao ca = Σ (Tồn đầu ca + Lấy kho − Tổng SD). Đổi số liệu thì tính lại, trừ khi vừa sửa tay ô Giao ca. */
+  /** Dòng vật tư để hiện và in: tồn cuối đã trừ phần trả kho. `vatTuRows` giữ số trước khi trả để lưu. */
+  const vatTuHien = useMemo(() => {
+    const daTra = traKhoTheoDong(vatTuRows, report?.tra_kho);
+    return vatTuRows.map((row, i) => ({ ...row, tra_kho: daTra[i], ton_cuoi_ca: tonCuoiSauTra(row.ton_cuoi_ca, daTra[i]) }));
+  }, [vatTuRows, report]);
+  const coTraKho = vatTuHien.some(row => row.tra_kho > 0);
+
+  /** Giao ca = Σ (Tồn đầu ca + Lấy kho − Tổng SD − Trả lại kho). Đổi số liệu thì tính lại, trừ khi vừa sửa tay ô Giao ca. */
   const giaoCaFormula = useMemo(
     () =>
       formatGiaoCaKg(
         tongGiaoCaKg(
-          vatTuRows.map(row => ({
+          vatTuHien.map(row => ({
             tonDau: row.ton_dau_ca,
             layKho: row.lay_trong_kho,
             tongSd: row.tong_su_dung,
@@ -530,7 +538,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
           }))
         )
       ),
-    [vatTuRows]
+    [vatTuHien]
   );
   useEffect(() => {
     if (!open || giaoCaTouched) return;
@@ -559,7 +567,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
   const currentPrintInput: PhieuGiaoCaInput = useMemo(
     () => ({
       header,
-      vatTu: vatTuRows,
+      vatTu: vatTuHien,
       lanTayLong,
       giaoCaNote,
       tonPheu,
@@ -568,7 +576,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
       suCoLuuY: composeSuCo(suCoRows, suCoLuuY),
       chuKy
     }),
-    [header, vatTuRows, lanTayLong, giaoCaNote, tonPheu, thanhPhamRows, hangLoiRows, suCoLuuY, suCoRows, chuKy]
+    [header, vatTuHien, lanTayLong, giaoCaNote, tonPheu, thanhPhamRows, hangLoiRows, suCoLuuY, suCoRows, chuKy]
   );
   const printInputForRole: PhieuGiaoCaInput = useMemo(
     () =>
@@ -718,7 +726,8 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
 
       setSaveSuccess(true);
       if (onSaved && resData.report) {
-        onSaved(resData.report);
+        // Phản hồi lưu không kèm số trả kho.
+        onSaved({ ...resData.report, tra_kho: report.tra_kho });
       }
 
       if (andPrint) {
@@ -994,6 +1003,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
                       <col key={i} style={{ width: 76 }} />
                     ))}
                     <col style={{ width: 76 }} />
+                    {coTraKho ? <col style={{ width: 76 }} /> : null}
                     <col style={{ width: 76 }} />
                     <col style={{ width: 32 }} />
                   </colgroup>
@@ -1006,6 +1016,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
                       <th rowSpan={2} className="border border-slate-800">Lấy kho</th>
                       <th colSpan={10} className="border border-slate-800">SỬ DỤNG</th>
                       <th rowSpan={2} className="border border-slate-800">Tổng SD</th>
+                      {coTraKho ? <th rowSpan={2} className="border border-slate-800">Trả lại kho</th> : null}
                       <th rowSpan={2} className="border border-slate-800">Tồn cuối</th>
                       <th rowSpan={2} className="border border-slate-800 no-print" />
                     </tr>
@@ -1020,12 +1031,12 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
                   <tbody>
                     {vatTuRows.length === 0 && (
                       <tr>
-                        <td colSpan={18} className="border border-slate-800 p-4 text-center text-slate-400 italic">
+                        <td colSpan={coTraKho ? 19 : 18} className="border border-slate-800 p-4 text-center text-slate-400 italic">
                           Chưa có dữ liệu vật tư. Hãy bấm "Thêm dòng vật tư".
                         </td>
                       </tr>
                     )}
-                    {vatTuRows.map((row, ri) => (
+                    {vatTuHien.map((row, ri) => (
                       <tr key={row.key} className="h-9 hover:bg-slate-50/80" style={{ height: 36 }}>
                         <td className="border border-slate-800 p-0.5">
                           <input
@@ -1088,6 +1099,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
                         <td className={`border border-slate-800 ${numReadStyle}`}>
                           {row.tong_su_dung > 0 ? fmt(row.tong_su_dung) : '\u00a0'}
                         </td>
+                        {coTraKho ? <td className={`border border-slate-800 ${numReadStyle}`}>{fmt(row.tra_kho) || '\u00a0'}</td> : null}
                         <td className={`border border-slate-800 ${numReadStyle}`}>
                           {fmt(row.ton_cuoi_ca) || '\u00a0'}
                         </td>
@@ -1106,7 +1118,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
 
                     {Array.from({ length: Math.max(0, 30 - vatTuRows.length) }, (_, i) => (
                       <tr key={`vt-blank-${i}`} className="h-9" style={{ height: 36 }} aria-hidden>
-                        {Array.from({ length: 19 }, (_, ci) => (
+                        {Array.from({ length: coTraKho ? 19 : 18 }, (_, ci) => (
                           <td key={ci} className="h-9 border border-slate-800" style={{ height: 36 }}>{'\u00a0'}</td>
                         ))}
                       </tr>
@@ -1114,7 +1126,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
 
                     {/* Dòng tổng */}
                     <tr className="bg-slate-100 font-bold">
-                      <td colSpan={6} className="border border-slate-800 p-1 text-right pr-2">
+                      <td colSpan={5} className="border border-slate-800 p-1 text-right pr-2">
                         Cộng tổng sử dụng:
                       </td>
                       <td colSpan={10} className={`border border-slate-800 pr-2 ${numReadStyle}`}>
@@ -1123,6 +1135,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
                       <td className={`border border-slate-800 ${numReadStyle}`}>
                         {tongCongSuDungVatTu > 0 ? fmt(tongCongSuDungVatTu) : '\u00a0'}
                       </td>
+                      {coTraKho ? <td className="border border-slate-800 p-1"></td> : null}
                       <td className="border border-slate-800 p-1"></td>
                       <td className="border border-slate-800"></td>
                     </tr>
@@ -1140,7 +1153,7 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
                       setGiaoCaTouched(true);
                       setGiaoCaNote(e.target.value);
                     }}
-                    title="Tồn đầu ca + Lấy kho − Tổng SD, cộng mọi dòng. Đổi số liệu thì tính lại."
+                    title="Tồn đầu ca + Lấy kho − Tổng SD − Trả lại kho, cộng mọi dòng. Đổi số liệu thì tính lại."
                     className="w-48 border-b border-dotted border-slate-700 px-1 text-xs outline-none"
                     placeholder="Tự tính theo tồn cuối"
                   />

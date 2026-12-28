@@ -38,7 +38,8 @@ import { dienLayKho, vatTuCuaDongXuat } from './layKho';
 import { soBanGiao, type SoGoTay } from './banGiaoTay';
 import { docTonPheu, luuTonPheu, TON_PHEU_TRONG, type TonPheu } from './lanTayLong';
 import { danhSachPhieu, ganPhieuChoLenh, khoaPhieu, khoaTyLe, khoiTheoPhieu, nhanTyLe, type PhieuOption } from './tyLeTron';
-import { tonSauTraKho, type SoTronTraKho } from '../../utils/soTronTraKho';
+import { tonCuoiSauTra, tonSauTraKho, traKhoTheoDong, type SoTronTraKho } from '../../utils/soTronTraKho';
+import type { TraKhoRequest } from '../tra-lai-kho/logic';
 import { dongBoTon, type TonCaTruoc } from './dongBoTon';
 import { RowActionsMenu } from '../../components/shared/table/RowActionsMenu';
 import { boKhoiKhoi, congLan, datTongTay, docTongTay, tongSuDungDong, tongTayHieuLuc, type TongTay } from './tongSuDung';
@@ -235,7 +236,7 @@ export type SoTronSavedReport = {
   /** Mã NVL → SL của ca này đã nhập lại kho (server tính, không lưu). */
   tra_kho?: SoTronTraKho;
   ghi_chu: string;
-  /** Giao ca = tổng tồn cuối (Tồn đầu + Lấy kho − Tổng SD). */
+  /** Giao ca = tổng tồn cuối (Tồn đầu + Lấy kho − Tổng SD − Trả lại kho). */
   giao_ca_note?: string;
   /** 5 số tổng hợp lưu cùng phiếu (tự tính khi lưu, xem summary.ts) */
   tong_nvl: number;
@@ -1232,6 +1233,9 @@ export function SoTronPanel({
   const [banGiaoRows, setBanGiaoRows] = useState<BanGiaoRow[]>([]);
   /** Mã NVL đang tích để trả lại kho ở bảng Nhựa bàn giao ca sau. */
   const [traKhoMa, setTraKhoMa] = useState<string[]>([]);
+  /** Mã NVL → SL kho đã xác nhận trả của phiếu đang mở. */
+  const [traKho, setTraKho] = useState<SoTronTraKho>({});
+  const [yeuCauTra, setYeuCauTra] = useState<TraKhoRequest[]>([]);
   const [ghiChu, setGhiChu] = useState('');
   /** Sự cố sản xuất sửa trên form chính (khối thành phẩm) — init từ parse ghi_chu, lúc lưu compose lại. */
   const [suCoMainRows, setSuCoMainRows] = useState<SuCoRow[]>([]);
@@ -2337,12 +2341,47 @@ export function SoTronPanel({
   const nvlUsageOf = (materialId: string, ma: string) =>
     round2(nvlTotals.get((materialId || ma).toLowerCase()) || 0);
 
-  /** Tổng SD + Tồn cuối của dòng bàn giao, ưu tiên số gõ tay ở dòng thêm tay. */
-  const soDongBanGiao = (row: BanGiaoRow) =>
-    soBanGiao(row, round2(nvlTotals.get((row.material_id || row.ma_nvl).toLowerCase()) || 0));
+  /** SL kho đã xác nhận trả theo key dòng bàn giao. */
+  const daTraTheoDong = useMemo(() => {
+    const daTra = traKhoTheoDong(banGiaoRows, traKho);
+    return new Map(banGiaoRows.map((row, i) => [row.key, daTra[i]]));
+  }, [banGiaoRows, traKho]);
+  /** SL đang chờ kho xác nhận, chỉ ghi chú chứ chưa trừ. */
+  const choTraTheoDong = useMemo(() => {
+    const cho: SoTronTraKho = {};
+    for (const line of yeuCauTra.filter(item => item.trang_thai === 'cho_xac_nhan').flatMap(item => item.chi_tiet)) {
+      cho[line.ma_nvl] = round3((cho[line.ma_nvl] || 0) + line.so_luong);
+    }
+    const theoDong = traKhoTheoDong(banGiaoRows, cho);
+    return new Map(banGiaoRows.map((row, i) => [row.key, theoDong[i]]));
+  }, [banGiaoRows, yeuCauTra]);
+  /**
+   * Số của dòng bàn giao, ưu tiên số gõ tay ở dòng thêm tay. `tonCuoi` đã trừ trả kho để hiện;
+   * `tonTruocTra` là số lưu vào sổ. Ô Tồn cuối gõ tay là số đã trừ.
+   */
+  const soDongBanGiao = (row: BanGiaoRow) => {
+    const daTra = daTraTheoDong.get(row.key) || 0;
+    const { suDung, tonCuoi } = soBanGiao(row, round2(nvlTotals.get((row.material_id || row.ma_nvl).toLowerCase()) || 0));
+    return str(row.cuoi_tay)
+      ? { suDung, daTra, tonCuoi, tonTruocTra: round3(tonCuoi + daTra) }
+      : { suDung, daTra, tonCuoi: tonCuoiSauTra(tonCuoi, daTra), tonTruocTra: tonCuoi };
+  };
+  /** Nhận số trả kho mới của phiếu đang mở mà không làm đổi số lưu của ô Tồn cuối gõ tay. */
+  const capNhatTraKho = (moi: SoTronTraKho) => {
+    setBanGiaoRows(rows => {
+      const cu = traKhoTheoDong(rows, traKho);
+      const sau = traKhoTheoDong(rows, moi);
+      return rows.map((row, i) =>
+        str(row.cuoi_tay) && cu[i] !== sau[i]
+          ? { ...row, cuoi_tay: formatKg3(parseNum(row.cuoi_tay) + cu[i] - sau[i]) || '0' }
+          : row
+      );
+    });
+    setTraKho(moi);
+  };
   /** Dòng bàn giao để lưu / in. */
   const dongBanGiaoLuu = (row: BanGiaoRow): SoTronSavedReport['bang_ban_giao'][number] => {
-    const { suDung, tonCuoi } = soDongBanGiao(row);
+    const { suDung, tonTruocTra } = soDongBanGiao(row);
     return {
       material_id: row.material_id,
       ma_nvl: row.ma_nvl.trim(),
@@ -2351,7 +2390,7 @@ export function SoTronPanel({
       lay_trong_kho: round2(parseNum(row.lay_trong_kho)),
       ton_dau_ca: round2(parseNum(row.ton_dau_ca)),
       tong_su_dung: suDung,
-      ton_cuoi_ca: tonCuoi,
+      ton_cuoi_ca: tonTruocTra,
       ...(row.them_tay ? { them_tay: true } : {}),
       ...(str(row.sd_tay) ? { sd_tay: true } : {}),
       ...(str(row.cuoi_tay) ? { cuoi_tay: true } : {})
@@ -2528,7 +2567,7 @@ export function SoTronPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [banGiaoRows]
   );
-  /** Giao ca = Σ (Tồn đầu ca + Lấy kho − Tổng SD), làm tròn 1 số. */
+  /** Giao ca = Σ (Tồn đầu ca + Lấy kho − Tổng SD − Trả lại kho), làm tròn 1 số. */
   const giaoCaNoteTinh = useMemo(() => {
     const kg = tongGiaoCaKg(
       banGiaoRows.map(row => ({
@@ -2540,7 +2579,7 @@ export function SoTronPanel({
     );
     return formatGiaoCaKg(kg);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [banGiaoRows, nvlTotals]);
+  }, [banGiaoRows, nvlTotals, daTraTheoDong]);
 
   // Gom cối mẫu theo SẢN PHẨM (tên hiển thị cho công nhân trộn, không hiện tên phiếu
   // trộn định mức). Chỉ lấy NVL cối chính — NVL phụ (nvl_phu) không đọc vào.
@@ -3050,7 +3089,8 @@ export function SoTronPanel({
         if (normalized) {
           setSavedReports(prev => {
             const rest = prev.filter(item => item.id !== normalized.id);
-            return [normalized, ...rest];
+            // Phản hồi lưu không kèm số trả kho: giữ số đã tải.
+            return [{ ...normalized, tra_kho: prev.find(item => item.id === normalized.id)?.tra_kho }, ...rest];
           });
         }
       }
@@ -3316,6 +3356,7 @@ export function SoTronPanel({
     setSpRows([]);
     setLoiRows([]);
     setBanGiaoRows([]);
+    setTraKho({});
     setPrevSource(null);
     setPrevDatePick('');
     setPrevCaPick('');
@@ -3440,8 +3481,10 @@ export function SoTronPanel({
         so_luong: str(line.so_luong)
       }))
     );
+    const daTraDaLuu = traKhoTheoDong(report.bang_ban_giao, report.tra_kho);
+    setTraKho(report.tra_kho || {});
     setBanGiaoRows(
-      report.bang_ban_giao.map(line => ({
+      report.bang_ban_giao.map((line, i) => ({
         key: uid(),
         material_id: str(line.material_id),
         ma_nvl: str(line.ma_nvl),
@@ -3459,7 +3502,7 @@ export function SoTronPanel({
         lay_kho_tu_dong: !parseNum(line.lay_trong_kho),
         them_tay: line.them_tay === true,
         ...(line.sd_tay ? { sd_tay: formatKg3(parseNum(line.tong_su_dung)) || '0' } : {}),
-        ...(line.cuoi_tay ? { cuoi_tay: formatKg3(parseNum(line.ton_cuoi_ca)) || '0' } : {}),
+        ...(line.cuoi_tay ? { cuoi_tay: formatKg3(tonCuoiSauTra(parseNum(line.ton_cuoi_ca), daTraDaLuu[i])) || '0' } : {}),
         ton_dau_tu_dong: false
       }))
     );
@@ -3634,7 +3677,12 @@ export function SoTronPanel({
       }
       const listRes = await fetch('/api/so-tron?limit=100');
       const listData = await listRes.json().catch(() => ({}));
-      if (listRes.ok) setSavedReports(normalizeSoTronReports(listData));
+      if (listRes.ok) {
+        const list = normalizeSoTronReports(listData);
+        setSavedReports(list);
+        const daLuu = results.length === 1 && results[0].ok ? list.find(item => item.id === results[0].id) : undefined;
+        if (daLuu) capNhatTraKho(daLuu.tra_kho || {});
+      }
     } catch (err) {
       setMessage({ text: err instanceof Error ? err.message : 'Không thể lưu sổ trộn.', type: 'error' });
     } finally {
@@ -5760,7 +5808,7 @@ export function SoTronPanel({
                 })}
                 </div>
                 <div className="mx-2 mb-1 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-300 px-3 py-1.5">
-                  <span className="text-[12.5px] font-bold text-slate-700" title="Tồn đầu ca + Lấy kho − Tổng SD, cộng mọi dòng nhựa">
+                  <span className="text-[12.5px] font-bold text-slate-700" title="Tồn đầu ca + Lấy kho − Tổng SD − Trả lại kho, cộng mọi dòng nhựa">
                     Giao ca: <span className="tabular-nums text-black">{giaoCaNoteTinh || '—'}</span>
                   </span>
                   <span className="text-[12.5px] font-bold text-slate-700">
@@ -6276,27 +6324,29 @@ export function SoTronPanel({
                     </div>
                   ) : null}
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[720px] border-collapse text-center">
+                    <table className="w-full min-w-[830px] border-collapse text-center">
                       <thead>
                         <tr>
                           <th className={`${paperTh} min-w-[220px]`}>Loại nhựa</th>
                           <th className={`${paperTh} w-[110px]`}>Tồn đầu ca</th>
                           <th className={`${paperTh} w-[110px]`} title="Nhập trong ngày">Lấy kho</th>
                           <th className={`${paperTh} w-[110px]`}>Tổng SD</th>
-                          <th className={`${paperTh} w-[110px]`}>Tồn cuối</th>
+                          <th className={`${paperTh} w-[110px]`} title="Số kho đã xác nhận nhận lại">Trả lại kho</th>
+                          <th className={`${paperTh} w-[110px]`} title="Tồn đầu ca + Lấy kho − Tổng SD − Trả lại kho">Tồn cuối</th>
                         </tr>
                       </thead>
                       <tbody>
                         {banGiaoRows.length === 0 && (
                           <tr>
-                            <td colSpan={5} className="border border-slate-700 px-3 py-5 text-center font-semibold text-slate-400">
+                            <td colSpan={6} className="border border-slate-700 px-3 py-5 text-center font-semibold text-slate-400">
                               Chưa có nhựa bàn giao.
                             </td>
                           </tr>
                         )}
                         {banGiaoRows.map(row => {
                           const suDungTuTinh = nvlUsageOf(row.material_id, row.ma_nvl);
-                          const { suDung, tonCuoi } = soDongBanGiao(row);
+                          const { suDung, daTra, tonCuoi } = soDongBanGiao(row);
+                          const choTra = choTraTheoDong.get(row.key) || 0;
                           const suaO = (patch: Partial<BanGiaoRow>) =>
                             setBanGiaoRows(rows => rows.map(item => (item.key === row.key ? { ...item, ...patch } : item)));
                           const ten = row.ten_nvl_sx.trim();
@@ -6365,9 +6415,15 @@ export function SoTronPanel({
                               </td>
                               {([
                                 ['sd_tay', 'Tổng SD', formatKg3(suDung)],
+                                ['tra_kho', 'Trả lại kho', daTra ? formatKg3(daTra) : ''],
                                 ['cuoi_tay', 'Tồn cuối', formatTonCuoi(tonCuoi)]
                               ] as const).map(([o, ten, hien]) =>
-                                row.them_tay ? (
+                                o === 'tra_kho' ? (
+                                  <td key={o} className="border border-slate-700 px-1 py-0.5 text-right text-[16px] font-bold tabular-nums text-black">
+                                    {hien}
+                                    {choTra ? <span className="block text-[11px] font-semibold leading-tight text-amber-700">chờ kho {formatKg3(choTra)}</span> : null}
+                                  </td>
+                                ) : row.them_tay ? (
                                   <td key={o} className={`${paperTd} ${str(row[o]) ? 'bg-amber-100' : ''}`}>
                                     <input
                                       inputMode="decimal"
@@ -6410,8 +6466,9 @@ export function SoTronPanel({
                               ['dau', 'Tồn đầu ca'],
                               ['kho', 'Lấy kho'],
                               ['sd', 'Tổng SD'],
+                              ['tra', 'Trả lại kho'],
                               ['cuoi', 'Tồn cuối']
-                            ] as const).map(([o, ten]) => (
+                            ] as const).map(([o, ten]) => o === 'tra' ? <td key={o} className={paperTd} /> : (
                               <td key={o} className={paperTd}>
                                 <input
                                   autoFocus={o === 'dau' && tonPheu === TON_PHEU_TRONG}
@@ -6434,7 +6491,7 @@ export function SoTronPanel({
                         ) : null}
                         {banGiaoRows.length > 0 ? (
                           <tr className="bg-slate-50 font-bold">
-                            <td colSpan={4} className="border border-slate-700 px-2 py-1 text-right text-[13px] text-black">
+                            <td colSpan={5} className="border border-slate-700 px-2 py-1 text-right text-[13px] text-black">
                               Giao ca
                             </td>
                             <td className="border border-slate-700 px-1 py-1 text-right text-[16px] font-bold tabular-nums text-black" title="Cộng cột Tồn cuối của mọi dòng, trừ dòng Tồn trên phễu giao ca">
@@ -6452,11 +6509,13 @@ export function SoTronPanel({
                     setChon={setTraKhoMa}
                     tonCuoi={Object.fromEntries(banGiaoRows.map(row => [
                       row.ma_nvl.trim(),
-                      round1(soDongBanGiao(row).tonCuoi)
+                      round1(soDongBanGiao(row).tonTruocTra)
                     ]))}
                     userName={currentUser?.name || currentUser?.username || ''}
                     canEdit={soTronAccess.canVatTu}
                     onSave={handleSave}
+                    onRequests={setYeuCauTra}
+                    traKho={traKho}
                     saveError={message?.type === 'error' ? message.text : ''}
                   />
                 </div>
@@ -6544,6 +6603,7 @@ export function SoTronPanel({
                     bang_san_pham: spRows.map(row => toBangSanPhamLine(row, machineMembraneContext(machineRef, machineRef, machines))),
                     bang_hang_loi: loiRows.map(row => ({ ten_loi: row.ten_loi.trim(), so_luong: row.so_luong.trim() })),
                     bang_ban_giao: banGiaoRows.map(dongBanGiaoLuu),
+                    tra_kho: traKho,
                     tong_nvl: soTronSummary.tong_nvl,
                     tong_nhap_nvl: tongNhapTrongNgay,
                     tong_sp_co_mang: soTronSummary.tong_sp_co_mang,

@@ -37,6 +37,8 @@ export interface PhieuGiaoCaVatTuRow {
   lay_trong_kho: string | number;
   lan: string[]; // 10 lần
   tong_su_dung: number;
+  /** SL đã trả lại kho; khi in, `ton_cuoi_ca` là số đã trừ. */
+  tra_kho?: number;
   ton_cuoi_ca: number;
   /** Tổng SD / Tồn cuối gõ tay ở dòng thêm tay của bảng Nhựa bàn giao ca sau. */
   sd_tay?: boolean;
@@ -171,10 +173,12 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
   const usedLan = Array.from({ length: 10 }, (_, index) => index).filter(index =>
     input.vatTu.some(row => printNum(row?.lan?.[index] ?? '') !== '')
   );
-  const vatTuCells = 7 + usedLan.length;
+  // Phiếu không trả kho thì không in cột này.
+  const coTraKho = input.vatTu.some(row => Number(row?.tra_kho) > 0);
+  const vatTuCells = 7 + usedLan.length + (coTraKho ? 1 : 0);
   const vatTuColWidths = (() => {
     const dvt = 5;
-    const numCols = 5 + usedLan.length;
+    const numCols = 5 + usedLan.length + (coTraKho ? 1 : 0);
     const minTen = 12;
     let num = 6.2;
     let ten = 100 - dvt - num * numCols;
@@ -184,7 +188,7 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
     }
     num = Math.round(num * 10) / 10;
     ten = Math.round((100 - dvt - num * numCols) * 10) / 10;
-    return [ten, dvt, num, num, num, ...usedLan.map(() => num), num, num];
+    return [ten, dvt, num, num, num, ...usedLan.map(() => num), ...(coTraKho ? [num] : []), num, num];
   })();
   const vatTuColsHtml = vatTuColWidths.map(width => `<col style="width:${width}%" />`).join('');
   const headSpan = usedLan.length > 0 ? ' rowspan="2"' : '';
@@ -213,6 +217,7 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
         ${numCell(row && row.lay_trong_kho !== '' && row.lay_trong_kho !== 0 ? row.lay_trong_kho : '', 7.5)}
         ${lanCells}
         ${numCell(row && row.tong_su_dung > 0 ? row.tong_su_dung : '', 7.5, 'b')}
+        ${coTraKho ? numCell(row?.tra_kho || '', 7.5, 'b') : ''}
         ${numCell(row ? row.ton_cuoi_ca : '', 7.5, 'b')}
       </tr>
     `;
@@ -650,6 +655,7 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
           <th${headSpan}>Lấy kho</th>
           ${suDungHeadHtml}
           <th${headSpan}>Tổng SD</th>
+          ${coTraKho ? `<th${headSpan}>Trả lại<br>kho</th>` : ''}
           <th${headSpan}>Tồn cuối</th>
         </tr>
         ${lanHeadHtml}
@@ -660,6 +666,7 @@ export function buildPhieuGiaoCaHtml(input: PhieuGiaoCaInput): string {
           <td colspan="5" class="l b" style="text-align: right; padding-right: 8px;">Cộng tổng sử dụng:</td>
           ${tongLanHtml}
           <td class="num b">${tongCongSuDungVatTu > 0 ? esc(fmt(tongCongSuDungVatTu)) : ''}</td>
+          ${coTraKho ? '<td></td>' : ''}
           <td></td>
         </tr>
       </tbody>

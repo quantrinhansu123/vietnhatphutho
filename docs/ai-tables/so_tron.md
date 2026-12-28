@@ -141,3 +141,4 @@ Kiêm nhiệm được cộng quyền. Xem phiếu ca khác vẫn được. Sử
 
 `lenh_sx`, `bang_tron_vat_tu_dinh_muc`, `phan_cong_nhan_su_chi_tiet`, `danh_sach_may`, `cai_dat_thoi_gian`
 - Bảng Nhựa bàn giao ca sau: dòng thêm bằng nút `Thêm NVL` (`them_tay`) sửa được cả 4 ô. Tổng SD / Tồn cuối gõ tay lưu vào `tong_su_dung` / `ton_cuoi_ca` kèm cờ `sd_tay` / `cuoi_tay`, tính vào Giao ca, Tổng sử dụng và tồn ca sau; xóa trống thì tự tính lại (`banGiaoTay.ts`). Dòng `Tồn trên phễu giao ca` nhập tay cả 4 ô (`ton_pheu_dau`, `ton_pheu_kho`, `ton_pheu_sd`, `ton_pheu` trên mục `lan_coi`), không tự tính, không vào Giao ca.
+- Cột **Trả lại kho** ở Nhựa bàn giao ca sau (`src/utils/soTronTraKho.ts`): lấy `tra_kho` (số kho đã xác nhận, GET gắn vào). Hiện, Giao ca và bản in: Tồn cuối = Tồn đầu + Lấy kho − Tổng SD − Trả lại kho. `bang_ban_giao[].ton_cuoi_ca` vẫn **lưu số trước khi trả**, vì ca sau, form trả kho và Thống kê NVL tự trừ.
