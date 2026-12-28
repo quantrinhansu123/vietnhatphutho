@@ -154,3 +154,17 @@ test('tồn đầu ca sau trừ phần đã nhập lại; hủy phiếu nhập t
   assert.equal(byCode(await s.source(), 'A').con_lai, 30);
   assert.equal((await s.api('get', '')).json.records[0].phieu_da_bo, true);
 });
+
+test('gửi từ Sổ trộn không kèm thời điểm trả và loại sản xuất: máy chủ tự điền', async () => {
+  const s = await setup();
+  const lines = [{ ma_nvl: 'A', kho: KHO, so_luong: 5 }];
+  const sent = await s.send(lines, { loai_nhap: undefined, phan_xuong: undefined });
+  assert.equal(sent.status, 201, JSON.stringify(sent.json));
+  assert.deepEqual([s.db.yeu_cau_tra_kho[0].loai_nhap, s.db.yeu_cau_tra_kho[0].phan_xuong], ['Nhập lại từ máy giữa đợt', 'Đặc']);
+  // Phiếu xuất cũ không ghi loại sản xuất: vẫn gửi và xác nhận được.
+  s.db[HEADER].forEach(header => { header.phan_xuong = null; });
+  const blank = await s.send(lines, { loai_nhap: undefined, phan_xuong: undefined });
+  assert.equal(s.db.yeu_cau_tra_kho[1].phan_xuong, null);
+  const done = await s.api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho' }, { id: blank.id });
+  assert.equal(done.status, 201, JSON.stringify(done.json));
+});

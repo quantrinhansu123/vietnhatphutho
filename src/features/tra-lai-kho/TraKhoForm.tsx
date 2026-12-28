@@ -11,7 +11,7 @@ type Draft = Record<string, { checked: boolean; qty: string; kho: string }>;
 
 export const field = 'h-10 w-full rounded-lg border border-zinc-300 bg-white px-2 text-sm font-semibold text-zinc-800';
 
-/** Chọn số lượng, kho nhận rồi gửi yêu cầu trả kho. `chiMa`: chỉ hiện các NVL đã tích sẵn ở Sổ trộn, điền đủ số còn lại. */
+/** Chọn số lượng, kho nhận rồi gửi yêu cầu trả kho. `chiMa`: chỉ hiện các NVL đã tích sẵn ở Sổ trộn, điền đủ số còn lại, không hỏi thời điểm trả và loại sản xuất. */
 export function TraKhoForm({ machine, source, userName, canEdit, chiMa, onSent }: {
   key?: React.Key;
   machine: string;
@@ -39,8 +39,8 @@ export function TraKhoForm({ machine, source, userName, canEdit, chiMa, onSent }
 
   async function submit() {
     if (!source.so_tron || busy) return;
-    if (!loaiNhap) return setError('Chọn trả lại giữa đợt hoặc cuối đợt.');
-    if (!phanXuong) return setError('Chọn loại sản xuất.');
+    if (!chiMa && !loaiNhap) return setError('Chọn trả lại giữa đợt hoặc cuối đợt.');
+    if (!chiMa && !phanXuong) return setError('Chọn loại sản xuất.');
     const invalid = picked.find(line => parseSlipNumber(rowOf(line).qty) <= 0 || overLimit(line));
     if (invalid) return setError(`${invalid.ten_nvl_sx}: số lượng trả phải lớn hơn 0 và không quá ${formatKg(invalid.con_lai)} ${invalid.don_vi}.`);
     setBusy(true);
@@ -49,8 +49,7 @@ export function TraKhoForm({ machine, source, userName, canEdit, chiMa, onSent }
       await callTraKho('', {
         ma_may: machine,
         so_tron_id: source.so_tron.id,
-        loai_nhap: loaiNhap,
-        phan_xuong: phanXuong,
+        ...(chiMa ? {} : { loai_nhap: loaiNhap, phan_xuong: phanXuong }),
         ghi_chu: note,
         nguoi_yeu_cau: userName,
         lines: picked.map(line => ({ ma_nvl: line.ma_nvl, kho: rowOf(line).kho, so_luong: parseSlipNumber(rowOf(line).qty) }))
@@ -66,7 +65,7 @@ export function TraKhoForm({ machine, source, userName, canEdit, chiMa, onSent }
 
   return (
     <div className="space-y-3">
-      <section className="grid gap-3 rounded-lg border border-zinc-200 bg-white p-3 sm:grid-cols-2">
+      {chiMa ? null : <section className="grid gap-3 rounded-lg border border-zinc-200 bg-white p-3 sm:grid-cols-2">
         <label className="space-y-1 text-xs font-medium text-zinc-700">Thời điểm trả
           <select className={field} value={loaiNhap} onChange={event => setLoaiNhap(event.target.value)}>
             <option value="">Chọn giữa đợt / cuối đợt</option>
@@ -79,7 +78,7 @@ export function TraKhoForm({ machine, source, userName, canEdit, chiMa, onSent }
             {['Đặc', 'Sóng', 'Rỗng', 'Nẹp'].map(value => <option key={value}>{value}</option>)}
           </select>
         </label>
-      </section>
+      </section>}
       {error ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700">{error}</p> : null}
       <section className="overflow-hidden rounded-lg border border-zinc-200 bg-white">
         <p className="border-b border-zinc-200 px-3 py-2 text-xs text-zinc-700">

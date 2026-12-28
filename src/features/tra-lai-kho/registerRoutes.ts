@@ -153,14 +153,15 @@ export function registerTraLaiKhoRoutes(app: Express, deps: TraLaiKhoDeps) {
   app.post('/api/yeu-cau-tra-kho', route(async (req, res) => {
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Row;
     const maMay = text(body.ma_may);
-    const loaiNhap = text(body.loai_nhap);
+    // Gửi từ Sổ trộn không hỏi hai thông tin này: sổ ghi theo từng ca nên tính là trả giữa đợt, loại SX lấy theo phiếu xuất gần nhất cho máy.
+    const loaiNhap = text(body.loai_nhap) || LOAI_NHAP_LAI[0];
     const nguoi = text(body.nguoi_yeu_cau).slice(0, 120);
     const phanXuong = text(body.phan_xuong);
     if (!maMay) throw new HttpError(400, 'Chọn máy cần trả NVL.');
     if (!nguoi) throw new HttpError(400, 'Thiếu người yêu cầu.');
     if (!(LOAI_NHAP_LAI as readonly string[]).includes(loaiNhap)) throw new HttpError(400, 'Chọn trả lại giữa đợt hoặc cuối đợt.');
-    if (!PHAN_XUONG.includes(phanXuong)) throw new HttpError(400, 'Chọn loại sản xuất.');
-    const { report, lines: source } = await loadSource(maMay);
+    if (phanXuong && !PHAN_XUONG.includes(phanXuong)) throw new HttpError(400, 'Chọn loại sản xuất.');
+    const { report, lines: source, phan_xuong: phanXuongNguon } = await loadSource(maMay);
     if (!report) throw new HttpError(400, 'Máy này chưa có Sổ trộn nên chưa xác định được tồn tại máy.');
     if (text(report.id) !== text(body.so_tron_id)) {
       throw new HttpError(409, 'Máy vừa có Sổ trộn mới hơn. Hãy tải lại tồn tại máy rồi gửi lại.');
@@ -175,7 +176,7 @@ export function registerTraLaiKhoRoutes(app: Express, deps: TraLaiKhoDeps) {
       ma_may: text(report.ma_may) || maMay,
       ten_may: text(report.ten_may),
       loai_nhap: loaiNhap,
-      phan_xuong: phanXuong,
+      phan_xuong: phanXuong || phanXuongNguon || null,
       chi_tiet: resolved.lines,
       ghi_chu: text(body.ghi_chu).slice(0, 1000) || null,
       nguoi_yeu_cau: nguoi
