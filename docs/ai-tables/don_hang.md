@@ -35,7 +35,7 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 ## Frontend
 
-- **Danh sách đơn:** sắp xếp giảm dần theo mã đơn (so sánh số tự nhiên, ví dụ `DH10` trước `DH2`); ô thông tin chung có `rowSpan` được căn trên cùng (`align-top`); mỗi đơn tô nền theo sọc trắng/xám nhạt theo đơn, các dòng sản phẩm của cùng đơn cùng màu.
+- **Danh sách đơn:** sắp xếp giảm dần theo cột Mã sản xuất (`maSx`, `MDHSX_…`, so theo số); đơn không có mã này (đơn cắt lẻ…) nằm cuối, giảm dần theo mã đơn (`DH10` trước `DH2`). `maSx` không lưu DB: `normalizeOrders` đánh số lại theo ngày tạo mỗi lần tải nên xóa hoặc đổi loại đơn sẽ làm dồn số; ô thông tin chung có `rowSpan` được căn trên cùng (`align-top`); mỗi đơn tô nền theo sọc trắng/xám nhạt theo đơn, các dòng sản phẩm của cùng đơn cùng màu.
 
 - **In đơn cắt lẻ:** cột Tên hàng chỉ hiện tên sản xuất; mỗi dòng sản phẩm được in riêng, kể cả khi tên trùng. Khách hàng theo dòng (hoặc khách chung của đơn) nằm trong cột KH riêng.
 

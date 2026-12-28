@@ -3251,7 +3251,7 @@ export function OrdersPanel({
       if (!cutOrdersOnly && (left.maSx || right.maSx)) {
         if (!left.maSx) return 1;
         if (!right.maSx) return -1;
-        return left.maSx.localeCompare(right.maSx, 'vi', { numeric: true });
+        return right.maSx.localeCompare(left.maSx, 'vi', { numeric: true });
       }
       const byCode = String(left.orderCode || '').localeCompare(String(right.orderCode || ''), 'vi', {
         numeric: true,
@@ -4836,7 +4836,7 @@ export function OrdersPanel({
           </colgroup>
           <TableHead>
             <TableHeadCell>Mã đơn</TableHeadCell>
-            {!cutOrdersOnly && <TableHeadCell>ma_sx</TableHeadCell>}
+            {!cutOrdersOnly && <TableHeadCell>Mã sản xuất</TableHeadCell>}
             <TableHeadCell className="whitespace-nowrap">Ngày tạo</TableHeadCell>
             <TableHeadCell className="whitespace-nowrap">Loại đơn</TableHeadCell>
             <TableHeadCell>Trạng thái</TableHeadCell>
