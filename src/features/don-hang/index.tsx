@@ -1,7 +1,7 @@
 import React, { startTransition, useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { AlertTriangle, ArrowDown, ArrowUp, Archive, Eye, GripVertical, Loader2, PackagePlus, Pencil, Plus, Printer, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Archive, CheckCircle, Eye, GripVertical, Loader2, PackagePlus, Pencil, Plus, Printer, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useTabAccess } from '../../app/useTabAccess';
 import { formatNumber, formatMoney, formatPercent, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
 import { convertProductQuantity } from '../../utils/productUnitConversion';
@@ -356,6 +356,39 @@ function formatOrderCreatedAt(value: string): string {
   return `${day}/${month}/${year}`;
 }
 
+type ProductionCodeOrder = Pick<OrderRow, 'id' | 'orderCode' | 'orderType' | 'createdAt' | 'orderDate' | 'isDeleted' | 'maSx'>;
+
+/** Loại đơn được cấp mã sản xuất MDHSX_…; đơn cắt lẻ, miền Nam… không có. */
+function hasProductionCode(orderType: string): boolean {
+  return orderType === SALE_ORDER_TYPE || orderType === PRODUCTION_ORDER_TYPE || isCustomSpecOrderType(orderType);
+}
+
+/** Đánh số `maSx` theo ngày tạo rồi mã đơn (ghi thẳng vào từng đơn). Mã không lưu DB. */
+function assignProductionCodes(orders: ProductionCodeOrder[]): void {
+  const createdTime = (order: ProductionCodeOrder) => Date.parse(order.createdAt || order.orderDate || '') || 0;
+  orders
+    .filter(order => !order.isDeleted && hasProductionCode(order.orderType))
+    .sort((left, right) =>
+      createdTime(left) - createdTime(right) ||
+      left.orderCode.localeCompare(right.orderCode, 'vi', { numeric: true }) ||
+      left.id.localeCompare(right.id)
+    )
+    .forEach((order, index) => {
+      order.maSx = `MDHSX_${String(index + 1).padStart(3, '0')}`;
+    });
+}
+
+/** Mã sản xuất đơn trên form sẽ nhận nếu lưu ngay lúc này; rỗng nếu loại đơn không có mã. */
+export function previewProductionCode(
+  orders: OrderRow[],
+  draft: { id: string; orderCode: string; orderType: string; createdAt: string }
+): string {
+  if (!hasProductionCode(draft.orderType)) return '';
+  const target: ProductionCodeOrder = { ...draft, orderDate: draft.createdAt, isDeleted: false };
+  assignProductionCodes([...orders.filter(order => order.id !== draft.id).map(order => ({ ...order })), target]);
+  return target.maSx || '';
+}
+
 export function normalizeOrders(data: unknown): OrderRow[] {
   if (!data || typeof data !== 'object') return [];
   const orders = (data as { orders?: unknown }).orders;
@@ -421,19 +454,7 @@ export function normalizeOrders(data: unknown): OrderRow[] {
       };
       return timeOf(b) - timeOf(a);
     });
-  const activeOrders = normalizedOrders.filter(
-    order => !order.isDeleted &&
-      (order.orderType === PRODUCTION_ORDER_TYPE || isCustomSpecOrderType(order.orderType))
-  );
-  const createdTime = (order: OrderRow) => Date.parse(order.createdAt || order.orderDate) || 0;
-  activeOrders.sort((left, right) =>
-    createdTime(left) - createdTime(right) ||
-    left.orderCode.localeCompare(right.orderCode, 'vi', { numeric: true }) ||
-    left.id.localeCompare(right.id)
-  );
-  activeOrders.forEach((order, index) => {
-    order.maSx = `MDHSX_${String(index + 1).padStart(3, '0')}`;
-  });
+  assignProductionCodes(normalizedOrders);
   return normalizedOrders;
 }
 
@@ -1734,6 +1755,13 @@ export function OrdersPanel({
   const [showBulkSouthProducts, setShowBulkSouthProducts] = useState(false);
   const [formError, setFormError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
+  /** Thông báo sau khi tạo đơn: giữ trên màn hình tới khi người dùng đóng để kịp ghi lại mã. */
+  const [createdOrderNotice, setCreatedOrderNotice] = useState<{
+    orderCode: string;
+    maSx: string;
+    takenOrderCode: string;
+    listLoaded: boolean;
+  } | null>(null);
   const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
   const [customerOptions, setCustomerOptions] = useState<CustomerOption[]>([]);
   const [productOptions, setProductOptions] = useState<OrderProductOption[]>([]);
@@ -1791,7 +1819,8 @@ export function OrdersPanel({
   /** Map tổng SL đã lập lệnh theo (mã đơn, SP) — tra O(1)/dòng, memo theo danh sách lệnh. */
   const allocatedQtyMap = useMemo(() => buildAllocatedQtyMap(lenhSxRows), [lenhSxRows]);
 
-  const loadOrders = async (includeDeleted = showDeleted) => {
+  /** Trả về danh sách vừa tải, hoặc null nếu tải lỗi. */
+  const loadOrders = async (includeDeleted = showDeleted): Promise<OrderRow[] | null> => {
     setIsLoadingOrders(true);
     setOrdersError('');
 
@@ -1807,10 +1836,13 @@ export function OrdersPanel({
         throw new Error(data.error || 'Không thể tải đơn hàng từ Supabase.');
       }
 
-      setOrders(normalizeOrders(data));
+      const nextOrders = normalizeOrders(data);
+      setOrders(nextOrders);
+      return nextOrders;
     } catch (error: any) {
       setOrders([]);
       setOrdersError(error.message || 'Không thể tải đơn hàng từ Supabase.');
+      return null;
     } finally {
       setIsLoadingOrders(false);
     }
@@ -2084,6 +2116,26 @@ export function OrdersPanel({
       setIsSavingOrder(false);
     }
   };
+
+  /** Mã sản xuất hiện trên form: đơn mới (hoặc đơn đổi loại/ngày) là số dự kiến theo danh sách đang tải. */
+  const formProductionCode = useMemo(
+    () => (formMode
+      ? previewProductionCode(orders, {
+        id: editingId || '',
+        orderCode: orderForm.orderCode.trim(),
+        orderType: orderForm.orderType,
+        createdAt: orderForm.createdAt
+      })
+      : ''),
+    [formMode, orders, editingId, orderForm.orderCode, orderForm.orderType, orderForm.createdAt]
+  );
+  const isFormProductionCodeExpected = Boolean(formProductionCode) &&
+    (formMode === 'add' || orders.find(order => order.id === editingId)?.maSx !== formProductionCode);
+  const formProductionCodeText = isLoadingOrders
+    ? 'Đang tải…'
+    : ordersError
+      ? 'Chưa tải được'
+      : formProductionCode || 'Không có';
 
   const closeForm = () => {
     productPreparation.current += 1;
@@ -3147,11 +3199,7 @@ export function OrdersPanel({
 
       const requestedOrderCode = String(data.requestedOrderCode || payload.orderCode || '').trim();
       const savedOrderCode = String(data.savedOrderCode || data.order?.ma_don_hang || '').trim();
-      if (!isEdit && requestedOrderCode && savedOrderCode && requestedOrderCode !== savedOrderCode) {
-        showAppToast(`Mã đơn hàng ${requestedOrderCode} đã tồn tại. Đã tạo thành công mã ${savedOrderCode}. Với mã ${savedOrderCode} là đơn hàng mới.`);
-      } else {
-        showAppToast(isEdit ? 'Đã cập nhật đơn hàng.' : 'Đã thêm đơn hàng mới.');
-      }
+      if (isEdit) showAppToast('Đã cập nhật đơn hàng.');
 
       orderForm.productLines.forEach(line => {
         if (line.unit.trim()) saveUnitSuggestion(line.unit.trim());
@@ -3159,7 +3207,17 @@ export function OrdersPanel({
 
       if (!isEdit) closeForm();
       setActionMessage(isEdit ? 'Đã cập nhật đơn hàng.' : 'Đã thêm đơn hàng mới.');
-      await loadOrders();
+      const nextOrders = await loadOrders();
+      if (!isEdit) {
+        const orderCode = savedOrderCode || requestedOrderCode;
+        const createdId = String(data.order?.id ?? '');
+        setCreatedOrderNotice({
+          orderCode,
+          maSx: nextOrders?.find(order => (createdId ? order.id === createdId : order.orderCode === orderCode))?.maSx || '',
+          takenOrderCode: requestedOrderCode && requestedOrderCode !== orderCode ? requestedOrderCode : '',
+          listLoaded: nextOrders !== null
+        });
+      }
     } catch (error: any) {
       setFormError(error.message || 'Không thể lưu đơn hàng.');
     } finally {
@@ -3468,7 +3526,7 @@ export function OrdersPanel({
               </div>
             )}
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 px-3 py-2 sm:grid-cols-4 xl:grid-cols-7">
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 px-3 py-2 sm:grid-cols-4 xl:grid-cols-8">
               {/* Header đơn: nhãn nhỏ + ô thấp */}
               {wrapGuide(
                 'ma-don',
@@ -3485,6 +3543,25 @@ export function OrdersPanel({
                         ? 'Mã đơn cắt lẻ tự tăng theo thứ tự DHCL001, DHCL002…'
                         : 'Mã đơn hàng tự tăng theo thứ tự DH001, DH002…'
                       : undefined}
+                  />
+                </label>
+              )}
+              {wrapGuide(
+                'ma-don',
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">
+                    Mã sản xuất{isFormProductionCodeExpected ? ' (dự kiến)' : ''}
+                  </span>
+                  <input
+                    value={formProductionCodeText}
+                    readOnly
+                    tabIndex={-1}
+                    className={`${orderFieldClass} h-9 bg-zinc-50 px-2.5`}
+                    title={isFormProductionCodeExpected
+                      ? 'Số dự kiến, có thể khác khi lưu nếu có người tạo đơn trước hoặc bạn đổi ngày tạo'
+                      : formProductionCode
+                        ? undefined
+                        : 'Chỉ đơn bán, đơn sản xuất và đơn đặt sản xuất theo quy cách của khách có mã sản xuất'}
                   />
                 </label>
               )}
@@ -3644,7 +3721,7 @@ export function OrdersPanel({
 
               {wrapGuide(
                 'ghi-chu',
-                <label className="min-w-0 col-span-2 sm:col-span-2 xl:col-span-4">
+                <label className="min-w-0 col-span-2 sm:col-span-2 xl:col-span-5">
                   <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Ghi chú</span>
                   <textarea
                     rows={1}
@@ -3656,7 +3733,7 @@ export function OrdersPanel({
                 </label>
               )}
 
-              <div className="col-span-2 min-w-0 sm:col-span-4 xl:col-span-7">
+              <div className="col-span-2 min-w-0 sm:col-span-4 xl:col-span-8">
               {isFormSouthOrder && <div className="mb-2 flex justify-end">
                 <button
                   type="button"
@@ -4488,6 +4565,59 @@ export function OrdersPanel({
         document.body
       )}
 
+      {createdOrderNotice ? createPortal(
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-zinc-950/55 p-4 backdrop-blur-sm">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="created-order-title"
+            className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl"
+            onKeyDown={event => {
+              if (event.key === 'Escape') setCreatedOrderNotice(null);
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                <CheckCircle className="h-5 w-5" />
+              </span>
+              <h3 id="created-order-title" className="text-base font-black text-zinc-950">Đã tạo xong đơn hàng</h3>
+            </div>
+            <dl className="mt-4 space-y-2 rounded-xl bg-zinc-50 p-3 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="font-semibold text-zinc-500">Mã đơn hàng</dt>
+                <dd className="text-lg font-black text-zinc-950">{createdOrderNotice.orderCode || '-'}</dd>
+              </div>
+              {createdOrderNotice.maSx ? (
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="font-semibold text-zinc-500">Mã sản xuất</dt>
+                  <dd className="text-lg font-black text-zinc-950">{createdOrderNotice.maSx}</dd>
+                </div>
+              ) : null}
+            </dl>
+            {createdOrderNotice.takenOrderCode ? (
+              <p className="mt-3 text-xs font-semibold leading-5 text-amber-700">
+                Mã {createdOrderNotice.takenOrderCode} đã có đơn khác dùng, nên đơn này được lưu với mã {createdOrderNotice.orderCode}.
+              </p>
+            ) : null}
+            {!createdOrderNotice.listLoaded ? (
+              <p className="mt-3 text-xs font-semibold leading-5 text-amber-700">
+                Đơn đã lưu nhưng chưa tải lại được danh sách, nên chưa xem được mã sản xuất. Hãy tải lại trang.
+              </p>
+            ) : null}
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setCreatedOrderNotice(null)}
+                className="h-10 rounded-lg bg-zinc-950 px-5 text-xs font-bold text-white transition hover:bg-zinc-800"
+              >
+                Đóng
+              </button>
+            </div>
+          </section>
+        </div>,
+        document.body
+      ) : null}
       {pendingOrderScopeChange ? createPortal(
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center bg-zinc-950/55 p-4 backdrop-blur-sm"
@@ -4560,6 +4690,7 @@ export function OrdersPanel({
               {(() => {
                 const fields: Array<[string, string | undefined | null]> = [
                   ['Mã đơn', viewingOrder.orderCode],
+                  ...(viewingOrder.maSx ? [['Mã sản xuất', viewingOrder.maSx] as [string, string]] : []),
                   ...(viewingOrder.maHt ? [['Mã HT', viewingOrder.maHt] as [string, string]] : []),
                   ['Ngày tạo', formatOrderCreatedAt(viewingOrder.createdAt)],
                   ['Ngày giao hàng', viewingOrder.deliveryDate ? formatOrderCreatedAt(viewingOrder.deliveryDate) : '-'],

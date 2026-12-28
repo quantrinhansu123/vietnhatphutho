@@ -35,7 +35,7 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 ## Frontend
 
-- **Danh sách đơn:** sắp xếp giảm dần theo cột Mã sản xuất (`maSx`, `MDHSX_…`, so theo số); đơn không có mã này (đơn cắt lẻ…) nằm cuối, giảm dần theo mã đơn (`DH10` trước `DH2`). `maSx` không lưu DB: `normalizeOrders` đánh số lại theo ngày tạo mỗi lần tải nên xóa hoặc đổi loại đơn sẽ làm dồn số; ô thông tin chung có `rowSpan` được căn trên cùng (`align-top`); mỗi đơn tô nền theo sọc trắng/xám nhạt theo đơn, các dòng sản phẩm của cùng đơn cùng màu.
+- **Danh sách đơn:** sắp xếp giảm dần theo cột Mã sản xuất (`maSx`, `MDHSX_…`, so theo số; cấp cho đơn bán, đơn sản xuất, đơn đặt theo quy cách của khách); đơn không có mã này (đơn cắt lẻ, miền Nam) nằm cuối, giảm dần theo mã đơn (`DH10` trước `DH2`). `maSx` không lưu DB: `normalizeOrders` đánh số lại theo ngày tạo mỗi lần tải nên xóa hoặc đổi loại đơn sẽ làm dồn số; ô thông tin chung có `rowSpan` được căn trên cùng (`align-top`); mỗi đơn tô nền theo sọc trắng/xám nhạt theo đơn, các dòng sản phẩm của cùng đơn cùng màu.
 
 - **In đơn cắt lẻ:** cột Tên hàng chỉ hiện tên sản xuất; mỗi dòng sản phẩm được in riêng, kể cả khi tên trùng. Khách hàng theo dòng (hoặc khách chung của đơn) nằm trong cột KH riêng.
 
@@ -43,6 +43,8 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 
 - **Form tạo đơn:** ẩn ô Tên sản phẩm ở mọi loại đơn; vẫn lấy `productName` từ sản phẩm đã chọn và lưu `ten_sp` trong JSON như trước. Tên sản xuất vẫn hiển thị. Form sửa giữ ô Tên sản phẩm.
 - **Màng:** ẩn ô Màng khi dòng thuộc nhóm nhựa sóng (`classifyProductPxGroup === 'song'`); giá trị `mang` vẫn giữ/lưu nếu đã có. Đặc / rỗng vẫn hiện ô Màng.
+- **Mã sản xuất trên form:** ô chỉ đọc cạnh Mã đơn, tính bằng `previewProductionCode`; ghi "(dự kiến)" khi tạo mới hoặc khi sửa loại/ngày làm mã đổi. Modal chi tiết cũng hiện mã. Bản in chưa hiện vì mã chưa lưu cố định.
+- **Sau khi tạo đơn:** hộp thoại `createdOrderNotice` hiện mã đơn hàng và mã sản xuất (`maSx`, lấy từ danh sách vừa tải lại), giữ tới khi bấm Đóng; đơn không có mã sản xuất chỉ hiện mã đơn.
 - **Nhân viên:** bắt buộc chọn tên nhân viên khi tạo hoặc cập nhật đơn; form chặn lưu và API `/api/don-hang` xác thực `staffName` không rỗng.
 
 - **Danh sách `/don-hang`:** mỗi đơn hiển thị gọn trên **1 dòng duy nhất** (dùng helper `src/features/don-hang/orderListRowSummary.ts` tóm tắt khách hàng, số lượng dòng SP + tên SP đầu, tổng SL và tổng SL LSX); nhấn vào dòng đơn để mở modal `Chi tiết đơn hàng` (xem đầy đủ từng dòng sản phẩm và thao tác In/Sửa/Xóa/Khôi phục). Cột Thao tác chặn propagation để mở menu không bật modal chi tiết.
