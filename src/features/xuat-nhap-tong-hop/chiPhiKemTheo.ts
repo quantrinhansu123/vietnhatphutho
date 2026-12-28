@@ -30,7 +30,7 @@ export function chiPhiTenOptions(current: string) {
   return names.map(name => ({ id: name, label: name }));
 }
 
-/** "Tổng trọng lượng" hiện trên phiếu = tổng cột số lượng của mọi dòng, không phân biệt ĐVT (kg, cuộn, cái...). */
+/** "Tổng số lượng" hiện trên phiếu = tổng cột số lượng của mọi dòng, không phân biệt ĐVT (kg, cuộn, cái...). */
 export function sumSlipQuantity(quantities: unknown[]) {
   return roundKem(quantities.reduce<number>((sum, value) => sum + (parseLocalizedNumber(String(value ?? '')) || 0), 0));
 }

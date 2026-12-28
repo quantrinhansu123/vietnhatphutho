@@ -2657,7 +2657,7 @@ export function TongHopPanel({
           const tongNhapKho = roundKem(filled.reduce((sum, line) => sum + (lineImportAmount(line) || 0), 0));
           return (
             <div className="grid grid-cols-2 gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-bold text-zinc-800 sm:grid-cols-3">
-              <span>Tổng trọng lượng <strong className="font-mono">{formatQty(tongSoLuongAll)}</strong></span>
+              <span>Tổng số lượng <strong className="font-mono">{formatQty(tongSoLuongAll)}</strong></span>
               {hasPrice ? <span>Tổng thành tiền <strong className="font-mono">{formatMoney(tongHang, 0)}</strong></span> : null}
               <span>Tổng chi phí kèm <strong className="font-mono">{formatMoney(tongKemAll, 0)}</strong></span>
               {hasPrice ? <span>Tổng giá nhập kho <strong className="font-mono">{formatMoney(tongNhapKho, 0)}</strong></span> : null}

@@ -224,7 +224,7 @@ export function TongHopViewModal({
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-xs font-black uppercase tracking-wider text-zinc-700">Chi tiết phiếu</h3>
               <div className="flex items-center gap-3 text-xs font-semibold text-zinc-600">
-                <span className="flex items-center gap-1"><Scale className="h-3.5 w-3.5" /> Tổng TL: {formatNumber(tongSoLuong)}</span>
+                <span className="flex items-center gap-1"><Scale className="h-3.5 w-3.5" /> Tổng số lượng: {formatNumber(tongSoLuong)}</span>
                 {hasPrice ? <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> Hàng: {formatMoney(totalAmount)}</span> : null}
                 <span className="flex items-center gap-1"><DollarSign className="h-3.5 w-3.5" /> Kèm: {formatMoney(totalKem)}</span>
                 {hasPrice ? <span className="flex items-center gap-1 text-zinc-900"><DollarSign className="h-3.5 w-3.5" /> Cộng: {formatMoney(roundKem(totalAmount + totalKem))}</span> : null}

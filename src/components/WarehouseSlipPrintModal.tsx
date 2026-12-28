@@ -77,7 +77,7 @@ function TongHopCostPrintBlock({ data }: { data: WarehouseSlipPrintData }) {
         </table>
       ) : null}
       <div className="warehouse-nhap-kho-print-footer">
-        <p><span>Tổng trọng lượng:</span> {formatQty(data.totalKg || 0)}</p>
+        <p><span>Tổng số lượng:</span> {formatQty(data.totalKg || 0)}</p>
         {!data.hidePrices || totalKem > 0 ? <p><span>Tổng chi phí đi kèm:</span> {formatMoney(totalKem, 0)}</p> : null}
         {data.hidePrices ? null : <p><span>Tổng thành tiền:</span> {formatMoney(totalCong, 0)}</p>}
       </div>
@@ -123,6 +123,7 @@ export type WarehouseSlipPrintData = {
   /** Tổng chi phí kèm theo. Có giá trị (kể cả 0) thì in thêm bảng phụ và 4 tổng. */
   totalKem?: number;
   totalCong?: number;
+  /** Tổng số lượng mọi dòng, không phân biệt ĐVT (tên trường giữ từ bản cũ). */
   totalKg?: number;
   productionOrderRef?: string;
   machine?: string;
