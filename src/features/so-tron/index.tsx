@@ -1073,6 +1073,9 @@ function SectionHeader({ index, title, desc }: { index: string; title: string; d
   );
 }
 
+/** Mục cố định trong hộp Hướng dẫn sổ trộn, mỗi mục một ô link. */
+const GUIDE_ROWS = ['Trả lại kho'];
+
 export function SoTronPanel({
   onBack,
   onOpenList,
@@ -3931,7 +3934,7 @@ export function SoTronPanel({
         </div>
 
         <div className="flex shrink-0 items-center gap-2 pb-1">
-          <GuideButton screen="so-tron" title="Hướng dẫn sổ trộn" canEdit={canEditGuide} compact />
+          <GuideButton screen="so-tron" title="Hướng dẫn sổ trộn" rows={GUIDE_ROWS} mainLink canEdit={canEditGuide} compact />
           {activeTab === 'list' && (
             <button
               type="button"

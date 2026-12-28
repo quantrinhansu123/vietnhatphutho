@@ -10,6 +10,8 @@ type GuideButtonProps = {
   title: string;
   /** Mỗi mục một dòng link (vd từng loại đơn). Bỏ trống = một link + ghi chú cho cả màn hình. */
   rows?: readonly string[];
+  /** Hiện link + ghi chú chung của màn hình; mặc định chỉ hiện khi không có `rows`. */
+  mainLink?: boolean;
   canEdit: boolean;
   /** Nút thấp cho thanh tab; điện thoại chỉ hiện biểu tượng. */
   compact?: boolean;
@@ -62,7 +64,7 @@ function OpenLink({ url }: { url: string }) {
   );
 }
 
-function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps & { onClose: () => void }) {
+function GuideModal({ screen, title, rows, mainLink = !rows, canEdit, onClose }: GuideButtonProps & { onClose: () => void }) {
   const [items, setItems] = useState<Record<string, GuideItem>>({});
   /** Dòng người dùng tự thêm ngoài các mục cố định. */
   const [extras, setExtras] = useState<ExtraGuideRow[]>([]);
@@ -72,7 +74,7 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
   const [isSaving, setIsSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState('');
-  const keys = rows ?? [''];
+  const keys = [...(mainLink ? [''] : []), ...(rows ?? [])];
   const endpoint = `/api/huong-dan-man-hinh/${screen}`;
   const itemOf = (muc: string): GuideItem => items[muc] ?? { muc, url: '', ghi_chu: '' };
   const readOnly = !canEdit || loadFailed;
@@ -232,9 +234,28 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
               <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
               Đang tải hướng dẫn...
             </p>
-          ) : rows ? (
+          ) : (
             <div className="space-y-3">
-              {rows.map(muc => (
+              {mainLink ? (
+                <div className="space-y-4 pb-1">
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Link</span>
+                    {urlInput('', 'Link hướng dẫn')}
+                  </div>
+                  <label className="block space-y-1.5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
+                    <textarea
+                      value={itemOf('').ghi_chu}
+                      onChange={event => patch('', { ghi_chu: event.target.value })}
+                      readOnly={readOnly}
+                      rows={5}
+                      placeholder={readOnly ? 'Chưa có ghi chú' : 'Nhập ghi chú...'}
+                      className={`${inputClass} py-2.5 read-only:bg-zinc-50`}
+                    />
+                  </label>
+                </div>
+              ) : null}
+              {rows?.map(muc => (
                 <div key={muc} className="grid gap-2 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center">
                   <div className="flex min-h-11 items-center rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm font-bold text-zinc-800">
                     {muc}
@@ -242,25 +263,6 @@ function GuideModal({ screen, title, rows, canEdit, onClose }: GuideButtonProps 
                   {urlInput(muc, `Link hướng dẫn ${muc}`)}
                 </div>
               ))}
-              {extraRows}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Link</span>
-                {urlInput('', 'Link hướng dẫn')}
-              </div>
-              <label className="block space-y-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Ghi chú</span>
-                <textarea
-                  value={itemOf('').ghi_chu}
-                  onChange={event => patch('', { ghi_chu: event.target.value })}
-                  readOnly={readOnly}
-                  rows={5}
-                  placeholder={readOnly ? 'Chưa có ghi chú' : 'Nhập ghi chú...'}
-                  className={`${inputClass} py-2.5 read-only:bg-zinc-50`}
-                />
-              </label>
               {extraRows}
             </div>
           )}
