@@ -1,5 +1,5 @@
 -- Thêm cột trọng lượng (kg/Cây) riêng, tách khỏi trong_luong_kg_tam (kg/Tấm).
--- Chạy trong Supabase SQL Editor của DB chính, TRƯỚC khi đưa code mới lên main.
+-- Chạy trong Supabase SQL Editor của DB chính. Chưa chạy thì chưa lưu được SP ĐVT Cây.
 -- Bước này chỉ thêm cột và chép số sang; số cũ ở trong_luong_kg_tam chưa bị xóa,
 -- nên bản web đang chạy vẫn hiện như cũ.
 begin;
