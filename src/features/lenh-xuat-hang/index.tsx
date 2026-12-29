@@ -750,6 +750,14 @@ export function ShippingOrdersPanel({
     setPendingWarehousePrint(true);
   };
 
+  /** In một lệnh ngay từ menu thao tác, không cần tick chọn. */
+  const printOneOrder = (order: ShippingOrder, layout: 'warehouse' | 'delivery2') => {
+    if (pendingWarehousePrint) return;
+    setWarehousePrintLayout(layout);
+    setPrintingWarehouseOrders([order]);
+    setPendingWarehousePrint(true);
+  };
+
   const closePrintPreview = () => {
     if (pendingPrint) return;
     setPreviewOpen(false);
@@ -1475,6 +1483,8 @@ export function ShippingOrdersPanel({
                     <RowActionsMenu label={`Thao tác ${order.ma_lenh}`}>
                     <div className="inline-flex items-center justify-center gap-1.5">
                       <button type="button" onClick={() => setInvoiceOrder(order)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 text-sky-700 hover:bg-sky-50" title="In hóa đơn bán hàng" aria-label="In hóa đơn bán hàng"><Printer className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => printOneOrder(order, 'warehouse')} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 text-sky-700 hover:bg-sky-50" title="In lệnh xuất hàng" aria-label="In lệnh xuất hàng"><Printer className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => printOneOrder(order, 'delivery2')} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200 text-amber-800 hover:bg-amber-50" title="In phiếu giao hàng mẫu 2" aria-label="In phiếu giao hàng mẫu 2"><Printer className="h-4 w-4" /></button>
                       <button
                         type="button"
                         onClick={() => setViewingOrder(order)}

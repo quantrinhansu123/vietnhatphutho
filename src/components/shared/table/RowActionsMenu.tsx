@@ -13,7 +13,7 @@ type MenuPosition = {
   maxHeight?: number;
 };
 
-const MENU_WIDTH = 192;
+const MENU_WIDTH = 240;
 const VIEWPORT_GAP = 8;
 
 function getTextContent(node: React.ReactNode): string {
@@ -183,7 +183,7 @@ export function RowActionsMenu({ children, label = 'Thao tác' }: RowActionsMenu
           ref={menuRef}
           id={menuId}
           role="menu"
-          className="fixed z-[120] w-48 max-h-[85vh] overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-2xl"
+          className="fixed z-[120] w-60 max-h-[85vh] overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-2xl"
           style={{
             left: position.left,
             top: position.top,
