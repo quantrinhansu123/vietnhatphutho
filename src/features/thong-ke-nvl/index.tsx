@@ -715,7 +715,8 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
       })
     : [];
 
-  function machineNameForExcel(value: string) {
+  /** Phiếu lưu máy bằng mã hoặc tên; luôn hiện tên máy, không tra được thì giữ giá trị gốc. */
+  function machineDisplayName(value: string) {
     const key = foldPartyKey(value);
     const machine = machineOptions.find(item =>
       [item.id, item.label, item.name || ''].some(alias => foldPartyKey(alias) === key));
@@ -734,7 +735,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
         const movement = movementOf(detailSlip, line);
         const warehouse = (movement.to.kind === 'kho' ? movement.to.id : movement.from.kind === 'kho' ? movement.from.id : '') || text(line.kho_dong_ten) || text(line.kho_dong_id);
         const machine = movement.to.kind === 'may' ? movement.to.id : movement.from.kind === 'may' ? movement.from.id : '';
-        return [nvlGroupCodeOf(line.material_id, line.ma_hang, line.ten_nvl_sx), text(line.ten_nvl_sx), warehouse, machineNameForExcel(machine), text(line.don_vi), num(line.so_luong),
+        return [nvlGroupCodeOf(line.material_id, line.ma_hang, line.ten_nvl_sx), text(line.ten_nvl_sx), warehouse, machineDisplayName(machine), text(line.don_vi), num(line.so_luong),
           line.quy_doi_kg == null ? null : num(line.quy_doi_kg), num(line.don_gia), num(line.thanh_tien)];
       })
     }]);
@@ -766,13 +767,13 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
       rows: [...groups.values()].map(items => {
         const row = items[0];
         return [formatDateVN(row.ngay), row.maPhieu, kindLabel(row.kind),
-          [...new Set(items.map(item => item.kho).filter(Boolean))].join(', '), [...new Set(items.map(item => machineNameForExcel(item.may)).filter(Boolean))].join(', '),
+          [...new Set(items.map(item => item.kho).filter(Boolean))].join(', '), [...new Set(items.map(item => machineDisplayName(item.may)).filter(Boolean))].join(', '),
           row.loaiSx, row.dot, items.length, deduction ? null : items.reduce((sum, item) => sum + (item.kind === 'nhap' ? item.thanhTienNhap : item.thanhTienXuat), 0)];
       })
     }, {
       name: 'Chi tiet NVL', title: 'CHI TIẾT NVL THEO PHIẾU', context,
       headers: ['Ngày', 'Mã phiếu', 'Loại phiếu', 'Mã NVL', 'Tên NVL sản xuất', 'Kho', 'Máy', 'ĐVT', 'Số lượng', 'Quy đổi kg', 'Đơn giá', 'Thành tiền'],
-      rows: selected.map(row => [formatDateVN(row.ngay), row.maPhieu, kindLabel(row.kind), nvlGroupCodeOf('', row.maHang, row.tenSx), row.tenSx, row.kho, machineNameForExcel(row.may), row.unit,
+      rows: selected.map(row => [formatDateVN(row.ngay), row.maPhieu, kindLabel(row.kind), nvlGroupCodeOf('', row.maHang, row.tenSx), row.tenSx, row.kho, machineDisplayName(row.may), row.unit,
         row.kind === 'nhap' ? row.slNhap : row.slXuat, row.kg ?? null, deduction ? null : row.kind === 'nhap' ? row.donGiaNhap : row.donGiaXuat, deduction ? null : row.kind === 'nhap' ? row.thanhTienNhap : row.thanhTienXuat])
     }]);
   }
@@ -1016,7 +1017,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
               <span className="text-xs text-zinc-600">{new Set(sideRowsOf(movementSide).map(row => row.slipId)).size} phiếu</span>
             </div>
           <div role="tabpanel" id={`nvl-movement-panel-${movementSide}`} aria-labelledby={`nvl-movement-tab-${movementSide}`} className="min-w-0">
-            {movementSide === 'tru-may' ? <MachineDeductionTable rows={deductionRows} onOpen={openSlip} sort={newestSlipFirst} /> : ([movementSide] as const).map(side => {
+            {movementSide === 'tru-may' ? <MachineDeductionTable rows={deductionRows.map(row => ({ ...row, may: machineDisplayName(row.may) }))} onOpen={openSlip} sort={newestSlipFirst} /> : ([movementSide] as const).map(side => {
               const nhapTable = side === 'nhap';
               const groups = new Map<string, ReportRow[]>();
               rows.filter(row => row.kind === side).forEach(row => {
@@ -1029,7 +1030,7 @@ export function ThongKeNvlPanel({ onBack, onEdit, currentUser }: { onBack: () =>
                 items.forEach(row => quantities.set(row.unit || 'Không rõ ĐVT', (quantities.get(row.unit || 'Không rõ ĐVT') || 0) + (nhapTable ? row.slNhap : row.slXuat)));
                 return { ...items[0], lineCount: items.length, quantities: [...quantities],
                   kho: [...new Set(items.map(row => row.kho).filter(Boolean))].join(', '),
-                  may: [...new Set(items.map(row => row.may).filter(Boolean))].join(', '),
+                  may: [...new Set(items.map(row => machineDisplayName(row.may)).filter(Boolean))].join(', '),
                   amount: items.reduce((sum, row) => sum + (nhapTable ? row.thanhTienNhap : row.thanhTienXuat), 0) };
               }).sort(newestSlipFirst);
               const showActions = canEdit || canDelete;
