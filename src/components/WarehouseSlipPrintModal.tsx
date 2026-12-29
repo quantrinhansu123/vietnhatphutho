@@ -128,8 +128,11 @@ export type WarehouseSlipPrintData = {
   productionOrderRef?: string;
   machine?: string;
   shift?: string;
+  /** Để rỗng ('') thì bản in chừa trống; không truyền thì mẫu xuất NVL dùng người lập. */
   recipient?: string;
   deliverer?: string;
+  /** Người nhận trên phiếu nhập kho. */
+  inboundReceiver?: string;
   warehouseLocation?: string;
   /** Tên kho vật lý (từ Quản lý kho). */
   warehouseName?: string;
@@ -270,8 +273,11 @@ export function mergeWarehousePrintSlips(slips: WarehouseSlipPrintData[]): Wareh
     productionOrderRef: joinUniquePrintValues(slips.map(slip => slip.productionOrderRef)),
     machine: joinUniquePrintValues(slips.map(slip => slip.machine)),
     shift: joinUniquePrintValues(slips.map(slip => slip.shift)),
-    recipient: joinUniquePrintValues(slips.map(slip => slip.recipient)),
+    recipient: slips.every(slip => slip.recipient === undefined)
+      ? undefined
+      : joinUniquePrintValues(slips.map(slip => slip.recipient)),
     deliverer: joinUniquePrintValues(slips.map(slip => slip.deliverer)),
+    inboundReceiver: joinUniquePrintValues(slips.map(slip => slip.inboundReceiver)),
     warehouseLocation: joinUniquePrintValues(slips.map(slip => slip.warehouseLocation)),
     warehouseName: joinUniquePrintValues(slips.map(slip => slip.warehouseName)),
     totalAmount: lines.reduce((sum, line) => sum + (Number.isFinite(line.lineAmount) ? line.lineAmount : 0), 0),
@@ -409,6 +415,9 @@ function formatPrintWeightKg(value: number | null | undefined) {
 
 function formatNhapKhoDateParts(value: string) {
   if (!value) return { day: '', month: '', year: '' };
+  // Phiếu tổng hợp truyền DD/MM/YYYY, các luồng khác truyền ISO.
+  const vn = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (vn) return { day: vn[1], month: vn[2], year: vn[3] };
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return { day: '', month: '', year: '' };
   return {
@@ -497,6 +506,11 @@ function NhapKhoPrintBody({ data }: { data: WarehouseSlipPrintData }) {
           <span>- Họ và tên người giao hàng:</span>{' '}
           {deliverer || '.................................................................'}
         </p>
+        {data.inboundReceiver ? (
+          <p>
+            <span>- Họ và tên người nhận hàng:</span> {data.inboundReceiver}
+          </p>
+        ) : null}
         <p>
           <span>- Lý do nhập kho:</span> {reasonText || '.................................................................'}
         </p>
@@ -685,7 +699,7 @@ function NvlExportPrintBody({ data }: { data: WarehouseSlipPrintData }) {
           </p>
         ) : null}
         <p>
-          <strong>Người nhận:</strong> {data.recipient || data.createdBy || ''}
+          <strong>Người nhận:</strong> {data.recipient ?? data.createdBy ?? ''}
         </p>
       </div>
 
@@ -833,6 +847,11 @@ export function WarehouseSlipPrintSheet({ data }: { data: WarehouseSlipPrintData
               <p>
                 <strong>Người lập:</strong> {printData.createdBy || '-'}
               </p>
+              {printData.recipient ? (
+                <p>
+                  <strong>Người nhận:</strong> {printData.recipient}
+                </p>
+              ) : null}
               <p>
                 <strong>Lý do:</strong> {printData.reason || '-'}
               </p>

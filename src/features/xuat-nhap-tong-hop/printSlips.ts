@@ -93,6 +93,8 @@ export function slipsFromTongHopRecord(row: TongHopHeader): WarehouseSlipPrintDa
       note: row.ghi_chu || '',
       createdBy: row.nguoi_lap || '',
       deliverer: row.nguoi_giao || '',
+      recipient: isNhap ? '' : row.nguoi_giao || '',
+      inboundReceiver: isNhap ? row.nguoi_nhan || '' : '',
       warehouseLocation: row.dia_diem || '',
       hidePrices,
       totalAmount,

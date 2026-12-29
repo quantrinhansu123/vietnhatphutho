@@ -19,6 +19,7 @@ export type TongHopHeader = {
   trang_thai: string;
   nguoi_lap: string | null;
   nguoi_giao: string | null;
+  nguoi_nhan?: string | null;
   dia_diem: string | null;
   ly_do: string | null;
   ghi_chu: string | null;

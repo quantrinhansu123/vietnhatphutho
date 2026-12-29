@@ -154,6 +154,8 @@ type ParsedHeader = {
   loaiXuat: string | null;
   nguoiLap: string | null;
   nguoiGiao: string | null;
+  /** Chỉ phiếu nhập; phiếu xuất lưu người nhận ở `nguoiGiao`. */
+  nguoiNhan?: string | null;
   diaDiem: string | null;
   lyDo: string | null;
   ghiChu: string | null;
@@ -221,6 +223,20 @@ const SELECT =
 const HEADER_SX_COLUMNS = ['dot_san_xuat_id', 'dot_so', 'phan_xuong', 'phieu_xuat_goc_id', 'phieu_xuat_goc_ma'];
 const SELECT_LEGACY =
   'id, ma_phieu_chung, loai, ngay, kho_dich, nguon_loai, nguon_id, dich_loai, dich_id, ca, loai_nhap, loai_xuat, chi_tiet, ma_phieu_nhap, ma_phieu_xuat, ma_phieu_nhap_huy, ma_phieu_xuat_huy, trang_thai, nguoi_lap, nguoi_giao, dia_diem, ly_do, ghi_chu, created_at, updated_at';
+
+/** Database chưa chạy supabase-phieu-nhap-xuat-nguoi-nhan.sql vẫn đọc đủ các cột còn lại. */
+const SELECT_WITH_RECEIVER = SELECT.replace('nguoi_giao, ', 'nguoi_giao, nguoi_nhan, ');
+
+/** Cột được bỏ khi database chưa có. Đã nhập người nhận thì không được bỏ, tránh mất chữ. */
+function headerOptionalColumns(row: { nguoi_nhan?: unknown }) {
+  return row.nguoi_nhan ? HEADER_SX_COLUMNS : [...HEADER_SX_COLUMNS, 'nguoi_nhan'];
+}
+
+function headerSaveError(message: string) {
+  return message.includes('nguoi_nhan')
+    ? 'Chưa lưu được Người nhận. Hãy chạy supabase-phieu-nhap-xuat-nguoi-nhan.sql rồi lưu lại.'
+    : message;
+}
 
 function text(value: unknown) {
   return String(value ?? '').trim();
@@ -721,6 +737,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
         loaiXuat: loai === 'xuat' ? text(source.loai_xuat ?? source.loaiXuat).slice(0, 200) || null : null,
         nguoiLap: text(source.nguoi_lap ?? source.nguoiLap) || null,
         nguoiGiao: text(source.nguoi_giao ?? source.nguoiGiao) || null,
+        nguoiNhan: loai === 'nhap' ? text(source.nguoi_nhan ?? source.nguoiNhan) || null : null,
         diaDiem: text(source.dia_diem ?? source.diaDiem) || null,
         lyDo: text(source.ly_do ?? source.lyDo) || null,
         ghiChu: text(source.ghi_chu ?? source.ghiChu) || null,
@@ -1650,7 +1667,10 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       if (ncc) query = query.or(`nguon_id.eq.${ncc},dich_id.eq.${ncc}`);
       return query;
     };
-    let { data, error } = await buildListQuery(SELECT);
+    let { data, error } = await buildListQuery(SELECT_WITH_RECEIVER);
+    if (error && isMissingColumnError(error)) {
+      ({ data, error } = await buildListQuery(SELECT));
+    }
     if (error && isMissingColumnError(error)) {
       ({ data, error } = await buildListQuery(SELECT_LEGACY));
     }
@@ -1899,6 +1919,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       trang_thai: 'hoan_thanh',
       nguoi_lap: header.nguoiLap,
       nguoi_giao: header.nguoiGiao,
+      nguoi_nhan: header.nguoiNhan || null,
       dia_diem: header.diaDiem,
       ly_do: header.lyDo,
       ghi_chu: header.ghiChu,
@@ -1935,12 +1956,12 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const linkedCodes = parsed.header.loai === 'nhap' ? row.ma_phieu_nhap : row.ma_phieu_xuat;
       const maChung = text((body as any)?.ma_phieu_chung) || splitSlipCodes(linkedCodes)[0];
       if (!maChung) return { status: 400, body: { error: 'Phiếu không có dòng nào để ghi.' } };
-      const headerOp = tx.insert(deps.tables.header, [{ ...row, ma_phieu_chung: maChung }], { optional: HEADER_SX_COLUMNS });
+      const headerOp = tx.insert(deps.tables.header, [{ ...row, ma_phieu_chung: maChung }], { optional: headerOptionalColumns(row) });
       options.also?.(tx, maChung);
       const saved = await tx.commit(deps.commitSlips, requestKey || undefined);
       return { status: 201, body: { success: true, record: saved.rows(headerOp)[0] || null } };
     } catch (err: any) {
-      const message = err.message || 'Lỗi khi lưu phiếu tổng hợp.';
+      const message = headerSaveError(err.message || 'Lỗi khi lưu phiếu tổng hợp.');
       const status = err instanceof SlipConflictError ? 409 : /không đủ|chỉ còn/.test(message) ? 400 : 500;
       return { status, body: { error: message } };
     }
@@ -1955,7 +1976,10 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     try {
       if (!deps.supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
       const id = text(req.params.id);
-      let { data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT).eq('id', id).limit(1);
+      let { data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT_WITH_RECEIVER).eq('id', id).limit(1);
+      if (loadError && isMissingColumnError(loadError)) {
+        ({ data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT).eq('id', id).limit(1));
+      }
       if (loadError && isMissingColumnError(loadError)) {
         ({ data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT_LEGACY).eq('id', id).limit(1));
       }
@@ -1968,12 +1992,12 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       const tx = new SlipTransaction();
       const row = await saveHeader(tx, parsed.header, current);
       const headerOp = tx.add({
-        op: 'update', table: deps.tables.header, where: { id }, expect: unchanged(current), set: row, optional: HEADER_SX_COLUMNS, one: true
+        op: 'update', table: deps.tables.header, where: { id }, expect: unchanged(current), set: row, optional: headerOptionalColumns(row), one: true
       });
       const saved = await tx.commit(deps.commitSlips);
       return res.json({ success: true, record: saved.rows(headerOp)[0] || null });
     } catch (err: any) {
-      const message = err.message || 'Lỗi khi sửa phiếu tổng hợp.';
+      const message = headerSaveError(err.message || 'Lỗi khi sửa phiếu tổng hợp.');
       return res.status(err instanceof SlipConflictError ? 409 : err instanceof SlipInUseError || /không đủ|chỉ còn/.test(message) ? 400 : 500).json({ error: message });
     }
   });
@@ -1982,7 +2006,10 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     try {
       if (!deps.supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
       const id = text(req.params.id);
-      let { data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT).eq('id', id).limit(1);
+      let { data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT_WITH_RECEIVER).eq('id', id).limit(1);
+      if (loadError && isMissingColumnError(loadError)) {
+        ({ data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT).eq('id', id).limit(1));
+      }
       if (loadError && isMissingColumnError(loadError)) {
         ({ data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT_LEGACY).eq('id', id).limit(1));
       }
@@ -2265,7 +2292,10 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       if (!deps.supabase) return res.status(503).json({ error: 'Supabase chưa được cấu hình.' });
       const id = text(req.params.id);
       if (!id) return res.status(400).json({ error: 'Thiếu id phiếu.' });
-      let { data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT).eq('id', id).limit(1);
+      let { data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT_WITH_RECEIVER).eq('id', id).limit(1);
+      if (loadError && isMissingColumnError(loadError)) {
+        ({ data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT).eq('id', id).limit(1));
+      }
       if (loadError && isMissingColumnError(loadError)) {
         ({ data: existing, error: loadError } = await deps.supabase.from(deps.tables.header).select(SELECT_LEGACY).eq('id', id).limit(1));
       }

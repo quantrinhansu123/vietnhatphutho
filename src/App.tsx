@@ -1864,6 +1864,7 @@ export default function App() {
                 className="flex h-full min-h-0 flex-col"
               >
                 <TongHopPanel
+                  currentUserName={authUser?.name}
                   onBack={() => goBack('factory-kho')}
                   onHome={() => navigateToTab('menu')}
                   onOpenList={() => navigateToTab('phieu-nhap-xuat-tong-hop-list')}

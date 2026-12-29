@@ -50,6 +50,7 @@ alter table public.phieu_nhap_xuat_tong_hop
   add column if not exists trang_thai text,
   add column if not exists nguoi_lap text,
   add column if not exists nguoi_giao text,
+  add column if not exists nguoi_nhan text,
   add column if not exists dia_diem text,
   add column if not exists ly_do text,
   add column if not exists ghi_chu text,

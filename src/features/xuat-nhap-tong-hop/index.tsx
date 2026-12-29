@@ -225,7 +225,8 @@ export function TongHopPanel({
   onOpenList,
   viewOnly,
   initialProcessId,
-  initialStepId
+  initialStepId,
+  currentUserName
 }: {
   onBack: () => void;
   onHome?: () => void;
@@ -233,6 +234,8 @@ export function TongHopPanel({
   viewOnly?: boolean;
   initialProcessId?: string;
   initialStepId?: string;
+  /** Tài khoản đang đăng nhập, tự lưu làm người lập của phiếu mới. */
+  currentUserName?: string;
 }) {
   const nvlGroupCodeOf = useNvlGroupCodeOf();
   const [mode, setMode] = useState<Mode>('nhap');
@@ -277,7 +280,9 @@ export function TongHopPanel({
   const [ptdmMenu, setPtdmMenu] = useState<{ top: number; left: number; width: number } | null>(null);
   const [ghiChu, setGhiChu] = useState('');
   const [nguoiLap, setNguoiLap] = useState('');
+  /** Phiếu nhập: người giao; phiếu xuất: người nhận (cùng cột `nguoi_giao`). */
   const [nguoiGiao, setNguoiGiao] = useState('');
+  const [nguoiNhan, setNguoiNhan] = useState('');
   const [diaDiem, setDiaDiem] = useState('Phú Thọ');
   const [lyDo, setLyDo] = useState('');
   /** Loại sản xuất (Đặc/Sóng/Rỗng/Nẹp) — lưu cột `phan_xuong`. */
@@ -292,6 +297,8 @@ export function TongHopPanel({
   const [addingMaterial, setAddingMaterial] = useState(false);
   const [chiPhiLineKey, setChiPhiLineKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** Phiếu mới tự ghi tài khoản đang đăng nhập; phiếu cũ giữ nguyên người lập đã lưu. */
+  const nguoiLapLuu = nguoiLap || (editingId ? '' : String(currentUserName || '').trim());
   const [stockRev, setStockRev] = useState(0);
   const [editingCode, setEditingCode] = useState('');
   const [error, setError] = useState('');
@@ -390,9 +397,6 @@ export function TongHopPanel({
       for (const branch of branches) {
         const departments = Array.isArray(branch?.departments) ? branch.departments : [];
         for (const department of departments) {
-          const departmentName = String(department?.name || '')
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
-          if (!/(?:^|[^a-z0-9])kho(?:$|[^a-z0-9])/.test(departmentName)) continue;
           const members = Array.isArray(department?.members) ? department.members : [];
           for (const member of members) {
             const name = String(member?.name || '').trim();
@@ -560,6 +564,7 @@ export function TongHopPanel({
     setOrderProductsOpen(false);
     setNguoiLap('');
     setNguoiGiao('');
+    setNguoiNhan('');
     setDiaDiem('Phú Thọ');
     setLyDo('');
     setGhiChu('');
@@ -599,8 +604,9 @@ export function TongHopPanel({
       dich_id: null,
       loai_nhap: mode === 'nhap' ? loaiNhap : null,
       loai_xuat: mode === 'xuat' ? loaiXuat : null,
-      nguoi_lap: nguoiLap,
+      nguoi_lap: nguoiLapLuu,
       nguoi_giao: nguoiGiao,
+      nguoi_nhan: mode === 'nhap' ? nguoiNhan : '',
       dia_diem: diaDiem,
       ly_do: lyDo,
       ghi_chu: ghiChu,
@@ -888,6 +894,7 @@ export function TongHopPanel({
     setOrderProductsOpen(false);
     setNguoiLap(row.nguoi_lap || '');
     setNguoiGiao(row.nguoi_giao || '');
+    setNguoiNhan(row.nguoi_nhan || '');
     setDiaDiem(row.dia_diem || 'Phú Thọ');
     setLyDo(row.ly_do || '');
     setGhiChu(row.ghi_chu || '');
@@ -1173,8 +1180,9 @@ export function TongHopPanel({
         slipDate: date,
         reason: lyDo || reason,
         note: ghiChu,
-        createdBy: nguoiLap,
+        createdBy: nguoiLapLuu,
         deliverer: nguoiGiao || sourceName,
+        inboundReceiver: nguoiNhan,
         warehouseLocation: diaDiem,
         shift,
         machine: nguonLoai === 'may' ? nguonId : '',
@@ -1201,8 +1209,9 @@ export function TongHopPanel({
       slipDate: formatTongHopDate(lineDate),
       reason: lyDo || reason,
       note: ghiChu,
-      createdBy: nguoiLap,
+      createdBy: nguoiLapLuu,
       deliverer: nguoiGiao,
+      recipient: nguoiGiao,
       warehouseLocation: diaDiem,
       shift: lineShift,
       machine: dest.loai === 'may'
@@ -1686,6 +1695,7 @@ export function TongHopPanel({
     }
     // Bước xuất → Phiếu xuất; bước nhập → Phiếu nhập
     const nextMode: Mode = step.mode === 'xuat' ? 'xuat' : 'nhap';
+    if (nextMode !== mode) setNguoiGiao('');
     setMode(nextMode);
     if (nextMode === 'nhap') {
       setLoaiNhap(step.loaiPhieu || '');
@@ -1798,7 +1808,8 @@ export function TongHopPanel({
       if (!found) return '';
       return nguonLoai === 'may' ? machineChoiceLabel(found) : found.label;
     })(),
-    staff.find(item => item.id === nguoiLap)?.label || '',
+    staff.find(item => item.id === nguoiGiao)?.label || nguoiGiao,
+    mode === 'nhap' ? staff.find(item => item.id === nguoiNhan)?.label || nguoiNhan : '',
     diaDiem.trim()
   ].filter(Boolean).join(' · ');
 
@@ -1942,6 +1953,7 @@ export function TongHopPanel({
               key={tab}
               type="button"
               onClick={viewOnly || lockedByStep ? undefined : () => {
+                if (tab !== mode) setNguoiGiao('');
                 setMode(tab);
                 resetLines();
               }}
@@ -2307,20 +2319,39 @@ export function TongHopPanel({
             </div>
           )}
           <label className="block space-y-1">
-            <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Người lập</span>
+            <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">{mode === 'xuat' ? 'Người nhận' : 'Người giao'}</span>
             <SearchableSelect
-              value={nguoiLap}
-              onChange={viewOnly ? undefined : setNguoiLap}
+              value={nguoiGiao}
+              onChange={viewOnly ? undefined : setNguoiGiao}
               options={staff}
               getValue={(item: { id: string }) => item.id}
               getLabel={(item: { label: string }) => item.label}
-              placeholder="Chọn người lập"
+              placeholder={mode === 'xuat' ? 'Chọn hoặc nhập người nhận' : 'Chọn hoặc nhập người giao'}
+              allowCustomValue
               inputClassName={fieldClass}
               comboboxMode
               comboboxSearchable
               disabled={viewOnly}
             />
           </label>
+          {mode === 'nhap' ? (
+            <label className="block space-y-1">
+              <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Người nhận</span>
+              <SearchableSelect
+                value={nguoiNhan}
+                onChange={viewOnly ? undefined : setNguoiNhan}
+                options={staff}
+                getValue={(item: { id: string }) => item.id}
+                getLabel={(item: { label: string }) => item.label}
+                placeholder="Chọn hoặc nhập người nhận"
+                allowCustomValue
+                inputClassName={fieldClass}
+                comboboxMode
+                comboboxSearchable
+                disabled={viewOnly}
+              />
+            </label>
+          ) : null}
           <label className="block space-y-1">
             <span className="text-[10px] font-black uppercase tracking-wide text-zinc-500">Địa điểm</span>
             <input value={diaDiem} onChange={viewOnly ? undefined : event => setDiaDiem(event.target.value)} disabled={viewOnly} className={fieldClass} placeholder="VD: Phú Thọ" />
