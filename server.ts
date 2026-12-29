@@ -8457,8 +8457,23 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
   }
   const pendingDetails: Array<{ key: string; detail: Record<string, unknown> }> = [];
   const periodSlipCodes: string[] = [];
+  // Phiếu tồn đầu không phải phát sinh trong kỳ, nhưng ngày nhập / NVKD / khách hàng vẫn hiện trên dòng tồn.
+  const openingByKey = new Map<string, Array<Record<string, string>>>();
   mapped.forEach((movement, index) => {
-    if (movement.isOpeningStock) return;
+    if (movement.isOpeningStock) {
+      const balance = computeThanhPhamPeriodBalances([movement], { from: tuNgay, to: denNgay, ...(strictKho ? { tenKho: normKhoFilter } : {}), catalog: detailCatalog.get(thanhPhamMergeKey(movement.ma_sp, movement.ten_sp)) || [] })[0];
+      if (!balance) return;
+      const raw = movements[index] as Record<string, unknown>;
+      // File tồn kho đặc 19/12: dòng không ghi ngày SX thì để trống ngày nhập.
+      const noDate = String(raw.ly_do ?? '') === 'Nhập tồn đầu kho đặc từ file 19/12/2026' && !String(raw.ghi_chu ?? '').startsWith('ngày SX');
+      const key = nhapKhoBalanceKey(balance);
+      openingByKey.set(key, [...(openingByKey.get(key) || []), {
+        ngay_phieu: noDate ? '' : String(movement.ngay_phieu || ''),
+        nhan_vien_kinh_doanh: String(raw.nhan_vien_kinh_doanh ?? '').trim(),
+        khach_hang: String(raw.khach_hang ?? '').trim()
+      }]);
+      return;
+    }
     const day = String(movement.ngay_phieu || '').slice(0, 10);
     if (day < tuNgay || day > denNgay) return;
     const balance = computeThanhPhamPeriodBalances([movement], { from: tuNgay, to: denNgay, ...(strictKho ? { tenKho: normKhoFilter } : {}), catalog: detailCatalog.get(thanhPhamMergeKey(movement.ma_sp, movement.ten_sp)) || [] })[0];
@@ -8571,6 +8586,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
       ...row,
       ten_san_xuat: row.ten_san_xuat || (catalogNames?.size === 1 ? [...catalogNames][0] : ''),
       movement_details: detailsByKey.get(nhapKhoBalanceKey(row)) || [],
+      opening_details: openingByKey.get(nhapKhoBalanceKey(row)) || [],
       ma_sp: split.maSp || row.ma_sp,
       ma_sp_full: row.ma_sp,
       ma_qr: split.maQr,

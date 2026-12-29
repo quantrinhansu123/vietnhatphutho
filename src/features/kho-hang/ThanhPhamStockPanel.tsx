@@ -32,6 +32,7 @@ export type ThanhPhamStockRow = {
   nhap: ThanhPhamStockMetric;
   xuat: ThanhPhamStockMetric;
   ton_cuoi: ThanhPhamStockMetric;
+  opening_details?: Array<{ ngay_phieu?: string; nhan_vien_kinh_doanh?: string; khach_hang?: string }>;
   movement_details?: Array<{
     id?: string;
     ma_phieu?: string;
@@ -442,6 +443,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           .includes(q) ||
         row.ten_sp.toLocaleLowerCase('vi').includes(q) ||
         String(row.ten_san_xuat || '').toLocaleLowerCase('vi').includes(q) ||
+        (row.opening_details || []).some(item => `${item.nhan_vien_kinh_doanh || ''} ${item.khach_hang || ''}`.toLocaleLowerCase('vi').includes(q)) ||
         (row.movement_details || []).some(movement => {
           const staffKey = normalizePersonKey(movement.nhan_vien_kinh_doanh);
           const region = normalizeUnitLabel(salesEmployeeRegions.get(staffKey) || '');
@@ -470,6 +472,12 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
         const customerName = employeeRegion.includes('trung') ? String(movement.khach_hang || '').trim() : '';
         if (customerName) customerNames.add(customerName);
       }
+    }
+    for (const item of row.opening_details || []) {
+      const openingDate = String(item.ngay_phieu || '').slice(0, 10);
+      if (openingDate > latestInboundDate) latestInboundDate = openingDate;
+      if (item.nhan_vien_kinh_doanh) staffNames.add(item.nhan_vien_kinh_doanh);
+      if (item.khach_hang) customerNames.add(item.khach_hang);
     }
     const date = latestInboundDate ? latestInboundDate.split('-').reverse().join('/') : '—';
     const staff = [...staffNames].join(' / ') || '—';
