@@ -61,8 +61,12 @@ const SCHEDULE_STAFF_DEPARTMENTS = new Set([
   'san xuat'
 ]);
 
-function isScheduleStaffDepartment(department: string) {
-  return SCHEDULE_STAFF_DEPARTMENTS.has(normalizeMachineText(department));
+/** Thống kê-QC thuộc phòng Kế toán+Kho nhưng vẫn làm theo lịch xưởng. */
+function isScheduleStaff(department: string, role: string) {
+  return (
+    SCHEDULE_STAFF_DEPARTMENTS.has(normalizeMachineText(department)) ||
+    /^thong ke ?- ?qc$/.test(normalizeMachineText(role))
+  );
 }
 
 /** Gợi ý vai trò cho ô Vai trò: vai trò cố định của máy; máy không có vai trò cố định thì gộp mọi vai trò đã cấu hình. */
@@ -132,6 +136,7 @@ type StaffOpt = {
   code: string;
   name: string;
   department: string;
+  role: string;
   status: string;
 };
 type ShiftOpt = { value: string; label: string };
@@ -391,7 +396,7 @@ function normalizeStaff(data: unknown): StaffOpt[] {
         const name = str(mr.name);
         if (!code || !name) continue;
         const status = str((mr as { status?: unknown }).status ?? (mr as { trang_thai?: unknown }).trang_thai) || 'Đang làm';
-        if (!byCode.has(code)) byCode.set(code, { code, name, department: deptName, status });
+        if (!byCode.has(code)) byCode.set(code, { code, name, department: deptName, role: str(mr.role), status });
       }
     }
   }
@@ -946,7 +951,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   /** Dropdown chọn mới chỉ hiện người đang làm thuộc Phân xưởng sản xuất; lịch cũ vẫn tra tên qua staffByCode. */
   // Danh sách người đang làm; bộ lọc theo máy/vai trò được áp dụng khi mở từng dropdown.
   const activeStaff = useMemo(
-    () => staff.filter(s => isActiveStaffStatus(s.status) && isScheduleStaffDepartment(s.department)),
+    () => staff.filter(s => isActiveStaffStatus(s.status) && isScheduleStaff(s.department, s.role)),
     [staff]
   );
 

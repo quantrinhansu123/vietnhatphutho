@@ -736,8 +736,10 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
       })
     );
     if (![...names].some(name => isPhongBanSanXuat(name))) names.add(PHONG_BAN_SAN_XUAT);
+    // Đang sửa bộ quyền đã lưu: giữ đúng phòng ban của nó dù không còn ai thuộc phòng đó.
+    if (permissionForm.id && permissionForm.department) names.add(permissionForm.department);
     return [...names].sort((a, b) => a.localeCompare(b, 'vi'));
-  }, [branches]);
+  }, [branches, permissionForm.id, permissionForm.department]);
 
   // Vị trí = distinct cong_viec (role) từ nhan_su, theo phòng ban đang chọn
   const positionOptions = useMemo(() => {
@@ -774,6 +776,8 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
   }, [departmentOptions, permissionForm.department]);
 
   useEffect(() => {
+    // Bộ quyền đã lưu không được tự đổi chức vụ, kẻo bấm Lưu là đổi tên key và người dùng mất menu.
+    if (permissionForm.id) return;
     if (!permissionForm.position) {
       if (positionOptions[0]) {
         setPermissionForm(prev => ({ ...prev, position: positionOptions[0] }));
@@ -783,9 +787,16 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
     if (positionOptions.length > 0 && !positionOptions.includes(permissionForm.position)) {
       setPermissionForm(prev => ({ ...prev, position: positionOptions[0] || '' }));
     }
-  }, [positionOptions, permissionForm.position]);
+  }, [positionOptions, permissionForm.id, permissionForm.position]);
 
-  const currentPermissionKey = buildPermissionKey(permissionForm.department, permissionForm.position);
+  const selectablePositions =
+    permissionForm.id && permissionForm.position && !positionOptions.includes(permissionForm.position)
+      ? [permissionForm.position, ...positionOptions]
+      : positionOptions;
+
+  const currentPermissionKey =
+    permissionSettings.find(item => item.id === permissionForm.id)?.permissionKey ||
+    buildPermissionKey(permissionForm.department, permissionForm.position);
 
   const handleSelectPermission = (permissionId: string) => {
     const selected = permissionSettings.find(item => item.id === permissionId);
@@ -1606,7 +1617,7 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
                         deletePermissions: prev.id ? [] : prev.deletePermissions
                       }))
                     }
-                    disabled={isLoadingStaffOptions || departmentOptions.length === 0}
+                    disabled={Boolean(permissionForm.id) || isLoadingStaffOptions || departmentOptions.length === 0}
                     className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-[#ef1b2d]/10 disabled:bg-zinc-50 disabled:text-zinc-400"
                   >
                     {departmentOptions.length === 0 ? (
@@ -1629,15 +1640,15 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
                     onChange={event =>
                       setPermissionForm(prev => ({ ...prev, id: '', position: event.target.value }))
                     }
-                    disabled={isLoadingStaffOptions || positionOptions.length === 0}
+                    disabled={Boolean(permissionForm.id) || isLoadingStaffOptions || selectablePositions.length === 0}
                     className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-[#ef1b2d]/10 disabled:bg-zinc-50 disabled:text-zinc-400"
                   >
-                    {positionOptions.length === 0 ? (
+                    {selectablePositions.length === 0 ? (
                       <option value="">
                         {isLoadingStaffOptions ? 'Đang tải từ nhan_su...' : 'Chưa có vị trí / chức vụ'}
                       </option>
                     ) : (
-                      positionOptions.map(position => (
+                      selectablePositions.map(position => (
                         <option key={position} value={position}>
                           {position}
                         </option>
@@ -1781,7 +1792,7 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
                         deletePermissions: []
                       }))
                     }
-                    disabled={isLoadingStaffOptions || departmentOptions.length === 0}
+                    disabled={Boolean(permissionForm.id) || isLoadingStaffOptions || departmentOptions.length === 0}
                     className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-[#ef1b2d]/10 disabled:bg-zinc-50 disabled:text-zinc-400"
                   >
                     {departmentOptions.length === 0 ? (
@@ -1820,15 +1831,15 @@ export function SettingsPanel({ onBack }: { onBack: () => void }) {
                         deletePermissions: []
                       }));
                     }}
-                    disabled={isLoadingStaffOptions || positionOptions.length === 0}
+                    disabled={Boolean(permissionForm.id) || isLoadingStaffOptions || selectablePositions.length === 0}
                     className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-[#ef1b2d] focus:ring-2 focus:ring-[#ef1b2d]/10 disabled:bg-zinc-50 disabled:text-zinc-400"
                   >
-                    {positionOptions.length === 0 ? (
+                    {selectablePositions.length === 0 ? (
                       <option value="">
                         {isLoadingStaffOptions ? 'Đang tải từ nhan_su...' : 'Chưa có vị trí / chức vụ'}
                       </option>
                     ) : (
-                      positionOptions.map(position => (
+                      selectablePositions.map(position => (
                         <option key={position} value={position}>
                           {position}
                         </option>
