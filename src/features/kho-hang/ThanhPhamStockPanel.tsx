@@ -32,6 +32,8 @@ export type ThanhPhamStockRow = {
   nhap: ThanhPhamStockMetric;
   xuat: ThanhPhamStockMetric;
   ton_cuoi: ThanhPhamStockMetric;
+  /** Ngày nhập của dòng đã tách theo ngày ('' = không rõ). */
+  entry_date?: string;
   opening_details?: Array<{ ngay_phieu?: string; nhan_vien_kinh_doanh?: string; khach_hang?: string }>;
   movement_details?: Array<{
     id?: string;
@@ -402,6 +404,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
       const params = new URLSearchParams();
       if (warehouseName.trim()) params.set('ten_kho', warehouseName.trim());
       params.set('strict_kho', '1');
+      params.set('theo_ngay', '1');
       params.set('from', fromDate);
       params.set('to', toDate);
       if (keyword.trim()) params.set('q', keyword.trim());
@@ -479,6 +482,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
       if (item.nhan_vien_kinh_doanh) staffNames.add(item.nhan_vien_kinh_doanh);
       if (item.khach_hang) customerNames.add(item.khach_hang);
     }
+    if (row.entry_date !== undefined) latestInboundDate = row.entry_date;
     const date = latestInboundDate ? latestInboundDate.split('-').reverse().join('/') : '—';
     const staff = [...staffNames].join(' / ') || '—';
     const customer = [...customerNames].join(' / ') || '—';
@@ -891,7 +895,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                   ) : statisticsRows.length === 0 ? (
                     <tr><td colSpan={3 + 4 * (selectedDataUnits.length + 1)} className="px-3 py-8 text-center font-semibold text-zinc-400">Không có sản phẩm trong kỳ (hoặc không khớp tìm kiếm).</td></tr>
                   ) : statisticsRows.map((row, index) => (
-                    <tr key={`summary-${row.ma_sp_full || row.ma_sp}||${row.ten_san_xuat || row.ten_sp}||${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
+                    <tr key={`summary-${row.entry_date}|${row.ma_sp_full || row.ma_sp}||${row.ten_san_xuat || row.ten_sp}||${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
                       <td className="sticky left-0 z-10 w-[200px] min-w-[200px] max-w-[200px] break-words border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-xs font-bold text-zinc-600">Xem phát sinh dòng này</span></button></td>
                       <td className="sticky left-[200px] z-10 min-w-[300px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-semibold text-zinc-800">{row.ten_san_xuat || '—'}</td>
                       <td className="border-r border-zinc-100 px-2 py-2 text-center font-semibold">{row.don_vi || '—'}</td>
@@ -947,7 +951,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 const qtyCell = (value: number | undefined, bold = false, key?: string, unit?: DataUnitOption) => <td key={key} className={`border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums ${bold ? 'font-black' : ''}`}>{formatQty(value, unit)}</td>;
                 const valueCell = (value: number, key?: string) => <td key={key} className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums">{formatTien(value)}</td>;
                 return (
-                  <tr key={`${row.ma_sp_full || row.ma_sp}||${row.ten_san_xuat || row.ten_sp}||${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
+                  <tr key={`${row.entry_date}|${row.ma_sp_full || row.ma_sp}||${row.ten_san_xuat || row.ten_sp}||${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
                     <td className="sticky left-0 z-10 w-[200px] min-w-[200px] max-w-[200px] break-words border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-xs font-bold text-zinc-600">Xem phát sinh dòng này</span></button></td>
                     <td className="sticky left-[200px] z-10 min-w-[300px] border-r border-zinc-200 bg-inherit px-3 py-2.5 font-semibold text-zinc-800">{row.ten_san_xuat || '—'}</td>
                     <td className="border-r border-zinc-100 px-2 py-2 text-center font-bold">kg</td>
@@ -996,7 +1000,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                   <tr><td colSpan={6 + 4 * (selectedDataUnits.length + 1)} className="px-3 py-8 text-center font-semibold text-zinc-400">{!canLoad ? 'Chọn Từ ngày và Đến ngày để hiển thị dữ liệu.' : loading ? 'Đang tải sổ nhập kho thành phẩm…' : !hasLoaded ? 'Chọn khoảng ngày để tải dữ liệu.' : 'Không có sản phẩm trong sổ nhập kho thành phẩm (hoặc không khớp tìm kiếm).'}</td></tr>
                 ) : filtered.map((row, index) => {
                   const { date, staff, customer } = getDataIdentity(row);
-                  return <tr key={`data-summary-${row.ma_sp_full || row.ma_sp}-${row.ten_sp}-${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
+                  return <tr key={`data-summary-${row.entry_date}|${row.ma_sp_full || row.ma_sp}-${row.ten_sp}-${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
                     <td className="sticky left-0 z-10 w-[180px] min-w-[180px] max-w-[180px] break-words border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-xs font-bold text-zinc-600">Xem phát sinh dòng này</span></button></td>
                     <td className="sticky left-[180px] z-10 min-w-[260px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-bold">{row.ten_san_xuat || '—'}</td>
                     <td className="border-r border-zinc-100 px-2 py-2.5 text-center">{date}</td>
@@ -1047,7 +1051,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
                 const valueStats = stockStatistics(row, 'kg');
                 const qtyCell = (value: number | undefined, bold = false, key?: string, unit?: DataUnitOption) => <td key={key} className={`border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums ${bold ? 'font-black' : ''}`}>{formatQty(value, unit)}</td>;
                 const valueCell = (value: number, key?: string) => <td key={key} className="border-r border-zinc-100 px-2 py-2 text-right font-mono font-bold tabular-nums">{formatTien(value)}</td>;
-                return <tr key={`data-detail-${row.ma_sp_full || row.ma_sp}-${row.ten_sp}-${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
+                return <tr key={`data-detail-${row.entry_date}|${row.ma_sp_full || row.ma_sp}-${row.ten_sp}-${row.ten_kho}`} className={`border-t border-zinc-200 ${index % 2 ? 'bg-zinc-50' : 'bg-white'}`}>
                   <td className="sticky left-0 z-10 w-[190px] min-w-[190px] max-w-[190px] break-words border-r border-zinc-200 bg-inherit px-3 py-2.5 font-bold text-zinc-900"><button type="button" onClick={() => openProductMovements(row)} aria-label={`Xem phát sinh của dòng sản phẩm ${row.ma_sp} ${row.ten_san_xuat || row.ten_sp}`} className="rounded px-1 text-left text-sky-700 hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600"><span className="underline decoration-sky-300 underline-offset-2">{row.ma_sp || '—'}</span><span className="mt-0.5 block text-xs font-bold text-zinc-600">Xem phát sinh dòng này</span></button></td>
                   <td className="sticky left-[190px] z-10 min-w-[280px] border-r border-zinc-200 bg-inherit px-2 py-2.5 font-bold">{row.ten_san_xuat || '—'}</td>
                   <td className="border-r border-zinc-100 px-2 py-2.5 text-center">{date}</td>

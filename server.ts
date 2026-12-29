@@ -40,6 +40,7 @@ import { nvlLabel, refreshNvlLabels } from './src/utils/nvlServerLabel';
 import { findRowsByGroupCode, groupCodeForChildCode } from './src/utils/nvlCatalogGuard';
 import { SlipConflictError, SlipTransaction, commitSlipTransaction, type SlipOp } from './src/features/xuat-nhap-tong-hop/slipTransaction';
 import { pagedReadFetch } from './src/utils/supabasePagedRead';
+import { splitByEntryDate, type LotMovement } from './src/features/kho-hang/entryDateLots';
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { isMachineOnlySlipRow } from './src/features/xuat-nhap-tong-hop/slipRevision';
 import { registerHuongDanManHinhRoutes } from './src/features/huong-dan-man-hinh/registerRoutes';
@@ -78,6 +79,8 @@ import { readProductActor, type ProductActor } from './src/utils/productActor';
 import {
   aggregateNhapKhoProducts,
   computeThanhPhamPeriodBalances,
+  emptyTonKhoMetric,
+  addTonKhoMetric,
   mergeNhapKhoCatalogWithPeriodBalances,
   nhapKhoBalanceKey,
   thanhPhamMergeKey,
@@ -8159,6 +8162,8 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
   keyword?: string | null;
   /** True = chỉ tính hàng của đúng kho (mặc định gộp mọi kho, tương thích view cũ). */
   strictKho?: boolean;
+  /** True = mỗi ngày nhập một dòng (màn Kho hàng). */
+  splitByDate?: boolean;
 }): Promise<
   | { ok: true; rows: Array<Record<string, unknown>> }
   | { ok: false; status: number; error: string }
@@ -8457,6 +8462,11 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
   }
   const pendingDetails: Array<{ key: string; detail: Record<string, unknown> }> = [];
   const periodSlipCodes: string[] = [];
+  const balanceOptions = { from: tuNgay, to: denNgay, ...(strictKho ? { tenKho: normKhoFilter } : {}) };
+  const detailByIndex = new Map<number, Record<string, unknown>>();
+  // File tồn kho đặc 19/12: dòng không ghi ngày SX thì để trống ngày nhập.
+  const entryDateOf = (raw: Record<string, unknown>, day: string) =>
+    String(raw.ly_do ?? '') === 'Nhập tồn đầu kho đặc từ file 19/12/2026' && !String(raw.ghi_chu ?? '').startsWith('ngày SX') ? '' : day;
   // Phiếu tồn đầu không phải phát sinh trong kỳ, nhưng ngày nhập / NVKD / khách hàng vẫn hiện trên dòng tồn.
   const openingByKey = new Map<string, Array<Record<string, string>>>();
   mapped.forEach((movement, index) => {
@@ -8464,11 +8474,9 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
       const balance = computeThanhPhamPeriodBalances([movement], { from: tuNgay, to: denNgay, ...(strictKho ? { tenKho: normKhoFilter } : {}), catalog: detailCatalog.get(thanhPhamMergeKey(movement.ma_sp, movement.ten_sp)) || [] })[0];
       if (!balance) return;
       const raw = movements[index] as Record<string, unknown>;
-      // File tồn kho đặc 19/12: dòng không ghi ngày SX thì để trống ngày nhập.
-      const noDate = String(raw.ly_do ?? '') === 'Nhập tồn đầu kho đặc từ file 19/12/2026' && !String(raw.ghi_chu ?? '').startsWith('ngày SX');
       const key = nhapKhoBalanceKey(balance);
       openingByKey.set(key, [...(openingByKey.get(key) || []), {
-        ngay_phieu: noDate ? '' : String(movement.ngay_phieu || ''),
+        ngay_phieu: entryDateOf(raw, String(movement.ngay_phieu || '')),
         nhan_vien_kinh_doanh: String(raw.nhan_vien_kinh_doanh ?? '').trim(),
         khach_hang: String(raw.khach_hang ?? '').trim()
       }]);
@@ -8502,6 +8510,7 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
       don_gia: Number(raw.don_gia ?? 0) || 0
     };
     pendingDetails.push({ key, detail });
+    detailByIndex.set(index, detail);
   });
 
   // Nhân viên kinh doanh được tra theo chuỗi lệnh SX lưu trong lý do phiếu
@@ -8597,10 +8606,63 @@ async function loadNhapKhoThanhPhamPeriodRows(options: {
     };
   });
 
-  if (!keyword) return { ok: true, rows: enriched };
+  const outputRows = options.splitByDate ? splitRowsByDate(enriched) : enriched;
+
+  function splitRowsByDate(baseRows: typeof enriched) {
+    type Lot = LotMovement & ThanhPhamMovementRow & { detail?: Record<string, unknown>; raw: Record<string, unknown> };
+    const movementsByKey = new Map<string, Lot[]>();
+    mapped.forEach((movement, index) => {
+      const seeds = detailCatalog.get(thanhPhamMergeKey(movement.ma_sp, movement.ten_sp)) || [];
+      const balance = computeThanhPhamPeriodBalances([movement], { ...balanceOptions, catalog: seeds })[0];
+      if (!balance) return;
+      const raw = movements[index] as Record<string, unknown>;
+      const day = String(movement.ngay_phieu || '').slice(0, 10);
+      const key = nhapKhoBalanceKey(balance);
+      const list = movementsByKey.get(key) || [];
+      list.push({ ...movement, entryDate: entryDateOf(raw, day), detail: detailByIndex.get(index), raw } as Lot);
+      movementsByKey.set(key, list);
+    });
+
+    return baseRows.flatMap((row, rowIndex) => {
+      // Khóa lấy từ dòng gốc: dòng đã bổ sung có thể khác mã và tên sản xuất.
+      const list = movementsByKey.get(nhapKhoBalanceKey(rows[rowIndex]));
+      if (!list) return [row];
+      const seeds = detailCatalog.get(thanhPhamMergeKey(list[0].ma_sp, list[0].ten_sp)) || [];
+      return splitByEntryDate(list).map(lot => {
+        const balances = computeThanhPhamPeriodBalances(lot.movements, { ...balanceOptions, catalog: seeds });
+        const total = (field: 'ton_dau' | 'nhap' | 'xuat' | 'ton_cuoi') =>
+          balances.reduce((sum, balance) => addTonKhoMetric(sum, balance[field]), emptyTonKhoMetric());
+        const tonCuoi = total('ton_cuoi');
+        return {
+          ...row,
+          entry_date: lot.date,
+          ton_dau: total('ton_dau'),
+          nhap: total('nhap'),
+          xuat: total('xuat'),
+          ton_cuoi: tonCuoi,
+          tong_tl_kg: tonCuoi.kg,
+          movement_details: lot.movements.flatMap(m => m.detail ? [{
+            ...m.detail,
+            so_luong: m.so_luong,
+            trong_luong_kg: m.trong_luong_kg,
+            so_m2: m.so_m2,
+            so_m_dai: m.so_m_dai,
+            thanh_tien: m.thanh_tien
+          }] : []),
+          opening_details: lot.movements.filter(m => m.isOpeningStock).map(m => ({
+            ngay_phieu: m.entryDate,
+            nhan_vien_kinh_doanh: String(m.raw.nhan_vien_kinh_doanh ?? '').trim(),
+            khach_hang: String(m.raw.khach_hang ?? '').trim()
+          }))
+        };
+      });
+    });
+  }
+
+  if (!keyword) return { ok: true, rows: outputRows };
   return {
     ok: true,
-    rows: enriched.filter(
+    rows: outputRows.filter(
       row =>
         row.ma_sp.toLowerCase().includes(keyword) ||
         String(row.ma_qr || '')
@@ -20893,7 +20955,8 @@ async function loadKiemKhoLiveTongHopForDot(
           to: denNgay,
           tenKho,
           keyword,
-          strictKho: strictRaw === '1' || strictRaw === 'true'
+          strictKho: strictRaw === '1' || strictRaw === 'true',
+          splitByDate: String(req.query.theo_ngay ?? '') === '1'
         });
         if (!result.ok) {
           return res.status(result.status).json({ error: result.error, rows: [], total: 0 });
