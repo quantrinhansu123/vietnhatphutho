@@ -110,7 +110,7 @@ function DeliveryNote2({ order, customers }: { order: ShippingOrder; customers: 
   });
 }
 
-/** Phiếu giao hàng kiêm phiếu xuất kho (mẫu 2): A4 ngang, mỗi lệnh một phiếu, không in giá. */
+/** Phiếu giao hàng mẫu 2: A4 ngang, mỗi lệnh một phiếu, không in giá. */
 export function ShippingDeliveryNote2PrintSheet({ orders, getCustomers }: {
   orders: ShippingOrder[];
   getCustomers: (order: ShippingOrder) => DeliveryCustomer[];

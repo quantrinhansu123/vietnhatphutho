@@ -753,7 +753,7 @@ export function ShippingOrdersPanel({
   /** In một lệnh ngay từ menu thao tác, không cần tick chọn. */
   const printOneOrder = (order: ShippingOrder) => {
     if (pendingWarehousePrint) return;
-    setWarehousePrintLayout('delivery2');
+    setWarehousePrintLayout('warehouse');
     setPrintingWarehouseOrders([order]);
     setPendingWarehousePrint(true);
   };
@@ -1353,10 +1353,10 @@ export function ShippingOrdersPanel({
             onClick={() => handlePrintWarehouseExport('delivery2')}
             disabled={selectedVisibleIds.length === 0 || pendingWarehousePrint}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-extrabold text-amber-900 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-            title="Tick chọn lệnh rồi in phiếu giao hàng kiêm phiếu xuất kho (mỗi lệnh 1 phiếu, cột là tên mặt hàng)"
+            title="Tick chọn lệnh rồi in phiếu giao hàng mẫu 2 (mỗi lệnh 1 phiếu, cột là tên mặt hàng)"
           >
             {pendingWarehousePrint && warehousePrintLayout === 'delivery2' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-            In phiếu giao hàng kiêm phiếu xuất kho
+            In phiếu giao hàng mẫu 2
             {selectedVisibleIds.length > 0 ? ` (${selectedVisibleIds.length})` : ''}
           </button>
           {canCreate ? (
@@ -1483,7 +1483,7 @@ export function ShippingOrdersPanel({
                     <RowActionsMenu label={`Thao tác ${order.ma_lenh}`}>
                     <div className="inline-flex items-center justify-center gap-1.5">
                       <button type="button" onClick={() => setInvoiceOrder(order)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 text-sky-700 hover:bg-sky-50" title="In hóa đơn bán hàng" aria-label="In hóa đơn bán hàng"><Printer className="h-4 w-4" /></button>
-                      <button type="button" onClick={() => printOneOrder(order)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200 text-amber-800 hover:bg-amber-50" title="In phiếu giao hàng kiêm phiếu xuất kho" aria-label="In phiếu giao hàng kiêm phiếu xuất kho"><Printer className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => printOneOrder(order)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 text-sky-700 hover:bg-sky-50" title="In phiếu giao hàng kiêm phiếu xuất kho" aria-label="In phiếu giao hàng kiêm phiếu xuất kho"><Printer className="h-4 w-4" /></button>
                       <button
                         type="button"
                         onClick={() => setViewingOrder(order)}
