@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { NvlInboundLotOption } from '../phieu-xuat-nhap-kho';
-import { formatMoney, formatMoneyVN, formatNumber, parseLocalizedNumber } from '../../utils';
+import { formatMoney, formatNumber, parseLocalizedNumber } from '../../utils';
 import { formatNvlPriceTyped } from './NvlPriceSelect';
 import {
   chiPhiLineAmount,
@@ -109,7 +109,7 @@ export function ChiPhiLineModal({
       patchItem(id, { lotId: '', maPhieu: '', donGia: '', ten: '' });
       return;
     }
-    const price = formatMoneyVN(Number(lot.don_gia) || 0, 0);
+    const price = formatMoney(Number(lot.don_gia) || 0, 0);
     patchItem(id, {
       lotId: lot.id,
       maPhieu: lot.ma_phieu || '',
@@ -134,7 +134,7 @@ export function ChiPhiLineModal({
             ...item,
             loai: 'phieu' as const,
             ten: item.ten.trim() || `Theo phiếu ${String(item.maPhieu || '').trim() || '—'}`,
-            thanhTien: amount > 0 ? formatMoneyVN(amount, 0) : ''
+            thanhTien: amount > 0 ? formatMoney(amount, 0) : ''
           };
         }
         return { ...item, loai: 'khac' as const };
@@ -209,7 +209,7 @@ export function ChiPhiLineModal({
                               <option value="">Chọn phiếu nhập</option>
                               {lots.map(lot => (
                                 <option key={lot.id} value={lot.id}>
-                                  {lot.ma_phieu || 'Phiếu'} · {lot.ngay_phieu || ''} · còn {formatNumber(Number(lot.so_luong_con), 3)} · giá {formatMoneyVN(Number(lot.don_gia) || 0, 0)}
+                                  {lot.ma_phieu || 'Phiếu'} · {lot.ngay_phieu || ''} · còn {formatNumber(Number(lot.so_luong_con), 3)} · giá {formatMoney(Number(lot.don_gia) || 0, 0)}
                                 </option>
                               ))}
                             </select>
@@ -263,7 +263,7 @@ export function ChiPhiLineModal({
                             onBlur={event => {
                               if (!event.target.value.trim()) return;
                               const parsed = parseLocalizedNumber(event.target.value);
-                              if (Number.isFinite(parsed)) patchItem(item.id, { donGia: formatMoneyVN(parsed, 0) });
+                              if (Number.isFinite(parsed)) patchItem(item.id, { donGia: formatMoney(parsed, 0) });
                             }}
                             className={`${field} text-right`}
                           />
@@ -327,7 +327,7 @@ export function ChiPhiLineModal({
                         if (!event.target.value.trim()) return;
                         const parsed = parseLocalizedNumber(event.target.value);
                         if (!Number.isFinite(parsed)) return;
-                        const money = formatMoneyVN(parsed, 0);
+                        const money = formatMoney(parsed, 0);
                         patchItem(item.id, { thanhTien: money, donGia: money });
                       }}
                       className={`${field} text-right`}

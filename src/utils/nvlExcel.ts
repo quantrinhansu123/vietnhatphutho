@@ -4,7 +4,7 @@ type ExcelCell = string | number | null;
 
 /** Kho hàng NVL: thứ tự kho cố định, số lượng hiển thị theo định dạng Việt Nam. */
 export function prepareNvlInventoryExcelRows(rows: ExcelCell[][]): ExcelCell[][] {
-  const quantity = new Intl.NumberFormat('vi-VN', {
+  const quantity = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 3,
     maximumFractionDigits: 3
   });

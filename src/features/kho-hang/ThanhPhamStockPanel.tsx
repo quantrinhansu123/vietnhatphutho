@@ -1,7 +1,7 @@
 import { StockMovementTable, type StockLedgerColumn } from './StockMovementTable';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
-import { formatQtyVN, formatMoney } from '../../utils';
+import { formatQty as formatStockQty, formatMoney } from '../../utils';
 import { resolveSlipRoute } from './slipRoute';
 
 export type ThanhPhamStockMetric = {
@@ -59,7 +59,7 @@ export type ThanhPhamStockRow = {
   }>;
 };
 
-const stockFourDecimalFormat = new Intl.NumberFormat('vi-VN', {
+const stockFourDecimalFormat = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 4,
   maximumFractionDigits: 4,
   ...{ roundingMode: 'trunc' as const }
@@ -67,7 +67,7 @@ const stockFourDecimalFormat = new Intl.NumberFormat('vi-VN', {
 
 function formatQty(value: number | undefined, unit?: string) {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  return unit === 'kg' || unit === 'm²' ? stockFourDecimalFormat.format(value) : formatQtyVN(value);
+  return unit === 'kg' || unit === 'm²' ? stockFourDecimalFormat.format(value) : formatStockQty(value);
 }
 
 function formatTien(value: number | undefined) {
@@ -667,7 +667,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
         exportMatrix.push(...chunk);
         const done = Math.min(start + chunk.length, exportRows.length);
         setExportProgress(Math.min(88, Math.round(done / exportRows.length * 88)));
-        setExportMessage(`Đang xử lý ${done.toLocaleString('vi-VN')} / ${exportRows.length.toLocaleString('vi-VN')} dòng...`);
+        setExportMessage(`Đang xử lý ${done.toLocaleString('en-US')} / ${exportRows.length.toLocaleString('en-US')} dòng...`);
         await new Promise<void>(resolve => window.setTimeout(resolve, 0));
       }
       const detailDataRows = exportMatrix.slice(6);
@@ -708,7 +708,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
       setExportProgress(100);
-      setExportMessage(`Đã xuất ${exportRows.length.toLocaleString('vi-VN')} dòng.`);
+      setExportMessage(`Đã xuất ${exportRows.length.toLocaleString('en-US')} dòng.`);
       await new Promise<void>(resolve => window.setTimeout(resolve, 650));
       setExportProgress(null);
     } catch (err) {
@@ -822,7 +822,7 @@ export function ThanhPhamStockPanel({ warehouseName, topControls, onBack }: Prop
           disabled={!hasLoaded || loading || exportRowCount === 0 || exportProgress !== null}
           className="rounded-lg border border-emerald-700 bg-emerald-600 px-4 py-2 text-sm font-black uppercase tracking-wide text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Xuất Excel{exportRowCount ? ` (${exportRowCount.toLocaleString('vi-VN')} dòng)` : ''}
+          Xuất Excel{exportRowCount ? ` (${exportRowCount.toLocaleString('en-US')} dòng)` : ''}
         </button>
       </div>
       {topControls || onBack ? (

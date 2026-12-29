@@ -235,7 +235,7 @@ function parseOptionalNumber(value: string) {
 
 function quantityInputText(value: number | null | undefined) {
   if (value === null || value === undefined || Number.isNaN(value)) return '';
-  return String(value).replace('.', ',');
+  return String(value);
 }
 
 function formatOptionalNumber(value: number | null | undefined) {

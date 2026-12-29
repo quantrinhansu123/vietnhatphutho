@@ -590,7 +590,7 @@ export function SuppliersPanel({ onBack }: { onBack: () => void }) {
                   <td className="px-4 py-3 font-normal text-zinc-950">{supplier.name}</td>
                   <td className="px-4 py-3 font-semibold text-zinc-700">{supplier.address || '-'}</td>
                   <td className="px-4 py-3 font-semibold text-zinc-700">
-                    {supplier.debt ? supplier.debt.toLocaleString('vi-VN') : '-'}
+                    {supplier.debt ? supplier.debt.toLocaleString('en-US') : '-'}
                   </td>
                   <td className="px-4 py-3 font-mono font-semibold text-zinc-700">{supplier.taxCode || '-'}</td>
                   <td className="px-4 py-3 font-semibold text-zinc-700">{supplier.invoiceRisk || '-'}</td>
@@ -852,7 +852,7 @@ export function SuppliersPanel({ onBack }: { onBack: () => void }) {
                 ['Mã nhà cung cấp', viewingSupplier.code || '-'],
                 ['Tên nhà cung cấp', viewingSupplier.name || '-'],
                 ['Địa chỉ', viewingSupplier.address || '-'],
-                ['Số tiền nợ', viewingSupplier.debt ? viewingSupplier.debt.toLocaleString('vi-VN') : '-'],
+                ['Số tiền nợ', viewingSupplier.debt ? viewingSupplier.debt.toLocaleString('en-US') : '-'],
                 ['Mã số thuế/CCCD chủ hộ', viewingSupplier.taxCode || '-'],
                 ['Rủi ro về hóa đơn', viewingSupplier.invoiceRisk || '-'],
                 ['Văn bản tham chiếu', viewingSupplier.referenceDoc || '-'],

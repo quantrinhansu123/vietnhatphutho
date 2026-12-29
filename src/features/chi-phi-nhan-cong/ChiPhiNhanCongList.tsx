@@ -176,21 +176,21 @@ export function ChiPhiNhanCongList({
             <Users className="h-4 w-4 text-blue-600" />
             <div>
               <div className="text-[11px] font-medium text-blue-600">Tổng lượt nhân công</div>
-              <div className="text-sm font-bold text-blue-900">{totalPersonnelSum.toLocaleString('vi-VN')}</div>
+              <div className="text-sm font-bold text-blue-900">{totalPersonnelSum.toLocaleString('en-US')}</div>
             </div>
           </div>
           <div className="flex items-center gap-2.5 rounded-lg bg-amber-50/70 px-3 py-2">
             <Clock className="h-4 w-4 text-amber-600" />
             <div>
               <div className="text-[11px] font-medium text-amber-600">Tổng số giờ công</div>
-              <div className="text-sm font-bold text-amber-900">{totalHoursSum.toLocaleString('vi-VN')} giờ</div>
+              <div className="text-sm font-bold text-amber-900">{totalHoursSum.toLocaleString('en-US')} giờ</div>
             </div>
           </div>
           <div className="flex items-center gap-2.5 rounded-lg bg-emerald-50/70 px-3 py-2">
             <Coins className="h-4 w-4 text-emerald-600" />
             <div>
               <div className="text-[11px] font-medium text-emerald-600">Tổng chi phí</div>
-              <div className="text-sm font-bold text-emerald-900">{totalCostSum.toLocaleString('vi-VN')} đ</div>
+              <div className="text-sm font-bold text-emerald-900">{totalCostSum.toLocaleString('en-US')} đ</div>
             </div>
           </div>
         </div>
@@ -277,13 +277,13 @@ export function ChiPhiNhanCongList({
                         {rec.tong_so_nguoi}
                       </td>
                       <td className="px-3.5 py-3 text-right font-bold text-blue-700">
-                        {Number(rec.tong_so_gio || 0).toLocaleString('vi-VN')} h
+                        {Number(rec.tong_so_gio || 0).toLocaleString('en-US')} h
                       </td>
                       <td className="px-3.5 py-3 text-right font-semibold text-slate-700">
-                        {Number(rec.tong_so_cong || 0).toLocaleString('vi-VN')}
+                        {Number(rec.tong_so_cong || 0).toLocaleString('en-US')}
                       </td>
                       <td className="px-3.5 py-3 text-right font-bold text-emerald-700">
-                        {Number(rec.tong_chi_phi || 0).toLocaleString('vi-VN')} đ
+                        {Number(rec.tong_chi_phi || 0).toLocaleString('en-US')} đ
                       </td>
                       <td className="px-3.5 py-3 text-slate-500 whitespace-nowrap">
                         <div className="font-medium text-slate-700">{rec.nguoi_lap || '—'}</div>

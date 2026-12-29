@@ -79,7 +79,7 @@ function parseProductMapNumber(value: unknown): number | null {
 function formatCanTuDongFormulaNumber(value: number, digits = 2): string {
   if (!Number.isFinite(value)) return '—';
   const rounded = Math.round(value * 10 ** digits) / 10 ** digits;
-  return String(rounded).replace('.', ',');
+  return String(rounded);
 }
 
 function mergeFormulaParts(
@@ -390,7 +390,7 @@ export function explainCanTuDongTongHopRowFormulas(row: {
   nhua_dm_formula?: string;
   mang_formula?: string;
 }) {
-  const biLabel = String(DEFAULT_CAN_TU_DONG_BI_KG).replace('.', ',');
+  const biLabel = String(DEFAULT_CAN_TU_DONG_BI_KG);
   const fmt = formatCanTuDongFormulaNumber;
   const hasNhuaTtParts =
     row.tong_trong_luong_kg > 0 || row.loi_tt_kg > 0 || row.trong_luong_bi_kg > 0;

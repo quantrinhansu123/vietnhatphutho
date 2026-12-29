@@ -2972,10 +2972,10 @@ export function OrdersPanel({
       if (isCutLikeOrder) continue;
       const mismatch = detectOrderLineWidthMismatch(line.productCode.trim(), productionName);
       if (mismatch) {
-        const nameWidths = mismatch.nameWidthsM.map(value => `${String(value).replace('.', ',')}m`).join(', ');
+        const nameWidths = mismatch.nameWidthsM.map(value => `${value}m`).join(', ');
         setFormError(
           `Dòng ${lineIndex + 1} (${line.productCode.trim() || line.productName.trim()}): ` +
-          `Tên sản xuất đang ghi khổ ${nameWidths} nhưng mã hàng khổ ${String(mismatch.codeWidthM).replace('.', ',')}m. ` +
+          `Tên sản xuất đang ghi khổ ${nameWidths} nhưng mã hàng khổ ${mismatch.codeWidthM}m. ` +
           `Hãy chọn lại Tên sản xuất đúng với mã rồi lưu.`
         );
         return;

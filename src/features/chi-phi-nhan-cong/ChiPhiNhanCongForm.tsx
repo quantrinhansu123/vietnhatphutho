@@ -426,7 +426,7 @@ export function ChiPhiNhanCongForm({
             <span className="text-xs font-bold uppercase tracking-wider">Tổng giờ làm</span>
           </div>
           <div className="mt-2 text-2xl font-black text-amber-950">
-            {calculatedResult.grandTotal.totalHours.toLocaleString('vi-VN')} <span className="text-xs font-normal text-amber-700">giờ</span>
+            {calculatedResult.grandTotal.totalHours.toLocaleString('en-US')} <span className="text-xs font-normal text-amber-700">giờ</span>
           </div>
         </div>
 
@@ -436,7 +436,7 @@ export function ChiPhiNhanCongForm({
             <span className="text-xs font-bold uppercase tracking-wider">Số công quy đổi</span>
           </div>
           <div className="mt-2 text-2xl font-black text-indigo-950">
-            {calculatedResult.grandTotal.totalStandardDays.toLocaleString('vi-VN')} <span className="text-xs font-normal text-indigo-700">công (8h)</span>
+            {calculatedResult.grandTotal.totalStandardDays.toLocaleString('en-US')} <span className="text-xs font-normal text-indigo-700">công (8h)</span>
           </div>
         </div>
 
@@ -446,7 +446,7 @@ export function ChiPhiNhanCongForm({
             <span className="text-xs font-bold uppercase tracking-wider">Tổng chi phí</span>
           </div>
           <div className="mt-2 text-2xl font-black text-emerald-950">
-            {calculatedResult.grandTotal.totalCost.toLocaleString('vi-VN')} <span className="text-xs font-normal text-emerald-700">đ</span>
+            {calculatedResult.grandTotal.totalCost.toLocaleString('en-US')} <span className="text-xs font-normal text-emerald-700">đ</span>
           </div>
         </div>
       </div>
@@ -500,10 +500,10 @@ export function ChiPhiNhanCongForm({
                       Số người: <strong className="text-slate-900">{mach.totalPersonnel}</strong>
                     </span>
                     <span className="text-blue-700">
-                      Tổng giờ: <strong>{mach.totalHours.toLocaleString('vi-VN')} h</strong>
+                      Tổng giờ: <strong>{mach.totalHours.toLocaleString('en-US')} h</strong>
                     </span>
                     <span className="text-emerald-700">
-                      Thành tiền: <strong>{mach.totalCost.toLocaleString('vi-VN')} đ</strong>
+                      Thành tiền: <strong>{mach.totalCost.toLocaleString('en-US')} đ</strong>
                     </span>
                     {isCollapsed ? (
                       <ChevronDown className="h-4 w-4 text-slate-400 pointer-events-none" />
@@ -562,7 +562,7 @@ export function ChiPhiNhanCongForm({
                                     {p.totalDays} ngày
                                   </td>
                                   <td className="px-3.5 py-2.5 text-right font-extrabold text-blue-700 text-sm">
-                                    {p.totalHours.toLocaleString('vi-VN')}
+                                    {p.totalHours.toLocaleString('en-US')}
                                   </td>
                                   <td className="px-3.5 py-2.5 text-right">
                                     <input
@@ -577,7 +577,7 @@ export function ChiPhiNhanCongForm({
                                     />
                                   </td>
                                   <td className="px-3.5 py-2.5 text-right font-extrabold text-emerald-700 text-sm">
-                                    {p.totalCost.toLocaleString('vi-VN')} đ
+                                    {p.totalCost.toLocaleString('en-US')} đ
                                   </td>
                                   <td className="px-3.5 py-2.5 text-center">
                                     <button
@@ -646,11 +646,11 @@ export function ChiPhiNhanCongForm({
                             </td>
                             <td className="px-3.5 py-2.5 text-center">{mach.totalPersonnel} người</td>
                             <td className="px-3.5 py-2.5 text-right text-blue-800 text-sm">
-                              {mach.totalHours.toLocaleString('vi-VN')} h
+                              {mach.totalHours.toLocaleString('en-US')} h
                             </td>
                             <td className="px-3.5 py-2.5 text-right">—</td>
                             <td className="px-3.5 py-2.5 text-right text-emerald-800 text-sm">
-                              {mach.totalCost.toLocaleString('vi-VN')} đ
+                              {mach.totalCost.toLocaleString('en-US')} đ
                             </td>
                             <td></td>
                           </tr>
@@ -719,12 +719,12 @@ export function ChiPhiNhanCongForm({
                         const h = d.machineHours[m.machineCode] || 0;
                         return (
                           <td key={m.machineCode} className="px-3 py-1.5 text-right font-medium text-slate-600">
-                            {h > 0 ? h.toLocaleString('vi-VN') : '—'}
+                            {h > 0 ? h.toLocaleString('en-US') : '—'}
                           </td>
                         );
                       })}
                       <td className="px-3 py-1.5 text-right font-bold text-blue-700 bg-blue-50/30">
-                        {d.totalHours > 0 ? `${d.totalHours.toLocaleString('vi-VN')} h` : '—'}
+                        {d.totalHours > 0 ? `${d.totalHours.toLocaleString('en-US')} h` : '—'}
                       </td>
                     </tr>
                   );
@@ -740,11 +740,11 @@ export function ChiPhiNhanCongForm({
                   </td>
                   {calculatedResult.machineDetails.map(m => (
                     <td key={m.machineCode} className="px-3 py-2.5 text-right font-extrabold text-slate-900">
-                      {m.totalHours.toLocaleString('vi-VN')} h
+                      {m.totalHours.toLocaleString('en-US')} h
                     </td>
                   ))}
                   <td className="px-3 py-2.5 text-right font-extrabold text-blue-800 text-sm bg-blue-100/50">
-                    {calculatedResult.grandTotal.totalHours.toLocaleString('vi-VN')} h
+                    {calculatedResult.grandTotal.totalHours.toLocaleString('en-US')} h
                   </td>
                 </tr>
               </tfoot>
@@ -828,15 +828,15 @@ export function ChiPhiNhanCongForm({
                       const h = p.machineHours[m.machineCode] || 0;
                       return (
                         <td key={m.machineCode} className="px-3.5 py-2.5 text-right font-medium text-slate-600">
-                          {h > 0 ? h.toLocaleString('vi-VN') : '—'}
+                          {h > 0 ? h.toLocaleString('en-US') : '—'}
                         </td>
                       );
                     })}
                     <td className="px-3.5 py-2.5 text-right font-extrabold text-blue-700 bg-blue-50/30">
-                      {p.totalHours.toLocaleString('vi-VN')} h
+                      {p.totalHours.toLocaleString('en-US')} h
                     </td>
                     <td className="px-3.5 py-2.5 text-right font-bold text-indigo-700">
-                      {p.standardWorkDays.toLocaleString('vi-VN')}
+                      {p.standardWorkDays.toLocaleString('en-US')}
                     </td>
                     <td className="px-3.5 py-2.5 text-right">
                       <input
@@ -849,7 +849,7 @@ export function ChiPhiNhanCongForm({
                       />
                     </td>
                     <td className="px-3.5 py-2.5 text-right font-extrabold text-emerald-700 bg-emerald-50/30">
-                      {p.totalCost.toLocaleString('vi-VN')} đ
+                      {p.totalCost.toLocaleString('en-US')} đ
                     </td>
                   </tr>
                   ))
@@ -862,18 +862,18 @@ export function ChiPhiNhanCongForm({
                   </td>
                   {calculatedResult.machineDetails.map(m => (
                     <td key={m.machineCode} className="px-3.5 py-2.5 text-right font-extrabold text-slate-900">
-                      {m.totalHours.toLocaleString('vi-VN')} h
+                      {m.totalHours.toLocaleString('en-US')} h
                     </td>
                   ))}
                   <td className="px-3.5 py-2.5 text-right font-extrabold text-blue-800 text-sm bg-blue-100/50">
-                    {calculatedResult.grandTotal.totalHours.toLocaleString('vi-VN')} h
+                    {calculatedResult.grandTotal.totalHours.toLocaleString('en-US')} h
                   </td>
                   <td className="px-3.5 py-2.5 text-right font-extrabold text-indigo-800 text-sm">
-                    {calculatedResult.grandTotal.totalStandardDays.toLocaleString('vi-VN')}
+                    {calculatedResult.grandTotal.totalStandardDays.toLocaleString('en-US')}
                   </td>
                   <td className="px-3.5 py-2.5 text-right">—</td>
                   <td className="px-3.5 py-2.5 text-right font-extrabold text-emerald-800 text-sm bg-emerald-100/50">
-                    {calculatedResult.grandTotal.totalCost.toLocaleString('vi-VN')} đ
+                    {calculatedResult.grandTotal.totalCost.toLocaleString('en-US')} đ
                   </td>
                 </tr>
               </tfoot>

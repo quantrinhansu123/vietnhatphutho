@@ -295,7 +295,7 @@ export function ChecklistPrintModal({
                 <ul className="space-y-1.5 pl-9">
                   <li className="relative pl-4 text-justify">
                     <span className="absolute left-0 top-0">-</span>
-                    Tất cả các bộ phận của Nhà máy hoàn thiện 100% chỉ tiêu giao được thưởng: 1.000.000đ/bộ phận và được khen thưởng cuối năm.
+                    Tất cả các bộ phận của Nhà máy hoàn thiện 100% chỉ tiêu giao được thưởng: 1,000,000đ/bộ phận và được khen thưởng cuối năm.
                   </li>
                   <li className="relative pl-4 text-justify">
                     <span className="absolute left-0 top-0">-</span>
@@ -442,7 +442,7 @@ export function ChecklistPrintModal({
                   <li className="relative pl-4">
                     <span className="absolute left-0 top-0">-</span>
                     Tất cả các bộ phận của Nhà máy hoàn thiện 100% chỉ tiêu giao được thưởng:{' '}
-                    <strong>1.000.000đ/bộ phận</strong> và được khen thưởng cuối năm.
+                    <strong>1,000,000đ/bộ phận</strong> và được khen thưởng cuối năm.
                   </li>
                   <li className="relative pl-4">
                     <span className="absolute left-0 top-0">-</span>

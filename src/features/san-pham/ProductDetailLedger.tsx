@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
-import { formatMoneyVN, formatNumberVN } from '../../utils';
+import { formatMoney, formatNumber } from '../../utils';
 import {
   convertProductQuantity,
   type ProductConversionFactors
@@ -354,18 +354,18 @@ export function buildProductDetailLedgerRows(args: {
 function formatQtyCell(value: number | null | undefined, digits = 3, showZero = false): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '';
   if (!showZero && value === 0) return '';
-  return formatNumberVN(value, digits);
+  return formatNumber(value, digits);
 }
 
 function formatMoneyCell(value: number | null | undefined, digits = 0, showZero = false): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '';
   if (!showZero && value === 0) return '';
-  return formatMoneyVN(value, digits);
+  return formatMoney(value, digits);
 }
 
 function formatPriceCell(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value) || value === 0) return '';
-  return formatNumberVN(value, 2);
+  return formatNumber(value, 2);
 }
 
 function normalizeMovement(entry: Record<string, unknown>, loai: 'nhap' | 'xuat'): LedgerMovement {

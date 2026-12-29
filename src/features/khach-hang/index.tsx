@@ -833,7 +833,7 @@ export function CustomersPanel({ onBack }: { onBack: () => void }) {
                     )}
                   </td>
                   <td className="px-4 py-3 font-semibold text-zinc-700">
-                    {customer.debt ? customer.debt.toLocaleString('vi-VN') : '-'}
+                    {customer.debt ? customer.debt.toLocaleString('en-US') : '-'}
                   </td>
                   <td className="px-4 py-3 font-mono font-semibold text-zinc-700">{customer.taxCode || '-'}</td>
                   <td className="px-4 py-3 font-semibold text-zinc-700">{customer.phone || '-'}</td>
@@ -1148,7 +1148,7 @@ export function CustomersPanel({ onBack }: { onBack: () => void }) {
                 ['Tên khách hàng', viewingCustomer.name || '-'],
                 ['Địa chỉ cũ', viewingCustomer.address || '-'],
                 ['Địa chỉ mới', viewingCustomer.newAddress || '-'],
-                ['Công nợ', viewingCustomer.debt ? viewingCustomer.debt.toLocaleString('vi-VN') : '-'],
+                ['Công nợ', viewingCustomer.debt ? viewingCustomer.debt.toLocaleString('en-US') : '-'],
                 ['Mã số thuế/CCCD chủ hộ', viewingCustomer.taxCode || '-'],
                 ['Điện thoại', viewingCustomer.phone || '-'],
                 ['ĐT di động NLH', viewingCustomer.mobilePhoneNlh || '-'],

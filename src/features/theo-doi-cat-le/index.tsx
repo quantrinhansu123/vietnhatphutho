@@ -25,7 +25,7 @@ type TrackRow = {
   ton?: number;
 };
 
-const numberFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
+const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 });
 
 function formatQty(value: number | null | undefined): string {
   const n = typeof value === 'number' ? value : Number(value);

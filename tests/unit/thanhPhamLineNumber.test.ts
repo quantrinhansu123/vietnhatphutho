@@ -52,9 +52,10 @@ describe('kg / m² / m dài trên phiếu thành phẩm', () => {
     assert.equal(parseTpLineNumber('1234,5'), 1234.5);
   });
 
-  it('số lượng kiểu Việt dùng cùng cách đọc với lúc lưu', () => {
+  it('số lượng: phẩy hàng nghìn, chấm thập phân, "1,5" vẫn là một rưỡi', () => {
     assert.equal(tpLineMetricsFromQuantity('1,5', 2, 0, 0).weightKg, '3');
-    assert.equal(tpLineMetricsFromQuantity('1.500', 2, 0, 0).weightKg, '3000');
+    assert.equal(tpLineMetricsFromQuantity('1,500', 2, 0, 0).weightKg, '3000');
+    assert.equal(tpLineMetricsFromQuantity('1.500', 2, 0, 0).weightKg, '3');
   });
 
   it('mở sửa phiếu cũ rồi lưu lại không đổi kg / m dài', () => {

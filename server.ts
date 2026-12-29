@@ -8972,7 +8972,7 @@ function formatWidthMismatchErrorServer(
   maSp: string,
   mismatch: { codeWidthM: number; nameWidthsM: number[] }
 ): string {
-  const fmt = (value: number) => `${String(value).replace('.', ',')}m`;
+  const fmt = (value: number) => `${value}m`;
   return `Sản phẩm ${maSp || '(chưa có mã)'}: Tên sản xuất đang ghi khổ ` +
     `${mismatch.nameWidthsM.map(fmt).join(', ')} nhưng mã hàng khổ ${fmt(mismatch.codeWidthM)}. ` +
     `Hãy chọn lại Tên sản xuất đúng với mã rồi lưu.`;
@@ -29255,7 +29255,7 @@ async function loadKiemKhoLiveTongHopForDot(
     const vatItems = sanitizeCostItems(chiTietRaw.vat_tu_items);
     const hasItems = suaItems.length > 0 || vatItems.length > 0;
     const fmtLine = (noiDung: string, gia: number) =>
-      `- ${noiDung || 'Chi phí'}: ${Number(gia).toLocaleString('vi-VN')}đ`;
+      `- ${noiDung || 'Chi phí'}: ${Number(gia).toLocaleString('en-US')}đ`;
     const chiPhiSuaChua = hasItems
       ? suaItems.reduce((s, it) => s + it.gia, 0)
       : Number(source.chi_phi_sua_chua) || 0;

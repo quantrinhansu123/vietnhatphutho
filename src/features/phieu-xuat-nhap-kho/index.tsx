@@ -28,7 +28,7 @@ import {
   Wrench,
   X
 } from 'lucide-react';
-import { formatNumberVN, formatNumberInputVN, formatMoneyVN, formatPercentVN, formatQtyVN, parseMoneyInputVN, parsePercentInputVN, sanitizeMoneyInputVN, parseLocalizedNumberVN } from '../../utils';
+import { formatNumber, formatNumberInput, formatMoney, formatPercent, formatQty, parseInputNumber, sanitizeDecimalInput } from '../../utils';
 import { useTabAccess } from '../../app/useTabAccess';
 import type { AuthUser } from '../../app/authUser';
 import { BackButton } from '../../components/layout/NavButtons';
@@ -518,16 +518,16 @@ export function buildWarehouseSlipDraftFromHistoryRows(
         name: row.itemName,
         productionName: row.itemProductionName || '',
         unit: row.unit,
-        quantity: formatNumberVN(quantity, 12),
+        quantity: formatNumber(quantity, 12),
         documentQuantity:
           row.documentQuantity != null && Number.isFinite(row.documentQuantity)
-            ? formatNumberVN(row.documentQuantity, 12)
+            ? formatNumber(row.documentQuantity, 12)
             : '',
         tonDauCaMay:
           row.tonDauCaMay != null && Number.isFinite(row.tonDauCaMay)
-            ? formatNumberVN(row.tonDauCaMay, 12)
+            ? formatNumber(row.tonDauCaMay, 12)
             : '',
-        unitPrice: row.unitPrice > 0 ? formatNumberVN(row.unitPrice, 12) : '',
+        unitPrice: row.unitPrice > 0 ? formatNumber(row.unitPrice, 12) : '',
         warehouseClass: row.materialClass || '',
         machine: row.machine || '',
         nhomVthh: row.nhomVthh || '',
@@ -766,7 +766,7 @@ function sumWarehouseRollQuantity(rows: Array<{ quantity: number; unit?: string 
 
 function formatWarehouseRollTotal(total: number): string {
   if (!(total > 0)) return '0 cuộn';
-  return `${formatQtyVN(total)} cuộn`;
+  return `${formatQty(total)} cuộn`;
 }
 
 function normalizeWarehouseNameKey(value?: string | null) {
@@ -949,8 +949,8 @@ export function warehouseItemNameLabel(kind: WarehouseKind) {
 }
 
 export function computeWarehouseLineAmount(quantityText: string, unitPriceText: string): number {
-  const quantity = parsePercentInputVN(quantityText);
-  const unitPrice = parseMoneyInputVN(unitPriceText);
+  const quantity = parseInputNumber(quantityText);
+  const unitPrice = parseInputNumber(unitPriceText);
   if (!Number.isFinite(quantity) || quantity <= 0) return 0;
   if (!Number.isFinite(unitPrice) || unitPrice < 0) return 0;
   return Math.round(quantity * unitPrice * 100) / 100;
@@ -1026,18 +1026,18 @@ export function parseWarehouseSlipPayloadItems(
 
   const rawPayloadItems = lines
     .map(line => {
-      const quantity = parsePercentInputVN(line.quantity);
-      const documentQuantity = parsePercentInputVN(line.documentQuantity ?? line.suggestedQuantity ?? '');
-      const unitPrice = parseMoneyInputVN(line.unitPrice);
-      const quotaQuantity = parsePercentInputVN(line.quotaQuantity ?? '');
-      const suggestedQuantity = parsePercentInputVN(line.suggestedQuantity ?? '');
+      const quantity = parseInputNumber(line.quantity);
+      const documentQuantity = parseInputNumber(line.documentQuantity ?? line.suggestedQuantity ?? '');
+      const unitPrice = parseInputNumber(line.unitPrice);
+      const quotaQuantity = parseInputNumber(line.quotaQuantity ?? '');
+      const suggestedQuantity = parseInputNumber(line.suggestedQuantity ?? '');
       const sourceInboundLineId = String(line.sourceInboundLineId || '').trim();
       const sourceInboundSlipCode = String(line.sourceInboundSlipCode || '').trim();
       const damagedReportRowId = String(line.damagedReportRowId || '').trim();
       const acceptanceReportRowId = String(line.acceptanceReportRowId || '').trim();
       const actualWeightImageUrl = String(line.actualWeightImageUrl || '').trim();
       const actualWeightImagePublicId = String(line.actualWeightImagePublicId || '').trim();
-      const tonDauCaMay = parsePercentInputVN(line.tonDauCaMay ?? '');
+      const tonDauCaMay = parseInputNumber(line.tonDauCaMay ?? '');
       const materialId = String(line.materialId || '').trim();
       const materialClass = isNvlKind
         ? normalizeWarehouseMaterialClass(line.warehouseClass)
@@ -1240,7 +1240,7 @@ export function buildWarehouseSlipPrintData(
 }
 
 export function formatWarehouseMoney(value: number) {
-  return formatMoneyVN(value, 0);
+  return formatMoney(value, 0);
 }
 
 /** So khớp mã bỏ qua khoảng trắng/hoa-thường — mã trong kho_nvl đôi khi bị nhập thiếu dấu cách so với mã gốc bên danh mục sản phẩm (VD "MT-MN043" vs "MT- MN043"). */
@@ -1316,9 +1316,9 @@ function warehouseExportLineDraftMergeKey(line: Pick<WarehouseSlipLineDraft, 'co
 }
 
 function sumWarehouseLineQtyText(left: string, right: string) {
-  const total = (parsePercentInputVN(left) || 0) + (parsePercentInputVN(right) || 0);
+  const total = (parseInputNumber(left) || 0) + (parseInputNumber(right) || 0);
   if (total <= 0) return '';
-  const formatted = formatNumberVN(total, 3);
+  const formatted = formatNumber(total, 3);
   return formatted.includes('.') ? formatted.replace(/\.?0+$/, '') : formatted;
 }
 
@@ -1455,7 +1455,7 @@ export function createWarehouseLineDraftFromTpStock(row: TpStockOption): Warehou
     unit: row.don_vi,
     nhomVthh: row.nhom_vthh,
     quantity: '',
-    documentQuantity: sl > 0 ? formatNumberVN(sl, 12) : '',
+    documentQuantity: sl > 0 ? formatNumber(sl, 12) : '',
     unitPrice: '',
     kgPerUnit: kgPer,
     m2PerUnit: m2Per,
@@ -1838,7 +1838,7 @@ export function resolveWarehouseProductionOrderEndDate(record: Record<string, un
 }
 
 function parseOptionalPositiveNumber(value: unknown): number | null {
-  const n = parseLocalizedNumberVN(value);
+  const n = parseInputNumber(value);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
@@ -2753,7 +2753,7 @@ export function WarehouseSlipPanel({
   };
 
   const formatSuggestedUnitPrice = (avg: number) =>
-    avg > 0 ? formatNumberVN(avg, 12) : '';
+    avg > 0 ? formatNumber(avg, 12) : '';
 
   const loadNvlAvgInboundPrice = async (
     code: string,
@@ -3043,7 +3043,7 @@ export function WarehouseSlipPanel({
         entry => entry.code.trim() && normalizeMaterialCodeKey(entry.code.trim()) === prefixKey
       );
       if (line) {
-        const parsed = parsePercentInputVN(line.quantity);
+        const parsed = parseInputNumber(line.quantity);
         total += Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
       } else {
         total += scannedFullCodesByPrefixRef.current.get(prefixKey)?.size ?? 0;
@@ -3229,9 +3229,9 @@ export function WarehouseSlipPanel({
       }
       const nextLines = current.map((line, idx) => {
         if (idx !== prefixIndex) return line;
-        const parsed = parsePercentInputVN(line.quantity);
+        const parsed = parseInputNumber(line.quantity);
         const nextQty = (Number.isFinite(parsed) && parsed > 0 ? parsed : 0) + 1;
-        return { ...line, quantity: formatNumberVN(nextQty, 12), isScanned: true };
+        return { ...line, quantity: formatNumber(nextQty, 12), isScanned: true };
       });
       linesRef.current = nextLines;
       setLines(nextLines);
@@ -3447,7 +3447,7 @@ export function WarehouseSlipPanel({
     const selected = filteredSoTronOptions.filter(report => nextSelectedIds.includes(report.id));
     setSelectedSoTronIds(selected.map(report => report.id));
     const products = selected.flatMap(report => report.bang_san_pham)
-      .filter(line => String(line.ma_sp || '').trim() && parseLocalizedNumberVN(line.so_luong || 0) > 0);
+      .filter(line => String(line.ma_sp || '').trim() && parseInputNumber(line.so_luong || 0) > 0);
     const sourceCodes = [...new Set(products.flatMap(line => line.ma_lenh_sx.split(/[,;|]+/).map(code => code.trim()).filter(Boolean)))];
     setProductionOrderCodes(sourceCodes);
     const linkedOrders = enrichLenhSxSalesEmployees(productionOrders, orderSalesEmployeeIndex);
@@ -3480,7 +3480,7 @@ export function WarehouseSlipPanel({
         : catalogNameMatches.length === 1
           ? catalogNameMatches[0]
           : catalogCodeMatches.length === 1 ? catalogCodeMatches[0] : undefined;
-      const qty = parseLocalizedNumberVN(line.so_luong || 0) || 0;
+      const qty = parseInputNumber(line.so_luong || 0) || 0;
       // Sổ trộn lưu kg với dấu chấm thập phân (307.944); dùng parser chuẩn,
       // vì parser VN sẽ hiểu nhầm thành 307944.
       const weight = parseTpNumber(line.trong_luong || 0) || 0;
@@ -3720,7 +3720,7 @@ export function WarehouseSlipPanel({
           return {
             key: line.key,
             group: code ? `${code}\u0001${line.sourceInboundLineId || ''}` : '',
-            qty: parsePercentInputVN(line.quantity) ?? 0
+            qty: parseInputNumber(line.quantity) ?? 0
           };
         }),
         group => {
@@ -3830,7 +3830,7 @@ export function WarehouseSlipPanel({
           if (editSlipCode && String(line.tonDauCaMay || '').trim()) return line;
           const ton = tonByLineKey.get(line.key);
           if (ton === undefined) return line;
-          const text = formatNumberVN(ton, 12);
+          const text = formatNumber(ton, 12);
           if (line.tonDauCaMay === text) return line;
           changed = true;
           return { ...line, tonDauCaMay: text };
@@ -3903,7 +3903,7 @@ export function WarehouseSlipPanel({
             name: line.name,
             productionName: line.productionName,
             unit: line.unit,
-            documentQuantity: formatNumberVN(line.documentQuantity, 12),
+            documentQuantity: formatNumber(line.documentQuantity, 12),
             quantity: '',
             unitPrice: '',
             lineNote: '',
@@ -3965,7 +3965,7 @@ export function WarehouseSlipPanel({
               name: line.name,
               unit: line.unit,
               quantity: '',
-              documentQuantity: line.quantity != null ? formatNumberVN(line.quantity, 12) : '',
+              documentQuantity: line.quantity != null ? formatNumber(line.quantity, 12) : '',
               unitPrice: '',
               moTaTem: line.moTaTem || ''
             })
@@ -3987,7 +3987,7 @@ export function WarehouseSlipPanel({
             name: line.name,
             unit: line.unit,
             quantity: '',
-            documentQuantity: line.quantity > 0 ? formatNumberVN(line.quantity, 12) : '',
+            documentQuantity: line.quantity > 0 ? formatNumber(line.quantity, 12) : '',
             unitPrice: '',
             moTaTem: line.moTaTem || ''
           })
@@ -4509,7 +4509,7 @@ export function WarehouseSlipPanel({
   }, [productionOrderPickerOpen]);
 
   const resolveLineWeightKg = (line: WarehouseSlipLineDraft) => {
-    const quantity = parsePercentInputVN(line.quantity);
+    const quantity = parseInputNumber(line.quantity);
     if (warehouseKind === 'san_pham') {
       const kgPer = Number(line.kgPerUnit);
       if (Number.isFinite(quantity) && quantity > 0 && Number.isFinite(kgPer) && kgPer > 0) {
@@ -4641,18 +4641,18 @@ export function WarehouseSlipPanel({
     warehouseKind === 'san_pham' ? line.code : line.productionName || line.name || 'NVL';
 
   const resolveLineWeightHint = (line: WarehouseSlipLineDraft) => {
-    const quantity = parsePercentInputVN(line.quantity);
+    const quantity = parseInputNumber(line.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0) return undefined;
     const unit = String(line.unit || '').trim();
     if (!unit || unit === '-') return undefined;
     if (isWarehouseWeightKgUnit(unit)) {
-      return `ĐVT kg → quy đổi = SL thực (${formatQtyVN(quantity)} kg)`;
+      return `ĐVT kg → quy đổi = SL thực (${formatQty(quantity)} kg)`;
     }
     const tongKg = findMaterialTongKgPerUnit(line.code, weightCatalog);
     if (tongKg === null) {
       return `ĐVT ${unit}: chưa có Tổng kg trong kho NVL cho ${line.productionName || line.name || 'NVL này'} → không quy đổi`;
     }
-    return `ĐVT ${unit} → SL × Tổng kg kho = ${formatQtyVN(quantity)} × ${formatQtyVN(tongKg)} = ${formatWarehouseWeightKg(quantity * tongKg)}`;
+    return `ĐVT ${unit} → SL × Tổng kg kho = ${formatQty(quantity)} × ${formatQty(tongKg)} = ${formatWarehouseWeightKg(quantity * tongKg)}`;
   };
 
   const shiftLabel = formatWarehouseShiftSelection(selectedShifts);
@@ -5112,7 +5112,7 @@ export function WarehouseSlipPanel({
                           <span className="truncate text-slate-600">Người báo: <b>{report.weigher || '—'}</b></span>
                           <span className="truncate text-slate-600">Máy: <b>{report.machine || '—'}</b></span>
                           <span className="col-span-2 text-slate-600">
-                            {report.items.length} dòng vật tư · {report.items.map(item => `${item.name}: ${formatQtyVN(item.quantity)} ${item.unit}`).join('; ')}
+                            {report.items.length} dòng vật tư · {report.items.map(item => `${item.name}: ${formatQty(item.quantity)} ${item.unit}`).join('; ')}
                           </span>
                         </div>
                       </div>
@@ -5525,7 +5525,7 @@ export function WarehouseSlipPanel({
               ) : (
                 <SearchableMultiSelect<SoTronOptionForTp> values={filteredSoTronOptions.filter(report => selectedSoTronIds.includes(report.id))}
                   options={filteredSoTronOptions} getValue={report => report.id}
-                  getLabel={report => `${report.label} · ${report.bang_san_pham.filter(line => parseLocalizedNumberVN(line.so_luong || 0) > 0).length} dòng thành phẩm`}
+                  getLabel={report => `${report.label} · ${report.bang_san_pham.filter(line => parseInputNumber(line.so_luong || 0) > 0).length} dòng thành phẩm`}
                   onChange={reports => applySoTronProductsToLines(reports.map(report => report.id))}
                   placeholder="Chọn Sổ trộn để nạp thành phẩm..." allowCustomValues={false} hideSelectedFromList />
               )}
@@ -6219,14 +6219,14 @@ export function WarehouseSlipPanel({
                           updateLine(line.key, {
                             sourceInboundLineId: lot.id,
                             sourceInboundSlipCode: lot.ma_phieu || '',
-                            unitPrice: lot.don_gia > 0 ? formatNumberVN(lot.don_gia, 12) : line.unitPrice
+                            unitPrice: lot.don_gia > 0 ? formatNumber(lot.don_gia, 12) : line.unitPrice
                           });
                         }}
                         options={nvlLotsByCode[String(line.code || '').trim()] || []}
                         getValue={item => (item as NvlInboundLotOption).id}
                         getLabel={item => {
                           const lot = item as NvlInboundLotOption;
-                          return `${lot.ma_phieu || 'Lô'} · ${formatWarehouseMoney(lot.don_gia)}đ · còn ${formatQtyVN(lot.so_luong_con)}${lot.don_vi ? ` ${lot.don_vi}` : ''}`;
+                          return `${lot.ma_phieu || 'Lô'} · ${formatWarehouseMoney(lot.don_gia)}đ · còn ${formatQty(lot.so_luong_con)}${lot.don_vi ? ` ${lot.don_vi}` : ''}`;
                         }}
                         getSearchText={item => {
                           const lot = item as NvlInboundLotOption;
@@ -6340,7 +6340,7 @@ export function WarehouseSlipPanel({
                           onChange={event => updateLine(line.key, { documentQuantity: event.target.value })}
                           onBlur={event => {
                             if (!event.target.value.trim()) return;
-                            const formatted = formatNumberInputVN(event.target.value);
+                            const formatted = formatNumberInput(event.target.value);
                             if (formatted) updateLine(line.key, { documentQuantity: formatted });
                           }}
                           className={warehouseLineFieldClass}
@@ -6372,7 +6372,7 @@ export function WarehouseSlipPanel({
                           }}
                           onBlur={event => {
                             if (!event.target.value.trim()) return;
-                            const formatted = formatNumberInputVN(event.target.value);
+                            const formatted = formatNumberInput(event.target.value);
                             if (formatted) updateLine(line.key, { quantity: formatted });
                           }}
                           aria-invalid={nvlOverStock.has(line.key)}
@@ -6381,7 +6381,7 @@ export function WarehouseSlipPanel({
                         />
                         {nvlOverStock.has(line.key) ? (
                           <p role="alert" className="mt-0.5 text-[10px] font-black leading-tight text-red-700">
-                            Vượt tồn, còn {formatQtyVN(nvlOverStock.get(line.key)!.stock)}
+                            Vượt tồn, còn {formatQty(nvlOverStock.get(line.key)!.stock)}
                           </p>
                         ) : null}
                       </div>
@@ -6413,7 +6413,7 @@ export function WarehouseSlipPanel({
                         }}
                         onBlur={event => {
                           if (!event.target.value.trim()) return;
-                          const formatted = formatNumberInputVN(event.target.value);
+                          const formatted = formatNumberInput(event.target.value);
                           if (formatted) updateLine(line.key, { quantity: formatted });
                         }}
                         className={warehouseLineFieldClass}
@@ -6429,7 +6429,7 @@ export function WarehouseSlipPanel({
                           value={line.weightKg || ''}
                           onChange={event => {
                             const weightKg = event.target.value;
-                            const qty = parsePercentInputVN(line.quantity);
+                            const qty = parseInputNumber(line.quantity);
                             const total = parseTpLineNumber(weightKg);
                             updateLine(line.key, {
                               weightKg,
@@ -6455,7 +6455,7 @@ export function WarehouseSlipPanel({
                           value={line.areaM2 || ''}
                           onChange={event => {
                             const areaM2 = event.target.value;
-                            const qty = parsePercentInputVN(line.quantity);
+                            const qty = parseInputNumber(line.quantity);
                             const total = parseTpLineNumber(areaM2);
                             updateLine(line.key, {
                               areaM2,
@@ -6481,7 +6481,7 @@ export function WarehouseSlipPanel({
                           value={line.lengthM || ''}
                           onChange={event => {
                             const lengthM = event.target.value;
-                            const qty = parsePercentInputVN(line.quantity);
+                            const qty = parseInputNumber(line.quantity);
                             const total = parseTpLineNumber(lengthM);
                             updateLine(line.key, {
                               lengthM,
@@ -6522,8 +6522,8 @@ export function WarehouseSlipPanel({
                         type="text"
                           inputMode="decimal"
                         value={line.unitPrice}
-                        onChange={event => updateLine(line.key, { unitPrice: sanitizeMoneyInputVN(event.target.value) })}
-                        onBlur={event => updateLine(line.key, { unitPrice: sanitizeMoneyInputVN(event.target.value) })}
+                        onChange={event => updateLine(line.key, { unitPrice: sanitizeDecimalInput(event.target.value) })}
+                        onBlur={event => updateLine(line.key, { unitPrice: sanitizeDecimalInput(event.target.value) })}
                         className={`${warehouseLineFieldClass} pr-6 ${
                           isNvlExport && avgPriceLoadingCode === line.code.trim()
                             ? 'border-amber-300 bg-amber-50/70'
@@ -7876,7 +7876,7 @@ export function WarehouseHistoryPanel({
                       {viewingTpInbound && viewingRows.some(item => String(viewingTpReturnInbound ? item.customer : item.customer || item.salesEmployee || '').trim()) ? (
                         <td className="py-2 pr-3 text-zinc-700">{(viewingTpReturnInbound ? row.customer : row.customer || row.salesEmployee) || '-'}</td>
                       ) : null}
-                      <td className="py-2 pr-3 font-mono font-bold text-zinc-800">{formatQtyVN(row.quantity)}</td>
+                      <td className="py-2 pr-3 font-mono font-bold text-zinc-800">{formatQty(row.quantity)}</td>
                       <td className="py-2 pr-3 text-zinc-700">{row.unit}</td>
                       <td className="py-2 pr-3 text-right font-mono font-bold text-emerald-800">
                         {formatWarehouseWeightKg(resolveWarehouseRowWeightKg(row))}

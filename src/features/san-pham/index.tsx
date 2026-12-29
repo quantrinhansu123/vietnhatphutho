@@ -5189,7 +5189,7 @@ function ProductsPanelContent({
           ?? (normalizeProductUnit(row.unit) === 'Cuộn' && conversion.dienTichM2 ? opening * conversion.dienTichM2 : null)) : null;
     }
     const movement = areaMovements?.get(row.id);
-    const format = (n: number | null) => n === null ? '—' : n.toLocaleString('vi-VN', { maximumFractionDigits: 4 });
+    const format = (n: number | null) => n === null ? '—' : n.toLocaleString('en-US', { maximumFractionDigits: 4 });
     if (!areaMovements || movement?.incomplete) return [format(opening), '—', '—', '—'];
     const inbound = movement?.inbound || 0, outbound = movement?.outbound || 0;
     return [format(opening), format(outbound), format(inbound), format(opening === null ? null : opening + inbound - outbound)];

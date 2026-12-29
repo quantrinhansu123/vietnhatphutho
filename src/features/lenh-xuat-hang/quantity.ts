@@ -31,7 +31,7 @@ export function formatShippingQuantity(value: number, expression?: string | null
     if (numerator > 0 && numerator < denominator && Math.abs(value - whole - numerator / denominator) < 1e-9)
       return `${whole ? `${whole}+` : ''}${numerator}/${denominator}`;
   }
-  return String(value).replace('.', ',');
+  return String(value);
 }
 
 /**

@@ -27,8 +27,8 @@ type TongHopRow = {
   cuoiTien: number;
 };
 
-const numberFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
-const moneyFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
+const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 });
+const moneyFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
 function formatQty(value: number | null | undefined): string {
   const n = typeof value === 'number' ? value : Number(value);

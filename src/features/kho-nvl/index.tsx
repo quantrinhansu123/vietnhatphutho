@@ -17,7 +17,7 @@ import {
   Upload,
   X
 } from 'lucide-react';
-import { formatNumber as formatNumberVN, formatMoney as formatMoneyVN, formatPercentVN, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
+import { formatNumber, formatMoney, formatPercent, parseMoneyInput, parsePercentInput, sanitizeMoneyInput } from '../../utils';
 import { BackButton } from '../../components/layout/NavButtons';
 import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import { pickText, formatCell, filterDuplicateZeroWarehouseRows, parsePeriodQuantityValue } from '../_shared/recordHelpers';
@@ -85,18 +85,18 @@ const nvlMovementTotalFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 3
 });
 
-function formatQtyVN(value: number) {
+function formatStockQty(value: number) {
   return nvlQuantityFormatter.format(Number.isFinite(value) ? value : 0);
 }
 
 function formatPeriodQty(value: number) {
-  return formatQtyVN(value);
+  return formatStockQty(value);
 }
 
 /** Ô số lượng: nghìn `,`, thập phân `.`, từ 2 tới 3 số (VD: 1,234.582). */
 function formatQtyCell(value: unknown) {
   if (value === null || value === undefined || String(value).trim() === '') return '—';
-  return formatQtyVN(parsePeriodQuantityValue(value) ?? NaN);
+  return formatStockQty(parsePeriodQuantityValue(value) ?? NaN);
 }
 
 function periodIdentity(code: string, name: string, productionName: string, warehouse: string) {
@@ -192,7 +192,7 @@ export function computeClosingStock(opening: string, inbound: string, outbound: 
   if (openingVal === null) return '-';
   const inboundVal = parseInventoryNumber(inbound) ?? 0;
   const outboundVal = parseInventoryNumber(outbound) ?? 0;
-  return formatQtyVN(openingVal + inboundVal - outboundVal);
+  return formatStockQty(openingVal + inboundVal - outboundVal);
 }
 
 function normalizeMaterialUnit(value: unknown): string {
@@ -979,8 +979,8 @@ export function MaterialViewModal({
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
                   ['Tồn đầu', material.openingStock],
-                  ['Nhập', formatNumberVN(totalInbound, 3)],
-                  ['Xuất', formatNumberVN(totalOutbound, 3)],
+                  ['Nhập', formatNumber(totalInbound, 3)],
+                  ['Xuất', formatNumber(totalOutbound, 3)],
                   ['Tồn cuối', closingDisplay]
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2.5 text-center">
@@ -1033,15 +1033,15 @@ export function MaterialViewModal({
                             <td className="px-4 py-3">{row.warehouse || '—'}</td>
                             <td className="px-4 py-3">{row.customer || '—'}</td>
                             <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700">
-                              {row.slipType === 'nhap' ? formatNumberVN(row.quantity, 3) : '—'}
+                              {row.slipType === 'nhap' ? formatNumber(row.quantity, 3) : '—'}
                             </td>
                             <td className="px-4 py-3 text-right font-mono font-bold text-amber-800">
-                              {row.slipType === 'xuat' ? formatNumberVN(row.quantity, 3) : '—'}
+                              {row.slipType === 'xuat' ? formatNumber(row.quantity, 3) : '—'}
                             </td>
                             <td className="px-4 py-3 text-right font-mono font-bold text-zinc-900">
-                              {formatNumberVN(row.stockAfter ?? 0, 3)}
+                              {formatNumber(row.stockAfter ?? 0, 3)}
                             </td>
-                            <td className="px-4 py-3 text-right">{row.unitPrice == null ? '—' : formatMoneyVN(row.unitPrice, 2)}</td>
+                            <td className="px-4 py-3 text-right">{row.unitPrice == null ? '—' : formatMoney(row.unitPrice, 2)}</td>
                             <td className="whitespace-pre-wrap px-4 py-3">{row.explanation || '—'}</td>
                           </SlipDetailRows>
                         ))}
@@ -1622,7 +1622,7 @@ export function MaterialsInventoryPanel({
     const value = visibleMaterialTotals[key];
     return key === 'inbound' || key === 'outbound'
       ? nvlMovementTotalFormatter.format(Number.isFinite(value) ? value : 0)
-      : formatQtyVN(value);
+      : formatStockQty(value);
   };
 
   const hasActiveFilters = selectedUnit !== 'all' || Boolean(searchText);
@@ -2597,7 +2597,7 @@ export function MaterialsInventoryPanel({
                     : computeClosingStock(material.openingStock, material.inbound, material.outbound)}
                 </td>
                 <td className="px-4 py-3 text-right font-mono font-black text-emerald-800">
-                  {periodReady ? formatMoneyVN(material.totalInventoryValue || 0, 0) : '—'}
+                  {periodReady ? formatMoney(material.totalInventoryValue || 0, 0) : '—'}
                   {(material.priceBalances || []).some(item => item.chua_ro_gia && item.so_luong > 0)
                     ? <div className="mt-0.5 text-[10px] font-semibold text-amber-700">Có tồn chưa rõ giá</div>
                     : null}
@@ -2659,14 +2659,14 @@ export function MaterialsInventoryPanel({
               </td>
               <td className="px-3 py-3" aria-label="Không cộng đơn vị trong hàng tổng" />
               <td className="px-4 py-3 text-right font-mono tabular-nums">
-                {visibleMaterialTotals.totalKg === null ? '—' : formatQtyVN(visibleMaterialTotals.totalKg)}
+                {visibleMaterialTotals.totalKg === null ? '—' : formatStockQty(visibleMaterialTotals.totalKg)}
               </td>
               <td className="px-4 py-3 text-right font-mono tabular-nums">{renderTotals('opening')}</td>
               <td className="px-4 py-3 text-right font-mono tabular-nums">{renderTotals('inbound')}</td>
               <td className="px-4 py-3 text-right font-mono tabular-nums">{renderTotals('outbound')}</td>
               <td className="px-4 py-3 text-right font-mono tabular-nums">{renderTotals('closing')}</td>
               <td className="px-4 py-3 text-right font-mono tabular-nums text-emerald-800">
-                {periodReady ? formatMoneyVN(visibleMaterialTotals.totalInventoryValue, 0) : '—'}
+                {periodReady ? formatMoney(visibleMaterialTotals.totalInventoryValue, 0) : '—'}
               </td>
               <td className="px-3 py-3" />
             </tr>

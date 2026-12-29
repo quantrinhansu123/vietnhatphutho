@@ -981,7 +981,7 @@ export function DinhGiaNhanCongModal({
                   )}
                 </td>
                 <td className="px-3 py-2 text-right font-extrabold text-zinc-900">
-                  {r.donGiaCur.toLocaleString('vi-VN')}
+                  {r.donGiaCur.toLocaleString('en-US')}
                 </td>
                 <td className="px-3 py-2 text-right">
                   <input
@@ -993,7 +993,7 @@ export function DinhGiaNhanCongModal({
                   />
                 </td>
                 <td className={`px-3 py-2 text-right font-extrabold ${r.diff > 0 ? 'text-red-600' : r.diff < 0 ? 'text-blue-600' : 'text-zinc-500'}`}>
-                  {r.diff > 0 ? `+${r.diff.toLocaleString('vi-VN')}` : r.diff.toLocaleString('vi-VN')}
+                  {r.diff > 0 ? `+${r.diff.toLocaleString('en-US')}` : r.diff.toLocaleString('en-US')}
                 </td>
               </tr>
             ))}
@@ -1041,8 +1041,8 @@ export function DinhGiaNhanCongModal({
                 </td>
                 {rows.map(r => (
                   <React.Fragment key={r.code}>
-                    <td className="border border-zinc-900 px-2 py-2 font-bold">{r.donGiaCur.toLocaleString('vi-VN')}</td>
-                    <td className="border border-zinc-900 px-2 py-2 font-bold">{r.donGiaPrev.toLocaleString('vi-VN')}</td>
+                    <td className="border border-zinc-900 px-2 py-2 font-bold">{r.donGiaCur.toLocaleString('en-US')}</td>
+                    <td className="border border-zinc-900 px-2 py-2 font-bold">{r.donGiaPrev.toLocaleString('en-US')}</td>
                   </React.Fragment>
                 ))}
               </tr>
@@ -1054,7 +1054,7 @@ export function DinhGiaNhanCongModal({
                     colSpan={2}
                     className={`border border-zinc-900 px-2 py-2 font-black ${r.diff !== 0 ? 'text-red-600' : 'text-zinc-500'}`}
                   >
-                    {r.diff > 0 ? r.diff.toLocaleString('vi-VN') : r.diff < 0 ? `(${Math.abs(r.diff).toLocaleString('vi-VN')})` : '0'}
+                    {r.diff > 0 ? r.diff.toLocaleString('en-US') : r.diff < 0 ? `(${Math.abs(r.diff).toLocaleString('en-US')})` : '0'}
                   </td>
                 ))}
               </tr>
@@ -1067,8 +1067,8 @@ export function DinhGiaNhanCongModal({
           {rows.map(r => {
             const higher = r.diff > 0;
             const lower = r.diff < 0;
-            const absDiff = Math.abs(r.diff).toLocaleString('vi-VN');
-            const impactText = `${r.impact.toLocaleString('vi-VN')}đ`;
+            const absDiff = Math.abs(r.diff).toLocaleString('en-US');
+            const impactText = `${r.impact.toLocaleString('en-US')}đ`;
             return (
               <p key={r.code} className={higher ? 'text-red-600' : lower ? 'text-blue-700' : 'text-zinc-600'}>
                 - Định mức nhân công Máy {r.name} {labels.scopeCur}{' '}
@@ -1499,8 +1499,8 @@ export function DinhGiaNhanCongPrintSheet({
               <td className="dot-san-xuat-print-center"><strong>Nhân công (đồng/kg)</strong></td>
               {rows.map(r => (
                 <React.Fragment key={r.code}>
-                  <td className="dot-san-xuat-print-right"><strong>{r.donGiaCur.toLocaleString('vi-VN')}</strong></td>
-                  <td className="dot-san-xuat-print-right"><strong>{r.donGiaPrev.toLocaleString('vi-VN')}</strong></td>
+                  <td className="dot-san-xuat-print-right"><strong>{r.donGiaCur.toLocaleString('en-US')}</strong></td>
+                  <td className="dot-san-xuat-print-right"><strong>{r.donGiaPrev.toLocaleString('en-US')}</strong></td>
                 </React.Fragment>
               ))}
             </tr>
@@ -1508,7 +1508,7 @@ export function DinhGiaNhanCongPrintSheet({
               <td className="dot-san-xuat-print-center"><strong>Chênh lệch</strong></td>
               {rows.map(r => (
                 <td key={r.code} colSpan={2} className="dot-san-xuat-print-center">
-                  <strong>{r.diff > 0 ? r.diff.toLocaleString('vi-VN') : r.diff < 0 ? `(${Math.abs(r.diff).toLocaleString('vi-VN')})` : '0'}</strong>
+                  <strong>{r.diff > 0 ? r.diff.toLocaleString('en-US') : r.diff < 0 ? `(${Math.abs(r.diff).toLocaleString('en-US')})` : '0'}</strong>
                 </td>
               ))}
             </tr>
@@ -1526,9 +1526,9 @@ export function DinhGiaNhanCongPrintSheet({
               <p key={r.code} style={{ margin: '0 0 2mm' }}>
                 - Định mức nhân công {machineLabel} {scopeCur}{' '}
                 {higher
-                  ? <>cao hơn {Math.abs(r.diff).toLocaleString('vi-VN')}đ so với {scopePrev} =&gt; {r.impact.toLocaleString('vi-VN')}đ</>
+                  ? <>cao hơn {Math.abs(r.diff).toLocaleString('en-US')}đ so với {scopePrev} =&gt; {r.impact.toLocaleString('en-US')}đ</>
                   : lower
-                    ? <>thấp hơn {Math.abs(r.diff).toLocaleString('vi-VN')}đ so với {scopePrev} =&gt; {r.impact.toLocaleString('vi-VN')}đ</>
+                    ? <>thấp hơn {Math.abs(r.diff).toLocaleString('en-US')}đ so với {scopePrev} =&gt; {r.impact.toLocaleString('en-US')}đ</>
                     : <>bằng so với {scopePrev} =&gt; 0đ</>}
               </p>
             );

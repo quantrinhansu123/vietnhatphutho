@@ -18,7 +18,7 @@ import {
 } from './chiPhiKemTheo';
 import { normalizeWarehouseMaterialClass } from '../../utils/warehouseNormMerge';
 import { isWarehouseKgUnit } from '../../utils/warehouseWeight';
-import { formatMoney, formatMoneyVN, formatNumber, parseLocalizedNumber } from '../../utils';
+import { formatMoney, formatNumber, parseLocalizedNumber } from '../../utils';
 import { formatNvlPriceTyped } from './NvlPriceSelect';
 import { fold } from '../thong-ke-nvl/stockModel';
 import { ChiPhiLineModal } from './ChiPhiLineModal';
@@ -188,7 +188,7 @@ return (
                   if (!event.target.value.trim()) return;
                   const parsed = parseLocalizedNumber(event.target.value);
                   if (!Number.isFinite(parsed)) return;
-                  const money = formatMoneyVN(parsed, 0);
+                  const money = formatMoney(parsed, 0);
                   onChange(items.map(row => (row.id === item.id ? { ...row, thanhTien: money, donGia: money } : row)));
                 }}
                 disabled={disabled}

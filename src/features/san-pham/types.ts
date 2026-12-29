@@ -230,7 +230,7 @@ export function scaleProductNplItemPercentFractions(items: ProductNplItem[]): Pr
 export function formatNplDecimal(value: number) {
   if (!Number.isFinite(value)) return '0';
   const fixed = value.toFixed(10).replace(/\.?0+$/, '');
-  return fixed.replace('.', ',');
+  return fixed;
 }
 
 /** Trọng lượng từ Excel: tối đa 4 chữ số thập phân, bỏ 0 thừa. */
@@ -238,7 +238,7 @@ export function formatNplWeightKg(value: number) {
   if (!Number.isFinite(value)) return '0';
   const rounded = roundNplNumber(value);
   const fixed = rounded.toFixed(4).replace(/\.?0+$/, '');
-  return fixed.replace('.', ',');
+  return fixed;
 }
 
 export function resolveProductNplAmountType(record: Record<string, unknown>): ProductNplAmountType {

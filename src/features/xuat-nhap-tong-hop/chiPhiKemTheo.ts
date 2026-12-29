@@ -1,5 +1,5 @@
 /** Chi phí kèm theo từng dòng. Thành tiền nhập tay, không nhân với số lượng. */
-import { formatMoneyVN, parseLocalizedNumber } from '../../utils';
+import { formatMoney, parseLocalizedNumber } from '../../utils';
 
 export type ChiPhiKemTheoStored = {
   ten: string;
@@ -95,8 +95,8 @@ export function kemDraftFromStored(raw: unknown): ChiPhiKemTheoDraft[] {
     return {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       ten,
-      donGia: donGia ? formatMoneyVN(donGia, 0) : '',
-      thanhTien: thanhTien ? formatMoneyVN(thanhTien, 0) : '',
+      donGia: donGia ? formatMoney(donGia, 0) : '',
+      thanhTien: thanhTien ? formatMoney(thanhTien, 0) : '',
       loai: isPhieu ? 'phieu' : 'khac',
       maPhieu: parsedMa,
       soLuong: soLuong > 0 ? String(soLuong) : '',

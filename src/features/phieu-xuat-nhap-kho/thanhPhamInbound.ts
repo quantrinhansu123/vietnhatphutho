@@ -3,7 +3,7 @@ import {
   type ProductConversionHint,
   type SoTronProductLineInput
 } from './thanhPham';
-import { parseLocalizedNumber, parseLocalizedNumberVN } from '../../utils';
+import { parseLocalizedNumber, parseInputNumber } from '../../utils';
 
 export function formatTpAreaM2(value: number): string {
   return new Intl.NumberFormat('en-US', {
@@ -140,7 +140,7 @@ export function tpLineMetricsFromQuantity(
   mDaiPerUnit: number
 ) {
   // Ô số lượng theo kiểu VN ("1,5"; "1.500"), phải đọc giống lúc lưu phiếu.
-  const quantity = parseLocalizedNumberVN(quantityText || '');
+  const quantity = parseInputNumber(quantityText || '');
   const qty = Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
   // Keep the same precision as the source Sổ trộn; the shared inventory helper
   // rounds to 3 decimals, which would truncate values such as 269.0688 kg.

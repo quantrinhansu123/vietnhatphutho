@@ -80,7 +80,7 @@ export interface CalculatedSoTronStats {
 export function fmtNumberVN(value: number): string {
   if (!Number.isFinite(value)) return '0';
   const rounded = Math.round((value + Number.EPSILON) * 100) / 100;
-  return rounded.toLocaleString('vi-VN');
+  return rounded.toLocaleString('en-US');
 }
 
 export function matchRecordMachine(
