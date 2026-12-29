@@ -6,7 +6,7 @@ import type { Express } from 'express';
 import { nvlLabel } from '../../utils/nvlServerLabel';
 import type { CreateSlip } from '../xuat-nhap-tong-hop/registerRoutes';
 import {
-  LOAI_NHAP_LAI, buildReturnSlipBody, buildReturnSource, resolveRequestLines, returnedByReport,
+  LOAI_NHAP_LAI, buildReturnSlipBody, buildReturnSource, resolveRequestLines, resolveReturnPrices, returnedByReport,
   type TraKhoRequest, type TraKhoSourceLine
 } from './logic';
 
@@ -212,8 +212,10 @@ export function registerTraLaiKhoRoutes(app: Express, deps: TraLaiKhoDeps) {
     if (!nguoi) throw new HttpError(400, 'Thiếu người xác nhận.');
     const request = await loadRequest(text(req.params.id));
     if (request.trang_thai !== 'cho_xac_nhan') throw new HttpError(409, 'Yêu cầu này đã được xử lý. Hãy tải lại.');
+    const priced = resolveReturnPrices(request, req.body?.don_gia);
+    if ('error' in priced) throw new HttpError(400, priced.error);
     const result = await deps.createSlip(
-      buildReturnSlipBody(request, { ngay: deps.today(), nguoiXacNhan: nguoi }),
+      buildReturnSlipBody(request, { ngay: deps.today(), nguoiXacNhan: nguoi, prices: priced.prices }),
       {
         also: (tx, maPhieu) => tx.add({
           op: 'update',

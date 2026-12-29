@@ -44,7 +44,7 @@ import {
   needsLoaiSanXuat,
   isGranulationOrShreddingFlow,
   normalizeDotSo,
-  isSupplierInbound as isSupplierInboundSlip,
+  slipHasPrice,
   pickNhapCoreWarehouses,
   takePendingTongHopEdit,
   takePendingTongHopMachineReturn,
@@ -583,8 +583,8 @@ export function TongHopPanel({
     return { loai: xuatDenLoai, id: xuatDenId };
   }
 
-  /** Chỉ nhập từ nhà cung cấp mới có lô, đơn giá, thành tiền; phiếu khác không nhập và không tính. */
-  const hasPrice = isSupplierInboundSlip(mode, loaiNhap, nguonLoai);
+  /** Chỉ nhập từ nhà cung cấp và nhập lại cuối đợt có đơn giá, thành tiền; phiếu khác không nhập và không tính. */
+  const hasPrice = slipHasPrice(mode, loaiNhap, nguonLoai);
 
   function buildPayload() {
     const isSupplierInbound = mode === 'nhap' && loaiNhap === 'Nhập kho từ Nhà cung cấp';

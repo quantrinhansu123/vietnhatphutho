@@ -25,7 +25,7 @@ test('phiếu xuất NVL không có ô chọn lô, giá, thành tiền', async (
   assert.ok(!html.includes('Thành tiền'));
 });
 
-test('bản in: chỉ phiếu nhập từ nhà cung cấp có đơn giá, thành tiền', async () => {
+test('bản in: chỉ phiếu nhập từ nhà cung cấp và nhập lại cuối đợt có đơn giá, thành tiền', async () => {
   const { slipsFromTongHopRecord } = await import('../../src/features/xuat-nhap-tong-hop/printSlips');
   const { WarehouseSlipPrintSheet } = await import('../../src/components/WarehouseSlipPrintModal');
   const print = (header: Record<string, unknown>) => {
@@ -35,11 +35,16 @@ test('bản in: chỉ phiếu nhập từ nhà cung cấp có đơn giá, thành
     } as any);
     return { data, html: renderToStaticMarkup(React.createElement(WarehouseSlipPrintSheet, { data })) };
   };
-  const supplier = print({ loai: 'nhap', loai_nhap: 'Nhập kho từ Nhà cung cấp', nguon_loai: 'ncc' });
-  assert.equal(supplier.data.totalAmount, 6170);
-  for (const text of ['Đơn giá', 'Thành tiền', '1,234', '6,170', 'Viết bằng chữ']) assert.ok(supplier.html.includes(text), text);
   for (const header of [
-    { loai: 'nhap', loai_nhap: 'Nhập lại từ máy cuối đợt', nguon_loai: 'may' },
+    { loai: 'nhap', loai_nhap: 'Nhập kho từ Nhà cung cấp', nguon_loai: 'ncc' },
+    { loai: 'nhap', loai_nhap: 'Nhập lại từ máy cuối đợt', nguon_loai: 'may' }
+  ]) {
+    const priced = print(header);
+    assert.equal(priced.data.totalAmount, 6170);
+    for (const text of ['Đơn giá', 'Thành tiền', '1,234', '6,170', 'Viết bằng chữ']) assert.ok(priced.html.includes(text), text);
+  }
+  for (const header of [
+    { loai: 'nhap', loai_nhap: 'Nhập lại từ máy giữa đợt', nguon_loai: 'may' },
     { loai: 'xuat', loai_xuat: 'Xuất khác', nguon_loai: 'kho' }
   ]) {
     const { data, html } = print(header);

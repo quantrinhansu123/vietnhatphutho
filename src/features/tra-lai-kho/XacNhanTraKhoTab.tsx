@@ -3,6 +3,7 @@ import { Check, Loader2 } from 'lucide-react';
 import { showAppToast } from '../../lib/appToast';
 import { callTraKho, RequestCard } from './RequestList';
 import type { TraKhoRequest } from './logic';
+import { slipHasPrice } from '../xuat-nhap-tong-hop/model';
 
 /** Phía kho: xác nhận yêu cầu trả NVL (sinh phiếu nhập lại đúng kho đã xuất) hoặc từ chối. */
 export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, onReload, onConfirmed }: {
@@ -17,6 +18,7 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
   const [busyId, setBusyId] = useState('');
   const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
+  const [prices, setPrices] = useState<Record<string, string[]>>({});
   const pending = requests.filter(item => item.trang_thai === 'cho_xac_nhan');
   const done = requests.filter(item => item.trang_thai !== 'cho_xac_nhan');
 
@@ -35,7 +37,7 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
   }
 
   const confirm = (request: TraKhoRequest) => run(request, async () => {
-    const data = await callTraKho<{ record: { ma_phieu_chung?: string } | null }>(`/${request.id}/xac-nhan`, { nguoi: userName });
+    const data = await callTraKho<{ record: { ma_phieu_chung?: string } | null }>(`/${request.id}/xac-nhan`, { nguoi: userName, don_gia: prices[request.id] || [] });
     showAppToast(`Đã tạo phiếu nhập lại kho ${data.record?.ma_phieu_chung || ''}.`);
     onConfirmed();
   });
@@ -55,6 +57,12 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
         <RequestCard
           key={request.id}
           request={request}
+          prices={prices[request.id]}
+          onPriceChange={canEdit && slipHasPrice('nhap', request.loai_nhap, 'may') ? (index, value) => setPrices(current => {
+            const next = request.chi_tiet.map((_, i) => current[request.id]?.[i] || '');
+            next[index] = value;
+            return { ...current, [request.id]: next };
+          }) : undefined}
         >
           {failure?.id === request.id ? <p role="alert" className="mr-auto text-xs font-bold text-rose-700">{failure.message}</p> : null}
           {!canEdit ? null : rejecting?.id === request.id ? <>

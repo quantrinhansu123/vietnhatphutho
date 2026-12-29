@@ -353,9 +353,17 @@ export const LOAI_NHAP_OPTIONS = [
   'Nhập khác'
 ];
 
-/** Phiếu nhập mua từ nhà cung cấp: loại phiếu NVL duy nhất có đơn giá và thành tiền. */
+/** Phiếu nhập mua từ nhà cung cấp. */
 export function isSupplierInbound(loai: unknown, loaiNhap: unknown, nguonLoai: unknown) {
   return loai === 'nhap' && (nguonLoai === 'ncc' || loaiNhap === LOAI_NHAP_OPTIONS[0]);
+}
+
+/** Nhập lại khi kết thúc đợt sản xuất: người nhập được ghi giá, không bắt buộc. */
+export const LOAI_NHAP_LAI_CUOI_DOT = 'Nhập lại từ máy cuối đợt';
+
+/** Phiếu NVL có đơn giá, thành tiền: nhập từ nhà cung cấp và nhập lại từ máy cuối đợt. */
+export function slipHasPrice(loai: unknown, loaiNhap: unknown, nguonLoai: unknown) {
+  return isSupplierInbound(loai, loaiNhap, nguonLoai) || (loai === 'nhap' && loaiNhap === LOAI_NHAP_LAI_CUOI_DOT);
 }
 
 export const LOAI_NHAP_THEO_PHAN_XUONG_DEPRECATED = 'Nhập lại theo phân xưởng';

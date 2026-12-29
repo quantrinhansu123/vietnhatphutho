@@ -1,5 +1,6 @@
 import React from 'react';
 import { NvlGroupCode } from '../../components/NvlGroupCode';
+import { formatNvlPriceTyped } from '../xuat-nhap-tong-hop/NvlPriceSelect';
 import type { TraKhoLine, TraKhoRequest, TraKhoStatus } from './logic';
 
 const STATUS: Record<TraKhoStatus, { label: string; tone: string }> = {
@@ -35,9 +36,12 @@ export async function callTraKho<T = Record<string, unknown>>(path: string, body
 }
 
 /** Một yêu cầu trả kho: thông tin chung, bảng NVL và phần thao tác của từng bên. */
-export function RequestCard({ request, children }: {
+export function RequestCard({ request, prices, onPriceChange, children }: {
   key?: React.Key;
   request: TraKhoRequest;
+  /** Có `onPriceChange` thì thêm cột giá để kho gõ (theo thứ tự dòng, không bắt buộc). */
+  prices?: string[];
+  onPriceChange?: (index: number, value: string) => void;
   children?: React.ReactNode;
 }) {
   const status = STATUS[request.trang_thai];
@@ -55,6 +59,7 @@ export function RequestCard({ request, children }: {
           <thead><tr className="bg-zinc-50 text-left text-zinc-700">
             <th className="px-3 py-2">Mã NVL</th><th className="px-3 py-2">Tên sản xuất</th><th className="px-3 py-2">Trả về kho</th>
             <th className="px-3 py-2 text-right">Số lượng</th><th className="px-3 py-2">ĐVT</th>
+            {onPriceChange ? <th className="w-40 px-3 py-2">Giá</th> : null}
           </tr></thead>
           <tbody>{request.chi_tiet.map((line, index) => (
             <tr key={index} className="border-t border-zinc-100">
@@ -63,6 +68,16 @@ export function RequestCard({ request, children }: {
               <td className="px-3 py-2 font-semibold">{line.kho}</td>
               <td className="px-3 py-2 text-right font-bold tabular-nums">{formatKg(line.so_luong)}</td>
               <td className="px-3 py-2">{line.don_vi}</td>
+              {onPriceChange ? <td className="px-3 py-1">
+                <input
+                  value={prices?.[index] || ''}
+                  onChange={event => onPriceChange(index, formatNvlPriceTyped(event.target.value))}
+                  inputMode="decimal"
+                  placeholder="Không bắt buộc"
+                  aria-label={`Giá ${line.ten_nvl_sx}`}
+                  className="h-9 w-36 rounded-lg border border-zinc-300 px-2 text-right text-sm tabular-nums"
+                />
+              </td> : null}
             </tr>
           ))}</tbody>
         </table>

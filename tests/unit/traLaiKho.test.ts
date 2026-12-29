@@ -202,3 +202,18 @@ test('phiếu giao ca chỉ in cột Trả lại kho khi có trả, số ô mỗ
     assert.ok(table.includes(traKho ? '400.0' : '600.0'));
   }
 });
+
+test('trả cuối đợt: giá kho gõ được ghi vào đúng dòng; trả giữa đợt bỏ qua giá; giá sai bị từ chối', async () => {
+  const s = await setup();
+  const last = () => s.db[HEADER].at(-1)!.chi_tiet.map((row: Row) => [row.don_gia, row.thanh_tien]);
+  const price = (id: string, don_gia: unknown) => s.api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho', don_gia }, { id });
+  const end = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }, { ma_nvl: 'B', kho: KHO, so_luong: 2 }]);
+  const slips = s.db[HEADER].length;
+  assert.equal((await price(end.id, ['', '-1'])).status, 400);
+  assert.equal(s.db[HEADER].length, slips);
+  assert.equal((await price(end.id, ['', '12,000.5'])).status, 201);
+  assert.deepEqual(last(), [[0, 0], [12000.5, 24001]]);
+  const mid = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }], { loai_nhap: 'Nhập lại từ máy giữa đợt' });
+  assert.equal((await price(mid.id, ['99'])).status, 201);
+  assert.deepEqual(last(), [[0, 0]]);
+});

@@ -1,5 +1,6 @@
 /** Trả lại kho: phần tính thuần dùng cho server, không đụng database. */
 import { fold, movementOf } from '../thong-ke-nvl/stockModel';
+import { parseNvlPrice, slipHasPrice } from '../xuat-nhap-tong-hop/model';
 
 type Row = Record<string, unknown>;
 
@@ -14,7 +15,7 @@ export type TraKhoLine = {
   don_vi: string;
   so_luong: number;
   kho: string;
-  /** Giá của lần xuất gần nhất từ kho này cho máy; chỉ để tham khảo, phiếu nhập lại không ghi giá. */
+  /** Giá của lần xuất gần nhất từ kho này cho máy; chỉ để tham khảo, không tự ghi vào phiếu nhập lại. */
   don_gia: number | null;
   phan_loai_nvl?: string;
 };
@@ -207,8 +208,22 @@ export function resolveRequestLines(
   return { lines };
 }
 
+/** Giá kho gõ khi xác nhận, theo thứ tự dòng. Chỉ trả cuối đợt mới có giá; để trống là 0. */
+export function resolveReturnPrices(request: TraKhoRequest, raw: unknown): { error: string } | { prices: number[] } {
+  const typed = Array.isArray(raw) ? raw : [];
+  const allowed = slipHasPrice('nhap', request.loai_nhap, 'may');
+  const prices: number[] = [];
+  for (const [index, line] of request.chi_tiet.entries()) {
+    const value = allowed ? text(typed[index]) : '';
+    const price = value ? parseNvlPrice(value) : 0;
+    if (!Number.isFinite(price) || price < 0) return { error: `${line.ten_nvl_sx || line.ma_nvl}: giá phải lớn hơn hoặc bằng 0.` };
+    prices.push(price);
+  }
+  return { prices };
+}
+
 /** Phiếu nhập lại kho sinh từ yêu cầu; đi qua đúng đường ghi của phiếu tổng hợp. */
-export function buildReturnSlipBody(request: TraKhoRequest, options: { ngay: string; nguoiXacNhan: string }) {
+export function buildReturnSlipBody(request: TraKhoRequest, options: { ngay: string; nguoiXacNhan: string; prices?: number[] }) {
   return {
     loai: 'nhap',
     ngay: options.ngay,
@@ -221,7 +236,7 @@ export function buildReturnSlipBody(request: TraKhoRequest, options: { ngay: str
     ghi_chu: request.ghi_chu || '',
     nguoi_lap: options.nguoiXacNhan,
     nguoi_giao: request.nguoi_yeu_cau,
-    lines: request.chi_tiet.map(line => {
+    lines: request.chi_tiet.map((line, index) => {
       // 4 số lẻ để bộ đọc số không hiểu 120.125 thành 120125.
       const qty = line.so_luong.toFixed(4);
       return {
@@ -230,7 +245,7 @@ export function buildReturnSlipBody(request: TraKhoRequest, options: { ngay: str
         ten_nvl_sx: line.ten_nvl_sx,
         don_vi: line.don_vi,
         so_luong: qty,
-        don_gia: 0,
+        don_gia: options.prices?.[index] || 0,
         ...(fold(line.don_vi) === 'kg' ? { quy_doi_kg: qty } : {}),
         ...(line.phan_loai_nvl ? { phan_loai_nvl: line.phan_loai_nvl } : {}),
         kho_dong: line.kho,

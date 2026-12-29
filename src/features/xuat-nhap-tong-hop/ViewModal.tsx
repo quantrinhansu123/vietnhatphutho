@@ -2,7 +2,7 @@ import { NvlGroupCode } from '../../components/NvlGroupCode';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Printer, FileText, Warehouse, Truck, MapPin, User, Calendar, Clock, Tag, DollarSign, Scale, Hash, AlertTriangle } from 'lucide-react';
-import { isSupplierInbound, formatNvlPriceValue, parseNvlPrice, takePendingTongHopView, type TongHopHeader } from './model';
+import { isSupplierInbound, slipHasPrice, formatNvlPriceValue, parseNvlPrice, takePendingTongHopView, type TongHopHeader } from './model';
 import { formatTongHopDate } from './model';
 import { roundKem, sumKemStored, sumSlipQuantity } from './chiPhiKemTheo';
 import { formatMoney as formatMoneyUs, formatQty as formatQtyUs, parseLocalizedNumber } from '../../utils';
@@ -59,8 +59,8 @@ export function TongHopViewModal({
 
   const detail = Array.isArray(viewRecord.chi_tiet) ? viewRecord.chi_tiet : [];
   const isNhap = viewRecord.loai === 'nhap';
-  /** Chỉ phiếu nhập từ nhà cung cấp mới có đơn giá, thành tiền. */
-  const hasPrice = isSupplierInbound(viewRecord.loai, viewRecord.loai_nhap, viewRecord.nguon_loai);
+  /** Chỉ phiếu nhập từ nhà cung cấp và nhập lại cuối đợt có đơn giá, thành tiền. */
+  const hasPrice = slipHasPrice(viewRecord.loai, viewRecord.loai_nhap, viewRecord.nguon_loai);
 
   const totalAmount = detail.reduce((sum, line) => sum + (parseNvlPrice(line.thanh_tien ?? '') || 0), 0);
   const totalKem = roundKem(detail.reduce((sum, line) => sum + sumKemStored(line.chi_phi_kem_theo), 0));
@@ -253,7 +253,7 @@ export function TongHopViewModal({
                     <th className="px-3 py-2 text-left">Diễn giải</th>
                     <th className="px-3 py-2 text-right">SL Thực</th>
                     <th className="px-3 py-2 text-right">Quy đổi KG</th>
-                    {hasPrice ? <th className="px-3 py-2 text-right">Giá mua</th> : null}
+                    {hasPrice ? <th className="px-3 py-2 text-right">{isSupplierInbound(viewRecord.loai, viewRecord.loai_nhap, viewRecord.nguon_loai) ? 'Giá mua' : 'Giá'}</th> : null}
                     {hasPrice ? <th className="px-3 py-2 text-right">Thành tiền</th> : null}
                     {hasPrice ? <th className="px-3 py-2 text-right">Giá nhập kho</th> : null}
                     {hasPrice ? <th className="px-3 py-2 text-right">Tổng giá nhập kho</th> : null}
