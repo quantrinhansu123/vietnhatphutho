@@ -212,7 +212,7 @@ export function RowActionsMenu({ children, label = 'Thao tác' }: RowActionsMenu
                   className={`flex min-h-10 w-full items-center justify-start gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 ${isDanger ? 'text-rose-700 hover:bg-rose-50' : 'text-zinc-700'}`}
                 >
                   {actionVisuals}
-                  <span className="min-w-0 flex-1 truncate">{actionLabel}</span>
+                  <span className="min-w-0 flex-1 break-words leading-snug">{actionLabel}</span>
                 </button>
               );
             }
@@ -229,7 +229,7 @@ export function RowActionsMenu({ children, label = 'Thao tác' }: RowActionsMenu
               children: (
                 <>
                   {actionVisuals}
-                  <span className="min-w-0 flex-1 truncate">{actionLabel}</span>
+                  <span className="min-w-0 flex-1 break-words leading-snug">{actionLabel}</span>
                 </>
               )
             });
