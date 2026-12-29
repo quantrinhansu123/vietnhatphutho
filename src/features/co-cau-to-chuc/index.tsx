@@ -133,7 +133,7 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
           className={`flex min-h-11 w-full items-center justify-center gap-1.5 px-2 py-2 text-center text-sm font-extrabold leading-tight ${dark ? 'bg-slate-900 uppercase text-white' : 'bg-slate-100 text-slate-800 hover:bg-slate-200 disabled:hover:bg-slate-100'}`}
         >
           <span>{node.title}</span>
-          {node.role ? (
+          {node.role && depth >= 2 ? (
             <span className={`shrink-0 rounded-full px-1.5 text-xs font-black ${dark ? 'bg-white/20' : 'bg-white text-slate-600'}`}>{all.length}</span>
           ) : null}
         </button>
