@@ -25,6 +25,7 @@ import {
   parseSuCo,
   tinhTongGioTuKhoang
 } from './suCoGiaoCa';
+import { gioCaMacDinh } from './gioCa';
 import { readSoTronActor, soTronAuthHeaders, soTronScopesFor } from './soTronSession';
 import type { SoTronActor } from './soTronPhanQuyen';
 import { computeSoTronSummary } from './summary';
@@ -132,15 +133,13 @@ export function PhieuGiaoCaModal({ open, report, onClose, onSaved, actor, loadXu
     if (!report || !open) return;
 
     const tenMay = report.ten_may || report.ma_may || 'SÓNG 2';
-    const isShift2 = report.ca.includes('2') || report.ca.toLowerCase().includes('đêm') || report.ca.includes('18');
 
     setHeader({
       tieuDeMay: tenMay.toUpperCase(),
       kyHieu: 'BM02',
       lanBanHanh: '02',
       ngayHieuLuc: '14/4/2022',
-      gioTu: isShift2 ? '18' : '6',
-      gioDen: isShift2 ? '6' : '18',
+      ...gioCaMacDinh(report.ca),
       ngay: report.ngay || new Date().toISOString().slice(0, 10),
       soPhieu: report.ca ? (report.ca.match(/\d+/) ? report.ca.match(/\d+/)![0] : '01') : '01',
       nguoiThucHien: report.nhan_su || '',
