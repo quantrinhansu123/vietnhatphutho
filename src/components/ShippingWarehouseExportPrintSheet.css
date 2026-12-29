@@ -38,7 +38,8 @@
   }
 
   .warehouse-export-page table {
-    width: 100%;
+    /* Chừa nửa nét viền để cạnh phải không bị cắt ở mép giấy. */
+    width: calc(100% - 0.5mm);
     table-layout: fixed;
     border-collapse: collapse;
   }
@@ -81,5 +82,14 @@
     margin-top: 4mm;
     padding-bottom: 15mm;
     text-align: center;
+  }
+
+  .delivery-note-2-page thead th {
+    font-size: 8pt;
+  }
+
+  .delivery-note-2-page .delivery-note-2-quantity {
+    font-size: 12pt;
+    font-weight: bold;
   }
 }

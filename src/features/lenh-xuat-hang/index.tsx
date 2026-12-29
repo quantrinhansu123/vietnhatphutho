@@ -8,6 +8,7 @@ import { SearchableSelect } from '../../components/shared/SearchableSelect';
 import { DateInputVi } from '../../components/shared/DateInputVi';
 import { RepeatableLineRow, RepeatableLinesBlock } from '../../components/RepeatableLinesBlock';
 import { ShippingDeliveryPrintSheet } from '../../components/ShippingDeliveryPrintSheet';
+import { ShippingDeliveryNote2PrintSheet } from '../../components/ShippingDeliveryNote2PrintSheet';
 import { ShippingWarehouseExportPrintSheet } from '../../components/ShippingWarehouseExportPrintSheet';
 import {
   waitForPrintImagesReady,
@@ -541,7 +542,8 @@ export function ShippingOrdersPanel({
   const [formOpen, setFormOpen] = useState(false);
   const [viewingOrder, setViewingOrder] = useState<ShippingOrder | null>(null);
   const [fillOpen, setFillOpen] = useState(false);
-  const [fillDate, setFillDate] = useState(todayIso());
+  const [fillDateFrom, setFillDateFrom] = useState(todayIso());
+  const [fillDateTo, setFillDateTo] = useState(todayIso());
   const [fillOrders, setFillOrders] = useState<SalesOrderPick[]>([]);
   const [fillLoading, setFillLoading] = useState(false);
   const [fillSelected, setFillSelected] = useState<string[]>([]);
@@ -555,6 +557,7 @@ export function ShippingOrdersPanel({
   const [printingOrders, setPrintingOrders] = useState<ShippingOrder[]>([]);
   const [pendingPrint, setPendingPrint] = useState(false);
   const [printingWarehouseOrders, setPrintingWarehouseOrders] = useState<ShippingOrder[]>([]);
+  const [warehousePrintLayout, setWarehousePrintLayout] = useState<'warehouse' | 'delivery2'>('warehouse');
   const [invoiceOrder, setInvoiceOrder] = useState<ShippingOrder | null>(null);
   const [pendingWarehousePrint, setPendingWarehousePrint] = useState(false);
   const defaultDateFrom = relativeDateIso(-SHIPPING_LIST_DEFAULT_LOOKBACK_DAYS);
@@ -736,12 +739,13 @@ export function ShippingOrdersPanel({
     setPreviewOpen(true);
   };
 
-  const handlePrintWarehouseExport = () => {
+  const handlePrintWarehouseExport = (layout: 'warehouse' | 'delivery2') => {
     const rowsToPrint = filteredOrders.filter(order => selectedIds.includes(order.id));
     if (rowsToPrint.length === 0) {
-      showAppToast('Chọn ít nhất một lệnh xuất hàng để in biên bản xuất kho.');
+      showAppToast('Chọn ít nhất một lệnh xuất hàng để in.');
       return;
     }
+    setWarehousePrintLayout(layout);
     setPrintingWarehouseOrders(rowsToPrint);
     setPendingWarehousePrint(true);
   };
@@ -897,7 +901,8 @@ export function ShippingOrdersPanel({
   }, [formOpen]);
 
   const openFillFromOrders = () => {
-    setFillDate(form.ngay_xuat || todayIso());
+    setFillDateFrom(form.ngay_xuat || todayIso());
+    setFillDateTo(form.ngay_xuat || todayIso());
     setFillSelected([]);
     setFillError('');
     setFillOpen(true);
@@ -910,10 +915,17 @@ export function ShippingOrdersPanel({
       .finally(() => setFillLoading(false));
   };
 
-  const fillOrdersOnDate = fillOrders.filter(order => order.date === fillDate && order.customer.trim() && order.customer !== '-');
+  const fillRangeInvalid = Boolean(fillDateFrom && fillDateTo && fillDateFrom > fillDateTo);
+  const fillOrdersInRange = fillOrders.filter(
+    order =>
+      (!fillDateFrom || order.date >= fillDateFrom) &&
+      (!fillDateTo || (order.date !== '' && order.date <= fillDateTo)) &&
+      order.customer.trim() &&
+      order.customer !== '-'
+  );
 
   const applyOrdersToForm = () => {
-    const picked = fillOrdersOnDate.filter(order => fillSelected.includes(order.id));
+    const picked = fillOrdersInRange.filter(order => fillSelected.includes(order.id));
     if (picked.length === 0) {
       setFillError('Chọn ít nhất một đơn hàng.');
       return;
@@ -1315,7 +1327,7 @@ export function ShippingOrdersPanel({
           </button>
           <button
             type="button"
-            onClick={handlePrintWarehouseExport}
+            onClick={() => handlePrintWarehouseExport('warehouse')}
             disabled={selectedVisibleIds.length === 0 || pendingWarehousePrint}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 text-xs font-extrabold text-sky-900 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
             title={
@@ -1324,8 +1336,19 @@ export function ShippingOrdersPanel({
                 : 'Tick chọn lệnh xuất hàng rồi in checklist xuất kho'
             }
           >
-            {pendingWarehousePrint ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+            {pendingWarehousePrint && warehousePrintLayout === 'warehouse' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
             In biên bản xuất kho
+            {selectedVisibleIds.length > 0 ? ` (${selectedVisibleIds.length})` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => handlePrintWarehouseExport('delivery2')}
+            disabled={selectedVisibleIds.length === 0 || pendingWarehousePrint}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-extrabold text-amber-900 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+            title="Tick chọn lệnh rồi in phiếu giao hàng mẫu 2 (mỗi lệnh 1 phiếu, cột là tên mặt hàng)"
+          >
+            {pendingWarehousePrint && warehousePrintLayout === 'delivery2' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+            In phiếu giao hàng mẫu 2
             {selectedVisibleIds.length > 0 ? ` (${selectedVisibleIds.length})` : ''}
           </button>
           {canCreate ? (
@@ -1689,7 +1712,7 @@ export function ShippingOrdersPanel({
 
       {invoiceOrder && createPortal(
         <div className="shipping-invoice-print">
-          <style>{`@media screen {.shipping-invoice-print{display:none}} @media print {body.shipping-invoice-print-active > *:not(.shipping-invoice-print){display:none!important} .shipping-invoice-print{display:block!important;color:#000;font:12px Arial} .shipping-invoice-page{break-after:page} .shipping-invoice-page:last-child{break-after:auto} .shipping-invoice-print table{width:100%;border-collapse:collapse;margin-top:16px} .shipping-invoice-print th,.shipping-invoice-print td{border:1px solid #000;padding:6px} }`}</style>
+          <style>{`@media screen {.shipping-invoice-print{display:none}} @media print {body.shipping-invoice-print-active > *:not(.shipping-invoice-print){display:none!important} .shipping-invoice-print,.shipping-invoice-print *{visibility:visible!important} .shipping-invoice-print{display:block!important;color:#000;font:12px Arial} .shipping-invoice-page{break-after:page} .shipping-invoice-page:last-child{break-after:auto} .shipping-invoice-print table{width:100%;border-collapse:collapse;margin-top:16px} .shipping-invoice-print th,.shipping-invoice-print td{border:1px solid #000;padding:6px} }`}</style>
           {Array.from(new Set(invoiceOrder.chi_tiet.map(line => line.ma_khach_hang || line.ten_khach_hang || invoiceOrder.ten_khach_hang))).map((customer, index) => {
             const lines = invoiceOrder.chi_tiet.filter(line => (line.ma_khach_hang || line.ten_khach_hang || invoiceOrder.ten_khach_hang) === customer);
             const first = lines[0];
@@ -1719,7 +1742,9 @@ export function ShippingOrdersPanel({
 
       {printingWarehouseOrders.length > 0
         ? createPortal(
-            <ShippingWarehouseExportPrintSheet orders={printingWarehouseOrders} getCustomers={groupsFromOrder} />,
+            warehousePrintLayout === 'delivery2'
+              ? <ShippingDeliveryNote2PrintSheet orders={printingWarehouseOrders} getCustomers={groupsFromOrder} />
+              : <ShippingWarehouseExportPrintSheet orders={printingWarehouseOrders} getCustomers={groupsFromOrder} />,
             document.body
           )
         : null}
@@ -2159,18 +2184,32 @@ export function ShippingOrdersPanel({
                   </button>
                 </div>
                 <div className="space-y-3 px-4 py-3">
-                  <label className="block space-y-1">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Ngày đơn hàng</span>
-                    <DateInputVi
-                      value={fillDate}
-                      onChange={value => {
-                        setFillDate(value);
-                        setFillSelected([]);
-                        setFillError('');
-                      }}
-                      inputClassName="!h-9"
-                    />
-                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block min-w-0 space-y-1">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Từ ngày</span>
+                      <DateInputVi
+                        value={fillDateFrom}
+                        onChange={value => {
+                          setFillDateFrom(value);
+                          setFillSelected([]);
+                          setFillError('');
+                        }}
+                        inputClassName="!h-9"
+                      />
+                    </label>
+                    <label className="block min-w-0 space-y-1">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Đến ngày</span>
+                      <DateInputVi
+                        value={fillDateTo}
+                        onChange={value => {
+                          setFillDateTo(value);
+                          setFillSelected([]);
+                          setFillError('');
+                        }}
+                        inputClassName="!h-9"
+                      />
+                    </label>
+                  </div>
                   {fillError ? <p className="text-xs font-bold text-rose-600">{fillError}</p> : null}
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
@@ -2179,24 +2218,26 @@ export function ShippingOrdersPanel({
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Đang tải đơn hàng...
                     </div>
-                  ) : fillOrdersOnDate.length === 0 ? (
-                    <p className="py-6 text-sm font-semibold text-slate-500">Ngày này chưa có đơn hàng.</p>
+                  ) : fillOrdersInRange.length === 0 ? (
+                    <p className="py-6 text-sm font-semibold text-slate-500">
+                      {fillRangeInvalid ? 'Từ ngày phải trước hoặc bằng Đến ngày.' : 'Khoảng ngày này chưa có đơn hàng.'}
+                    </p>
                   ) : (
                     <div className="space-y-2">
                       <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
                         <input
                           type="checkbox"
                           checked={
-                            fillOrdersOnDate.length > 0 &&
-                            fillOrdersOnDate.every(order => fillSelected.includes(order.id))
+                            fillOrdersInRange.length > 0 &&
+                            fillOrdersInRange.every(order => fillSelected.includes(order.id))
                           }
                           onChange={event =>
-                            setFillSelected(event.target.checked ? fillOrdersOnDate.map(order => order.id) : [])
+                            setFillSelected(event.target.checked ? fillOrdersInRange.map(order => order.id) : [])
                           }
                         />
-                        Chọn tất cả ({fillOrdersOnDate.length})
+                        Chọn tất cả ({fillOrdersInRange.length})
                       </label>
-                      {fillOrdersOnDate.map(order => {
+                      {fillOrdersInRange.map(order => {
                         const summary = order.products
                           .map(product => {
                             const label = product.name || product.code;
@@ -2220,7 +2261,7 @@ export function ShippingOrdersPanel({
                             />
                             <span className="min-w-0">
                               <span className="block text-sm font-extrabold text-slate-900">
-                                {order.code} · {order.customer}
+                                {order.code} · {formatDateVi(order.date)} · {order.customer}
                               </span>
                               <span className="block text-xs font-semibold text-slate-500">
                                 {summary || 'Chưa có sản phẩm'}
