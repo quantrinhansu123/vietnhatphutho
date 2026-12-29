@@ -39,6 +39,7 @@ import { signSoTronToken, verifySoTronToken } from './src/features/so-tron/soTro
 import { nvlLabel, refreshNvlLabels } from './src/utils/nvlServerLabel';
 import { findRowsByGroupCode, groupCodeForChildCode } from './src/utils/nvlCatalogGuard';
 import { SlipConflictError, SlipTransaction, commitSlipTransaction, type SlipOp } from './src/features/xuat-nhap-tong-hop/slipTransaction';
+import { pagedReadFetch } from './src/utils/supabasePagedRead';
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { isMachineOnlySlipRow } from './src/features/xuat-nhap-tong-hop/slipRevision';
 import { registerHuongDanManHinhRoutes } from './src/features/huong-dan-man-hinh/registerRoutes';
@@ -546,7 +547,13 @@ async function fetchWithTimeoutAndRetry(
 let nvlDocumentCatalogCache: { expires: number; rows: NvlCatalogRef[] } | null = null;
 const supabase: SupabaseClient | null = SUPABASE_URL && SUPABASE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_KEY, {
-      global: { fetch: nvlDocumentFetch(fetchWithTimeoutAndRetry, {
+      global: { fetch: nvlDocumentFetch(pagedReadFetch(fetchWithTimeoutAndRetry, [
+        SUPABASE_NHAP_KHO_TABLE,
+        SUPABASE_XUAT_KHO_TABLE,
+        SUPABASE_WAREHOUSE_NHAP_TABLE,
+        SUPABASE_WAREHOUSE_XUAT_TABLE,
+        SUPABASE_WAREHOUSE_MOVEMENTS_TABLE
+      ]), {
         [SUPABASE_MIXING_NORM_TABLE]: 'mixing',
         [SUPABASE_ACTUAL_MIXING_SHEET_TABLE]: 'mixing',
         [SUPABASE_SO_TRON_TABLE]: 'mixing_log',
@@ -8052,7 +8059,7 @@ async function refreshSanPhamMienTonKy(): Promise<{ updated: number; unmatched: 
     }
   }
   const { san_pham: spLoaiKhos } = await loaiKhoLists();
-  const slipColumns = 'id, ma_sp, ten_sp, ten_san_xuat, id_danh_muc, loai_danh_muc, loai_phieu, ngay_phieu, ten_kho, so_luong, trong_luong_kg, so_m2, so_m_dai, thanh_tien, don_gia';
+  const slipColumns = 'id, ma_sp, ten_sp, ten_san_xuat, id_danh_muc, loai_danh_muc, loai_phieu, ngay_phieu, ten_kho, so_luong, trong_luong_kg, so_m2, so_m_dai, thanh_tien, don_gia, loai_nhap_kho';
   const lists: Record<string, unknown>[][] = [];
   for (const table of await resolveWarehouseReadTables(null)) {
     const rows: Record<string, unknown>[] = [];
@@ -8076,6 +8083,8 @@ async function refreshSanPhamMienTonKy(): Promise<{ updated: number; unmatched: 
     const ngay = String(row.ngay_phieu ?? '').slice(0, 10);
     const maSp = String(row.ma_sp ?? '').trim();
     if (!maSp || !ngay) return [];
+    // Tồn đầu nạp vào kho là số riêng của kho, không cộng vào tồn trên bảng sản phẩm.
+    if (String(row.loai_nhap_kho ?? '').trim() === 'Tồn đầu kỳ') return [];
     return [{
       id: String(row.id ?? ''),
       ma_sp: maSp,
