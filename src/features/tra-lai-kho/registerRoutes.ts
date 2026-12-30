@@ -6,7 +6,7 @@ import type { Express } from 'express';
 import { nvlLabel } from '../../utils/nvlServerLabel';
 import type { CreateSlip } from '../xuat-nhap-tong-hop/registerRoutes';
 import {
-  LOAI_NHAP_LAI, buildReturnSlipBody, buildReturnSource, resolveRequestLines, resolveReturnPrices, returnedByReport,
+  LOAI_NHAP_LAI, buildReturnSlipBody, buildReturnSource, resolveActualQuantities, resolveRequestLines, resolveReturnPrices, returnedByReport,
   type TraKhoRequest, type TraKhoSourceLine
 } from './logic';
 
@@ -214,15 +214,20 @@ export function registerTraLaiKhoRoutes(app: Express, deps: TraLaiKhoDeps) {
     if (request.trang_thai !== 'cho_xac_nhan') throw new HttpError(409, 'Yêu cầu này đã được xử lý. Hãy tải lại.');
     const priced = resolveReturnPrices(request, req.body?.don_gia);
     if ('error' in priced) throw new HttpError(400, priced.error);
+    const actual = resolveActualQuantities(request, req.body?.so_luong_thuc);
+    if ('error' in actual) throw new HttpError(400, actual.error);
     const result = await deps.createSlip(
-      buildReturnSlipBody(request, { ngay: deps.today(), nguoiXacNhan: nguoi, prices: priced.prices }),
+      buildReturnSlipBody(request, { ngay: deps.today(), nguoiXacNhan: nguoi, prices: priced.prices, quantities: actual.quantities, lyDo: text(req.body?.ly_do).slice(0, 500) }),
       {
         also: (tx, maPhieu) => tx.add({
           op: 'update',
           table: deps.tables.request,
           where: { id: request.id },
           expect: { trang_thai: 'cho_xac_nhan' },
-          set: { trang_thai: 'da_xac_nhan', nguoi_xu_ly: nguoi, xu_ly_luc: new Date().toISOString(), ma_phieu_nhap: maPhieu },
+          set: {
+            trang_thai: 'da_xac_nhan', nguoi_xu_ly: nguoi, xu_ly_luc: new Date().toISOString(), ma_phieu_nhap: maPhieu,
+            chi_tiet: request.chi_tiet.map((line, index) => ({ ...line, so_luong_thuc: actual.quantities[index] }))
+          },
           one: true
         })
       }

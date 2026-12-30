@@ -13,7 +13,10 @@ export type TraKhoLine = {
   material_id: string;
   ten_nvl_sx: string;
   don_vi: string;
+  /** SL sản xuất yêu cầu trả. */
   so_luong: number;
+  /** SL kho thực nhận, ghi khi xác nhận; phiếu nhập và tồn tính theo số này. */
+  so_luong_thuc?: number;
   kho: string;
   /** Giá của lần xuất gần nhất từ kho này cho máy; chỉ để tham khảo, không tự ghi vào phiếu nhập lại. */
   don_gia: number | null;
@@ -43,7 +46,7 @@ export type TraKhoRequest = {
 };
 
 /** Một kho đã cấp NVL này cho máy; hàng chỉ được trả về một trong các kho này. */
-export type TraKhoWarehouse = Omit<TraKhoLine, 'ma_nvl' | 'so_luong'> & { ngay_xuat: string };
+export type TraKhoWarehouse = Omit<TraKhoLine, 'ma_nvl' | 'so_luong' | 'so_luong_thuc'> & { ngay_xuat: string };
 
 export type TraKhoSourceLine = {
   ma_nvl: string;
@@ -222,8 +225,29 @@ export function resolveReturnPrices(request: TraKhoRequest, raw: unknown): { err
   return { prices };
 }
 
+/** Lý do ghi sẵn cho phiếu nhập lại; kho sửa được khi xác nhận. */
+export const defaultReturnReason = (request: Pick<TraKhoRequest, 'ten_may' | 'ma_may'>) =>
+  `Trả lại kho từ ${request.ten_may || request.ma_may}`;
+
+/** SL kho thực nhận, theo thứ tự dòng. Bắt buộc điền từng dòng; 0 là không nhận được dòng đó. */
+export function resolveActualQuantities(request: TraKhoRequest, raw: unknown): { error: string } | { quantities: number[] } {
+  const typed = Array.isArray(raw) ? raw : [];
+  const quantities: number[] = [];
+  for (const [index, line] of request.chi_tiet.entries()) {
+    const label = line.ten_nvl_sx || line.ma_nvl;
+    if (!text(typed[index])) return { error: `${label}: nhập SL thực tế. Nếu không thấy ô này, hãy tải lại trang.` };
+    const qty = round3(parseNvlPrice(typed[index]));
+    if (!Number.isFinite(qty) || qty < 0) return { error: `${label}: SL thực tế không hợp lệ.` };
+    quantities.push(qty);
+  }
+  if (!quantities.some(qty => qty > 0)) return { error: 'SL thực tế của mọi dòng đều bằng 0. Nếu không nhận hàng, hãy bấm Từ chối.' };
+  return { quantities };
+}
+
 /** Phiếu nhập lại kho sinh từ yêu cầu; đi qua đúng đường ghi của phiếu tổng hợp. */
-export function buildReturnSlipBody(request: TraKhoRequest, options: { ngay: string; nguoiXacNhan: string; prices?: number[] }) {
+export function buildReturnSlipBody(request: TraKhoRequest, options: {
+  ngay: string; nguoiXacNhan: string; quantities: number[]; prices?: number[]; lyDo?: string;
+}) {
   return {
     loai: 'nhap',
     ngay: options.ngay,
@@ -232,14 +256,15 @@ export function buildReturnSlipBody(request: TraKhoRequest, options: { ngay: str
     nguon_id: request.ma_may,
     loai_nhap: request.loai_nhap,
     phan_xuong: request.phan_xuong || '',
-    ly_do: `Trả lại kho từ ${request.ten_may || request.ma_may}`,
+    ly_do: options.lyDo || defaultReturnReason(request),
     ghi_chu: request.ghi_chu || '',
     nguoi_lap: options.nguoiXacNhan,
     nguoi_giao: request.nguoi_yeu_cau,
-    lines: request.chi_tiet.map((line, index) => {
+    lines: request.chi_tiet.flatMap((line, index) => {
+      if (!(options.quantities[index] > 0)) return [];
       // 4 số lẻ để bộ đọc số không hiểu 120.125 thành 120125.
-      const qty = line.so_luong.toFixed(4);
-      return {
+      const qty = options.quantities[index].toFixed(4);
+      return [{
         ma_hang: line.ma_nvl,
         material_id: line.material_id,
         ten_nvl_sx: line.ten_nvl_sx,
@@ -253,7 +278,7 @@ export function buildReturnSlipBody(request: TraKhoRequest, options: { ngay: str
         so_tron_id: request.so_tron_id,
         ngay_dong: request.ngay,
         ca_dong: request.ca
-      };
+      }];
     })
   };
 }

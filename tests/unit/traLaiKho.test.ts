@@ -56,7 +56,12 @@ async function setup() {
     if (result.status === 201) Object.assign(saved!, { id: `33333333-3333-4333-8333-33333333333${s.db.yeu_cau_tra_kho.length}`, trang_thai: 'cho_xac_nhan' });
     return { ...result, id: saved?.id as string };
   };
-  const confirm = (id: string) => api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho' }, { id });
+  /** Không truyền SL thực tế thì kho nhận đủ như yêu cầu. */
+  const confirm = (id: string, extra: Row = {}) => api('post', '/:id/xac-nhan', {
+    nguoi: 'Thủ kho',
+    so_luong_thuc: s.db.yeu_cau_tra_kho.find(row => row.id === id)?.chi_tiet.map((row: Row) => String(row.so_luong)),
+    ...extra
+  }, { id });
   const source = async () => (await api('get', '/nguon', {}, {}, { ma_may: 'MAY01' })).json;
   return { ...s, api, send, confirm, source };
 }
@@ -173,7 +178,7 @@ test('gửi từ Sổ trộn không kèm thời điểm trả và loại sản x
   s.db[HEADER].forEach(header => { header.phan_xuong = null; });
   const blank = await s.send(lines, { loai_nhap: undefined, phan_xuong: undefined });
   assert.equal(s.db.yeu_cau_tra_kho[1].phan_xuong, null);
-  const done = await s.api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho' }, { id: blank.id });
+  const done = await s.confirm(blank.id);
   assert.equal(done.status, 201, JSON.stringify(done.json));
 });
 
@@ -206,7 +211,7 @@ test('phiếu giao ca chỉ in cột Trả lại kho khi có trả, số ô mỗ
 test('trả cuối đợt: giá kho gõ được ghi vào đúng dòng; trả giữa đợt bỏ qua giá; giá sai bị từ chối', async () => {
   const s = await setup();
   const last = () => s.db[HEADER].at(-1)!.chi_tiet.map((row: Row) => [row.don_gia, row.thanh_tien]);
-  const price = (id: string, don_gia: unknown) => s.api('post', '/:id/xac-nhan', { nguoi: 'Thủ kho', don_gia }, { id });
+  const price = (id: string, don_gia: unknown) => s.confirm(id, { don_gia });
   const end = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }, { ma_nvl: 'B', kho: KHO, so_luong: 2 }]);
   const slips = s.db[HEADER].length;
   assert.equal((await price(end.id, ['', '-1'])).status, 400);
@@ -216,4 +221,33 @@ test('trả cuối đợt: giá kho gõ được ghi vào đúng dòng; trả gi
   const mid = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }], { loai_nhap: 'Nhập lại từ máy giữa đợt' });
   assert.equal((await price(mid.id, ['99'])).status, 201);
   assert.deepEqual(last(), [[0, 0]]);
+});
+
+test('SL thực tế và lý do kho điền: phiếu và tồn theo SL thực tế, dòng 0 không vào phiếu', async () => {
+  const s = await setup();
+  const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }, { ma_nvl: 'B', kho: KHO, so_luong: 120.125 }]);
+  const slips = s.db[HEADER].length;
+  for (const so_luong_thuc of [undefined, ['5', ''], ['5', '-1'], ['5', 'abc'], ['0', '0'], ['5', '120.126'], ['31', '1']]) {
+    assert.equal((await s.confirm(sent.id, { so_luong_thuc })).status, 400, JSON.stringify(so_luong_thuc));
+  }
+  assert.equal(s.db[HEADER].length, slips);
+  const done = await s.confirm(sent.id, { so_luong_thuc: ['0', '118.5'], ly_do: 'Cân lại thiếu' });
+  assert.equal(done.status, 201, JSON.stringify(done.json));
+  const slip = s.db[HEADER].at(-1)!;
+  assert.equal(slip.ly_do, 'Cân lại thiếu');
+  assert.deepEqual(slip.chi_tiet.map((row: Row) => [row.ma_hang, row.so_luong]), [['B', 118.5]]);
+  assert.deepEqual([s.ton('MAY01', 'A'), s.ton(KHO, 'B'), s.ton('MAY01', 'B')], [60, 218.5, 81.5]);
+  assert.deepEqual(s.db.yeu_cau_tra_kho[0].chi_tiet.map((row: Row) => [row.so_luong, row.so_luong_thuc]), [[5, 0], [120.125, 118.5]]);
+  // Phần thiếu vẫn còn tại máy theo Sổ trộn.
+  assert.deepEqual([byCode(await s.source(), 'A').con_lai, byCode(await s.source(), 'B').con_lai], [30, 1.625]);
+});
+
+test('SL thực tế có dấu phẩy hàng nghìn; lý do trống thì dùng câu ghi sẵn', async () => {
+  const s = await setup();
+  s.db.so_tron[0].bang_ban_giao[0].ton_cuoi_ca = 2000;
+  const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 50 }]);
+  assert.match((await s.confirm(sent.id, { so_luong_thuc: ['3,775'] })).json.error, /chỉ còn/);
+  assert.equal((await s.confirm(sent.id, { so_luong_thuc: ['50.5'], ly_do: '  ' })).status, 201);
+  const slip = s.db[HEADER].at(-1)!;
+  assert.deepEqual([slip.chi_tiet[0].so_luong, slip.ly_do], [50.5, 'Trả lại kho từ Máy 1']);
 });

@@ -17,7 +17,7 @@ Sản xuất gửi yêu cầu trả NVL còn tại máy → kho xác nhận → 
 | POST | `/api/yeu-cau-tra-kho` | Gửi yêu cầu, chưa đổi tồn |
 | POST | `/api/yeu-cau-tra-kho/:id/huy` | Sản xuất rút yêu cầu |
 | POST | `/api/yeu-cau-tra-kho/:id/tu-choi` | Kho từ chối, bắt buộc `ly_do` |
-| POST | `/api/yeu-cau-tra-kho/:id/xac-nhan` | Sinh phiếu nhập qua `createSlip`; phiếu và trạng thái yêu cầu ghi cùng một transaction |
+| POST | `/api/yeu-cau-tra-kho/:id/xac-nhan` | Sinh phiếu nhập qua `createSlip`; phiếu và trạng thái yêu cầu ghi cùng một transaction. Nhận `so_luong_thuc[]` (bắt buộc), `ly_do`, `don_gia[]` |
 
 ## Frontend
 
@@ -34,6 +34,8 @@ Sản xuất gửi yêu cầu trả NVL còn tại máy → kho xác nhận → 
 
 - Còn trả được = `ton_cuoi_ca` của Sổ trộn − đã nhập lại − đang chờ kho.
 - Kho trả về chỉ gồm kho đã xuất NVL đó cho máy; chưa có phiếu xuất thì lấy kho của dòng danh mục trên Sổ trộn.
+- SL thực tế: kho điền từng dòng khi xác nhận; phiếu nhập và tồn tính theo số này, dòng 0 không vào phiếu, không được vượt tồn Sổ trộn. Lưu ở `chi_tiet[].so_luong_thuc`, `so_luong` giữ số sản xuất yêu cầu; phần thiếu vẫn tính là còn tại máy.
+- Lý do: điền sẵn "Trả lại kho từ <máy>", kho sửa được, ghi vào `ly_do` của phiếu nhập.
 - Đơn giá: chỉ yêu cầu trả cuối đợt có ô giá khi kho xác nhận (`don_gia[]` theo thứ tự dòng, không bắt buộc). Trả giữa đợt ghi giá 0.
 - `GET /api/so-tron` gắn `tra_kho` vào từng phiếu; tồn đầu ca sau lấy `tonSauTraKho` (`src/utils/soTronTraKho.ts`).
 - Lượng đã trộn (`tong_su_dung`) không đổi khi trả kho, chỉ tồn máy giảm.

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { showAppToast } from '../../lib/appToast';
 import { callTraKho, RequestCard } from './RequestList';
-import type { TraKhoRequest } from './logic';
+import { defaultReturnReason, type TraKhoRequest } from './logic';
 import { slipHasPrice } from '../xuat-nhap-tong-hop/model';
 
 /** Phía kho: xác nhận yêu cầu trả NVL (sinh phiếu nhập lại đúng kho đã xuất) hoặc từ chối. */
@@ -18,8 +18,12 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
   const [busyId, setBusyId] = useState('');
   const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
+  const [quantities, setQuantities] = useState<Record<string, string[]>>({});
+  const [reasons, setReasons] = useState<Record<string, string>>({});
   const [prices, setPrices] = useState<Record<string, string[]>>({});
   const pending = requests.filter(item => item.trang_thai === 'cho_xac_nhan');
+  const reasonOf = (request: TraKhoRequest) => reasons[request.id] ?? defaultReturnReason(request);
+  const filled = (request: TraKhoRequest) => request.chi_tiet.every((_, index) => quantities[request.id]?.[index]?.trim());
   const done = requests.filter(item => item.trang_thai !== 'cho_xac_nhan');
 
   async function run(request: TraKhoRequest, action: () => Promise<void>) {
@@ -37,7 +41,12 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
   }
 
   const confirm = (request: TraKhoRequest) => run(request, async () => {
-    const data = await callTraKho<{ record: { ma_phieu_chung?: string } | null }>(`/${request.id}/xac-nhan`, { nguoi: userName, don_gia: prices[request.id] || [] });
+    const data = await callTraKho<{ record: { ma_phieu_chung?: string } | null }>(`/${request.id}/xac-nhan`, {
+      nguoi: userName,
+      ly_do: reasonOf(request).trim(),
+      so_luong_thuc: quantities[request.id] || [],
+      don_gia: prices[request.id] || []
+    });
     showAppToast(`Đã tạo phiếu nhập lại kho ${data.record?.ma_phieu_chung || ''}.`);
     onConfirmed();
   });
@@ -57,6 +66,12 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
         <RequestCard
           key={request.id}
           request={request}
+          quantities={quantities[request.id]}
+          onQuantityChange={canEdit ? (index, value) => setQuantities(current => {
+            const next = request.chi_tiet.map((_, i) => current[request.id]?.[i] || '');
+            next[index] = value;
+            return { ...current, [request.id]: next };
+          }) : undefined}
           prices={prices[request.id]}
           onPriceChange={canEdit && slipHasPrice('nhap', request.loai_nhap, 'may') ? (index, value) => setPrices(current => {
             const next = request.chi_tiet.map((_, i) => current[request.id]?.[i] || '');
@@ -70,8 +85,12 @@ export function XacNhanTraKhoTab({ requests, loading, error, canEdit, userName, 
             <button type="button" disabled={Boolean(busyId)} onClick={() => setRejecting(null)} className="h-9 rounded-lg border border-zinc-300 px-3 text-xs font-bold text-zinc-700">Quay lại</button>
             <button type="button" disabled={Boolean(busyId) || !rejecting.reason.trim()} onClick={() => void reject(request)} className="h-9 rounded-lg bg-zinc-900 px-3 text-xs font-bold text-white disabled:opacity-50">Gửi từ chối</button>
           </> : <>
+            <label className="flex min-w-0 flex-1 basis-72 items-center gap-2 text-xs font-bold text-zinc-700">
+              <span className="shrink-0">Lý do</span>
+              <input value={reasonOf(request)} maxLength={500} onChange={event => setReasons(current => ({ ...current, [request.id]: event.target.value }))} className="h-9 min-w-0 flex-1 rounded-lg border border-zinc-300 px-2 text-sm font-normal text-zinc-900" />
+            </label>
             <button type="button" disabled={Boolean(busyId)} onClick={() => setRejecting({ id: request.id, reason: '' })} className="h-9 rounded-lg border border-zinc-300 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-50">Từ chối</button>
-            <button type="button" disabled={Boolean(busyId)} onClick={() => void confirm(request)} className="flex h-9 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-3 text-xs font-extrabold text-white disabled:opacity-50">
+            <button type="button" disabled={Boolean(busyId) || !filled(request)} title={filled(request) ? undefined : 'Điền SL thực tế cho mọi dòng trước khi xác nhận'} onClick={() => void confirm(request)} className="flex h-9 items-center gap-1.5 rounded-lg bg-[#ef1b2d] px-3 text-xs font-extrabold text-white disabled:opacity-50">
               {busyId === request.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Xác nhận nhập kho
             </button>
           </>}

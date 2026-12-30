@@ -1,6 +1,7 @@
 import React from 'react';
 import { NvlGroupCode } from '../../components/NvlGroupCode';
 import { formatNvlPriceTyped } from '../xuat-nhap-tong-hop/NvlPriceSelect';
+import { parseNvlPrice } from '../xuat-nhap-tong-hop/model';
 import type { TraKhoLine, TraKhoRequest, TraKhoStatus } from './logic';
 
 const STATUS: Record<TraKhoStatus, { label: string; tone: string }> = {
@@ -35,16 +36,26 @@ export async function callTraKho<T = Record<string, unknown>>(path: string, body
   return data as T;
 }
 
+/** Chênh giữa SL thực tế và SL yêu cầu; rỗng khi khớp hoặc chưa điền. */
+function gapText(requested: number, actual: number) {
+  const gap = Math.round((actual - requested) * 1000) / 1000;
+  return Number.isFinite(gap) && gap !== 0 ? `${gap > 0 ? 'Thừa' : 'Thiếu'} ${formatKg(Math.abs(gap))}` : '';
+}
+
 /** Một yêu cầu trả kho: thông tin chung, bảng NVL và phần thao tác của từng bên. */
-export function RequestCard({ request, prices, onPriceChange, children }: {
+export function RequestCard({ request, quantities, onQuantityChange, prices, onPriceChange, children }: {
   key?: React.Key;
   request: TraKhoRequest;
+  /** Có `onQuantityChange` thì cột SL thực tế là ô để kho điền (theo thứ tự dòng). */
+  quantities?: string[];
+  onQuantityChange?: (index: number, value: string) => void;
   /** Có `onPriceChange` thì thêm cột giá để kho gõ (theo thứ tự dòng, không bắt buộc). */
   prices?: string[];
   onPriceChange?: (index: number, value: string) => void;
   children?: React.ReactNode;
 }) {
   const status = STATUS[request.trang_thai];
+  const showActual = Boolean(onQuantityChange) || request.chi_tiet.some(line => line.so_luong_thuc != null);
   return (
     <article className="overflow-hidden rounded-lg border border-zinc-200 bg-white">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-200 px-3 py-2 text-xs text-zinc-700">
@@ -58,15 +69,30 @@ export function RequestCard({ request, prices, onPriceChange, children }: {
         <table className="w-full min-w-[560px] text-xs">
           <thead><tr className="bg-zinc-50 text-left text-zinc-700">
             <th className="px-3 py-2">Mã NVL</th><th className="px-3 py-2">Tên sản xuất</th><th className="px-3 py-2">Trả về kho</th>
-            <th className="px-3 py-2 text-right">Số lượng</th><th className="px-3 py-2">ĐVT</th>
+            <th className="px-3 py-2 text-right">Số lượng</th>
+            {showActual ? <th className="w-40 px-3 py-2 text-right">SL thực tế</th> : null}
+            <th className="px-3 py-2">ĐVT</th>
             {onPriceChange ? <th className="w-40 px-3 py-2">Giá</th> : null}
           </tr></thead>
-          <tbody>{request.chi_tiet.map((line, index) => (
-            <tr key={index} className="border-t border-zinc-100">
+          <tbody>{request.chi_tiet.map((line, index) => {
+            const actual = onQuantityChange ? parseNvlPrice(quantities?.[index]) : line.so_luong_thuc ?? NaN;
+            const gap = gapText(line.so_luong, actual);
+            return <tr key={index} className="border-t border-zinc-100">
               <td className="px-3 py-2 font-mono font-bold"><NvlGroupCode id={line.material_id} code={line.ma_nvl} name={line.ten_nvl_sx} /></td>
               <td className="px-3 py-2">{line.ten_nvl_sx}</td>
               <td className="px-3 py-2 font-semibold">{line.kho}</td>
               <td className="px-3 py-2 text-right font-bold tabular-nums">{formatKg(line.so_luong)}</td>
+              {showActual ? <td className="px-3 py-1 text-right font-bold tabular-nums">
+                {onQuantityChange ? <input
+                  value={quantities?.[index] || ''}
+                  onChange={event => onQuantityChange(index, formatNvlPriceTyped(event.target.value))}
+                  inputMode="decimal"
+                  placeholder="Kho điền"
+                  aria-label={`SL thực tế ${line.ten_nvl_sx}`}
+                  className="h-9 w-32 rounded-lg border border-zinc-300 px-2 text-right text-sm tabular-nums"
+                /> : Number.isFinite(actual) ? formatKg(actual) : ''}
+                {gap ? <span className="block text-[11px] font-semibold text-amber-800">{gap}</span> : null}
+              </td> : null}
               <td className="px-3 py-2">{line.don_vi}</td>
               {onPriceChange ? <td className="px-3 py-1">
                 <input
@@ -78,8 +104,8 @@ export function RequestCard({ request, prices, onPriceChange, children }: {
                   className="h-9 w-36 rounded-lg border border-zinc-300 px-2 text-right text-sm tabular-nums"
                 />
               </td> : null}
-            </tr>
-          ))}</tbody>
+            </tr>;
+          })}</tbody>
         </table>
       </div>
       {request.ghi_chu || request.ma_phieu_nhap || request.ly_do_tu_choi || request.nguoi_xu_ly ? (
