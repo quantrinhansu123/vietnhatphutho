@@ -10,6 +10,10 @@ const GOOGLE_LOGIN_URL = 'https://vietnhatphutho.vercel.app/api/google-drive/oau
 /** Lỗi do kết nối Drive, không phải do phiên đăng nhập hệ thống hay file đã bị xóa. */
 const isDriveError = (message: string) => message.includes('Google Drive') && !message.includes('không còn');
 
+/** Kết nối Google hết hạn, bị thu hồi hoặc chưa có thì báo ngắn gọn; lỗi khác giữ nguyên chi tiết. */
+const errorText = (message: string) =>
+  /(Không làm mới được|Chưa) kết nối Google Drive/.test(message) ? 'Chưa liên kết tài khoản Google.' : message;
+
 function GoogleLoginLink({ className }: { className: string }) {
   return (
     <a href={GOOGLE_LOGIN_URL} target="_blank" rel="noreferrer" className={className}>
@@ -142,7 +146,7 @@ export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onR
   const primary = 'flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-700';
   const driveHelp = (message: string, onRetry: () => void) => (
     <div className="px-4 py-8">
-      <p role="alert" className="text-sm font-semibold text-red-700">{message}</p>
+      <p role="alert" className="text-sm font-semibold text-red-700">{errorText(message)}</p>
       {isDriveError(message) ? (
         <p className="mt-2 text-sm text-slate-600">Đăng nhập Google ở thẻ mới, xong quay lại đây bấm "Thử lại".</p>
       ) : null}
@@ -189,7 +193,7 @@ export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onR
         />
         {error ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">
-            <span className="min-w-0 flex-1">{error}</span>
+            <span className="min-w-0 flex-1">{errorText(error)}</span>
             {isDriveError(error) ? <GoogleLoginLink className={primary} /> : null}
           </div>
         ) : null}
