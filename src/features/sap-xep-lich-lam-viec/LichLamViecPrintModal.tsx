@@ -142,7 +142,7 @@ function normalizeScheduleNote(value: unknown): ScheduleNote | null {
 }
 
 function noteCellKey(maMay: unknown, ca: unknown) {
-  return `${String(maMay ?? '').trim()}||${String(ca ?? '').trim()}`;
+  return `${String(maMay ?? '').trim().toUpperCase()}||${String(ca ?? '').trim().toUpperCase()}`;
 }
 
 function machineLabel(machine: { ma_may?: string; ten_may?: string }) {
@@ -314,7 +314,7 @@ function escHtml(value: unknown): string {
 export const LICH_LAM_VIEC_PRINT_STYLE = `
   @page { size: A4 landscape; margin: 10mm; }
   * { box-sizing: border-box; }
-  body { font-family: Arial, sans-serif; margin: 0; padding: 8mm; color: #111; }
+  body { font-family: "Times New Roman", Times, serif; margin: 0; padding: 8mm; color: #111; }
   .print-header { border-bottom: 1px solid #18181b; padding-bottom: 8px; margin-bottom: 10px; }
   .print-header-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .print-brand { display: flex; align-items: center; gap: 10px; }
@@ -389,8 +389,11 @@ export function buildLichLamViecPrintHtml(schedule: ScheduleData): string {
   const canonical = (ca: string) => {
     const normalized = String(ca || '').trim();
     if (!normalized) return '';
-    const found = shiftList.find(s =>
-      shiftValue(s) === normalized || shiftAliases(s).includes(normalized)
+    const upper = normalized.toUpperCase();
+    const found = shiftList.find(
+      s =>
+        shiftValue(s).toUpperCase() === upper ||
+        shiftAliases(s).some(alias => alias.toUpperCase() === upper)
     );
     return (found ? shiftValue(found) : '') || normalized;
   };
@@ -581,14 +584,28 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
   const hasSchedule = Boolean(data && allDisplayMachines.length > 0 && data.ca_list && data.ca_list.length > 0);
   const previewRows = useMemo(() => buildPreviewRows(data?.lich ?? []), [data?.lich]);
 
+  const allMachinesForNotes = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ id?: string | number; ma_may?: string; ten_may?: string }> = [];
+    for (const machine of [...displayMachineList, ...machineList]) {
+      const code = String(machine.ma_may ?? '').trim();
+      if (!code) continue;
+      const key = code.toUpperCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(machine);
+    }
+    return out;
+  }, [displayMachineList, machineList]);
+
   const machineOptions = useMemo(() => {
-    return machineList
+    return allMachinesForNotes
       .map(machine => ({
         value: String(machine.ma_may ?? '').trim(),
         label: machineLabel(machine)
       }))
       .filter(option => Boolean(option.value));
-  }, [machineList]);
+  }, [allMachinesForNotes]);
 
   const shiftOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -606,8 +623,11 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
     (ca: string) => {
       const normalized = String(ca || '').trim();
       if (!normalized) return '';
+      const upper = normalized.toUpperCase();
       const match = shiftOptions.find(
-        shift => shift.value === normalized || shift.aliases.includes(normalized)
+        shift =>
+          shift.value.toUpperCase() === upper ||
+          shift.aliases.some(alias => alias.toUpperCase() === upper)
       );
       return match?.value || normalized;
     },
@@ -689,7 +709,9 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
       return;
     }
     const selectedShift = canonicalShift(draft.caLamViec).trim();
-    const selectedMachine = machineList.find(machine => String(machine.ma_may ?? '').trim() === draft.maMay);
+    const selectedMachine = allMachinesForNotes.find(
+      machine => String(machine.ma_may ?? '').trim().toUpperCase() === draft.maMay.trim().toUpperCase()
+    );
     if (!draft.maMay || !selectedShift || !selectedMachine) {
       setNoteError('Chọn máy và ca để ghi chú được tự lưu.');
       return;
@@ -730,8 +752,24 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
         if (!prev) return prev;
         const current = prev.ghi_chu_chi_tiet ?? [];
         const exists = current.some(item => item.id === saved.id);
+        const currentDisplay = prev.may_list_hien_thi ?? prev.may_list ?? [];
+        const hasMachineCol = currentDisplay.some(
+          m => String(m.ma_may ?? '').trim().toUpperCase() === saved.ma_may.trim().toUpperCase()
+        );
+        const nextDisplay = hasMachineCol ? currentDisplay : [...currentDisplay, selectedMachine];
+        const nextLich = hasMachineCol
+          ? prev.lich
+          : prev.lich.map(row => ({
+              ...row,
+              machines: [
+                ...row.machines,
+                { maMay: saved.ma_may, tenMay: machineLabel(selectedMachine), nhanSu: [] }
+              ]
+            }));
         return {
           ...prev,
+          may_list_hien_thi: nextDisplay,
+          lich: nextLich,
           ghi_chu_chi_tiet: exists
             ? current.map(item => (item.id === saved.id ? saved : item))
             : [...current, saved]
@@ -749,7 +787,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
       draftInFlightRef.current.delete(key);
       setNoteSaving(draftInFlightRef.current.size > 0);
     }
-  }, [canonicalShift, data?.ngay, machineList, ngay, newBlankDraft]);
+  }, [allMachinesForNotes, canonicalShift, data?.ngay, ngay, newBlankDraft]);
 
   // Gõ xong ~0,8s thì tự lưu từng dòng đã đổi.
   useEffect(() => {
@@ -824,6 +862,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
         if (!res.ok) throw new Error(result.error || 'Không lưu được ghi chú chung.');
         generalNoteIdRef.current = '';
         setGeneralNoteId('');
+        setData(prev => (prev ? { ...prev, ghi_chu_chung: null } : prev));
       } else {
         const res = await fetch('/api/phan-cong-nhan-su/ghi-chu-chung', {
           method: 'POST',
@@ -835,6 +874,18 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
         const newId = String(result.note?.id || '');
         generalNoteIdRef.current = newId;
         setGeneralNoteId(newId);
+        setData(prev =>
+          prev
+            ? {
+                ...prev,
+                ghi_chu_chung: {
+                  id: newId || 'saved',
+                  ngay_lam_viec: prev.ngay || ngay,
+                  ghi_chu: value
+                }
+              }
+            : prev
+        );
       }
       generalSavedRef.current = value;
       setGeneralNoteMessage('Đã tự lưu.');
@@ -887,6 +938,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
       generalNoteIdRef.current = '';
       setGeneralNote('');
       setGeneralNoteId('');
+      setData(prev => (prev ? { ...prev, ghi_chu_chung: null } : prev));
       setGeneralNoteMessage('Đã xóa ghi chú chung.');
     } catch (err: any) {
       setGeneralNoteMessage(err?.message || 'Không xóa được ghi chú chung.');
@@ -912,9 +964,69 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
 
   const handlePrint = () => {
     if (!data) return;
+    Array.from(draftTimersRef.current.entries()).forEach(([key, timer]) => {
+      clearTimeout(timer);
+      void saveDraft(key);
+    });
+    draftTimersRef.current.clear();
+    if (generalTimerRef.current) {
+      clearTimeout(generalTimerRef.current);
+      generalTimerRef.current = null;
+      void saveGeneralNote();
+    }
+
+    const liveNotes: ScheduleNote[] = noteDraftsRef.current
+      .filter(d => d.maMay.trim() && d.caLamViec.trim() && d.ghiChu.trim())
+      .map(d => {
+        const matchedMachine = allMachinesForNotes.find(
+          m => String(m.ma_may ?? '').trim().toUpperCase() === d.maMay.trim().toUpperCase()
+        );
+        return {
+          id: d.noteId || d.key,
+          ngay_lam_viec: data.ngay || ngay,
+          ma_may: d.maMay.trim(),
+          may: matchedMachine ? machineLabel(matchedMachine) : d.maMay.trim(),
+          ca_lam_viec: canonicalShift(d.caLamViec) || d.caLamViec.trim(),
+          ghi_chu: d.ghiChu.trim()
+        };
+      });
+
+    let nextDisplay = [...(data.may_list_hien_thi ?? data.may_list ?? [])];
+    let nextLich = data.lich;
+    for (const note of liveNotes) {
+      const exists = nextDisplay.some(
+        m => String(m.ma_may ?? '').trim().toUpperCase() === note.ma_may.toUpperCase()
+      );
+      if (!exists) {
+        const matchedMachine = allMachinesForNotes.find(
+          m => String(m.ma_may ?? '').trim().toUpperCase() === note.ma_may.toUpperCase()
+        );
+        nextDisplay = [...nextDisplay, matchedMachine || { ma_may: note.ma_may, ten_may: note.may }];
+        nextLich = nextLich.map(row => ({
+          ...row,
+          machines: [...row.machines, { maMay: note.ma_may, tenMay: note.may, nhanSu: [] }]
+        }));
+      }
+    }
+
+    const liveGeneral = generalNoteRef.current.trim();
+    const printPayload: ScheduleData = {
+      ...data,
+      may_list_hien_thi: nextDisplay,
+      lich: nextLich,
+      ghi_chu_chi_tiet: liveNotes.length > 0 ? liveNotes : data.ghi_chu_chi_tiet ?? [],
+      ghi_chu_chung: liveGeneral
+        ? {
+            id: generalNoteIdRef.current || 'draft',
+            ngay_lam_viec: data.ngay || ngay,
+            ghi_chu: liveGeneral
+          }
+        : null
+    };
+
     const win = window.open('', '', 'width=1200,height=800');
     if (!win) return;
-    win.document.write(buildLichLamViecPrintHtml(data));
+    win.document.write(buildLichLamViecPrintHtml(printPayload));
     win.document.close();
     win.focus();
     win.print();
@@ -1081,7 +1193,7 @@ export function LichLamViecPrintModal({ ngay, isOpen, onClose }: Props) {
               Không có dữ liệu lịch làm việc cho ngày {formatDate(data?.ngay || ngay)}.
             </p>
           ) : (
-            <div id="lich-lam-viec-print-area" style={{ fontFamily: 'Arial, sans-serif' }}>
+            <div id="lich-lam-viec-print-area" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
               <header className="mb-2.5 border-b border-zinc-900 pb-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">

@@ -346,6 +346,13 @@ function buildGroups(rows: SchedRow[], machineName: (code: string, fallback?: st
     if (!group.ghi_chu_may_ca && row.ghi_chu_may_ca) group.ghi_chu_may_ca = row.ghi_chu_may_ca;
     if (!group.ma_lenh_sx && row.ma_lenh_sx) group.ma_lenh_sx = row.ma_lenh_sx;
   }
+  for (const group of map.values()) {
+    const staffed = group.rows.filter(r => r.ma_nhan_su);
+    const notes = staffed.map(r => r.ghi_chu.trim());
+    if (notes.length > 0 && notes[0] && notes.every(n => n === notes[0])) {
+      group.ghi_chu = notes[0];
+    }
+  }
   return [...map.values()].sort((a, b) => {
     if (a.ngay_lam_viec !== b.ngay_lam_viec) return b.ngay_lam_viec.localeCompare(a.ngay_lam_viec);
     if (a.ten_may !== b.ten_may) return a.ten_may.localeCompare(b.ten_may, 'vi');
@@ -1239,7 +1246,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     }));
   }, [shiftTimeMap]);
 
-  /** Đổi công việc / giờ tổng → fill xuống dòng còn trống. */
+  /** Đổi ghi chú / giờ tổng → đồng bộ xuống dòng trống hoặc dòng đang kế thừa giá trị tổng trước đó. */
   const applyBlockWorkTotals = (
     blockKey: string,
     patch: Partial<Pick<ScheduleBlock, 'congViec' | 'thoiGianBatDau' | 'thoiGianKetThuc'>>
@@ -1373,6 +1380,9 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
   const applyBatchWorkTotals = (
     patch: Partial<{ congViec: string; thoiGianBatDau: string; thoiGianKetThuc: string }>
   ) => {
+    const prevCongViec = batchCongViec;
+    const prevStart = batchThoiGianBatDau;
+    const prevEnd = batchThoiGianKetThuc;
     if (patch.congViec !== undefined) setBatchCongViec(patch.congViec);
     if (patch.thoiGianBatDau !== undefined) setBatchThoiGianBatDau(patch.thoiGianBatDau);
     if (patch.thoiGianKetThuc !== undefined) setBatchThoiGianKetThuc(patch.thoiGianKetThuc);
@@ -1380,11 +1390,13 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
       prev.map(p => ({
         ...p,
         thoiGianBatDau:
-          p.thoiGianBatDau ||
-          (patch.thoiGianBatDau !== undefined ? patch.thoiGianBatDau : batchThoiGianBatDau),
+          patch.thoiGianBatDau !== undefined && (!p.thoiGianBatDau || p.thoiGianBatDau === prevStart)
+            ? patch.thoiGianBatDau
+            : p.thoiGianBatDau,
         thoiGianKetThuc:
-          p.thoiGianKetThuc ||
-          (patch.thoiGianKetThuc !== undefined ? patch.thoiGianKetThuc : batchThoiGianKetThuc)
+          patch.thoiGianKetThuc !== undefined && (!p.thoiGianKetThuc || p.thoiGianKetThuc === prevEnd)
+            ? patch.thoiGianKetThuc
+            : p.thoiGianKetThuc
       }))
     );
   };
@@ -1454,7 +1466,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         (batchMachineCode === HANH_CHINH_MACHINE_CODE && group.ma_may === LEGACY_ADMIN_MACHINE_CODE && isAdministrativeShift(group.ca_lam_viec))
       )) &&
       group.ngay_lam_viec === batchDate &&
-      group.ca_lam_viec === batchCa &&
+      scheduleShiftsConflict(group.ca_lam_viec, batchCa) &&
       group.rows.some(row => allCodes.includes(row.ma_nhan_su))
     );
     if (conflictingGroup) {
@@ -1754,6 +1766,14 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
     }
 
     // Trùng máy/ca giữa các tổ hợp trong cùng form
+    for (let i = 0; i < formBlocks.length; i++) {
+      for (let j = 0; j < i; j++) {
+        if (!scheduleShiftsConflict(formBlocks[i].caLamViec, formBlocks[j].caLamViec)) continue;
+        const previous = new Set(formBlocks[j].people.filter(p => p.maNhanSu.trim()).map(storedStaffCode));
+        const duplicate = formBlocks[i].people.filter(p => p.maNhanSu.trim()).map(storedStaffCode).find(code => previous.has(code));
+        if (duplicate) return setError(`Nhân sự ${staffName(duplicate)} đã được xếp ở ca ${formBlocks[j].caLamViec} trong ngày.`);
+      }
+    }
     const seenCombos = new Set<string>();
     for (let i = 0; i < formBlocks.length; i++) {
       const block = formBlocks[i];
@@ -1830,6 +1850,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
         }
       }
 
+      if (!editingKey) await onScheduleSaved?.(formNgayLamViec.trim());
       setMessage(
         editingKey
           ? 'Đã cập nhật ca làm việc.'
@@ -2303,7 +2324,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                           </label>
                         )}
 
-                        <div className="space-y-1">
+                        <div className="min-w-0 space-y-1">
                           <span className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
                             Ca làm việc <span className="text-[#ef1b2d]">*</span>
                             {(!block.maMay || !formNgayLamViec) && (
@@ -2334,7 +2355,7 @@ export default function SapXepLichLamViecPanel({ onBack, embedded = false, initi
                             placeholder="Nhập ghi chú cho máy / ca..."
                           />
                         </label>
-                        <div className="min-w-0 space-y-1">
+                        <div className="space-y-1">
                           <span className="block text-[11px] font-black uppercase tracking-wider text-zinc-500">Bắt đầu</span>
                           <TimePicker24h
                             value={block.thoiGianBatDau}

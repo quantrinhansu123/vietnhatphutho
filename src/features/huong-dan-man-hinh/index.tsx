@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, ExternalLink, Loader2, Plus, Save, X } from 'lucide-react';
+import { BookOpen, ExternalLink, Loader2, Play, Plus, Save, X } from 'lucide-react';
 import { readApiErrorMessage, showAppToast, showSaveFailure } from '../../lib/appToast';
 import { soTronAuthHeaders } from '../so-tron/soTronSession';
-import { checkExtraRows, normalizeGuideUrl, type ExtraGuideRow, type GuideItem, type GuideScreen } from './logic';
+import { checkExtraRows, getGuideVideo, normalizeGuideUrl, type ExtraGuideRow, type GuideItem, type GuideScreen } from './logic';
 
 type GuideButtonProps = {
   screen: GuideScreen;
@@ -64,7 +64,43 @@ function OpenLink({ url }: { url: string }) {
   );
 }
 
+function GuideVideoDialog({ video, title, onClose }: {
+  video: NonNullable<ReturnType<typeof getGuideVideo>>;
+  title: string;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  return (
+    <dialog ref={dialogRef} onClose={onClose} aria-label={title}
+      className="m-auto w-[min(96vw,64rem)] max-w-none overflow-hidden rounded-xl bg-white p-0 shadow-2xl backdrop:bg-black/70">
+      <header className="flex items-center justify-between gap-3 px-4 py-2">
+        <h3 className="font-bold">{title}</h3>
+        <div className="flex shrink-0 items-center gap-2">
+          <OpenLink url={video.href} />
+          <button type="button" autoFocus onClick={() => dialogRef.current?.close()}
+            className="rounded-lg border border-zinc-200 p-2" aria-label="Đóng video">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+      {video.kind === 'drive' ? (
+        <iframe title={title} src={video.src} allow="autoplay; fullscreen" allowFullScreen
+          className="aspect-video max-h-[75dvh] w-full bg-black" />
+      ) : (
+        <video src={video.src} controls autoPlay playsInline aria-label={title}
+          className="aspect-video max-h-[75dvh] w-full bg-black" />
+      )}
+    </dialog>
+  );
+}
+
 function GuideModal({ screen, title, rows, mainLink = !rows, canEdit, onClose }: GuideButtonProps & { onClose: () => void }) {
+  const [preview, setPreview] = useState<{ video: NonNullable<ReturnType<typeof getGuideVideo>>; title: string } | null>(null);
   const [items, setItems] = useState<Record<string, GuideItem>>({});
   /** Dòng người dùng tự thêm ngoài các mục cố định. */
   const [extras, setExtras] = useState<ExtraGuideRow[]>([]);
@@ -146,7 +182,9 @@ function GuideModal({ screen, title, rows, mainLink = !rows, canEdit, onClose }:
     }
   };
 
-  const urlField = (url: string, onChange: (url: string) => void, label: string) => (
+  const urlField = (url: string, onChange: (url: string) => void, label: string) => {
+    const video = screen === 'don-hang' ? getGuideVideo(url) : null;
+    return (
     <div className="flex min-w-0 items-center gap-2">
       <input
         type="url"
@@ -157,9 +195,17 @@ function GuideModal({ screen, title, rows, mainLink = !rows, canEdit, onClose }:
         aria-label={label}
         className={`${inputClass} h-11 read-only:bg-zinc-50`}
       />
+      {video && (
+        <button type="button" onClick={() => setPreview({ video, title: label })}
+          className="inline-flex h-11 shrink-0 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2 text-xs font-extrabold text-sky-700 hover:bg-sky-100">
+          <Play className="h-4 w-4" />
+          Xem
+        </button>
+      )}
       <OpenLink url={url} />
     </div>
-  );
+    );
+  };
   const urlInput = (muc: string, label: string) => urlField(itemOf(muc).url, url => patch(muc, { url }), label);
 
   const extraRows = (
@@ -294,6 +340,7 @@ function GuideModal({ screen, title, rows, mainLink = !rows, canEdit, onClose }:
           ) : null}
         </div>
       </section>
+      {preview && <GuideVideoDialog {...preview} onClose={() => setPreview(null)} />}
     </div>
   );
 }

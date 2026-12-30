@@ -2689,12 +2689,7 @@ export function ProductionPlanHistoryPanel({ onBack }: { onBack: () => void }) {
             <div role="tablist" aria-label="Chi tiết kế hoạch" className="flex flex-wrap gap-2">
               {([
                 ['orders', '1. Lệnh SX'],
-                ['work', '2. Sắp xếp lịch làm việc'],
-                ['workers', '3. Luân chuyển công việc'],
-                ['machines', '4. Công việc theo máy'],
-                ['materials', '5. Nguyên Vật liệu'],
-                ['notes', '6. Ghi chú'],
-                ['demo', '7. Hiển thị demo']
+                ['work', '2. Sắp xếp lịch làm việc']
               ] as const).map(([value, label]) => (
                 <button
                   key={value}
@@ -4453,19 +4448,12 @@ export function ProductionPlanModal({
                 <label className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black uppercase tracking-wider text-zinc-500">Ghi chú kế hoạch</span>
-                    <button
-                      type="button"
-                      onClick={() => setPlanViewTab('notes')}
-                      className="text-[11px] font-bold text-amber-600 transition hover:text-amber-700 hover:underline"
-                    >
-                      Mở tab Ghi chú →
-                    </button>
                   </div>
                   <input
                     type="text"
                     value={planHeaderNote}
                     onChange={event => setPlanHeaderNote(event.target.value)}
-                    placeholder="Ghi chú chung khi lưu snapshot (hoặc xem tại tab 5. Ghi chú)"
+                    placeholder="Ghi chú chung cho kế hoạch"
                     className="h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
                   />
                 </label>
@@ -4474,7 +4462,7 @@ export function ProductionPlanModal({
 
             {!printOnly && <section className="mb-4 rounded-xl border border-zinc-200 bg-white p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Lọc theo ca — áp dụng cho các tab Lệnh SX, Lịch làm việc, Luân chuyển công việc, Công việc theo máy và NVL</p>
+                <p className="text-xs font-black uppercase tracking-wider text-zinc-500">Lọc theo ca</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -4525,12 +4513,7 @@ export function ProductionPlanModal({
               <div role="tablist" aria-label="Nội dung kế hoạch" className="flex flex-wrap gap-2">
                 {([
                   ['orders', '1. Lệnh SX'],
-                  ['work', '2. Sắp xếp lịch làm việc'],
-                  ['workers', '3. Luân chuyển công việc'],
-                  ['machines', '4. Công việc theo máy'],
-                  ['materials', '5. Nguyên Vật liệu'],
-                  ['notes', '6. Ghi chú'],
-                  ['demo', '7. Hiển thị demo']
+                  ['work', '2. Sắp xếp lịch làm việc']
                 ] as const).map(([value, label]) => (
                   <button
                     key={value}

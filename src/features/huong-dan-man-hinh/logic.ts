@@ -35,6 +35,21 @@ export function normalizeGuideUrl(value: unknown): string | null {
   }
 }
 
+export function getGuideVideo(url: string) {
+  const href = normalizeGuideUrl(url);
+  if (!href) return null;
+  const link = new URL(href);
+  if (link.hostname === 'drive.google.com') {
+    const id = /^\/file\/d\/([^/]+)/.exec(link.pathname)?.[1] || link.searchParams.get('id');
+    if (!id || !/^[\w-]+$/.test(id)) return null;
+    const preview = new URL(`https://drive.google.com/file/d/${id}/preview`);
+    const resourceKey = link.searchParams.get('resourcekey');
+    if (resourceKey) preview.searchParams.set('resourcekey', resourceKey);
+    return { kind: 'drive', src: preview.href, href } as const;
+  }
+  return /\.(mp4|webm|ogv)$/i.test(link.pathname) ? { kind: 'video', src: href, href } as const : null;
+}
+
 export function parseGuideItems(value: unknown): { items: GuideItem[] } | { error: string } {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_ITEMS) {
     return { error: 'Danh sách hướng dẫn không hợp lệ.' };
