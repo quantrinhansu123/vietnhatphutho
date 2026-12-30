@@ -363,16 +363,23 @@ function hasProductionCode(orderType: string): boolean {
   return orderType === SALE_ORDER_TYPE || orderType === PRODUCTION_ORDER_TYPE || isCustomSpecOrderType(orderType);
 }
 
+/** Thứ tự cấp mã sản xuất: ngày tạo, rồi mã đơn, rồi ID. */
+function compareProductionOrder(
+  left: Omit<ProductionCodeOrder, 'maSx'>,
+  right: Omit<ProductionCodeOrder, 'maSx'>
+): number {
+  const createdTime = (order: Omit<ProductionCodeOrder, 'maSx'>) =>
+    Date.parse(order.createdAt || order.orderDate || '') || 0;
+  return createdTime(left) - createdTime(right) ||
+    left.orderCode.localeCompare(right.orderCode, 'vi', { numeric: true }) ||
+    left.id.localeCompare(right.id);
+}
+
 /** Đánh số `maSx` theo ngày tạo rồi mã đơn (ghi thẳng vào từng đơn). Mã không lưu DB. */
 function assignProductionCodes(orders: ProductionCodeOrder[]): void {
-  const createdTime = (order: ProductionCodeOrder) => Date.parse(order.createdAt || order.orderDate || '') || 0;
   orders
     .filter(order => !order.isDeleted && hasProductionCode(order.orderType))
-    .sort((left, right) =>
-      createdTime(left) - createdTime(right) ||
-      left.orderCode.localeCompare(right.orderCode, 'vi', { numeric: true }) ||
-      left.id.localeCompare(right.id)
-    )
+    .sort(compareProductionOrder)
     .forEach((order, index) => {
       order.maSx = `MDHSX_${String(index + 1).padStart(3, '0')}`;
     });
@@ -1820,13 +1827,13 @@ export function OrdersPanel({
   const allocatedQtyMap = useMemo(() => buildAllocatedQtyMap(lenhSxRows), [lenhSxRows]);
 
   /** Trả về danh sách vừa tải, hoặc null nếu tải lỗi. */
-  const loadOrders = async (includeDeleted = showDeleted): Promise<OrderRow[] | null> => {
+  const loadOrders = async (): Promise<OrderRow[] | null> => {
     setIsLoadingOrders(true);
     setOrdersError('');
 
     try {
       const params = new URLSearchParams();
-      if (includeDeleted) params.set('includeDeleted', '1');
+      params.set('includeDeleted', '1');
       params.set('all', '1');
       params.set('productionLock', '1');
       const res = await fetch(`/api/don-hang${params.size ? `?${params}` : ''}`);
@@ -1853,13 +1860,16 @@ export function OrdersPanel({
     setShowDeleted(next);
     setSearchText('');
     setSelectedType('all');
-    void loadOrders(next);
+    void loadOrders();
   };
 
-  /** Danh sách theo chế độ xem: mặc định ẩn đơn đã xóa mềm; thùng rác chỉ hiện đơn đã xóa. */
+  /**
+   * Danh sách `/don-hang` hiện cả đơn đã xóa mềm (bôi xám); thùng rác chỉ hiện đơn đã xóa.
+   * Danh sách đơn cắt lẻ vẫn ẩn đơn đã xóa.
+   */
   const visibleOrders = useMemo(
     () => orders.filter(order =>
-      (showDeleted ? order.isDeleted : !order.isDeleted) &&
+      (showDeleted ? order.isDeleted : !cutOrdersOnly || !order.isDeleted) &&
       (!cutOrdersOnly || isRetailCutOrderType(order.orderType)) &&
       !(isProductionManager && isRetailCutOrderType(order.orderType) && !canView('retail-cut-orders'))
     ),
@@ -3306,10 +3316,12 @@ export function OrdersPanel({
         (!dateTo || (orderIso && orderIso <= dateTo));
       return matchesType && matchesSearch && matchesDate;
     }).sort((left, right) => {
-      if (!cutOrdersOnly && (left.maSx || right.maSx)) {
-        if (!left.maSx) return 1;
-        if (!right.maSx) return -1;
-        return right.maSx.localeCompare(left.maSx, 'vi', { numeric: true });
+      // Đơn đã xóa không có maSx nên so theo thứ tự cấp mã để vẫn nằm đúng chỗ cũ trong danh sách.
+      if (!cutOrdersOnly && !showDeleted) {
+        const leftHasCode = hasProductionCode(left.orderType);
+        const rightHasCode = hasProductionCode(right.orderType);
+        if (leftHasCode !== rightHasCode) return leftHasCode ? -1 : 1;
+        if (leftHasCode) return compareProductionOrder(right, left);
       }
       const byCode = String(left.orderCode || '').localeCompare(String(right.orderCode || ''), 'vi', {
         numeric: true,
@@ -3317,7 +3329,7 @@ export function OrdersPanel({
       });
       return -byCode || right.id.localeCompare(left.id, 'vi');
     });
-  }, [visibleOrders, normalizedSearch, selectedType, dateFrom, dateTo, cutOrdersOnly]);
+  }, [visibleOrders, normalizedSearch, selectedType, dateFrom, dateTo, cutOrdersOnly, showDeleted]);
 
   const defaultDates = cutOrdersOnly ? { from: '', to: '' } : defaultOrderListDateRange();
   const hasActiveFilters =
@@ -3334,11 +3346,14 @@ export function OrdersPanel({
     setDateTo(next.to);
   };
 
-  const customerCount = new Set(filteredOrders.flatMap(order => {
+  /** Đơn đã xóa hiện trong danh sách nhưng không cộng vào số đơn, số khách và tổng SL. */
+  const countedOrders = showDeleted ? filteredOrders : filteredOrders.filter(order => !order.isDeleted);
+  const deletedInListCount = filteredOrders.length - countedOrders.length;
+  const customerCount = new Set(countedOrders.flatMap(order => {
     const lines = getOrderProductLines(order);
     return lines.length ? lines.map(line => line.customer) : [order.customer];
   }).filter(customer => customer && customer !== '-')).size;
-  const totalQuantity = filteredOrders.reduce((sum, order) => {
+  const totalQuantity = countedOrders.reduce((sum, order) => {
     const value = Number(order.quantity);
     return Number.isFinite(value) ? sum + value : sum;
   }, 0);
@@ -4867,9 +4882,10 @@ export function OrdersPanel({
         {cutOrdersOnly && <h2 className="text-base font-black text-zinc-900">Danh sách đơn cắt lẻ</h2>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3 text-[11px] font-bold text-zinc-500">
-            <span>{filteredOrders.length} đơn{showDeleted ? ' đã xóa' : ''}</span>
+            <span>{countedOrders.length} đơn{showDeleted ? ' đã xóa' : ''}</span>
             <span>{customerCount} KH</span>
             <span>SL {formatNumber(totalQuantity)}</span>
+            {deletedInListCount > 0 ? <span className="text-zinc-400">{deletedInListCount} đơn đã xóa (không tính)</span> : null}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -4953,7 +4969,7 @@ export function OrdersPanel({
 
         <TableShell minWidthClassName={cutOrdersOnly ? 'min-w-[1560px] table-fixed' : 'min-w-[1680px] table-fixed'}>
           <colgroup>
-            <col className="w-[4.5%]" />
+            <col className={cutOrdersOnly ? 'w-[4.5%]' : 'w-[8%]'} />
             {!cutOrdersOnly && <col className="w-[7%]" />}
             <col className="w-[7%]" />
             <col className="w-[9.5%]" />
@@ -4961,7 +4977,7 @@ export function OrdersPanel({
             <col className="w-[7%]" />
             <col className="w-[8.5%]" />
             <col className="w-[8%]" />
-            <col className={cutOrdersOnly ? 'w-[36%]' : 'w-[29%]'} />
+            <col className={cutOrdersOnly ? 'w-[36%]' : 'w-[25.5%]'} />
             <col className="w-[7.5%]" />
             <col className="w-[6%]" />
           </colgroup>
@@ -4996,7 +5012,10 @@ export function OrdersPanel({
               const productLines = getOrderProductLines(order);
               const rowSpan = Math.max(productLines.length, 1);
               const lineRows = productLines.length > 0 ? productLines : [null];
-              const orderBandClass = filteredOrders.indexOf(order) % 2 === 0 ? 'bg-white' : 'bg-zinc-100';
+              const isDeletedInList = Boolean(order.isDeleted) && !showDeleted;
+              const orderBandClass = isDeletedInList
+                ? 'bg-zinc-200 hover:bg-zinc-300! [&>td:not([data-keep-color])]:opacity-50 [&>td:not([data-keep-color])]:grayscale'
+                : `${filteredOrders.indexOf(order) % 2 === 0 ? 'bg-white' : 'bg-zinc-100'} hover:bg-red-50/40`;
               return (
               <React.Fragment key={order.id}>
                 {lineRows.map((line, index) => {
@@ -5019,11 +5038,20 @@ export function OrdersPanel({
                     ? retailCutDestinationLead(line)
                     : '';
                   return (
-                <TableRow key={`${order.id}-line-${index}`} className={`${orderBandClass} hover:bg-red-50/40`}>
+                <TableRow key={`${order.id}-line-${index}`} className={orderBandClass}>
                   {index === 0 ? (
                     <>
-                  <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-black text-zinc-950">
-                    {order.orderCode || "-"}
+                  <td
+                    rowSpan={rowSpan}
+                    data-keep-color
+                    className={`whitespace-nowrap px-3 py-2.5 align-top font-black ${isDeletedInList ? 'text-zinc-500' : 'text-zinc-950'}`}
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{order.orderCode || "-"}</span>
+                      {isDeletedInList ? (
+                        <span className="rounded bg-zinc-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">Đã xóa</span>
+                      ) : null}
+                    </div>
                     {order.maHt ? <div className="mt-0.5 font-mono text-[11px] font-semibold text-zinc-500">{order.maHt}</div> : null}
                   </td>
                   {!cutOrdersOnly && (
@@ -5128,9 +5156,9 @@ export function OrdersPanel({
                     {lineNote || '-'}
                   </td>
                   {index === 0 ? (
-                  <td rowSpan={rowSpan} className="px-3 py-2.5 align-top">
-                    {/* Thùng rác: chỉ Quản trị viên được thao tác (API khôi phục / xóa vĩnh viễn cũng chặn). */}
-                    {!showDeleted || isAdmin ? (
+                  <td rowSpan={rowSpan} data-keep-color className="px-3 py-2.5 align-top">
+                    {/* Đơn đã xóa: chỉ Quản trị viên được thao tác (API khôi phục / xóa vĩnh viễn cũng chặn). */}
+                    {!order.isDeleted || isAdmin ? (
                     <RowActionsMenu label={`Thao tác ${order.orderCode || 'đơn hàng'}`}>
                     <div className="flex items-center justify-center gap-1">
                       <button
@@ -5149,7 +5177,7 @@ export function OrdersPanel({
                       >
                         <Eye className="h-4 w-4" />
                       </button>
-                      {canEdit && !showDeleted && !order.productionLocked ? (
+                      {canEdit && !order.isDeleted && !order.productionLocked ? (
                         <button
                           type="button"
                           onClick={() => openEditForm(order)}
@@ -5159,13 +5187,13 @@ export function OrdersPanel({
                           <Pencil className="h-4 w-4" />
                         </button>
                       ) : null}
-                      {(canEdit || isAdmin) && !showDeleted && order.productionLocked && (
+                      {(canEdit || isAdmin) && !order.isDeleted && order.productionLocked && (
                         <button type="button" onClick={() => void openProductionDraft(order)}
                           className="whitespace-nowrap rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-bold text-amber-800">
                           {isAdmin && order.hasProductionDraft ? 'Xem nháp chờ duyệt' : 'Sửa nháp'}
                         </button>
                       )}
-                      {canDelete && !showDeleted && !order.productionLocked ? (
+                      {canDelete && !order.isDeleted && !order.productionLocked ? (
                         <button
                           type="button"
                           onClick={() => handleDeleteOrder(order)}
@@ -5180,7 +5208,7 @@ export function OrdersPanel({
                           )}
                         </button>
                       ) : null}
-                      {showDeleted ? (
+                      {order.isDeleted ? (
                         <button
                           type="button"
                           onClick={() => handleRestoreOrder(order)}
@@ -5195,7 +5223,7 @@ export function OrdersPanel({
                           )}
                         </button>
                       ) : null}
-                      {showDeleted && !order.productionLocked ? (
+                      {order.isDeleted && !order.productionLocked ? (
                         <button
                           type="button"
                           onClick={() => handleDeleteOrder(order, true)}
