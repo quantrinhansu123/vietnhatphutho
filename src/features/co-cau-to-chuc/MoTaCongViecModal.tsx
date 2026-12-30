@@ -1,8 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, ExternalLink, FileText, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { Download, ExternalLink, FileText, Loader2, LogIn, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import { soTronAuthHeaders } from '../so-tron/soTronSession';
 import { JOB_FILE_ACCEPT, JOB_FILE_MAX_BYTES, type JobFile } from './moTaCongViec';
+
+/** Google chỉ cho đăng nhập trên tên miền này; kết nối lưu chung nên bản chạy trên máy cũng dùng được. */
+const GOOGLE_LOGIN_URL = 'https://vietnhatphutho.vercel.app/api/google-drive/oauth/connect';
+
+/** Lỗi do kết nối Drive, không phải do phiên đăng nhập hệ thống hay file đã bị xóa. */
+const isDriveError = (message: string) => message.includes('Google Drive') && !message.includes('không còn');
+
+function GoogleLoginLink({ className }: { className: string }) {
+  return (
+    <a href={GOOGLE_LOGIN_URL} target="_blank" rel="noreferrer" className={className}>
+      <LogIn className="h-4 w-4" /> Đăng nhập Google
+    </a>
+  );
+}
 
 export async function fetchJobFiles(): Promise<Record<string, JobFile>> {
   const res = await fetch('/api/co-cau-to-chuc/mo-ta', { headers: soTronAuthHeaders() });
@@ -26,17 +40,19 @@ type Props = {
   file?: JobFile;
   loading: boolean;
   loadError: string;
+  onReload: () => void;
   onChange: (file: JobFile | undefined) => void;
   onClose: () => void;
 };
 
-export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onChange, onClose }: Props) {
+export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onReload, onChange, onClose }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [viewUrl, setViewUrl] = useState('');
   const [busy, setBusy] = useState<'' | 'upload' | 'delete' | 'download'>('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const [viewError, setViewError] = useState('');
+  const [viewAttempt, setViewAttempt] = useState(0);
 
   useEffect(() => {
     setViewUrl('');
@@ -55,7 +71,7 @@ export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onC
       alive = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [file?.fileId]);
+  }, [file?.fileId, viewAttempt]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && !busy && onClose();
@@ -123,6 +139,19 @@ export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onC
   };
 
   const action = 'flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
+  const primary = 'flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-700';
+  const driveHelp = (message: string, onRetry: () => void) => (
+    <div className="px-4 py-8">
+      <p role="alert" className="text-sm font-semibold text-red-700">{message}</p>
+      {isDriveError(message) ? (
+        <p className="mt-2 text-sm text-slate-600">Đăng nhập Google ở thẻ mới, xong quay lại đây bấm "Thử lại".</p>
+      ) : null}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {isDriveError(message) ? <GoogleLoginLink className={primary} /> : null}
+        <button type="button" className={action} onClick={onRetry}><RefreshCw className="h-4 w-4" /> Thử lại</button>
+      </div>
+    </div>
+  );
   const spinner = <Loader2 className="h-4 w-4 animate-spin" />;
 
   return createPortal(
@@ -158,7 +187,12 @@ export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onC
             event.target.value = '';
           }}
         />
-        {error ? <div role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">
+            <span className="min-w-0 flex-1">{error}</span>
+            {isDriveError(error) ? <GoogleLoginLink className={primary} /> : null}
+          </div>
+        ) : null}
 
         {file ? (
           <>
@@ -186,7 +220,7 @@ export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onC
             </div>
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-slate-100">
               {viewError ? (
-                <p className="px-4 text-sm font-semibold text-red-700">{viewError}</p>
+                driveHelp(viewError, () => setViewAttempt(n => n + 1))
               ) : !viewUrl ? (
                 <p className="flex items-center gap-2 text-sm font-semibold text-slate-500">{spinner} Đang mở file…</p>
               ) : file.kind === 'image' ? (
@@ -199,7 +233,7 @@ export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onC
         ) : loading ? (
           <p className="flex items-center justify-center gap-2 px-4 py-12 text-sm font-semibold text-slate-500">{spinner} Đang kiểm tra file…</p>
         ) : loadError ? (
-          <p className="px-4 py-8 text-sm font-semibold text-red-700">{loadError}</p>
+          driveHelp(loadError, onReload)
         ) : (
           <div className="p-4">
             <button
@@ -217,6 +251,7 @@ export function MoTaCongViecModal({ nodeId, title, file, loading, loadError, onC
               <span className="text-sm font-semibold">{busy === 'upload' ? 'Đang tải lên Google Drive…' : 'Chưa có file. Bấm để chọn hoặc kéo file vào đây'}</span>
               <span className="text-xs text-slate-500">Word, PDF hoặc ảnh, tối đa 4 MB</span>
             </button>
+            <GoogleLoginLink className="mx-auto mt-3 flex w-fit items-center gap-1.5 text-sm font-semibold text-slate-600 underline hover:text-slate-900" />
           </div>
         )}
       </div>

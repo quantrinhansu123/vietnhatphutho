@@ -77,8 +77,12 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
   const [jobError, setJobError] = useState('');
   const [jobNode, setJobNode] = useState<OrgNode | null>(null);
 
+  const [jobAttempt, setJobAttempt] = useState(0);
+
   useEffect(() => {
     let alive = true;
+    setJobLoading(true);
+    setJobError('');
     fetchJobFiles()
       .then(files => alive && setJobFiles(files))
       .catch(err => alive && setJobError(err.message))
@@ -86,7 +90,7 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [jobAttempt]);
 
   useEffect(() => {
     let alive = true;
@@ -267,6 +271,7 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
           file={jobFiles[jobNode.id]}
           loading={jobLoading}
           loadError={jobError}
+          onReload={() => setJobAttempt(n => n + 1)}
           onChange={file => setJobFiles(prev => {
             const next = { ...prev };
             if (file) next[jobNode.id] = file;
