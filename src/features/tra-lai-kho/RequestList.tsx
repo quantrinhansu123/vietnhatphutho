@@ -43,9 +43,12 @@ function gapText(requested: number, actual: number) {
 }
 
 /** Một yêu cầu trả kho: thông tin chung, bảng NVL và phần thao tác của từng bên. */
-export function RequestCard({ request, quantities, onQuantityChange, prices, onPriceChange, children }: {
+export function RequestCard({ request, picked, onPick, quantities, onQuantityChange, prices, onPriceChange, children }: {
   key?: React.Key;
   request: TraKhoRequest;
+  /** Có `onPick` thì thêm ô tích từng dòng; `index` null là tích / bỏ tích tất cả. */
+  picked?: boolean[];
+  onPick?: (index: number | null, checked: boolean) => void;
   /** Có `onQuantityChange` thì cột SL thực tế là ô để kho điền (theo thứ tự dòng). */
   quantities?: string[];
   onQuantityChange?: (index: number, value: string) => void;
@@ -68,6 +71,13 @@ export function RequestCard({ request, quantities, onQuantityChange, prices, onP
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-xs">
           <thead><tr className="bg-zinc-50 text-left text-zinc-700">
+            {onPick ? <th className="w-10 px-3 py-2"><input
+              type="checkbox"
+              checked={request.chi_tiet.every((_, index) => picked?.[index])}
+              onChange={event => onPick(null, event.target.checked)}
+              aria-label="Chọn tất cả NVL"
+              className="h-4 w-4 align-middle accent-[#ef1b2d]"
+            /></th> : null}
             <th className="px-3 py-2">Mã NVL</th><th className="px-3 py-2">Tên sản xuất</th><th className="px-3 py-2">Trả về kho</th>
             <th className="px-3 py-2 text-right">Số lượng</th>
             {showActual ? <th className="w-40 px-3 py-2 text-right">SL thực tế</th> : null}
@@ -76,21 +86,31 @@ export function RequestCard({ request, quantities, onQuantityChange, prices, onP
           </tr></thead>
           <tbody>{request.chi_tiet.map((line, index) => {
             const actual = onQuantityChange ? parseNvlPrice(quantities?.[index]) : line.so_luong_thuc ?? NaN;
-            const gap = gapText(line.so_luong, actual);
+            const off = Boolean(onPick) && !picked?.[index];
+            const refused = !onQuantityChange && actual === 0;
+            const gap = off || refused ? '' : gapText(line.so_luong, actual);
             return <tr key={index} className="border-t border-zinc-100">
+              {onPick ? <td className="px-3 py-2"><input
+                type="checkbox"
+                checked={!off}
+                onChange={event => onPick(index, event.target.checked)}
+                aria-label={`Trả lại kho ${line.ten_nvl_sx}`}
+                className="h-4 w-4 align-middle accent-[#ef1b2d]"
+              /></td> : null}
               <td className="px-3 py-2 font-mono font-bold"><NvlGroupCode id={line.material_id} code={line.ma_nvl} name={line.ten_nvl_sx} /></td>
               <td className="px-3 py-2">{line.ten_nvl_sx}</td>
               <td className="px-3 py-2 font-semibold">{line.kho}</td>
               <td className="px-3 py-2 text-right font-bold tabular-nums">{formatKg(line.so_luong)}</td>
               {showActual ? <td className="px-3 py-1 text-right font-bold tabular-nums">
                 {onQuantityChange ? <input
-                  value={quantities?.[index] || ''}
+                  value={off ? '' : quantities?.[index] || ''}
+                  disabled={off}
                   onChange={event => onQuantityChange(index, formatNvlPriceTyped(event.target.value))}
                   inputMode="decimal"
-                  placeholder="Kho điền"
+                  placeholder={off ? '' : 'Kho điền'}
                   aria-label={`SL thực tế ${line.ten_nvl_sx}`}
-                  className="h-9 w-32 rounded-lg border border-zinc-300 px-2 text-right text-sm tabular-nums"
-                /> : Number.isFinite(actual) ? formatKg(actual) : ''}
+                  className="h-9 w-32 rounded-lg border border-zinc-300 px-2 text-right text-sm tabular-nums disabled:bg-zinc-100"
+                /> : refused ? <span className="font-semibold text-zinc-600">Không nhận</span> : Number.isFinite(actual) ? formatKg(actual) : ''}
                 {gap ? <span className="block text-[11px] font-semibold text-amber-800">{gap}</span> : null}
               </td> : null}
               <td className="px-3 py-2">{line.don_vi}</td>
