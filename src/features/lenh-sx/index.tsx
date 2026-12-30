@@ -464,6 +464,9 @@ export function ProductionOrdersPanel({
         return matchesStatus && matchesMachine && matchesFrom && matchesTo && matchesSearch;
       })
       .sort((left, right) => {
+        // Lệnh mới tạo lên đầu; thiếu ngày tạo thì xuống cuối.
+        const byCreated = (Date.parse(right.createdAt) || 0) - (Date.parse(left.createdAt) || 0);
+        if (byCreated) return byCreated;
         const byCode = String(left.code || '').localeCompare(String(right.code || ''), 'vi', {
           numeric: true,
           sensitivity: 'base'
