@@ -133,6 +133,24 @@ export function buildTpLinesFromSelectedSoTron(
   return mergeSoTronProductsByMaTen(lines, catalogHints);
 }
 
+/**
+ * Tên sản xuất của dòng nạp từ Sổ trộn: tên trên chính dòng sổ trộn → dòng lệnh SX → danh mục.
+ * Danh mục đứng cuối vì cùng mã có nhiều quy cách (30m, 3.56m, màu / tem…), danh mục chỉ giữ một tên.
+ */
+export function soTronLineProductionName(
+  line: { ma_sp?: string | null; ten_sp?: string | null },
+  orderLine?: { productionName?: string; name?: string },
+  catalog?: { productionName?: string; name?: string }
+): string {
+  const code = String(line.ma_sp || '').trim();
+  const own = String(line.ten_sp || '').trim();
+  // Sổ trộn cũ có thể để mã sản phẩm ở ô tên — khi đó coi như chưa có tên.
+  const ownName = own.toLocaleLowerCase('vi') === code.toLocaleLowerCase('vi') ? '' : own;
+  return [ownName, orderLine?.productionName, orderLine?.name, catalog?.productionName, catalog?.name, own]
+    .map(value => String(value || '').trim())
+    .find(Boolean) || '';
+}
+
 export function tpLineMetricsFromQuantity(
   quantityText: string,
   kgPerUnit: number,

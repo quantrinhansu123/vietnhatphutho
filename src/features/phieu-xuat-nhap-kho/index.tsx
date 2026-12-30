@@ -736,6 +736,7 @@ import {
   parseTpLineNumber,
   parseTpNumber,
   type OrderSalesEmployeeIndex,
+  soTronLineProductionName,
   type SoTronOptionForTp
 } from './thanhPhamInbound';
 import { SoTronDatePicker } from '../so-tron/SoTronDatePicker';
@@ -3488,7 +3489,7 @@ export function WarehouseSlipPanel({
       const area = line.m2_1_sp || 0;
       const length = line.m_dai_1_sp || 0;
       const standardName = String(catalog?.name || line.ten_sp || '').trim();
-      const standardProductionName = String(catalog?.productionName || catalog?.name || line.ten_sp || '').trim();
+      const standardProductionName = soTronLineProductionName(line, original, catalog);
       return createWarehouseLineDraftFromPrefill({
         materialId: catalog?.id || line.san_pham_id || '',
         code: line.ma_sp || '', name: standardName, productionName: standardProductionName,

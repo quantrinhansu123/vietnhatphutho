@@ -6,6 +6,7 @@ import {
   enrichLenhSxCustomers,
   filterLenhSxForTpInbound,
   mergeProductsFromLenhSx,
+  soTronLineProductionName,
   tpInboundMachineMatches
 } from '../../src/features/phieu-xuat-nhap-kho/thanhPhamInbound';
 
@@ -234,4 +235,19 @@ it('khách hàng theo dòng lệnh SX: tra đơn hàng gốc, tách dòng cùng 
   assert.deepEqual(merged.map(row => row.customer).sort(), ['Anh Hoàn', 'Anh Nam', 'CH Cường Loan']);
   assert.deepEqual(customersForTpLine(orders, { code: 'A1' }).sort(), ['Anh Hoàn', 'CH Cường Loan']);
   assert.deepEqual(customersForTpLine(orders, { code: 'B1' }), ['Anh Nam']);
+});
+
+it('nạp từ sổ trộn giữ tên sản xuất của từng dòng, không lấy tên danh mục theo mã', () => {
+  const ma_sp = 'STD05-TRÀ-5li*1.22m';
+  const catalog = { name: 'Tấm nhựa đặc TRÀ-5li-1.22m', productionName: 'Tấm nhựa đặc TRÀ-5li (đm 4.7 li)-1.22m-30m-ECO' };
+  const names = [
+    'Tấm nhựa đặc TRÀ-5li (đm 4.7 li)-1.22m-30m-ECO',
+    'Tấm nhựa đặc TRÀ-5li (đm 4.7 li)-1.22m-3.56m-ECO Màu Vàng MVKH',
+    'Tấm nhựa đặc TRÀ-5li (đm 4.7 li)-1.22m-3.67m-ECO Màu Vàng MVKH'
+  ];
+  assert.deepEqual(names.map(ten_sp => soTronLineProductionName({ ma_sp, ten_sp }, undefined, catalog)), names);
+  // Sổ trộn thiếu tên (hoặc chỉ có mã): lấy tên dòng lệnh SX, rồi mới tới danh mục.
+  assert.equal(soTronLineProductionName({ ma_sp, ten_sp: '' }, { productionName: names[1] }, catalog), names[1]);
+  assert.equal(soTronLineProductionName({ ma_sp, ten_sp: ma_sp }, undefined, catalog), catalog.productionName);
+  assert.equal(soTronLineProductionName({ ma_sp, ten_sp: ma_sp }), ma_sp);
 });
