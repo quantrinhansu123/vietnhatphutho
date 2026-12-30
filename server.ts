@@ -44,6 +44,7 @@ import { splitByEntryDate, type LotMovement } from './src/features/kho-hang/entr
 import { aggregateSlipOwnsCode, registerXuatNhapTongHopRoutes } from './src/features/xuat-nhap-tong-hop/registerRoutes';
 import { isMachineOnlySlipRow } from './src/features/xuat-nhap-tong-hop/slipRevision';
 import { registerHuongDanManHinhRoutes } from './src/features/huong-dan-man-hinh/registerRoutes';
+import { registerMoTaCongViecRoutes } from './src/features/co-cau-to-chuc/registerRoutes';
 import { loadReturnedByReport, registerTraLaiKhoRoutes } from './src/features/tra-lai-kho/registerRoutes';
 import { registerDataAdminRoutes } from './serverDataAdmin';
 import { registerPhieuNvlRoutes } from './serverPhieuNvl';
@@ -15024,6 +15025,12 @@ export function createApp() {
     } finally {
       clearTimeout(timeout);
     }
+  });
+
+  registerMoTaCongViecRoutes(app, {
+    driveFetch: googleDriveFetch,
+    driveJson: googleDriveJson,
+    isSignedIn: req => Boolean(readSoTronActorReq(req))
   });
 
   registerHuongDanManHinhRoutes(app, {

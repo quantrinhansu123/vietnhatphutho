@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, Search, UserRound } from 'lucide-react';
+import { Info, Loader2, Search, UserRound } from 'lucide-react';
 import { BackButton } from '../../components/layout/NavButtons';
 import { ORG_CHART, placeInOrgChart, type OrgNode } from './orgChart';
+import { fetchJobFiles, MoTaCongViecModal } from './MoTaCongViecModal';
+import type { JobFile } from './moTaCongViec';
 
 type Member = { code: string; name: string; role: string; status: string };
 type Department = { id: string; name: string; lead: string; members: Member[] };
@@ -70,6 +72,21 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   const [openNodes, setOpenNodes] = useState<Set<string>>(() => new Set());
+  const [jobFiles, setJobFiles] = useState<Record<string, JobFile>>({});
+  const [jobLoading, setJobLoading] = useState(true);
+  const [jobError, setJobError] = useState('');
+  const [jobNode, setJobNode] = useState<OrgNode | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetchJobFiles()
+      .then(files => alive && setJobFiles(files))
+      .catch(err => alive && setJobError(err.message))
+      .finally(() => alive && setJobLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -123,7 +140,18 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
     const members = all.filter(matches);
     const dark = depth <= 2;
     const open = openNodes.has(node.id) || (Boolean(query) && members.length > 0);
+    const hasFile = Boolean(jobFiles[node.id]);
     return (
+      <div className="relative">
+      <button
+        type="button"
+        onClick={() => setJobNode(node)}
+        aria-label={`Mô tả công việc: ${node.title}${hasFile ? ' (đã có file)' : ''}`}
+        title={hasFile ? 'Xem mô tả công việc' : 'Tải lên mô tả công việc'}
+        className={`absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border shadow-sm ${hasFile ? 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700' : 'border-slate-300 bg-white text-slate-500 hover:border-slate-500 hover:text-slate-800'}`}
+      >
+        <Info className="h-3.5 w-3.5" />
+      </button>
       <div className={`w-36 overflow-hidden rounded-lg border shadow-sm ${dark ? 'border-slate-900' : 'border-slate-300'} ${depth < 2 ? '!w-72' : ''}`}>
         <button
           type="button"
@@ -138,6 +166,7 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
           ) : null}
         </button>
         {open && members.length > 0 ? <div className="bg-white">{renderPeople(members)}</div> : null}
+      </div>
       </div>
     );
   };
@@ -191,7 +220,7 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
           <BackButton onClick={onBack} />
           <div>
             <h1 className="font-display text-base font-semibold tracking-tight text-slate-900">Cơ cấu tổ chức</h1>
-            <p className="mt-0.5 text-[11.5px] leading-snug text-slate-500">{people.length} người · bấm vào ô để xem danh sách</p>
+            <p className="mt-0.5 text-[11.5px] leading-snug text-slate-500">{people.length} người · bấm vào ô để xem danh sách, bấm chữ i để xem mô tả công việc</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -230,6 +259,23 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
           ) : null}
         </div>
       )}
+      {jobNode ? (
+        <MoTaCongViecModal
+          key={jobNode.id}
+          nodeId={jobNode.id}
+          title={jobNode.title}
+          file={jobFiles[jobNode.id]}
+          loading={jobLoading}
+          loadError={jobError}
+          onChange={file => setJobFiles(prev => {
+            const next = { ...prev };
+            if (file) next[jobNode.id] = file;
+            else delete next[jobNode.id];
+            return next;
+          })}
+          onClose={() => setJobNode(null)}
+        />
+      ) : null}
     </div>
   );
 }
