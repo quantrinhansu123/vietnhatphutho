@@ -931,7 +931,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     let previousReturnsQuery = deps.supabase
       .from(deps.tables.header)
       .select('loai, loai_nhap, loai_xuat, chi_tiet, trang_thai')
-      .contains('chi_tiet', [{ so_tron_id: reportIds[0] }]);
+      .contains('chi_tiet', JSON.stringify([{ so_tron_id: reportIds[0] }]));
     if (!inboundReturn) previousReturnsQuery = previousReturnsQuery.eq('loai', 'xuat').eq('loai_xuat', header.loaiXuat);
     if (editingId) previousReturnsQuery = previousReturnsQuery.neq('id', editingId);
     const { data: previousRows, error: previousError } = await previousReturnsQuery.limit(5000);

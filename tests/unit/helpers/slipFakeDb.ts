@@ -84,8 +84,11 @@ export function makeApp(extra: Record<string, Row[]> = {}, stamped = false) {
         filters.push(row => parts.some(([, key, value]) => row[key] === value));
         return query;
       },
-      contains: (key: string, value: Row[]) => {
-        filters.push(row => value.every(want => (row[key] || []).some((item: Row) => Object.entries(want).every(([k, v]) => item[k] === v))));
+      contains: (key: string, value: string) => {
+        // Cột jsonb: supabase-js đổi mảng JS thành `{[object Object]}`, database báo lỗi; phải truyền chuỗi JSON.
+        if (typeof value !== 'string') throw new Error('invalid input syntax for type json');
+        const wants = JSON.parse(value) as Row[];
+        filters.push(row => wants.every(want => (row[key] || []).some((item: Row) => Object.entries(want).every(([k, v]) => item[k] === v))));
         return query;
       },
       insert: (value: any) => { op = 'insert'; payload = value; return query; },
