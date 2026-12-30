@@ -163,6 +163,8 @@ type ParsedHeader = {
   catalog: 'nvl' | 'san_pham';
   /** Hủy: chỉ ghi vế xuất, không nhập lại nơi đến. */
   skipInbound?: boolean;
+  /** Kho xác nhận trả kho: nhận theo số cân thực tế, được vượt tồn Sổ trộn. Chỉ máy chủ đặt, không đọc từ body. */
+  overMachineStock?: boolean;
   dotSanXuatId?: string | null;
   dotSo?: string | null;
   phanXuong?: string | null;
@@ -357,7 +359,7 @@ class SlipInUseError extends Error {}
 
 export type CreateSlip = (
   body: unknown,
-  options?: { requestKey?: unknown; also?: (tx: SlipTransaction, maPhieu: string) => void }
+  options?: { requestKey?: unknown; overMachineStock?: boolean; also?: (tx: SlipTransaction, maPhieu: string) => void }
 ) => Promise<{ status: number; body: Record<string, unknown> }>;
 
 export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDeps) {
@@ -930,15 +932,16 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
 
     let previousReturnsQuery = deps.supabase
       .from(deps.tables.header)
-      .select('loai, loai_nhap, loai_xuat, chi_tiet, trang_thai')
+      .select('id, loai, loai_nhap, loai_xuat, chi_tiet, trang_thai')
       .contains('chi_tiet', JSON.stringify([{ so_tron_id: reportIds[0] }]));
     if (!inboundReturn) previousReturnsQuery = previousReturnsQuery.eq('loai', 'xuat').eq('loai_xuat', header.loaiXuat);
-    if (editingId) previousReturnsQuery = previousReturnsQuery.neq('id', editingId);
     const { data: previousRows, error: previousError } = await previousReturnsQuery.limit(5000);
     if (previousError && !deps.isMissingTable(previousError)) {
       throw new Error(previousError.message || 'Không kiểm tra được các lần nhập lại trước.');
     }
     const returnedByCode = new Map<string, number>();
+    /** SL đang có trên chính phiếu đang sửa: phiếu kho đã nhận vượt tồn vẫn sửa được phần khác. */
+    const currentByCode = new Map<string, number>();
     const returnedByPriceGroup = new Map<string, number>();
     for (const row of (previousRows || []) as Array<Record<string, unknown>>) {
       if (text(row.trang_thai) === 'huy') continue;
@@ -952,6 +955,10 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       for (const line of priorLines) {
         if (text(line.so_tron_id) !== reportIds[0]) continue;
         const code = text(line.ma_hang);
+        if (editingId && text(row.id) === editingId) {
+          if (inboundReturn) currentByCode.set(code, (currentByCode.get(code) || 0) + (Number(line.so_luong) || 0));
+          continue;
+        }
         returnedByCode.set(code, (returnedByCode.get(code) || 0) + (Number(line.so_luong) || 0));
         const warehouse = text(line.ton_may_nhom_kho);
         if (!inboundReturn && warehouse) {
@@ -978,7 +985,8 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
     for (const [code, requested] of requestedByCode) {
       const reported = reportedByCode.get(code);
       if (reported === undefined) throw new Error(`NVL ${lineNameOf(code)} không có trong phiếu Sổ trộn.`);
-      const available = Math.max(0, reported - (returnedByCode.get(code) || 0));
+      if (header.overMachineStock) continue;
+      const available = Math.max(0, reported - (returnedByCode.get(code) || 0), currentByCode.get(code) || 0);
       if (requested > available + 1e-9) {
         throw new Error(`NVL ${lineNameOf(code)} chỉ còn ${round3(available)} theo Sổ trộn; không thể nhập lại ${round3(requested)}.`);
       }
@@ -1952,7 +1960,7 @@ export function registerXuatNhapTongHopRoutes(app: Express, deps: TongHopRouteDe
       if ('error' in parsed) return { status: 400, body: { error: parsed.error } };
       if (!deps.supabase) return { status: 503, body: { error: 'Supabase chưa được cấu hình.' } };
       const tx = new SlipTransaction();
-      const row = await saveHeader(tx, parsed.header);
+      const row = await saveHeader(tx, options.overMachineStock ? { ...parsed.header, overMachineStock: true } : parsed.header);
       const linkedCodes = parsed.header.loai === 'nhap' ? row.ma_phieu_nhap : row.ma_phieu_xuat;
       const maChung = text((body as any)?.ma_phieu_chung) || splitSlipCodes(linkedCodes)[0];
       if (!maChung) return { status: 400, body: { error: 'Phiếu không có dòng nào để ghi.' } };

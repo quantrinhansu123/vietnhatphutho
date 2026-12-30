@@ -219,6 +219,7 @@ export function registerTraLaiKhoRoutes(app: Express, deps: TraLaiKhoDeps) {
     const result = await deps.createSlip(
       buildReturnSlipBody(request, { ngay: deps.today(), nguoiXacNhan: nguoi, prices: priced.prices, quantities: actual.quantities, lyDo: text(req.body?.ly_do).slice(0, 500) }),
       {
+        overMachineStock: true,
         also: (tx, maPhieu) => tx.add({
           op: 'update',
           table: deps.tables.request,

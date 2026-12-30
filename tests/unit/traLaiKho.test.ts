@@ -227,7 +227,7 @@ test('SL thực tế và lý do kho điền: phiếu và tồn theo SL thực t�
   const s = await setup();
   const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 5 }, { ma_nvl: 'B', kho: KHO, so_luong: 120.125 }]);
   const slips = s.db[HEADER].length;
-  for (const so_luong_thuc of [undefined, ['5', ''], ['5', '-1'], ['5', 'abc'], ['0', '0'], ['5', '120.126'], ['31', '1']]) {
+  for (const so_luong_thuc of [undefined, ['5', ''], ['5', '-1'], ['5', 'abc'], ['0', '0']]) {
     assert.equal((await s.confirm(sent.id, { so_luong_thuc })).status, 400, JSON.stringify(so_luong_thuc));
   }
   assert.equal(s.db[HEADER].length, slips);
@@ -246,8 +246,29 @@ test('SL thực tế có dấu phẩy hàng nghìn; lý do trống thì dùng c�
   const s = await setup();
   s.db.so_tron[0].bang_ban_giao[0].ton_cuoi_ca = 2000;
   const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 50 }]);
-  assert.match((await s.confirm(sent.id, { so_luong_thuc: ['3,775'] })).json.error, /chỉ còn/);
-  assert.equal((await s.confirm(sent.id, { so_luong_thuc: ['50.5'], ly_do: '  ' })).status, 201);
+  assert.equal((await s.confirm(sent.id, { so_luong_thuc: ['1,050.5'], ly_do: '  ' })).status, 201);
   const slip = s.db[HEADER].at(-1)!;
-  assert.deepEqual([slip.chi_tiet[0].so_luong, slip.ly_do], [50.5, 'Trả lại kho từ Máy 1']);
+  assert.deepEqual([slip.chi_tiet[0].so_luong, slip.ly_do], [1050.5, 'Trả lại kho từ Máy 1']);
+});
+
+test('kho nhận vượt tồn Sổ trộn khi xác nhận; phiếu đó sửa lại được, phiếu lập tay vẫn bị chặn', async () => {
+  const s = await setup();
+  const sent = await s.send([{ ma_nvl: 'A', kho: KHO, so_luong: 30 }]);
+  assert.equal((await s.confirm(sent.id, { so_luong_thuc: ['30.8'] })).status, 201);
+  const slip = s.db[HEADER].at(-1)!;
+  assert.equal(slip.chi_tiet[0].so_luong, 30.8);
+  // Tồn còn lại không bị âm.
+  assert.equal(byCode(await s.source(), 'A').con_lai, 0);
+  const returned = await loadReturnedByReport(s.supabase, HEADER, () => false);
+  assert.equal(tonSauTraKho({ tra_kho: Object.fromEntries(returned.get(R1) || []) }, { ma_nvl: 'A', ton_cuoi_ca: 30 }), 0);
+
+  const body = (code: string, so_luong: string) => ({
+    loai: 'nhap', ngay: '2026-12-04', caList: ['HC'], nguon_loai: 'may', nguon_id: 'MAY01', loai_nhap: 'Nhập lại từ máy cuối đợt', phan_xuong: 'Đặc',
+    lines: [{ ma_hang: code, material_id: `${code}-${KHO}`, ten_nvl_sx: `SX ${code}`, don_vi: 'kg', so_luong, kho_dong: KHO, so_tron_id: R1, ngay_dong: '2026-12-03', ca_dong: 'HC' }]
+  });
+  const edited = await s.call('put', '/:id', { ...body('A', '30.8000'), ly_do: 'Sửa lý do' }, slip.id);
+  assert.equal(edited.status, 200, JSON.stringify(edited.json));
+  assert.match((await s.call('put', '/:id', body('A', '30.9000'), slip.id)).json.error, /chỉ còn 30.8/);
+  // Cờ cho vượt tồn không nhận từ màn hình.
+  assert.match((await s.call('post', '', { ...body('B', '121.0000'), overMachineStock: true })).json.error, /chỉ còn 120.125/);
 });
