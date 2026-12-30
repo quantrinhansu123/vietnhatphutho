@@ -5010,9 +5010,13 @@ export function OrdersPanel({
           <TableBody>
             {filteredOrders.map(order => {
               const productLines = getOrderProductLines(order);
-              const rowSpan = Math.max(productLines.length, 1);
-              const lineRows = productLines.length > 0 ? productLines : [null];
               const isDeletedInList = Boolean(order.isDeleted) && !showDeleted;
+              // Đơn đã xóa gọn còn một dòng, không hiện chi tiết sản phẩm.
+              const lineRows = productLines.length > 0 && !isDeletedInList ? productLines : [null];
+              const rowSpan = lineRows.length;
+              const deletedCustomers = isDeletedInList
+                ? [...new Set(productLines.map(line => line.customer).filter(customer => customer && customer !== '-'))].join(', ') || order.customer
+                : '';
               const orderBandClass = isDeletedInList
                 ? 'bg-zinc-200 hover:bg-zinc-300! [&>td:not([data-keep-color])]:opacity-50 [&>td:not([data-keep-color])]:grayscale'
                 : `${filteredOrders.indexOf(order) % 2 === 0 ? 'bg-white' : 'bg-zinc-100'} hover:bg-red-50/40`;
@@ -5085,7 +5089,7 @@ export function OrdersPanel({
                     </>
                   ) : null}
                   <td className="px-3 py-2.5 align-top font-bold text-zinc-800">
-                    {line?.customer || '-'}
+                    {line?.customer || deletedCustomers || '-'}
                   </td>
                   <td className="px-3 py-2.5 align-middle">
                     {line ? (
@@ -5147,7 +5151,7 @@ export function OrdersPanel({
                           </div>
                         ) : null}
                       </div>
-                    ) : '-'}
+                    ) : isDeletedInList ? null : '-'}
                   </td>
                   <td
                     className="truncate whitespace-nowrap px-3 py-2.5 align-middle text-xs font-semibold text-zinc-600"
