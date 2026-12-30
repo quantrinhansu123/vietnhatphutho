@@ -385,17 +385,6 @@ function assignProductionCodes(orders: ProductionCodeOrder[]): void {
     });
 }
 
-/** Mã sản xuất đơn trên form sẽ nhận nếu lưu ngay lúc này; rỗng nếu loại đơn không có mã. */
-export function previewProductionCode(
-  orders: OrderRow[],
-  draft: { id: string; orderCode: string; orderType: string; createdAt: string }
-): string {
-  if (!hasProductionCode(draft.orderType)) return '';
-  const target: ProductionCodeOrder = { ...draft, orderDate: draft.createdAt, isDeleted: false };
-  assignProductionCodes([...orders.filter(order => order.id !== draft.id).map(order => ({ ...order })), target]);
-  return target.maSx || '';
-}
-
 export function normalizeOrders(data: unknown): OrderRow[] {
   if (!data || typeof data !== 'object') return [];
   const orders = (data as { orders?: unknown }).orders;
@@ -2127,26 +2116,6 @@ export function OrdersPanel({
     }
   };
 
-  /** Mã sản xuất hiện trên form: đơn mới (hoặc đơn đổi loại/ngày) là số dự kiến theo danh sách đang tải. */
-  const formProductionCode = useMemo(
-    () => (formMode
-      ? previewProductionCode(orders, {
-        id: editingId || '',
-        orderCode: orderForm.orderCode.trim(),
-        orderType: orderForm.orderType,
-        createdAt: orderForm.createdAt
-      })
-      : ''),
-    [formMode, orders, editingId, orderForm.orderCode, orderForm.orderType, orderForm.createdAt]
-  );
-  const isFormProductionCodeExpected = Boolean(formProductionCode) &&
-    (formMode === 'add' || orders.find(order => order.id === editingId)?.maSx !== formProductionCode);
-  const formProductionCodeText = isLoadingOrders
-    ? 'Đang tải…'
-    : ordersError
-      ? 'Chưa tải được'
-      : formProductionCode || 'Không có';
-
   const closeForm = () => {
     productPreparation.current += 1;
     setProductCreation(null);
@@ -3562,25 +3531,6 @@ export function OrdersPanel({
                 </label>
               )}
               {wrapGuide(
-                'ma-don',
-                <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">
-                    Mã sản xuất{isFormProductionCodeExpected ? ' (dự kiến)' : ''}
-                  </span>
-                  <input
-                    value={formProductionCodeText}
-                    readOnly
-                    tabIndex={-1}
-                    className={`${orderFieldClass} h-9 bg-zinc-50 px-2.5`}
-                    title={isFormProductionCodeExpected
-                      ? 'Số dự kiến, có thể khác khi lưu nếu có người tạo đơn trước hoặc bạn đổi ngày tạo'
-                      : formProductionCode
-                        ? undefined
-                        : 'Chỉ đơn bán, đơn sản xuất và đơn đặt sản xuất theo quy cách của khách có mã sản xuất'}
-                  />
-                </label>
-              )}
-              {wrapGuide(
                 'ngay',
                 <label className="min-w-0">
                   <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Ngày tạo *</span>
@@ -4970,20 +4920,18 @@ export function OrdersPanel({
         <TableShell minWidthClassName={cutOrdersOnly ? 'min-w-[1560px] table-fixed' : 'min-w-[1680px] table-fixed'}>
           <colgroup>
             <col className={cutOrdersOnly ? 'w-[4.5%]' : 'w-[8%]'} />
-            {!cutOrdersOnly && <col className="w-[7%]" />}
             <col className="w-[7%]" />
             <col className="w-[9.5%]" />
             <col className="w-[6%]" />
             <col className="w-[7%]" />
             <col className="w-[8.5%]" />
             <col className="w-[8%]" />
-            <col className={cutOrdersOnly ? 'w-[36%]' : 'w-[25.5%]'} />
+            <col className={cutOrdersOnly ? 'w-[36%]' : 'w-[32.5%]'} />
             <col className="w-[7.5%]" />
             <col className="w-[6%]" />
           </colgroup>
           <TableHead>
             <TableHeadCell>Mã đơn</TableHeadCell>
-            {!cutOrdersOnly && <TableHeadCell>Mã sản xuất</TableHeadCell>}
             <TableHeadCell className="whitespace-nowrap">Ngày tạo</TableHeadCell>
             <TableHeadCell className="whitespace-nowrap">Loại đơn</TableHeadCell>
             <TableHeadCell>Trạng thái</TableHeadCell>
@@ -5058,11 +5006,6 @@ export function OrdersPanel({
                     </div>
                     {order.maHt ? <div className="mt-0.5 font-mono text-[11px] font-semibold text-zinc-500">{order.maHt}</div> : null}
                   </td>
-                  {!cutOrdersOnly && (
-                    <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-mono text-xs font-semibold text-zinc-600">
-                      {order.maSx}
-                    </td>
-                  )}
                   <td rowSpan={rowSpan} className="whitespace-nowrap px-3 py-2.5 align-top font-mono text-xs font-semibold text-zinc-600">
                     {formatOrderCreatedAt(order.createdAt)}
                   </td>
@@ -5255,7 +5198,7 @@ export function OrdersPanel({
             })}
 
             {!isLoadingOrders && filteredOrders.length === 0 && (
-              <TableEmptyRow colSpan={cutOrdersOnly ? 10 : 11}>
+              <TableEmptyRow colSpan={10}>
                 {showDeleted
                   ? 'Không có đơn hàng đã xóa.'
                   : 'Bảng don_hang chưa có dữ liệu hoặc không có đơn phù hợp bộ lọc.'}
