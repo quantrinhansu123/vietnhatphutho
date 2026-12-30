@@ -5070,7 +5070,7 @@ export function OrdersPanel({
                     <StatusBadge label={order.orderType} color="rose" truncate />
                   </td>
                   <td rowSpan={rowSpan} className="overflow-hidden whitespace-nowrap px-3 py-2.5 align-top">
-                    <StatusBadge label={order.status} color={order.productionLocked ? 'emerald' : 'amber'} truncate />
+                    <StatusBadge label={order.isDeleted ? 'Đã xóa' : order.status} color={order.isDeleted ? 'zinc' : order.productionLocked ? 'emerald' : 'amber'} truncate />
                   </td>
                   <td
                     rowSpan={rowSpan}

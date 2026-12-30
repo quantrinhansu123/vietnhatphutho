@@ -24,7 +24,7 @@
 - Cột `deleted_at` (+ `deleted_by`, migration `supabase-don-hang-soft-delete.sql`).
 - `GET /api/don-hang` mặc định ẩn đã xóa; `?includeDeleted=1` để xem thùng rác.
 - `DELETE` → xóa mềm; `?hard=1` → xóa vĩnh viễn. Frontend có nút "Đơn đã xóa" (khôi phục / xóa vĩnh viễn).
-- Danh sách `/don-hang` luôn gọi `includeDeleted=1` và hiện cả đơn đã xóa: dòng bôi xám, nhãn "Đã xóa" cạnh mã đơn, mỗi đơn gọn một dòng và không hiện sản phẩm (STT, Mã SP, Tên sản xuất, SL, ĐVT, SL LSX), giữ vị trí theo ngày tạo, không cộng vào số đơn / khách / SL. Danh sách đơn cắt lẻ vẫn ẩn đơn đã xóa.
+- Danh sách `/don-hang` luôn gọi `includeDeleted=1` và hiện cả đơn đã xóa: dòng bôi xám, nhãn "Đã xóa" cạnh mã đơn, cột Trạng thái cũng ghi "Đã xóa" (cả ở "Đơn đã xóa"), mỗi đơn gọn một dòng và không hiện sản phẩm (STT, Mã SP, Tên sản xuất, SL, ĐVT, SL LSX), giữ vị trí theo ngày tạo, không cộng vào số đơn / khách / SL. Danh sách đơn cắt lẻ vẫn ẩn đơn đã xóa.
 - **Chỉ Quản trị viên** thấy menu Thao tác của đơn đã xóa, cả ở danh sách chính lẫn "Đơn đã xóa" (In / Xem / Khôi phục / Xóa vĩnh viễn). API `restore` và `DELETE ?hard=1` chặn bằng `denyUnlessOrderAdmin` (Bearer token cấp lúc đăng nhập + chức danh trong `nhan_su`).
 - `POST /api/lenh-sx/from-don-hang/:id` từ chối đơn đã xóa mềm.
 
