@@ -224,7 +224,7 @@ interface OrderRowExt extends OrderRow {
 
 const ORDER_PRODUCT_TABLE_MIN_WIDTH = 'min-w-[980px]';
 const ORDER_PRODUCTION_TABLE_MIN_WIDTH = 'min-w-[1100px]';
-const ORDER_SOUTH_TABLE_MIN_WIDTH = 'min-w-[1250px]';
+const ORDER_SOUTH_TABLE_MIN_WIDTH = 'min-w-[1180px]';
 const ORDER_MIEN_NAM_TABLE_MIN_WIDTH = 'min-w-[1350px]';
 export { PRODUCTION_ORDER_TYPE };
 /** Dòng 1 đơn thường/SX: STT | Mã AMIS | Tên SP | Màng | Ghi chú | actions — Tên SX nằm riêng ngay trên hàng ĐVT/SL/KG. */
@@ -253,24 +253,33 @@ function orderLineRow1GridClass(hideProductName: boolean, hideMang: boolean) {
 }
 const orderProductionRow2GridClass =
   'grid-cols-[9.5rem_7.5rem_5.5rem_4.5rem_4.5rem_4.5rem_6rem_minmax(8rem,1fr)_7rem_5.5rem_5.5rem]';
+/** Cắt lẻ / quy cách: Bắc | Trung | Nam | SL tổng | Độ li ĐM | Định mức KG | TL 1 SP | Tổng KG | SL lệnh SX. */
+const northCutQtyRowGridClass =
+  'grid-cols-[repeat(3,minmax(0,0.75fr))_minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1.15fr)_minmax(0,1fr)]';
 /** Hàng Tên sản xuất full-width ngay trên ĐVT/SL/KG. */
 const orderProductNameRowGridClass = 'grid-cols-[9.5rem_minmax(0,1fr)]';
-const orderLineFieldLabelClass = 'block text-[10px] font-black uppercase tracking-wider text-zinc-500';
+/** Nhãn từ đầu form đến Độ li ĐM. Cùng chiều cao dòng với nhãn nhỏ để các ô trong một hàng thẳng nhau. */
+const orderLineFieldLabelClass = 'block text-[13px] leading-5 font-black uppercase tracking-wide text-zinc-600';
+/** Nhãn các ô sau Độ li ĐM (Định mức KG, trọng lượng, tổng KG, SL lệnh SX). */
+const orderLineFieldSmallLabelClass = 'block text-[10px] leading-5 font-black uppercase tracking-wider text-zinc-500';
+const orderFormHeaderLabelClass = 'mb-0.5 block text-[13px] leading-5 font-black uppercase tracking-wide text-zinc-600';
 
 function OrderLineField({
   label,
   required,
+  smallLabel = false,
   className = '',
   children
 }: {
   label: string;
   required?: boolean;
+  smallLabel?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className={`col-span-1 min-w-0 space-y-1 ${className}`}>
-      <span className={orderLineFieldLabelClass}>
+      <span className={smallLabel ? orderLineFieldSmallLabelClass : orderLineFieldLabelClass}>
         {label}
         {required ? ' *' : ''}
       </span>
@@ -758,6 +767,10 @@ function OrderProductActions({
   );
 }
 
+/** Dòng đang chọn (bấm vào dòng, hoặc dòng vừa nhân bản bằng nút +). Ô chưa có màu nền riêng giữ nền trắng để dễ đọc. */
+const orderLineSelectedClass =
+  "bg-red-200 ring-2 ring-inset ring-red-400 [&_input:not([class*='bg-'])]:bg-white [&_select:not([class*='bg-'])]:bg-white [&_textarea:not([class*='bg-'])]:bg-white [&_.text-zinc-500]:text-zinc-700 [&_.text-zinc-600]:text-zinc-800";
+
 function OrderProductLineShell({
   index,
   total,
@@ -908,7 +921,7 @@ function OrderProductLineShell({
       }}
       className={`group rounded-lg transition-colors ${mismatched
         ? 'bg-amber-100 ring-2 ring-inset ring-amber-400 [&_input:not([type=checkbox])]:!bg-amber-50 [&_select]:!bg-amber-50 [&_textarea]:!bg-amber-50'
-        : selected ? 'bg-red-50/70' : ''} ${dragging ? 'opacity-70' : ''}`}
+        : selected ? orderLineSelectedClass : ''} ${dragging ? 'opacity-70' : ''}`}
     >
       {lead ? <div className="px-2 pt-1.5 text-xs font-black text-emerald-800">{lead}</div> : null}
       {mismatched ? <div className="px-2 pt-1 text-[10px] font-black uppercase tracking-wider text-amber-800">Sản phẩm không thuộc miền đang chọn</div> : null}
@@ -3372,7 +3385,7 @@ export function OrdersPanel({
       />
     );
     const cell = withLabel ? (
-      <OrderLineField label="SL lệnh SX">{input}</OrderLineField>
+      <OrderLineField label="SL lệnh SX" smallLabel>{input}</OrderLineField>
     ) : (
       <div className="col-span-1 min-w-0">{input}</div>
     );
@@ -3515,7 +3528,7 @@ export function OrdersPanel({
               {wrapGuide(
                 'ma-don',
                 <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Mã đơn *</span>
+                  <span className={orderFormHeaderLabelClass}>Mã đơn *</span>
                   <input
                     value={orderForm.orderCode}
                     onChange={e => setOrderForm(prev => ({ ...prev, orderCode: e.target.value }))}
@@ -3533,7 +3546,7 @@ export function OrdersPanel({
               {wrapGuide(
                 'ngay',
                 <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Ngày tạo *</span>
+                  <span className={orderFormHeaderLabelClass}>Ngày tạo *</span>
                   <VnCalendarPicker
                     value={orderForm.createdAt}
                     disabled={Boolean(productionDraft)}
@@ -3546,7 +3559,7 @@ export function OrdersPanel({
               {wrapGuide(
                 'ngay',
                 <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Ngày giao</span>
+                  <span className={orderFormHeaderLabelClass}>Ngày giao</span>
                   <VnCalendarPicker
                     value={orderForm.deliveryDate}
                     onChange={deliveryDate => setOrderForm(prev => ({ ...prev, deliveryDate }))}
@@ -3558,7 +3571,7 @@ export function OrdersPanel({
               {wrapGuide(
                 'mien-loai',
                 <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Loại đơn</span>
+                  <span className={orderFormHeaderLabelClass}>Loại đơn</span>
                   <SearchableSelect
                     value={orderForm.orderType}
                     disabled={Boolean(productionDraft)}
@@ -3576,7 +3589,7 @@ export function OrdersPanel({
               {wrapGuide(
                 'mien-loai',
                 <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Miền *</span>
+                  <span className={orderFormHeaderLabelClass}>Miền *</span>
                   <SearchableSelect
                     value={formRegion}
                     disabled={Boolean(productionDraft)}
@@ -3594,7 +3607,7 @@ export function OrdersPanel({
               {wrapGuide(
                 'trang-thai-nv',
                 <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Trạng thái</span>
+                  <span className={orderFormHeaderLabelClass}>Trạng thái</span>
                   <SearchableSelect
                     value={orderForm.status}
                     disabled={Boolean(productionDraft)}
@@ -3611,7 +3624,7 @@ export function OrdersPanel({
               {wrapGuide(
                 'trang-thai-nv',
                 <label className="min-w-0">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Nhân viên *</span>
+                  <span className={orderFormHeaderLabelClass}>Nhân viên *</span>
                   <SearchableSelect
                     value={orderForm.staffName}
                     onChange={staffName => {
@@ -3636,7 +3649,7 @@ export function OrdersPanel({
                 'khach-hang',
                 <div className="col-span-2 min-w-0 space-y-1.5 sm:col-span-2 xl:col-span-3">
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                    <span className="text-[10px] font-black uppercase tracking-wide text-zinc-600">Khách hàng</span>
+                    <span className="text-[13px] leading-5 font-black uppercase tracking-wide text-zinc-600">Khách hàng</span>
                     <label className={`inline-flex min-h-7 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-within:ring-2 focus-within:ring-red-500/30 ${
                       orderForm.multipleCustomers
                         ? 'border-red-200 bg-red-50 text-red-800'
@@ -3687,7 +3700,7 @@ export function OrdersPanel({
               {wrapGuide(
                 'ghi-chu',
                 <label className="min-w-0 col-span-2 sm:col-span-2 xl:col-span-5">
-                  <span className="mb-0.5 block text-[10px] font-black uppercase tracking-wide text-zinc-500">Ghi chú</span>
+                  <span className={orderFormHeaderLabelClass}>Ghi chú</span>
                   <textarea
                     rows={1}
                     value={orderForm.note}
@@ -3763,7 +3776,9 @@ export function OrdersPanel({
                       const temProductGroup = temProduct?.group || String(line.sourceProduct?.nhom_vthh || '');
                       const lineHasZem = hasZemInName(line.productionName, line.productName, line.productCode, temProduct?.productionName, temProduct?.code);
                       const temGroup = classifyProductPxGroup(temProductGroup);
-                      const hideTemControls = temLiLockedForGroup(temProductGroup)
+                      // Đơn cắt lẻ miền Bắc không hiện Tem / Màu tem / Tùy chọn; giá trị đã lưu trên dòng vẫn giữ.
+                      const hideTemControls = useNorthCutCatalog
+                        || temLiLockedForGroup(temProductGroup)
                         || (isFormSouthOrder && lineHasZem && temGroup !== 'dac');
                       const disableTemSelection = isFormSouthOrder && lineHasZem && temGroup === 'dac';
                       const weightCatalogProduct = matchedLineProduct ?? findOrderProductById(productOptions, line.productId);
@@ -3843,6 +3858,22 @@ export function OrdersPanel({
                           unit: cutEffectiveUnit
                         })
                         : '';
+                      const doLiDmField = (
+                        <OrderLineField label="Độ li ĐM">
+                          <OrderNumberInput
+                            value={line.doLiDm || ''}
+                            onChange={e => updateConversionProductLine(line.key, {
+                              doLiDm: e.target.value,
+                              manualTongKg: false,
+                              tongKg: '',
+                              dinhMucKg: ''
+                            })}
+                            className={orderFieldClass}
+                            placeholder="0.75"
+                            title="Độ li định mức — chỉ nhập số, tự hiểu là (đm n li). Không phải độ li thực của tấm"
+                          />
+                        </OrderLineField>
+                      );
                       return renderProductLineShell(
                         line,
                         index,
@@ -3895,7 +3926,7 @@ export function OrdersPanel({
                           </OrderLineField>
                         </>,
                         <div className="space-y-2">
-                          <div className={`grid items-start gap-2 ${isFormSouthOrder ? 'grid-cols-7' : 'grid-cols-5'}`}>
+                          <div className={`grid items-start gap-2 ${isFormSouthOrder ? 'grid-cols-7' : 'grid-cols-3'}`}>
                             <OrderLineField label="ĐVT">
                           {unitProduct && cutAllowedUnits.length > 1 ? (
                             <select
@@ -3936,39 +3967,10 @@ export function OrdersPanel({
                                 : 'Hạ khổ rộng (m) — ghi vào mã AMIS mới khi khác khổ tấm chính'}
                           />
                             </OrderLineField>
-                            <div className="min-w-0 space-y-2">
-                            <OrderLineField label="Độ li ĐM">
-                          <OrderNumberInput
-                            value={line.doLiDm || ''}
-                            onChange={e => updateConversionProductLine(line.key, {
-                              doLiDm: e.target.value,
-                              manualTongKg: false,
-                              tongKg: '',
-                              dinhMucKg: ''
-                            })}
-                            className={orderFieldClass}
-                            placeholder="0.75"
-                            title="Độ li định mức — chỉ nhập số, tự hiểu là (đm n li). Không phải độ li thực của tấm"
-                          />
-                            </OrderLineField>
-                            </div>
-                            {!isFormSouthOrder ? (
-                              <OrderLineField label="Định mức KG">
-                            <OrderNumberInput
-                              // Tự fill TL/Tấm hoặc TL/Cuộn theo ĐVT đã chọn; nhập số để ghi đè (Tổng KG = số nhập × SL).
-                              // " " (1 dấu cách) = người dùng vừa xóa trống để gõ số mới; lưu đơn vẫn tính như tự tính.
-                              value={String(line.dinhMucKg ?? '') === '' && autoDinhMucKg !== null
-                                ? formatNumber(truncateTo4Decimals(autoDinhMucKg), 4)
-                                : String(line.dinhMucKg ?? '').trim()}
-                              onChange={e => updateConversionProductLine(line.key, { dinhMucKg: e.target.value === '' ? ' ' : e.target.value })}
-                              title={`Định mức KG/${cutEffectiveUnit === 'Cuộn' ? 'cuộn' : 'tấm'} (= ${cutEffectiveUnit === 'Cuộn' ? 'TL/Cuộn' : 'TL/Tấm'} theo ĐVT đã chọn)${autoDinhMucKg !== null ? ` — tự tính ${formatNumber(truncateTo4Decimals(autoDinhMucKg), 4)}, đổi theo Dài, Khổ, Độ li ĐM` : ''}. Nhập số để ghi đè: Tổng KG = số này × SL tổng`}
-                              className={`${orderFieldClass} bg-white text-right ${String(line.dinhMucKg ?? '').trim() === '' ? 'font-bold text-zinc-600' : ''}`}
-                              placeholder="ĐM KG"
-                            />
-                              </OrderLineField>
-                            ) : (
+                            {isFormSouthOrder ? (
                               <>
-                              <OrderLineField label="Độ dài tấm tiêu chuẩn">
+                              {doLiDmField}
+                              <OrderLineField label="Độ dài tấm tiêu chuẩn" smallLabel>
                               <OrderNumberInput
                                 value={line.doDaiTamTieuChuan ?? ''}
                                 onChange={e => updateConversionProductLine(line.key, { doDaiTamTieuChuan: e.target.value })}
@@ -3977,7 +3979,7 @@ export function OrdersPanel({
                                 placeholder="m"
                               />
                               </OrderLineField>
-                              <OrderLineField label="Định mức tiêu chuẩn (kg)">
+                              <OrderLineField label="Định mức tiêu chuẩn (kg)" smallLabel>
                               <OrderNumberInput
                                 value={line.dinhMucTieuChuanKg ?? ''}
                                 onChange={e => updateConversionProductLine(line.key, { dinhMucTieuChuanKg: e.target.value })}
@@ -3986,7 +3988,7 @@ export function OrdersPanel({
                                 placeholder="kg"
                               />
                               </OrderLineField>
-                              <OrderLineField label="KG/1m">
+                              <OrderLineField label="KG/1m" smallLabel>
                               <input
                                 value={kgPerStandardMeter !== null ? orderDuplicateDecimalText(formatNumber(truncateTo4Decimals(kgPerStandardMeter), 4)) : ''}
                                 readOnly
@@ -3996,9 +3998,9 @@ export function OrdersPanel({
                               />
                               </OrderLineField>
                               </>
-                            )}
+                            ) : null}
                           </div>
-                          <div className={`grid items-start gap-2 ${isFormSouthOrder ? 'grid-cols-5' : 'grid-cols-7'}`}>
+                          <div className={`grid items-start gap-2 ${isFormSouthOrder ? 'grid-cols-5' : northCutQtyRowGridClass}`}>
                             {!isFormSouthOrder ? (
                               <>
                                 <OrderLineField label="Bắc">
@@ -4021,7 +4023,7 @@ export function OrdersPanel({
                                 </OrderLineField>
                               </>
                             ) : null}
-                            <OrderLineField label="Nam">
+                            <OrderLineField label="Nam" smallLabel={isFormSouthOrder}>
                           <OrderNumberInput
                             value={line.slNam ?? ''}
                             onChange={e => updateConversionProductLine(line.key, { slNam: e.target.value })}
@@ -4030,7 +4032,7 @@ export function OrdersPanel({
                             title="SL Nam"
                           />
                             </OrderLineField>
-                            <OrderLineField label="SL (tổng)" required>
+                            <OrderLineField label="SL (tổng)" required smallLabel={isFormSouthOrder}>
                           <input
                             type="text"
                             value={cutRegionTotal !== null ? formatNumber(cutRegionTotal, 3) : ''}
@@ -4042,7 +4044,25 @@ export function OrdersPanel({
                             placeholder="Tự tính"
                           />
                             </OrderLineField>
-                            <OrderLineField label="Trọng lượng 1 SP">
+                            {!isFormSouthOrder ? (
+                              <>
+                              {doLiDmField}
+                              <OrderLineField label="Định mức KG" smallLabel>
+                            <OrderNumberInput
+                              // Tự fill TL/Tấm hoặc TL/Cuộn theo ĐVT đã chọn; nhập số để ghi đè (Tổng KG = số nhập × SL).
+                              // " " (1 dấu cách) = người dùng vừa xóa trống để gõ số mới; lưu đơn vẫn tính như tự tính.
+                              value={String(line.dinhMucKg ?? '') === '' && autoDinhMucKg !== null
+                                ? formatNumber(truncateTo4Decimals(autoDinhMucKg), 4)
+                                : String(line.dinhMucKg ?? '').trim()}
+                              onChange={e => updateConversionProductLine(line.key, { dinhMucKg: e.target.value === '' ? ' ' : e.target.value })}
+                              title={`Định mức KG/${cutEffectiveUnit === 'Cuộn' ? 'cuộn' : 'tấm'} (= ${cutEffectiveUnit === 'Cuộn' ? 'TL/Cuộn' : 'TL/Tấm'} theo ĐVT đã chọn)${autoDinhMucKg !== null ? ` — tự tính ${formatNumber(truncateTo4Decimals(autoDinhMucKg), 4)}, đổi theo Dài, Khổ, Độ li ĐM` : ''}. Nhập số để ghi đè: Tổng KG = số này × SL tổng`}
+                              className={`${orderFieldClass} bg-white text-right ${String(line.dinhMucKg ?? '').trim() === '' ? 'font-bold text-zinc-600' : ''}`}
+                              placeholder="ĐM KG"
+                            />
+                              </OrderLineField>
+                              </>
+                            ) : null}
+                            <OrderLineField label="Trọng lượng 1 SP" smallLabel>
                           <input
                             type="text"
                             value={cutWeightPerSp !== null && Number.isFinite(cutWeightPerSp) ? formatNumber(truncateTo4Decimals(cutWeightPerSp), 4) : ''}
@@ -4052,7 +4072,7 @@ export function OrdersPanel({
                             placeholder="—"
                           />
                             </OrderLineField>
-                            <OrderLineField label={isFormSouthOrder ? 'Tổng KG' : 'Tổng KG (nhập)'}>
+                            <OrderLineField label={isFormSouthOrder ? 'Tổng KG' : 'Tổng KG (nhập)'} smallLabel>
                           <input
                             type="text"
                             inputMode="decimal"
@@ -4340,7 +4360,7 @@ export function OrdersPanel({
                           </OrderLineField>
                         )
                       )}
-                      <OrderLineField label="Trọng lượng 1 SP">
+                      <OrderLineField label="Trọng lượng 1 SP" smallLabel>
                         <input
                           type="text"
                           value={weightPerSp !== null ? formatNumber(truncateTo4Decimals(weightPerSp), 4) : ''}
@@ -4358,7 +4378,7 @@ export function OrdersPanel({
                       </OrderLineField>
                       {wrapGuide(
                         'kg',
-                        <OrderLineField label="KG (nhập)">
+                        <OrderLineField label="KG (nhập)" smallLabel>
                           <input
                             type="text"
                             inputMode="decimal"
@@ -4393,7 +4413,7 @@ export function OrdersPanel({
                       )}
                       {wrapGuide(
                         'kg',
-                        <OrderLineField label="M2">
+                        <OrderLineField label="M2" smallLabel>
                           <input
                             type="text"
                             value={m2Value !== null ? formatNumber(m2Value, 3) : ''}
@@ -4404,7 +4424,7 @@ export function OrdersPanel({
                       )}
                       {wrapGuide(
                         'kg',
-                        <OrderLineField label="M dài">
+                        <OrderLineField label="M dài" smallLabel>
                           <input
                             type="text"
                             value={mdaiValue !== null ? formatNumber(mdaiValue, 3) : ''}

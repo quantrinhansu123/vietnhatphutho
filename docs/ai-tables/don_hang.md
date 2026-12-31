@@ -43,6 +43,7 @@ Helper tự sinh mã: `generateNextOrderCodeFromDb()` ~2924.
 - **Trọng lượng 1 SP (đơn thường):** khi có Tổng KG và SL hiện tại, hiển thị Tổng KG / SL (cắt 4 số lẻ), kể cả KG nhập tay; không ưu tiên `tl_tam` cũ. Khi tính lại mà chưa có SL, lấy trọng lượng danh mục theo ĐVT. Đổi sản phẩm xóa cache `tlTam` / `tlCuon` / `kg1Sp` của sản phẩm trước.
 
 - **Form tạo đơn:** ẩn ô Tên sản phẩm ở mọi loại đơn; vẫn lấy `productName` từ sản phẩm đã chọn và lưu `ten_sp` trong JSON như trước. Tên sản xuất vẫn hiển thị. Form sửa giữ ô Tên sản phẩm.
+- **Bố cục dòng cắt lẻ miền Bắc / theo quy cách:** Độ li ĐM và Định mức KG nằm cùng hàng số lượng, ngay trước Trọng lượng 1 SP. Đơn cắt lẻ miền Bắc ẩn Tem / Màu tem / Tùy chọn (`hideTemControls`), giá trị đã lưu vẫn giữ khi sửa. Nhãn đến Độ li ĐM là 13px, các ô sau dùng `smallLabel` (10px). Dòng đang chọn hoặc vừa nhân bản bằng `+` dùng `orderLineSelectedClass`.
 - **Màng:** ẩn ô Màng khi dòng thuộc nhóm nhựa sóng (`classifyProductPxGroup === 'song'`); giá trị `mang` vẫn giữ/lưu nếu đã có. Đặc / rỗng vẫn hiện ô Màng.
 - **Mã sản xuất:** đã ẩn cột trong danh sách và ô trên form tạo/sửa. Modal chi tiết và hộp thoại sau khi tạo đơn vẫn hiện mã. Bản in chưa hiện vì mã chưa lưu cố định.
 - **Sau khi tạo đơn:** hộp thoại `createdOrderNotice` hiện mã đơn hàng và mã sản xuất (`maSx`, lấy từ danh sách vừa tải lại), giữ tới khi bấm Đóng; đơn không có mã sản xuất chỉ hiện mã đơn.
