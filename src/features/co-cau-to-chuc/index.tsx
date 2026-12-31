@@ -47,14 +47,14 @@ function TreeChildren({ children }: { children: React.ReactNode }) {
   const items = React.Children.toArray(children);
   return (
     <div className="flex w-full flex-col items-center">
-      <div className="h-5 w-px bg-slate-400" />
+      <div className="h-5 w-px bg-brand-300" />
       <div className="flex w-full items-start justify-center">
         {items.map((child, i) => (
           <div key={i} className="relative flex flex-col items-center px-1 pt-5">
             {items.length > 1 && (
-              <div className={`absolute top-0 h-px bg-slate-400 ${i === 0 ? 'left-1/2 right-0' : i === items.length - 1 ? 'left-0 right-1/2' : 'left-0 right-0'}`} />
+              <div className={`absolute top-0 h-px bg-brand-300 ${i === 0 ? 'left-1/2 right-0' : i === items.length - 1 ? 'left-0 right-1/2' : 'left-0 right-0'}`} />
             )}
-            <div className="absolute top-0 left-1/2 h-5 w-px -translate-x-1/2 bg-slate-400" />
+            <div className="absolute top-0 left-1/2 h-5 w-px -translate-x-1/2 bg-brand-300" />
             {child}
           </div>
         ))}
@@ -156,17 +156,17 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
       >
         <Info className="h-3.5 w-3.5" />
       </button>
-      <div className={`w-36 overflow-hidden rounded-lg border shadow-sm ${dark ? 'border-slate-900' : 'border-slate-300'} ${depth < 2 ? '!w-72' : ''}`}>
+      <div className={`w-36 overflow-hidden rounded-lg border shadow-sm ${depth < 2 ? 'border-brand-600' : dark ? 'border-brand-500' : 'border-brand-200'} ${depth < 2 ? '!w-72' : ''}`}>
         <button
           type="button"
           onClick={() => toggle(node.id)}
           disabled={all.length === 0}
           aria-expanded={open}
-          className={`flex min-h-11 w-full items-center justify-center gap-1.5 px-2 py-2 text-center text-sm font-extrabold leading-tight ${dark ? 'bg-slate-900 uppercase text-white' : 'bg-slate-100 text-slate-800 hover:bg-slate-200 disabled:hover:bg-slate-100'}`}
+          className={`flex min-h-11 w-full items-center justify-center gap-1.5 px-2 py-2 text-center text-sm font-extrabold leading-tight ${dark ? `${depth < 2 ? 'bg-brand-600' : 'bg-brand-500'} uppercase text-white` : 'bg-brand-50 text-slate-900 hover:bg-brand-100 disabled:hover:bg-brand-50'}`}
         >
           <span>{node.title}</span>
           {node.role && depth >= 2 ? (
-            <span className={`shrink-0 rounded-full px-1.5 text-xs font-black ${dark ? 'bg-white/20' : 'bg-white text-slate-600'}`}>{all.length}</span>
+            <span className={`shrink-0 rounded-full px-1.5 text-xs font-black ${dark ? 'bg-white/20' : 'bg-white text-brand-700'}`}>{all.length}</span>
           ) : null}
         </button>
         {open && members.length > 0 ? <div className="bg-white">{renderPeople(members)}</div> : null}
@@ -187,7 +187,7 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
             <TreeChildren>{children.slice(0, 2).map(child => renderNode(child, depth + 1))}</TreeChildren>
             {children.slice(2).map(child => (
               <div key={child.id} className="flex flex-col items-center">
-                <div className="h-4 w-px bg-slate-400" />
+                <div className="h-4 w-px bg-brand-300" />
                 {renderNode(child, depth + 1)}
               </div>
             ))}
@@ -196,7 +196,7 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
           <div className="flex flex-col items-center">
             {children.map(child => (
               <div key={child.id} className="flex flex-col items-center">
-                <div className="h-4 w-px bg-slate-400" />
+                <div className="h-4 w-px bg-brand-300" />
                 {renderNode(child, depth + 1)}
               </div>
             ))}
@@ -206,7 +206,7 @@ export function CoCauToChucPanel({ onBack }: { onBack: () => void }) {
         ) : (
           children.map(child => (
             <div key={child.id} className="flex flex-col items-center">
-              <div className="h-5 w-px bg-slate-400" />
+              <div className="h-5 w-px bg-brand-300" />
               {renderNode(child, depth + 1)}
             </div>
           ))
