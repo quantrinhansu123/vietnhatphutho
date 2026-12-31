@@ -88,6 +88,13 @@ export const MAIN_MENU_ITEMS: MenuCardConfig[] = [
     tab: 'hcns'
   },
   {
+    title: 'Kế toán',
+    desc: 'Chi phí điện và các số liệu chi phí phục vụ kế toán.',
+    icon: Coins,
+    icon3d: abacus3d,
+    tab: 'ke-toan'
+  },
+  {
     title: 'Kinh doanh',
     desc: 'Khách hàng, đơn đặt hàng, lệnh giao/xuất hàng và báo cáo kinh doanh.',
     icon: BriefcaseBusiness,
@@ -403,13 +410,6 @@ export const HCNS_MENU_ITEMS: MenuCardConfig[] = [
     tab: 'chi-phi-nhan-cong'
   },
   {
-    title: 'Chi phí điện',
-    desc: 'Tổng hợp tiền điện và thành phẩm từ sổ trộn theo năm và loại/nhóm máy.',
-    icon: BarChart3,
-    icon3d: moneyBag3d,
-    tab: 'chi-phi-dien'
-  },
-  {
     title: 'Cơ cấu tổ chức',
     desc: 'Chi nhánh, bộ phận và vị trí công việc.',
     icon: Building2,
@@ -431,6 +431,16 @@ export const HCNS_MENU_ITEMS: MenuCardConfig[] = [
     icon3d: ledger3d,
     tab: 'hcns',
     disabled: true
+  }
+];
+
+export const KE_TOAN_MENU_ITEMS: MenuCardConfig[] = [
+  {
+    title: 'Chi phí điện',
+    desc: 'Tổng hợp tiền điện và thành phẩm từ sổ trộn theo năm và loại/nhóm máy.',
+    icon: BarChart3,
+    icon3d: moneyBag3d,
+    tab: 'chi-phi-dien'
   }
 ];
 
@@ -1037,11 +1047,16 @@ export const PRIMARY_NAV_GROUPS: {
     children: [
       { label: 'Hồ sơ nhân sự', tab: 'hr' },
       { label: 'Chi phí nhân công', tab: 'chi-phi-nhan-cong' },
-      { label: 'Chi phí điện', tab: 'chi-phi-dien' },
       { label: 'Cơ cấu tổ chức', tab: 'co-cau-to-chuc' },
       { label: 'Ca làm việc', tab: 'hcns', disabled: true },
       { label: 'Báo cáo nhân sự', tab: 'hcns', disabled: true }
     ]
+  },
+  {
+    title: 'Kế toán',
+    icon: Coins,
+    tab: 'ke-toan',
+    children: [{ label: 'Chi phí điện', tab: 'chi-phi-dien' }]
   },
   {
     title: 'Kinh doanh',
@@ -1132,6 +1147,7 @@ export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {
   'bao-cao-code': { group: 'Quản trị', sub: 'Báo cáo công việc code' },
   'nghiem-thu': { group: 'Trang chủ', sub: 'Nghiệm thu' },
   'hcns': { group: 'Trang chủ', sub: 'HCNS' },
+  'ke-toan': { group: 'Trang chủ', sub: 'Kế toán' },
   'business': { group: 'Trang chủ', sub: 'Kinh doanh' },
   'ban-giao': { group: 'Trang chủ', sub: 'Bàn giao' },
   'ban-giao-dh': { group: 'Bàn giao', sub: 'Đơn hàng' },
@@ -1208,7 +1224,7 @@ export const TAB_TITLE_MAP: Record<string, { group: string; sub: string }> = {
   'dashboard': { group: 'Quản trị', sub: 'Dashboard quản trị' },
   'hr': { group: 'HCNS', sub: 'Hồ sơ nhân sự' },
   'chi-phi-nhan-cong': { group: 'HCNS', sub: 'Chi phí nhân công' },
-  'chi-phi-dien': { group: 'HCNS', sub: 'Chi phí điện' },
+  'chi-phi-dien': { group: 'Kế toán', sub: 'Chi phí điện' },
   'co-cau-to-chuc': { group: 'HCNS', sub: 'Cơ cấu tổ chức' },
   'vehicles': { group: 'Trang chủ', sub: 'Lái xe' },
   'orders': { group: 'Kinh doanh', sub: 'Đơn đặt hàng' },

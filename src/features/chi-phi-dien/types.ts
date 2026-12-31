@@ -1,4 +1,4 @@
-/** Chi phí tiền điện theo tháng và loại/nhóm máy (màn HCNS → Chi phí điện). */
+/** Chi phí tiền điện theo tháng và loại/nhóm máy (màn Kế toán → Chi phí điện). */
 export interface ChiPhiDienRow {
   /** Loại/Nhóm máy (danh_sach_may.loai_may/nhom_may): Rỗng, Sóng, Đặc, Nẹp... */
   loai_may: string;

@@ -36,9 +36,13 @@ export const STAFF_MENU_VIEW_TREE: StaffViewGroup[] = [
     children: [
       { tab: 'hr', label: 'Hồ sơ nhân sự' },
       { tab: 'chi-phi-nhan-cong', label: 'Chi phí nhân công' },
-      { tab: 'chi-phi-dien', label: 'Chi phí điện' },
       { tab: 'co-cau-to-chuc', label: 'Cơ cấu tổ chức' }
     ]
+  },
+  {
+    menu: 'ke-toan',
+    label: 'Kế toán',
+    children: [{ tab: 'chi-phi-dien', label: 'Chi phí điện' }]
   },
   {
     menu: 'business',
@@ -151,6 +155,30 @@ function currentStaffChildLabel(menu: string, tab: string, fallback: string): st
   return group?.children.find(child => child.tab === tab)?.label || fallback;
 }
 
+/**
+ * «Chi phí điện» đã chuyển từ HCNS sang Kế toán. Quyền lưu trước đó vẫn ghi ở HCNS
+ * → dời sang Kế toán khi đọc để ai đang được cấp không bị mất quyền.
+ */
+function relocateMovedTabs(permissions: StaffViewPermissions): StaffViewPermissions {
+  const isMoved = (group: StaffViewGroup, tab: string) => group.menu === 'hcns' && tab === 'chi-phi-dien';
+  // HCNS lưu không kèm menu con nghĩa là cấp đủ menu con, gồm cả Chi phí điện.
+  const hadAccess = permissions.some(
+    group =>
+      group.menu === 'hcns' &&
+      (group.children.length === 0 || group.children.some(child => isMoved(group, child.tab)))
+  );
+  if (!hadAccess) return permissions;
+
+  const kept = permissions
+    .map(group => ({ ...group, children: group.children.filter(child => !isMoved(group, child.tab)) }))
+    // Chỉ có Chi phí điện → bỏ hẳn HCNS; để rỗng sẽ bị hiểu là cấp đủ menu con.
+    .filter((group, index) => group.children.length > 0 || permissions[index].children.length === 0);
+
+  return mergeStaffViewPermissions(kept, [
+    { menu: 'ke-toan', label: 'Kế toán', children: [{ tab: 'chi-phi-dien', label: 'Chi phí điện' }] }
+  ]);
+}
+
 export function normalizeStaffViewPermissions(raw: unknown): StaffViewPermissions {
   if (raw === null || raw === undefined) return [];
 
@@ -167,7 +195,7 @@ export function normalizeStaffViewPermissions(raw: unknown): StaffViewPermission
 
   if (!Array.isArray(value)) return [];
 
-  return value
+  const groups = value
     .map((item): StaffViewGroup | null => {
       if (!item || typeof item !== 'object') return null;
       const record = item as Record<string, unknown>;
@@ -189,18 +217,19 @@ export function normalizeStaffViewPermissions(raw: unknown): StaffViewPermission
 
       return { menu, label: label || menu, children };
     })
-    .filter((group): group is StaffViewGroup => Boolean(group))
-    .map(group => {
-      // Sửa quyền chỉ có menu cha / children rỗng → gắn đủ menu con theo cây hiện tại.
-      if (group.children.length > 0) return group;
-      const tree = STAFF_MENU_VIEW_TREE.find(item => item.menu === group.menu);
-      if (!tree || tree.children.length === 0) return group;
-      return {
-        ...group,
-        label: group.label || tree.label,
-        children: tree.children.map(child => ({ ...child }))
-      };
-    });
+    .filter((group): group is StaffViewGroup => Boolean(group));
+
+  return relocateMovedTabs(groups).map(group => {
+    // Sửa quyền chỉ có menu cha / children rỗng → gắn đủ menu con theo cây hiện tại.
+    if (group.children.length > 0) return group;
+    const tree = STAFF_MENU_VIEW_TREE.find(item => item.menu === group.menu);
+    if (!tree || tree.children.length === 0) return group;
+    return {
+      ...group,
+      label: group.label || tree.label,
+      children: tree.children.map(child => ({ ...child }))
+    };
+  });
 }
 
 export function permissionScopeKey(menu: string, tab: string): string {

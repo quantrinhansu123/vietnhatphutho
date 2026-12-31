@@ -44,6 +44,7 @@ import {
 
 import { readCachedReports, STORAGE_DRAFT_KEY, STORAGE_OFFLINE_KEY, STORAGE_REPORTS_CACHE_KEY, STORAGE_AUTH_KEY } from './features/_shared/storage';
 import LoginPage, { grantResolvedAccess, type AuthUser } from './components/LoginPage';
+import { restoreStoredAuthUser } from './app/authUser';
 import { PrintAuditHarness } from './features/print-audit/PrintAuditHarness';
 import { AccessControlProvider } from './app/accessControl';
 import { buildAllowedScopedSet, buildAllowedTabSet, hasFullMenuAccess } from './features/nhan-su/menuViews';
@@ -59,7 +60,7 @@ import { BackButton, HomeNavButton, MobileBackNavButton, BACK_TAB_MAP } from './
 import {
   MenuCardGrid, MainMenuFlow, FourStepMenuFlow, MenuPageHeader, SubNav, MAIN_MENU_ITEMS,
   ADMIN_MENU_ITEMS, REPORT_FORM_MENU_ITEMS, PRODUCTION_REPORT_MENU_ITEMS, FACILITY_MENU_ITEMS,
-  REPORT_LIST_MENU_ITEMS, HCNS_MENU_ITEMS, BUSINESS_MENU_ITEMS, BAN_GIAO_MENU_ITEMS, FACTORY_MENU_ITEMS,
+  REPORT_LIST_MENU_ITEMS, HCNS_MENU_ITEMS, KE_TOAN_MENU_ITEMS, BUSINESS_MENU_ITEMS, BAN_GIAO_MENU_ITEMS, FACTORY_MENU_ITEMS,
   FACTORY_QUAN_DOC_MENU_ITEMS, FACTORY_QC_MENU_ITEMS, FACTORY_CONG_NHAN_MENU_ITEMS, FACTORY_KHO_MENU_ITEMS,
   CAT_LE_MENU_ITEMS,
   BAO_CAO_TRUONG_CA_TRON_MENU_ITEMS,
@@ -153,7 +154,7 @@ const DEFAULT_REPORT: Omit<ProductionReport, 'id' | 'createdAt'> = {
 function readStoredAuthUser(): AuthUser | null {
   try {
     const raw = localStorage.getItem(STORAGE_AUTH_KEY);
-    return raw ? grantResolvedAccess(JSON.parse(raw) as AuthUser) : null;
+    return raw ? restoreStoredAuthUser(JSON.parse(raw) as AuthUser) : null;
   } catch {
     return null;
   }
@@ -1013,6 +1014,18 @@ export default function App() {
                 <MenuPageHeader title="HCNS" desc="Quản lý nhân sự, chi nhánh, bộ phận và ca làm việc." />
                 <MenuCardGrid items={filterMenuItems(HCNS_MENU_ITEMS)} onNavigate={navigateToTab} />
               </motion.div>
+            ) : activeTab === 'ke-toan' ? (
+              <motion.div
+                key="ke-toan-menu"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.15 }}
+                className="space-y-3"
+              >
+                <MenuPageHeader title="Kế toán" desc="Chi phí điện và các số liệu chi phí phục vụ kế toán." />
+                <MenuCardGrid items={filterMenuItems(KE_TOAN_MENU_ITEMS)} onNavigate={navigateToTab} />
+              </motion.div>
             ) : activeTab === 'business' ? (
               <motion.div
                 key="business-menu"
@@ -1711,7 +1724,7 @@ export default function App() {
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.15 }}
               >
-                <ChiPhiDienPanel onBack={() => goBack('hcns')} currentUser={authUser} />
+                <ChiPhiDienPanel onBack={() => goBack('ke-toan')} currentUser={authUser} />
               </motion.div>
             ) : activeTab === 'co-cau-to-chuc' ? (
               <motion.div

@@ -9,7 +9,7 @@ export const GUIDE_SCREENS: readonly string[] = ['don-hang', 'khach-hang', ...Ob
 /** Trang chỉ gồm các thẻ menu và màn đã có nút Hướng dẫn riêng hoặc bản thân là hướng dẫn: không hiện nút trên thanh tiêu đề. */
 const NO_HEADER_GUIDE = new Set<AppTab>([
   'menu', 'quan-tri', 'production-reports', 'report-forms', 'report-lists', 'bao-cao-truong-ca-tron',
-  'facility-management', 'hcns', 'business', 'ban-giao', 'factory', 'factory-quan-doc', 'factory-qc',
+  'facility-management', 'hcns', 'ke-toan', 'business', 'ban-giao', 'factory', 'factory-quan-doc', 'factory-qc',
   'factory-cong-nhan', 'factory-kho', 'cat-le',
   'orders', 'customers', 'so-tron', 'ban-giao-dh', 'ban-giao-lenh-sx', 'huong-dan-nhap-nvl'
 ]);
